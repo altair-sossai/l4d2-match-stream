@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using L4D2MatchStream.Settings;
+
+namespace L4D2MatchStream.Game;
+
+public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameClient> logger) : IGameClient
+{
+    public bool IsRunning
+    {
+        get
+        {
+            var processes = Process.GetProcessesByName(settings.ProcessName);
+
+            foreach (var process in processes)
+                process.Dispose();
+
+            return processes.Length > 0;
+        }
+    }
+
+    public void Start(string address)
+    {
+        var start = new ProcessStartInfo
+        {
+            FileName = settings.Executable,
+            WorkingDirectory = settings.WorkingDirectory,
+            UseShellExecute = false
+        };
+
+        var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
+
+        foreach (var argument in settings.Arguments)
+        {
+            var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
+            var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+
+            start.ArgumentList.Add(withPort);
+        }
+
+        using var process = Process.Start(start);
+
+        logger.LogInformation("The game was started to join {Address}.", address);
+    }
+
+    public async Task<bool> IsConnectedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var output = await ConsoleAsync([AppConsts.StatusCommand], AppConsts.ConsoleStatusListen, cancellationToken);
+
+            return output.Contains(AppConsts.ConnectedMarker);
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    public async Task SendAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ConsoleAsync(commands, AppConsts.ConsoleCommandListen, cancellationToken);
+        }
+        catch (SocketException exception)
+        {
+            logger.LogWarning("The console of the game did not take the commands: {Message}", exception.Message);
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (!IsRunning)
+            return;
+
+        await SendAsync([AppConsts.QuitCommand], cancellationToken);
+
+        var deadline = time.GetUtcNow() + AppConsts.GameQuitTimeout;
+
+        while (IsRunning && time.GetUtcNow() < deadline)
+            await Task.Delay(AppConsts.ProcessPollInterval, time, cancellationToken);
+
+        foreach (var process in Process.GetProcessesByName(settings.ProcessName))
+        {
+            process.Kill(true);
+            process.Dispose();
+        }
+
+        logger.LogInformation("The game was closed.");
+    }
+
+    private async Task<string> ConsoleAsync(IReadOnlyList<string> commands, TimeSpan listen, CancellationToken cancellationToken)
+    {
+        using var client = new TcpClient();
+
+        await client.ConnectAsync(IPAddress.Loopback, settings.ConsolePort, cancellationToken);
+
+        var stream = client.GetStream();
+        var text = string.Join(AppConsts.ConsoleLineBreak, commands) + AppConsts.ConsoleLineBreak;
+        var bytes = Encoding.UTF8.GetBytes(text);
+
+        await stream.WriteAsync(bytes, cancellationToken);
+
+        using var listening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        listening.CancelAfter(listen);
+
+        var output = new StringBuilder();
+        var buffer = new byte[AppConsts.ConsoleBufferSize];
+
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, listening.Token);
+
+                if (read == 0)
+                    break;
+
+                var received = Encoding.UTF8.GetString(buffer, 0, read);
+
+                output.Append(received);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (IOException)
+        {
+        }
+
+        return output.ToString();
+    }
+}

@@ -1,0 +1,22 @@
+using L4D2MatchStream.Broadcasts.Models;
+using L4D2MatchStream.Settings;
+
+namespace L4D2MatchStream.Broadcasts;
+
+public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastService
+{
+    public Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+    {
+        var broadcast = new Broadcast
+        {
+            IngestUrl = settings.RtmpUrl
+        };
+
+        return Task.FromResult(broadcast);
+    }
+
+    public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+}

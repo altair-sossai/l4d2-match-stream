@@ -1,0 +1,99 @@
+using L4D2MatchStream.Hub.Enums;
+using L4D2MatchStream.Matches;
+using L4D2MatchStream.Sessions;
+using L4D2MatchStream.Settings;
+using L4D2MatchStream.Tests.Fakes;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+
+namespace L4D2MatchStream.Tests.Sessions;
+
+public class DirectorScenario
+{
+    public static readonly TimeSpan Delay = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(90);
+    public static readonly string[] ConnectedCommands = ["gameui_hide", "net_graph 0"];
+
+    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+
+    public DirectorScenario()
+    {
+        var hubSettings = new HubSettings
+        {
+            PollInterval = Tick
+        };
+
+        var matchSettings = new MatchSettings
+        {
+            MinimumPlayers = 6,
+            StartAfter = TimeSpan.Zero,
+            StopAfter = TimeSpan.Zero
+        };
+
+        var gameSettings = new GameSettings
+        {
+            ConnectedCommands = ConnectedCommands,
+            StartTimeout = StartTimeout,
+            CheckInterval = CheckInterval,
+            JoinTimeout = JoinTimeout
+        };
+
+        var broadcastSettings = new BroadcastSettings
+        {
+            Delay = Delay
+        };
+
+        var detector = new MatchDetector(matchSettings);
+
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, hubSettings, gameSettings, broadcastSettings, Time, NullLogger<StreamDirector>.Instance);
+    }
+
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));
+
+    public FakeHubClient Hub { get; } = new();
+
+    public FakeGameClient Game { get; } = new();
+
+    public FakeCaptureEncoder Encoder { get; } = new();
+
+    public FakeStreamPublisher Publisher { get; } = new();
+
+    public FakeBroadcastService Broadcasts { get; } = new();
+
+    public StreamDirector Director { get; }
+
+    public void MatchStarts()
+    {
+        Hub.Live = Servers.Live(8, 0, ServerState.Online);
+    }
+
+    public void MatchEnds()
+    {
+        Hub.Live = Servers.Live(0, 0, ServerState.Online);
+    }
+
+    public async Task RunAsync(TimeSpan duration)
+    {
+        var ticks = (int)(duration / Tick);
+
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            await Director.TickAsync(CancellationToken.None);
+
+            Time.Advance(Tick);
+        }
+    }
+
+    public async Task GoLiveAsync()
+    {
+        MatchStarts();
+
+        await RunAsync(Tick);
+
+        Game.IsConnected = true;
+
+        await RunAsync(CheckInterval + Tick + Tick);
+    }
+}

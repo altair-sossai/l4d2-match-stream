@@ -1,0 +1,17 @@
+namespace L4D2MatchStream;
+
+public static partial class AppConsts
+{
+    public const string YouTubeTokenUrl = "https://oauth2.googleapis.com/token";
+    public const string YouTubeStreamsUrl = "https://www.googleapis.com/youtube/v3/liveStreams?part=id,snippet,cdn,contentDetails";
+    public const string YouTubeOwnStreamsUrl = YouTubeStreamsUrl + "&mine=true&maxResults=50";
+    public const string YouTubeBroadcastsUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status,contentDetails";
+    public const string YouTubeBindUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id={0}&streamId={1}";
+    public const string YouTubeCompleteUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id={0}";
+    public const string YouTubeRefreshGrant = "refresh_token";
+    public const string YouTubeBearerScheme = "Bearer";
+    public const string YouTubeIngestionType = "rtmp";
+    public const string YouTubeVariable = "variable";
+    public const string YouTubeLatency = "normal";
+    public const string IngestSeparator = "/";
+}

@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using L4D2MatchStream.Capture;
+using L4D2MatchStream.Settings;
+
+namespace L4D2MatchStream.Publishing;
+
+public class DelayedPublisher(
+    CaptureSettings capture,
+    BroadcastSettings broadcast,
+    SegmentDirectory directory,
+    TimeProvider time,
+    ILogger<DelayedPublisher> logger) : IStreamPublisher
+{
+    private SegmentQueue queue = new(broadcast.Delay);
+    private CancellationTokenSource? stopping;
+    private Task? publishing;
+    private Process? process;
+    private string run = string.Empty;
+    private string ingestUrl = string.Empty;
+    private volatile bool finished;
+    private volatile bool drained;
+
+    public bool IsDrained => drained;
+
+    public void Start(string url)
+    {
+        directory.Clear();
+
+        ingestUrl = url;
+        finished = false;
+        drained = false;
+        queue = new SegmentQueue(broadcast.Delay);
+        stopping = new CancellationTokenSource();
+
+        var token = stopping.Token;
+
+        publishing = Task.Run(() => PublishAsync(token), token);
+    }
+
+    public void Complete()
+    {
+        finished = true;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (stopping is null || publishing is null)
+            return;
+
+        await stopping.CancelAsync();
+        await publishing;
+
+        stopping.Dispose();
+        stopping = null;
+        publishing = null;
+
+        await CloseAsync(cancellationToken);
+    }
+
+    private async Task PublishAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!drained)
+                await StepAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task StepAsync(CancellationToken cancellationToken)
+    {
+        var complete = finished;
+        var files = directory.Files();
+        var now = time.GetUtcNow();
+
+        queue.Accept(files, complete, now);
+
+        if (queue.TryTakeDue(now, out var segment))
+        {
+            await SendAsync(segment, cancellationToken);
+
+            return;
+        }
+
+        if (complete && queue.IsEmpty)
+        {
+            drained = true;
+
+            return;
+        }
+
+        await Task.Delay(AppConsts.PublisherScanInterval, time, cancellationToken);
+    }
+
+    private async Task SendAsync(Segment segment, CancellationToken cancellationToken)
+    {
+        var bytes = await File.ReadAllBytesAsync(segment.Path, cancellationToken);
+
+        while (!await TryWriteAsync(segment, bytes, cancellationToken))
+            await Task.Delay(AppConsts.PublisherRetryInterval, time, cancellationToken);
+
+        File.Delete(segment.Path);
+    }
+
+    private async Task<bool> TryWriteAsync(Segment segment, byte[] bytes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var output = await OutputAsync(segment.Run(), cancellationToken);
+            var size = (bytes.Length + AppConsts.PublishSlices - 1) / AppConsts.PublishSlices;
+            var pause = TimeSpan.FromSeconds(capture.SegmentSeconds) / AppConsts.PublishSlices;
+
+            for (var offset = 0; offset < bytes.Length; offset += size)
+            {
+                var count = Math.Min(size, bytes.Length - offset);
+
+                await output.WriteAsync(bytes.AsMemory(offset, count), cancellationToken);
+                await output.FlushAsync(cancellationToken);
+
+                if (!queue.HasDue(time.GetUtcNow()))
+                    await Task.Delay(pause, time, cancellationToken);
+            }
+
+            return true;
+        }
+        catch (IOException exception)
+        {
+            logger.LogWarning("The stream stopped taking data and will be opened again: {Message}", exception.Message);
+
+            await CloseAsync(cancellationToken);
+
+            return false;
+        }
+    }
+
+    private async Task<Stream> OutputAsync(string segmentRun, CancellationToken cancellationToken)
+    {
+        if (process is { HasExited: false } && run == segmentRun)
+            return process.StandardInput.BaseStream;
+
+        await CloseAsync(cancellationToken);
+
+        string[] arguments =
+        [
+            .. AppConsts.FfmpegQuietArguments,
+            .. AppConsts.PublishInputArguments,
+            .. AppConsts.PublishOutputArguments,
+            ingestUrl
+        ];
+
+        var start = new ProcessStartInfo
+        {
+            FileName = capture.FfmpegPath,
+            UseShellExecute = false,
+            RedirectStandardInput = true
+        };
+
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+
+        process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
+        run = segmentRun;
+
+        logger.LogInformation("The stream was opened.");
+
+        return process.StandardInput.BaseStream;
+    }
+
+    private async Task CloseAsync(CancellationToken cancellationToken)
+    {
+        if (process is null)
+            return;
+
+        if (!process.HasExited)
+        {
+            process.StandardInput.Close();
+
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            waiting.CancelAfter(AppConsts.FfmpegExitTimeout);
+
+            try
+            {
+                await process.WaitForExitAsync(waiting.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                process.Kill(true);
+            }
+        }
+
+        process.Dispose();
+        process = null;
+    }
+}

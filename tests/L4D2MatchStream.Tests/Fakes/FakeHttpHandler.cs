@@ -1,0 +1,41 @@
+using System.Net;
+using System.Text;
+
+namespace L4D2MatchStream.Tests.Fakes;
+
+public class FakeHttpHandler : HttpMessageHandler
+{
+    private readonly Queue<HttpResponseMessage> answers = new();
+
+    public List<SentRequest> Requests { get; } = [];
+
+    public void Answer(HttpStatusCode status, string json)
+    {
+        var response = new HttpResponseMessage(status)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+
+        answers.Enqueue(response);
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+
+        var sent = new SentRequest
+        {
+            Method = request.Method,
+            Url = request.RequestUri!.ToString(),
+            Authorization = request.Headers.Authorization?.ToString(),
+            Body = body
+        };
+
+        Requests.Add(sent);
+
+        if (answers.Count == 0)
+            throw new HttpRequestException("No connection.");
+
+        return answers.Dequeue();
+    }
+}

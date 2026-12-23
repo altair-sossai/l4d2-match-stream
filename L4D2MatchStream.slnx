@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/L4D2MatchStream/L4D2MatchStream.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/L4D2MatchStream.Tests/L4D2MatchStream.Tests.csproj" />
+  </Folder>
+</Solution>

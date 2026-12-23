@@ -1,0 +1,16 @@
+namespace L4D2MatchStream;
+
+public static partial class AppConsts
+{
+    public const string SettingsSection = "Stream";
+    public const string SettingsFileKey = "SettingsFile";
+    public const string ServerLivePath = "api/v1/servers/";
+
+    public const string ServerPlaceholder = "{server}";
+    public const string CampaignPlaceholder = "{campaign}";
+    public const string DatePlaceholder = "{date}";
+    public const string TitleDateFormat = "yyyy-MM-dd HH:mm";
+
+    public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);
+}
