@@ -1,0 +1,35 @@
+"Phrases"
+{
+    "Tag"
+    {
+        "pt"    "[{green}Transmissão{default}]"
+    }
+    "Usage"
+    {
+        "pt"    "Use {olive}!cam <jogador ou personagem>{default} para escolher quem a transmissão mostra, ou {olive}!cam auto{default} para ela escolher."
+    }
+    "RequestsOff"
+    {
+        "pt"    "A escolha de quem a transmissão mostra está desligada."
+    }
+    "NoStream"
+    {
+        "pt"    "A transmissão não está neste servidor agora."
+    }
+    "NotFound"
+    {
+        "pt"    "{olive}{1}{default} não é um jogador que a transmissão possa mostrar agora."
+    }
+    "Wait"
+    {
+        "pt"    "Espere {olive}{1}{default} segundos para escolher de novo."
+    }
+    "Requested"
+    {
+        "pt"    "{olive}{1}{default} pediu para a transmissão mostrar {olive}{2}{default} por {3} segundos. A transmissão tem atraso, então demora um pouco para aparecer lá."
+    }
+    "Automatic"
+    {
+        "pt"    "{olive}{1}{default} deixou a transmissão escolher quem mostra de novo."
+    }
+}
