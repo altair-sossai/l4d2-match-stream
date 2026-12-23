@@ -1,0 +1,25 @@
+services:
+  rtmp:
+    image: bluenviron/mediamtx:latest
+    ports:
+      - "1936:1935"
+
+  hub:
+    image: busybox:latest
+    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    volumes:
+      - ./hub:/www:ro
+
+  stream:
+    build: ../..
+    image: l4d2-match-stream:test
+    depends_on:
+      - rtmp
+      - hub
+    environment:
+      STREAM_STEAM: "0"
+      STREAM_GPU: "0"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./appsettings.json:/etc/match-stream/appsettings.json:ro
+      - ./stand-in-game.py:/opt/stand-in/game.py:ro

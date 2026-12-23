@@ -1,0 +1,6 @@
+{
+  "server": { "publicId": "servidor-test", "name": "Container test", "address": "127.0.0.1:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 0 },
+  "survivors": [],
+  "infected": [],
+  "spectators": []
+}
