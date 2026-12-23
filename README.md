@@ -1,0 +1,217 @@
+# L4D2 Match Stream
+
+🌐 **English** | [Português](README.pt.md) | [Español](README.es.md)
+
+[![Build and publish](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/build.yml/badge.svg)](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/build.yml)
+[![Plugins](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml/badge.svg)](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml)
+
+> [!WARNING]
+> **Experimental.** This project is still being built. It has not broadcast a real match yet, parts of it were never tested (see [What was verified](#what-was-verified)), and settings, file names and the way it is installed will change in the next days. Do not rely on it yet.
+
+Broadcasts the matches of a Left 4 Dead 2 server to YouTube from inside the game, with no person operating it. A program watches the server, opens the game when a match starts, joins as a spectator, captures the screen and sends it to YouTube **at least one minute late**, so the broadcast cannot be used to see where the other team is.
+
+## Contents
+
+- [How it works](#how-it-works)
+- [What is in this repository](#what-is-in-this-repository)
+- [What you need](#what-you-need)
+- [The container image](#the-container-image)
+- [Installing](#installing)
+- [Settings](#settings)
+- [The plugin](#the-plugin)
+- [Development](#development)
+- [What was verified](#what-was-verified)
+- [License](#license)
+
+## How it works
+
+```
+L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(delayed video)──► YouTube
+                                              │
+                                              ▼
+                                     Left 4 Dead 2 (spectator)
+                                              ▲
+                                              │ which player to watch
+                              game server + l4d2_stream_camera plugin
+```
+
+1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) for the live state of one game server (`GET /api/v1/servers/{publicId}`).
+2. When the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
+3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person. Players can ask for a player with `!cam`. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
+4. `ffmpeg` captures the screen and the sound into short pieces on disk.
+5. Each piece waits for the delay (one minute by default) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
+6. When the match ends, the game is closed.
+
+One container broadcasts one game server. Two servers need two containers and two Steam accounts. They can share one YouTube channel: YouTube allows several broadcasts at the same time on a channel (10 at most, and 3 for each stream key), so each container creates its own broadcast and uses its own stream key, named by `Stream:Broadcast:YouTube:StreamTitle`. Give each container a different value, or both would send their video with the same key. Two broadcasts at the same time on one channel were not tested yet.
+
+## What is in this repository
+
+| Folder | What it has |
+| --- | --- |
+| `src/L4D2MatchStream` | The program (.NET 11 worker). |
+| `tests/L4D2MatchStream.Tests` | Unit tests. |
+| `tests/container` | Manual test of the container image with a stand-in in place of the game. |
+| `plugins` | The SourceMod plugin `l4d2_stream_camera`, its translations and sample settings. |
+| `deploy` | Container entry point, settings of the image and the Docker Compose file. |
+| `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
+
+## What you need
+
+| What | Why |
+| --- | --- |
+| A Steam account for each game server that is broadcast, used only for this | It is the spectator that the viewers watch. Each one must own Left 4 Dead 2, which is a paid game. |
+| A YouTube channel with live streaming turned on | One channel is enough for all the servers. |
+| A Google Cloud project with **YouTube Data API v3** and an OAuth client | The program creates and closes the broadcasts through it. |
+| A Linux machine with an NVIDIA video card that stays on while there are matches | It runs one container for each game server. |
+| [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) with the live server module, and SourceMod on the game servers | The program learns from the hub when a match is on, and the plugins run on the game server. |
+
+## The container image
+
+The image is built by GitHub Actions and published on the GitHub Container Registry:
+
+```bash
+docker pull ghcr.io/altair-sossai/l4d2-match-stream:latest
+```
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The last commit of `main` that passed the tests. |
+| `sha-<commit>` | One commit of `main`. |
+| `<version>` | A released version, from a `v<version>` tag. |
+
+The image has the program, `ffmpeg`, a virtual screen, the sound server and the Steam installer of Ubuntu. It has **no game and no Steam account**: Steam downloads itself and Left 4 Dead 2 into the volume of the container the first time, with the account you sign in. The image answers the license question of the Steam installer, so by using it you accept the [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/).
+
+## Installing
+
+### 1. The machine
+
+- A computer with an NVIDIA video card (the encoder used is NVENC).
+- Ubuntu Server 24.04, the NVIDIA driver, Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- The 32-bit libraries of the NVIDIA driver (`libnvidia-gl-<version>:i386`): the game is a 32-bit program.
+
+### 2. The plugin, on each game server
+
+1. Copy the content of `plugins/left4dead2` over the `left4dead2` folder of the game server.
+2. Add `exec stream_camera.cfg` at the end of `cfg/server.cfg`.
+3. On L4D2 PlayStats Hub, open the game server in the administration and fill **Broadcast account** with the SteamID64 of the account that broadcasts. The game server needs the `l4d2_broadcast_accounts` plugin of the hub, which reads it.
+4. Match modes unload every plugin that is not in their list. Add `sm plugins load optional/l4d2_broadcast_accounts.smx` and `sm plugins load l4d2_stream_camera.smx` to the plugin list of each match mode that is broadcast (`cfg/cfgogl/<mode>/shared_plugins.cfg` or `confogl_plugins.cfg`), or the camera stops when the match mode loads.
+
+### 3. YouTube
+
+1. The channel needs live streaming turned on (YouTube takes up to 24 hours to allow the first one).
+2. In the Google Cloud console, create a project and enable **YouTube Data API v3**.
+3. Configure the OAuth consent screen and publish it (**In production**). In test mode the access expires after 7 days.
+4. Create an OAuth client and get a refresh token for the channel with the scope `https://www.googleapis.com/auth/youtube`.
+
+### 4. The container
+
+```bash
+cd deploy
+cp server.env.example servidor-1.env
+# fill servidor-1.env
+docker compose up -d servidor-1
+```
+
+The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in the `.env` file, open an SSH tunnel to port 6081 of the machine and open `http://localhost:6081/vnc.html`. Accept the Steam installer, wait for the download, sign in to Steam with the broadcast account, keep "Remember me" marked, install Left 4 Dead 2 and open the game once to choose the video options. The sign-in and the game stay in the volume of the container. Afterwards, remove `VNC_PASSWORD`.
+
+## Settings
+
+Every setting can be given as an environment variable, with `__` between the levels (`Stream__Hub__Url`), or in the JSON file passed with `--SettingsFile`.
+
+| Setting | Default | What it is |
+| --- | --- | --- |
+| `Stream:Hub:Url` | | Address of the hub. |
+| `Stream:Hub:ServerPublicId` | | Public identifier of the game server in the hub. |
+| `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub. |
+| `Stream:Match:MinimumPlayers` | `6` | Human players, survivors plus infected, for a match to count. |
+| `Stream:Match:StartAfter` | `00:00:30` | Time with enough players before the broadcast starts. |
+| `Stream:Match:StopAfter` | `00:05:00` | Time without enough players before the broadcast ends. |
+| `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}` and `{consolePort}` are replaced. |
+| `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
+| `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
+| `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server. |
+| `Stream:Game:StartTimeout` | `00:03:00` | Time the game has to join the server the first time. |
+| `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
+| `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |
+| `Stream:Capture:InputArguments` | | `ffmpeg` arguments of the screen and sound inputs. |
+| `Stream:Capture:EncoderArguments` | | `ffmpeg` arguments of the encoders. The interval between key frames must be `SegmentSeconds`. |
+| `Stream:Capture:SegmentSeconds` | `2` | Length of each piece. |
+| `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
+| `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API. `Rtmp` sends to `RtmpUrl`. |
+| `Stream:Broadcast:Delay` | `00:01:00` | How late the viewers see the match. |
+| `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Title of the broadcast. |
+| `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Access to the channel. |
+| `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Name of the stream key of this container on the channel. The program finds the key with this name or creates it. Each container that shares a channel needs its own. |
+| `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` or `Private`. |
+| `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
+
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` renders without the video card) and `STREAM_STEAM` (`0` does not start Steam).
+
+## The plugin
+
+`l4d2_stream_camera` only acts on the broadcast account chosen for the game server on L4D2 PlayStats Hub, which it learns from the `l4d2_broadcast_accounts` plugin of the hub, and only after Steam confirms the account. The hub plugins leave that account out of the queue, of the live server page and of the spectators that wait for a place.
+
+| ConVar | Default | What it is |
+| --- | --- | --- |
+| `stream_camera_enabled` | `1` | `0` turns the plugin off. |
+| `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Time the camera stays on one player. |
+| `stream_camera_third_person_chance` | `30` | Chance, from 0 to 100, of third person. |
+| `stream_camera_infected_chance` | `30` | Chance, from 0 to 100, of showing an infected player. |
+| `stream_camera_requests` | `1` | Lets the players use `!cam`. |
+| `stream_camera_request_seconds` | `60` | Time the camera stays on the player asked. |
+| `stream_camera_request_cooldown` | `30` | Time a player waits to ask again. |
+| `stream_camera_caster` | `1` | Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load. |
+
+Players write `!cam rochelle`, `!cam <part of a name>` or `!cam auto` in the chat.
+
+The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
+
+Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler.
+
+## Development
+
+```bash
+dotnet build
+dotnet test
+```
+
+To test the image without the game, with a stand-in window, a file in place of the hub and a local RTMP server in place of YouTube:
+
+```bash
+cd tests/container
+docker compose up --build
+# watch it: ffplay rtmp://localhost:1936/live/servidor-test
+# end the match: cp fixtures/empty.json hub/api/v1/servers/servidor-test
+```
+
+The picture has the time it was captured written on it, to compare with the clock.
+
+### Pipelines
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation or the plugin | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
+| **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugin with SourceMod 1.12.0.7260 and fails when the committed `.smx` is not the result of the committed source. |
+
+The image always goes to the GitHub Container Registry, with the token of the workflow. It also goes to Docker Hub, as `<user>/l4d2-match-stream`, when the repository has the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (an access token of that account with permission to write).
+
+## What was verified
+
+| Part | State |
+| --- | --- |
+| Match detection, session states, delay queue, YouTube requests | Unit tests. |
+| Plugin: spectator, camera switching, `!cam` | Tested on a local game server with bots. |
+| Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in LAN mode, with test builds that skip the Steam confirmation. Addons loading afterwards was **not tested**. |
+| Game controlled through the console port | Tested on Windows. |
+| Capture, delay of one minute, end of the match, game or capture that stops | Tested on Windows against a local RTMP server. |
+| Container image: screen, sound, capture, delay | Tested with a stand-in in place of the game. |
+| Two broadcasts at the same time on one YouTube channel | **Not tested.** |
+| Steam client inside the container | Installs and reaches the sign-in screen, without the video card. Signing in was **not tested**. |
+| The game inside the container | **Not tested.** |
+| NVENC inside the container | Tested on Docker Desktop (WSL 2). |
+| Game drawn by the video card inside the container (VirtualGL) | **Not tested.** |
+| YouTube API against the real service | **Not tested.** |
+
+## License
+
+The program is under the [MIT license](LICENSE). The plugin is under the [GPL-3.0](plugins/LICENSE), as SourceMod requires.
