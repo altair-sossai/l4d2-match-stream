@@ -36,14 +36,14 @@ L4D2 PlayStats Hub ──(há uma partida?)──► L4D2 Match Stream ──(v�
                             servidor de jogo + plugin l4d2_stream_camera
 ```
 
-1. O programa pede ao [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) o estado ao vivo de um servidor de jogo (`GET /api/v1/servers/{publicId}`).
-2. Quando o servidor tem jogadores humanos suficientes por tempo suficiente, o programa inicia o jogo com uma conta Steam usada só para transmitir e conecta ao servidor.
+1. O programa pergunta ao [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), com a chave de transmissão de um servidor de jogo, como esse servidor é transmitido (`GET /api/broadcast/settings`), e depois pede o estado ao vivo do servidor (`GET /api/v1/servers/{publicId}`).
+2. Quando a transmissão está ligada e o servidor tem jogadores humanos suficientes por tempo suficiente, o programa inicia o jogo com uma conta Steam usada só para transmitir e conecta ao servidor.
 3. No servidor de jogo, o plugin `l4d2_stream_camera` move essa conta para os espectadores e alterna a câmera dela entre os jogadores, em primeira e terceira pessoa. Os jogadores podem pedir um jogador com `!cam`. Quando um modo de partida com o sistema de casters está carregado (o ZoneMod e os outros), o plugin também registra a conta como caster, como o `!cast` faz, e a reconecta uma vez, para que os addons da transmissão (um HUD, por exemplo) carreguem e o `!kickspecs` a deixe no servidor.
 4. O `ffmpeg` captura a tela e o som em pedaços curtos no disco.
-5. Cada pedaço espera o atraso (um minuto por padrão) e então é enviado ao YouTube. A transmissão no YouTube é criada quando a partida começa e encerrada quando o último pedaço é enviado.
+5. Cada pedaço espera o atraso definido no hub (um minuto no mínimo) e então é enviado ao YouTube. A transmissão no YouTube é criada quando a partida começa e encerrada quando o último pedaço é enviado.
 6. Quando a partida termina, o jogo é fechado.
 
-Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois contêineres e duas contas Steam. Eles podem compartilhar um canal do YouTube: o YouTube permite várias transmissões ao mesmo tempo em um canal (10 no máximo, e 3 para cada chave de transmissão), então cada contêiner cria a própria transmissão e usa a própria chave de transmissão, com o nome dado por `Stream:Broadcast:YouTube:StreamTitle`. Dê a cada contêiner um valor diferente, ou os dois enviariam o vídeo com a mesma chave. Duas transmissões ao mesmo tempo em um canal ainda não foram testadas.
+Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois contêineres e duas contas Steam. Eles podem compartilhar um canal do YouTube: o YouTube permite várias transmissões ao mesmo tempo em um canal (10 no máximo, e 3 para cada chave de stream), então cada contêiner cria a própria transmissão e usa a própria chave de stream, que tem como nome o identificador público do servidor de jogo dele. Duas transmissões ao mesmo tempo em um canal ainda não foram testadas.
 
 ## O que há neste repositório
 
@@ -65,7 +65,7 @@ Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois co
 | Um canal do YouTube com a transmissão ao vivo ativada | Um canal basta para todos os servidores. |
 | Um projeto do Google Cloud com a **YouTube Data API v3** e um cliente OAuth | O programa cria e encerra as transmissões por ela. |
 | Uma máquina Linux com uma placa de vídeo NVIDIA que fica ligada enquanto há partidas | Ela roda um contêiner para cada servidor de jogo. |
-| [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) com o módulo Servidor ao vivo, e o SourceMod nos servidores de jogo | O programa fica sabendo pelo hub quando há uma partida, e os plugins rodam no servidor de jogo. |
+| [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) com o módulo Servidor ao vivo, e o SourceMod nos servidores de jogo | O programa fica sabendo pelo hub como cada servidor é transmitido e quando há uma partida, e recebe dele o acesso ao YouTube. Os plugins rodam no servidor de jogo. |
 
 ## A imagem do contêiner
 
@@ -97,12 +97,12 @@ A imagem tem o programa, o `ffmpeg`, uma tela virtual, o servidor de som e o ins
 
 1. Copie o conteúdo de `plugins/left4dead2` sobre a pasta `left4dead2` do servidor de jogo.
 2. Adicione `exec stream_camera.cfg` no fim de `cfg/server.cfg`.
-3. No L4D2 PlayStats Hub, abra o servidor de jogo na administração e preencha **Conta de transmissão** com o SteamID64 da conta que transmite. O servidor de jogo precisa do plugin `l4d2_broadcast_accounts` do hub, que lê essa conta.
+3. No L4D2 PlayStats Hub, abra o servidor de jogo na administração e, na aba **Transmissão**, preencha **Conta de transmissão** com o SteamID64 da conta que transmite. O servidor de jogo precisa do plugin `l4d2_broadcast_accounts` do hub, que lê essa conta.
 4. Os modos de partida descarregam todo plugin que não está na lista deles. Adicione `sm plugins load optional/l4d2_broadcast_accounts.smx` e `sm plugins load l4d2_stream_camera.smx` à lista de plugins de cada modo de partida transmitido (`cfg/cfgogl/<mode>/shared_plugins.cfg` ou `confogl_plugins.cfg`), ou a câmera para quando o modo de partida carrega.
 
 ### 3. YouTube
 
-O programa cria e encerra as transmissões pela YouTube Data API v3, em nome do canal. Para isso ele precisa de três valores: o **client ID** e o **client secret** de um cliente OAuth de um projeto do Google Cloud, e um **refresh token** do canal. Eles são criados uma vez e servem a todos os contêineres que transmitem para o canal.
+O programa cria e encerra as transmissões pela YouTube Data API v3, em nome do canal. Para isso ele precisa de três valores: o **client ID** e o **client secret** de um cliente OAuth de um projeto do Google Cloud, e um **refresh token** do canal. Eles são criados uma vez, digitados no hub (passo 3.6) e servem a todos os servidores de jogo transmitidos para o canal.
 
 **Não custa nada.** O projeto não precisa de conta de faturamento (não vincule uma), a YouTube Data API v3 não tem plano pago, e as telas de OAuth são gratuitas. Cada projeto tem 10.000 unidades de cota por dia e cada requisição do programa custa 1; quando a cota de um dia acaba, a API recusa as requisições até a meia-noite do fuso do Pacífico, e nada é cobrado.
 
@@ -174,17 +174,18 @@ Clique em **Criar** e em seguida em **Fazer o download do JSON**, na hora: o Goo
    curl -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
    ```
 
-**3.6 Onde cada valor vai.** No arquivo `.env` de cada contêiner do passo 4:
+**3.6 Onde cada valor vai.** No L4D2 PlayStats Hub, em **Administração > Configurações > Transmissões**, digite os três valores: `client_id`, `client_secret` e `refresh_token`. Nenhum deles vai em arquivo da máquina que transmite.
 
-| Valor | Configuração |
-| --- | --- |
-| `client_id` | `Stream__Broadcast__YouTube__ClientId` |
-| `client_secret` | `Stream__Broadcast__YouTube__ClientSecret` |
-| `refresh_token` | `Stream__Broadcast__YouTube__RefreshToken` |
-
-Com `Stream__Broadcast__Kind=YouTube`. Para tirar o acesso, remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections) da conta Google, com o canal escolhido.
+O hub guarda o client secret e o refresh token criptografados, nunca mais os mostra, e entrega ao programa só um token de acesso, que vale por pouco tempo. O refresh token nunca chega à máquina que transmite. Para tirar o acesso, remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections) da conta Google, com o canal escolhido.
 
 ### 4. O contêiner
+
+No L4D2 PlayStats Hub, abra o servidor de jogo na administração:
+
+1. Na aba **Transmissão**, ligue a transmissão e escolha como o servidor é transmitido (veja [Configurações](#configurações)).
+2. Na aba **Chave de transmissão**, gere a **chave de transmissão** do servidor. Ela tem a forma `<server public id>:<secret>` e é o que diz ao hub qual servidor de jogo o contêiner transmite.
+
+Depois, na máquina:
 
 ```bash
 cd deploy
@@ -192,6 +193,16 @@ cp server.env.example servidor-1.env
 # preencha o servidor-1.env
 docker compose up -d servidor-1
 ```
+
+O arquivo `.env` de um contêiner tem só isto:
+
+| Variável | Valor |
+| --- | --- |
+| `TZ` | Fuso horário da máquina, como `America/Sao_Paulo`. |
+| `VNC_PASSWORD` | Só enquanto a Steam precisa de uma pessoa, como descrito abaixo. |
+| `Stream__Hub__Url` | Endereço do hub, como `https://example.com`. |
+| `Stream__Hub__Key` | A chave de transmissão do servidor de jogo, `<server public id>:<secret>`. Guarde em segredo: com ela, qualquer um pode pedir ao hub o acesso ao canal. |
+| `Stream__Broadcast__Kind` | `YouTube`. |
 
 Na primeira vez, a Steam precisa de uma pessoa: defina `VNC_PASSWORD` (até 8 caracteres) no arquivo `.env`, abra um túnel SSH para a porta 6081 da máquina e abra `http://localhost:6081/vnc.html`. Aceite o instalador da Steam, espere o download, entre na Steam com a conta de transmissão e deixe "Remember me" marcado. A Steam inicia escondida: `docker compose exec servidor-1 steam steam://open/main` mostra a janela dela e `docker compose exec servidor-1 steam steam://install/550` abre a instalação do Left 4 Dead 2. A Steam instala o Steam Linux Runtime 1.0 junto com o jogo, e o contêiner precisa dos dois. O login e o jogo ficam no volume do contêiner. Depois, remova `VNC_PASSWORD`.
 
@@ -220,17 +231,34 @@ Este repositório é público, então o runner nunca pode rodar o código de um 
 
 ## Configurações
 
-Toda configuração pode ser passada como variável de ambiente, com `__` entre os níveis (`Stream__Hub__Url`), ou no arquivo JSON passado com `--SettingsFile`.
+### No hub
+
+Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba **Transmissão** do servidor de jogo, na administração. O programa lê isso com a chave de transmissão quando inicia e uma vez por minuto, então uma mudança não pede reinício. Uma transmissão que já está no ar fica com o atraso, o título e a privacidade com que começou.
+
+| Configuração | O que é |
+| --- | --- |
+| Transmissão ligada ou desligada | Desligada, nenhuma partida do servidor é transmitida. Desligada durante uma transmissão, ela termina como quando os jogadores saem. |
+| Título | Título da transmissão. `{campaign}`, `{score}` (do jogo no ar, depois que o primeiro mapa termina), `{server}` e `{date}` são trocados. O título acompanha o jogo durante a transmissão, com o mesmo atraso do vídeo. |
+| Privacidade | `Public`, `Unlisted` ou `Private`. |
+| Mínimo de jogadores | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. |
+| Segundos para começar | Tempo com jogadores suficientes antes de a transmissão começar. |
+| Segundos para parar | Tempo sem jogadores suficientes antes de a transmissão terminar. |
+| Atraso | Com quanto atraso o público vê a partida. O programa sempre o mantém entre 1 e 15 minutos. |
+| Conta de transmissão | SteamID64 da conta que transmite, que os plugins do servidor de jogo leem. |
+
+O acesso ao YouTube se define em **Administração > Configurações > Transmissões** (passo 3.6 de [Instalação](#instalação)), e a chave de transmissão de cada servidor de jogo é gerada na aba **Chave de transmissão** dele e vai em `Stream__Hub__Key`.
+
+### Na máquina
+
+Toda configuração abaixo pode ser passada como variável de ambiente, com `__` entre os níveis (`Stream__Hub__Url`), ou no arquivo JSON passado com `--SettingsFile`. A imagem já traz as do jogo e as da captura.
 
 | Configuração | Padrão | O que é |
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Endereço do hub. |
-| `Stream:Hub:ServerPublicId` | | Identificador público do servidor de jogo no hub. |
-| `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub. |
+| `Stream:Hub:Key` | | Chave de transmissão do servidor de jogo, gerada no hub. Ela diz ao hub qual servidor é transmitido e só é enviada para ler as configurações da transmissão e para pedir o acesso ao YouTube. |
+| `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub sobre o estado ao vivo do servidor. |
+| `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras das configurações da transmissão no hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das partidas do servidor, de onde saem o título e a descrição da transmissão. |
-| `Stream:Match:MinimumPlayers` | `6` | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. |
-| `Stream:Match:StartAfter` | `00:00:30` | Tempo com jogadores suficientes antes de a transmissão começar. |
-| `Stream:Match:StopAfter` | `00:05:00` | Tempo sem jogadores suficientes antes de a transmissão terminar. |
 | `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}` e `{consolePort}` são substituídos. |
 | `Stream:Game:ProcessName` | | Nome do processo do jogo, para saber que ele está aberto e para fechá-lo. |
 | `Stream:Game:ConsolePort` | `27999` | Porta do console do jogo (`-netconport`). |
@@ -242,12 +270,7 @@ Toda configuração pode ser passada como variável de ambiente, com `__` entre 
 | `Stream:Capture:EncoderArguments` | | Argumentos do `ffmpeg` dos codificadores. O intervalo entre quadros-chave precisa ser `SegmentSeconds`. |
 | `Stream:Capture:SegmentSeconds` | `2` | Duração de cada pedaço. |
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
-| `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API. `Rtmp` envia para `RtmpUrl`. |
-| `Stream:Broadcast:Delay` | `00:01:00` | Com quanto atraso o público vê a partida. O atraso definido para o servidor no hub, quando existe, é usado no lugar. Fica sempre entre 1 e 15 minutos. |
-| `Stream:Broadcast:Title` | `{campaign} {score} \| {server}` | Título da transmissão. `{campaign}`, `{score}` (do jogo no ar, depois que o primeiro mapa termina), `{server}` e `{date}` são trocados. O título acompanha o jogo durante a transmissão, com o mesmo atraso do vídeo. |
-| `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Acesso ao canal. |
-| `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Nome da chave de transmissão deste contêiner no canal. O programa encontra a chave com esse nome ou a cria. Cada contêiner que compartilha um canal precisa da sua. |
-| `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` ou `Private`. |
+| `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API, com a chave de stream do canal que tem como nome o identificador público do servidor de jogo, que o programa encontra ou cria. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
 
 O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa) e `STREAM_STEAM` (`0` não inicia a Steam).
@@ -305,6 +328,7 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | Parte | Situação |
 | --- | --- |
 | Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube | Testes unitários. |
+| Configurações da transmissão e acesso ao YouTube lidos do hub com a chave de transmissão | Testes unitários. As configurações foram lidas de um hub real com uma chave de transmissão gerada, e no contêiner de um site substituto, onde desligar a transmissão a encerrou e ligar iniciou outra. O acesso ao YouTube pelo hub **não foi testado** contra o Google. |
 | Plugin: espectador, troca de câmera, `!cam` | Testado em um servidor de jogo local com bots. |
 | Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local no ZoneMod, com uma conta de transmissão real que entrou a partir do contêiner. O carregamento dos addons depois disso **não foi testado**. |
 | Jogo controlado pela porta do console | Testado no Windows. |

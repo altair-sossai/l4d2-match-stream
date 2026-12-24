@@ -1,4 +1,5 @@
 using L4D2MatchStream.Broadcasts;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Hub.Models;
@@ -18,6 +19,7 @@ public class BroadcastJournalTests
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Delay = TimeSpan.FromMinutes(2);
+    private static readonly BroadcastPlan Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, 120);
 
     private static readonly Broadcast Broadcast = new()
     {
@@ -35,7 +37,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         MapEnds(7, Servers.Campaign);
 
@@ -54,7 +56,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         MapEnds(7, Servers.Campaign);
 
@@ -65,13 +67,26 @@ public class BroadcastJournalTests
     }
 
     [TestMethod]
+    public async Task TheMatchesReadAreTheOnesOfTheServerOfThePlan()
+    {
+        var journal = Journal();
+
+        journal.Open(live.Server, Plan, Delay);
+
+        await FollowAsync(journal, Minute);
+        await journal.CloseAsync(Broadcast, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { Plans.Server, Plans.Server }, hub.MatchesAsked);
+    }
+
+    [TestMethod]
     public async Task AGameThatEndedBeforeTheBroadcastStaysOut()
     {
         var journal = Journal();
 
         hub.Matches.Add(Games.Of(6, Servers.Campaign, 812, 640, time.GetUtcNow() - Minute));
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         await FollowAsync(journal, TimeSpan.FromMinutes(10));
 
@@ -83,7 +98,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         var next = new ServerLive
         {
@@ -106,7 +121,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         MapEnds(7, Servers.Campaign);
 
@@ -128,7 +143,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         MapEnds(7, Servers.Campaign);
 
@@ -146,7 +161,7 @@ public class BroadcastJournalTests
     {
         var journal = Journal();
 
-        journal.Open(live.Server, Delay);
+        journal.Open(live.Server, Plan, Delay);
 
         MapEnds(7, Servers.Campaign);
 
@@ -177,11 +192,10 @@ public class BroadcastJournalTests
         var hubSettings = new HubSettings
         {
             Url = "https://stats.example.com",
-            ServerPublicId = "competitive-1",
             MatchesInterval = Minute
         };
 
-        var writer = new BroadcastWriter(new BroadcastSettings(), hubSettings);
+        var writer = new BroadcastWriter(hubSettings);
 
         return new BroadcastJournal(hub, broadcasts, writer, hubSettings, time, NullLogger<BroadcastJournal>.Instance);
     }

@@ -1,11 +1,14 @@
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
+using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Tests.Fakes;
 
 public class FakeBroadcastService : IBroadcastService
 {
     public const string IngestUrl = "rtmp://ingest.example/live/key";
+
+    public List<BroadcastPlan> Started { get; } = [];
 
     public List<string> Titles { get; } = [];
 
@@ -19,8 +22,9 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool TimesOut { get; set; }
 
-    public Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+    public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
+        Started.Add(plan);
         Titles.Add(description.Title);
 
         if (TimesOut)

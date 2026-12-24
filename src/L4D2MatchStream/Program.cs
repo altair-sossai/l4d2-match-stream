@@ -25,7 +25,6 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 section.Bind(settings);
 
 builder.Services.AddSingleton(settings.Hub);
-builder.Services.AddSingleton(settings.Match);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);

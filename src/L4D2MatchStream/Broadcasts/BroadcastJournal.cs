@@ -16,6 +16,7 @@ public class BroadcastJournal(
     private readonly Dictionary<int, MatchDetails> matches = [];
     private readonly Queue<ScheduledDescription> scheduled = new();
     private ServerSummary? server;
+    private BroadcastPlan? plan;
     private BroadcastDescription? written;
     private BroadcastDescription? wanted;
     private BroadcastDescription? sent;
@@ -24,18 +25,19 @@ public class BroadcastJournal(
     private DateTimeOffset nextSend;
     private TimeSpan delay;
 
-    public BroadcastDescription Open(ServerSummary playing, TimeSpan viewersDelay)
+    public BroadcastDescription Open(ServerSummary playing, BroadcastPlan current, TimeSpan viewersDelay)
     {
         matches.Clear();
         scheduled.Clear();
 
         server = playing;
+        plan = current;
         delay = viewersDelay;
         startedAt = time.GetLocalNow();
         nextRead = startedAt + hubSettings.MatchesInterval;
         nextSend = startedAt;
 
-        var description = writer.Write(playing, startedAt, []);
+        var description = writer.Write(current, playing, startedAt, []);
 
         written = description;
         wanted = description;
@@ -46,7 +48,7 @@ public class BroadcastJournal(
 
     public async Task FollowAsync(Broadcast broadcast, ServerLive? live, CancellationToken cancellationToken)
     {
-        if (server is null)
+        if (server is null || plan is null)
             return;
 
         var now = time.GetUtcNow();
@@ -56,12 +58,12 @@ public class BroadcastJournal(
 
         if (now >= nextRead)
         {
-            await ReadMatchesAsync(cancellationToken);
+            await ReadMatchesAsync(plan.Server, cancellationToken);
 
             nextRead = now + hubSettings.MatchesInterval;
         }
 
-        var description = writer.Write(server, startedAt, Newest());
+        var description = writer.Write(plan, server, startedAt, Newest());
 
         if (description != written)
         {
@@ -94,23 +96,23 @@ public class BroadcastJournal(
 
     public async Task CloseAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
-        if (server is null)
+        if (server is null || plan is null)
             return;
 
-        await ReadMatchesAsync(cancellationToken);
+        await ReadMatchesAsync(plan.Server, cancellationToken);
 
         scheduled.Clear();
 
-        wanted = writer.Write(server, startedAt, Newest());
+        wanted = writer.Write(plan, server, startedAt, Newest());
         server = null;
 
         if (wanted != sent)
             await SendAsync(broadcast, cancellationToken);
     }
 
-    private async Task ReadMatchesAsync(CancellationToken cancellationToken)
+    private async Task ReadMatchesAsync(string publicId, CancellationToken cancellationToken)
     {
-        var summaries = await hub.MatchesAsync(cancellationToken);
+        var summaries = await hub.MatchesAsync(publicId, cancellationToken);
 
         if (summaries is null)
             return;

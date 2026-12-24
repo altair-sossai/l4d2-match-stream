@@ -1,4 +1,5 @@
 using System.Net;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Settings;
@@ -10,6 +11,13 @@ namespace L4D2MatchStream.Tests.Hub;
 [TestClass]
 public class HubClientTests
 {
+    private const string Server = "competitive-1";
+    private const string Key = "competitive-1:secret-1";
+
+    private const string Plan = """
+        { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Unlisted", "minimumPlayers": 4, "startAfterSeconds": 45, "stopAfterSeconds": 240, "delayInSeconds": 120 }
+        """;
+
     private const string Live = """
         {
           "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 3 },
@@ -60,7 +68,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, Live);
 
-        var live = await Client().LiveAsync(CancellationToken.None);
+        var live = await Client().LiveAsync(Server, CancellationToken.None);
 
         Assert.IsNotNull(live);
         Assert.AreEqual("Competitive 1", live.Server.Name);
@@ -76,22 +84,103 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.NotFound, """{ "status": 404 }""");
 
-        var live = await Client().LiveAsync(CancellationToken.None);
+        var live = await Client().LiveAsync(Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
 
     [TestMethod]
-    public async Task TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne()
+    public async Task ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole()
+    {
+        handler.Answer(HttpStatusCode.OK, Plan);
+
+        var plan = await Client().PlanAsync(CancellationToken.None);
+        var request = handler.Requests.Single();
+
+        Assert.IsNotNull(plan);
+        Assert.AreEqual(Server, plan.Server);
+        Assert.IsTrue(plan.Enabled);
+        Assert.AreEqual("{campaign} {score} | {server}", plan.Title);
+        Assert.AreEqual(BroadcastPrivacy.Unlisted, plan.Privacy);
+        Assert.AreEqual(4, plan.MinimumPlayers);
+        Assert.AreEqual(45, plan.StartAfterSeconds);
+        Assert.AreEqual(240, plan.StopAfterSeconds);
+        Assert.AreEqual(120, plan.DelayInSeconds);
+        Assert.AreEqual(HttpMethod.Get, request.Method);
+        Assert.AreEqual("https://stats.example.com/api/broadcast/settings", request.Url);
+        Assert.AreEqual(Key, request.Authorization);
+    }
+
+    [TestMethod]
+    public async Task AKeyTheSiteRefusesIsNoPlan()
+    {
+        handler.Answer(HttpStatusCode.Unauthorized, """{ "error": "The key is not valid." }""");
+
+        var plan = await Client().PlanAsync(CancellationToken.None);
+
+        Assert.IsNull(plan);
+    }
+
+    [TestMethod]
+    public async Task APlanWithoutAllItsFieldsIsNoPlan()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "server": "competitive-1", "enabled": true }""");
+
+        var plan = await Client().PlanAsync(CancellationToken.None);
+
+        Assert.IsNull(plan);
+    }
+
+    [TestMethod]
+    public async Task ASiteThatCannotBeReachedIsNoPlan()
+    {
+        var plan = await Client().PlanAsync(CancellationToken.None);
+
+        Assert.IsNull(plan);
+    }
+
+    [TestMethod]
+    public async Task TheAccessToYouTubeIsAskedWithTheKey()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "accessToken": "token-1", "expiresInSeconds": 3599 }""");
+
+        var token = await Client().YouTubeTokenAsync(CancellationToken.None);
+        var request = handler.Requests.Single();
+
+        Assert.IsNotNull(token);
+        Assert.AreEqual("token-1", token.AccessToken);
+        Assert.AreEqual(HttpMethod.Post, request.Method);
+        Assert.AreEqual("https://stats.example.com/api/broadcast/youtube-token", request.Url);
+        Assert.AreEqual(Key, request.Authorization);
+        Assert.AreEqual(string.Empty, request.Body);
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.Unauthorized)]
+    [DataRow(HttpStatusCode.Conflict)]
+    [DataRow(HttpStatusCode.BadGateway)]
+    public async Task ASiteThatRefusesGivesNoAccessToYouTube(HttpStatusCode status)
+    {
+        handler.Answer(status, """{ "error": "The YouTube keys are not saved." }""");
+
+        var token = await Client().YouTubeTokenAsync(CancellationToken.None);
+
+        Assert.IsNull(token);
+    }
+
+    [TestMethod]
+    public async Task WhatAnyoneCanReadIsAskedWithoutTheKey()
     {
         handler.Answer(HttpStatusCode.OK, Live);
-        handler.Answer(HttpStatusCode.OK, """{ "server": { "name": "Competitive 1", "state": "Online" }, "broadcast": { "delayInSeconds": 120 } }""");
+        handler.Answer(HttpStatusCode.OK, Page);
+        handler.Answer(HttpStatusCode.OK, Match);
 
-        var without = await Client().LiveAsync(CancellationToken.None);
-        var with = await Client().LiveAsync(CancellationToken.None);
+        await Client().LiveAsync(Server, CancellationToken.None);
+        await Client().MatchesAsync(Server, CancellationToken.None);
+        await Client().MatchAsync(1532, CancellationToken.None);
 
-        Assert.IsNull(without?.Broadcast);
-        Assert.AreEqual(120, with?.Broadcast?.DelayInSeconds);
+        Assert.HasCount(3, handler.Requests);
+        Assert.IsTrue(handler.Requests.All(request => request.Authorization is null));
     }
 
     [TestMethod]
@@ -99,7 +188,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, Page);
 
-        var matches = await Client().MatchesAsync(CancellationToken.None);
+        var matches = await Client().MatchesAsync(Server, CancellationToken.None);
 
         Assert.IsNotNull(matches);
         Assert.HasCount(2, matches);
@@ -126,7 +215,7 @@ public class HubClientTests
     [TestMethod]
     public async Task ASiteThatCannotBeReachedHasNoMatches()
     {
-        var matches = await Client().MatchesAsync(CancellationToken.None);
+        var matches = await Client().MatchesAsync(Server, CancellationToken.None);
         var match = await Client().MatchAsync(1532, CancellationToken.None);
 
         Assert.IsNull(matches);
@@ -136,7 +225,7 @@ public class HubClientTests
     [TestMethod]
     public async Task ASiteThatCannotBeReachedIsNoServer()
     {
-        var live = await Client().LiveAsync(CancellationToken.None);
+        var live = await Client().LiveAsync(Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
@@ -146,7 +235,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, "<html></html>");
 
-        var live = await Client().LiveAsync(CancellationToken.None);
+        var live = await Client().LiveAsync(Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
@@ -155,7 +244,7 @@ public class HubClientTests
     {
         var settings = new HubSettings
         {
-            ServerPublicId = "competitive-1"
+            Key = Key
         };
 
         var http = new HttpClient(handler)

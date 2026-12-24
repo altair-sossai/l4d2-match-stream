@@ -5,6 +5,9 @@ public static partial class AppConsts
     public const string SettingsSection = "Stream";
     public const string SettingsVariablePrefix = SettingsSection + "__";
     public const string SettingsFileKey = "SettingsFile";
+    public const string BroadcastPlanPath = "api/broadcast/settings";
+    public const string YouTubeTokenPath = "api/broadcast/youtube-token";
+    public const string KeyHeader = "Authorization";
     public const string ServerLivePath = "api/v1/servers/";
     public const string MatchesPath = "api/v1/matches";
     public const string MatchesOfServerQuery = "?server=";

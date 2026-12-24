@@ -5,21 +5,51 @@ namespace L4D2MatchStream.Tests.Fakes;
 
 public class FakeHubClient : IHubClient
 {
+    public BroadcastPlan? Plan { get; set; }
+
+    public YouTubeToken? Token { get; set; }
+
     public ServerLive? Live { get; set; }
 
     public List<MatchDetails> Matches { get; } = [];
 
     public bool IsOffline { get; set; }
 
+    public int PlanReads { get; private set; }
+
+    public int TokenReads { get; private set; }
+
+    public List<string> LiveAsked { get; } = [];
+
+    public List<string> MatchesAsked { get; } = [];
+
     public int MatchReads { get; private set; }
 
-    public Task<ServerLive?> LiveAsync(CancellationToken cancellationToken)
+    public Task<BroadcastPlan?> PlanAsync(CancellationToken cancellationToken)
     {
+        PlanReads++;
+
+        return Task.FromResult(Plan);
+    }
+
+    public Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellationToken)
+    {
+        TokenReads++;
+
+        return Task.FromResult(Token);
+    }
+
+    public Task<ServerLive?> LiveAsync(string server, CancellationToken cancellationToken)
+    {
+        LiveAsked.Add(server);
+
         return Task.FromResult(Live);
     }
 
-    public Task<IReadOnlyList<MatchSummary>?> MatchesAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<MatchSummary>?> MatchesAsync(string server, CancellationToken cancellationToken)
     {
+        MatchesAsked.Add(server);
+
         if (IsOffline)
             return Task.FromResult<IReadOnlyList<MatchSummary>?>(null);
 

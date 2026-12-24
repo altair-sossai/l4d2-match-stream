@@ -23,11 +23,14 @@ public class FakeHttpHandler : HttpMessageHandler
     {
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
 
+        // The key of the site is not a scheme and a value, so the header is read as it was written.
+        var hasAuthorization = request.Headers.NonValidated.TryGetValues(AppConsts.KeyHeader, out var authorization);
+
         var sent = new SentRequest
         {
             Method = request.Method,
             Url = request.RequestUri!.ToString(),
-            Authorization = request.Headers.Authorization?.ToString(),
+            Authorization = hasAuthorization ? authorization.ToString() : null,
             Body = body
         };
 

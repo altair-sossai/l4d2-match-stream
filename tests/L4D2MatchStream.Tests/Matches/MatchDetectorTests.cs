@@ -1,6 +1,6 @@
 using L4D2MatchStream.Hub.Enums;
+using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Matches;
-using L4D2MatchStream.Settings;
 using L4D2MatchStream.Tests.Fakes;
 
 namespace L4D2MatchStream.Tests.Matches;
@@ -10,37 +10,33 @@ public class MatchDetectorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 23, 20, 0, 0, TimeSpan.Zero);
 
-    private static readonly MatchSettings Settings = new()
-    {
-        MinimumPlayers = 6,
-        StartAfter = TimeSpan.FromSeconds(30),
-        StopAfter = TimeSpan.FromMinutes(5)
-    };
+    private static readonly BroadcastPlan Plan = Plans.Detecting(true, 6, 30, 300);
+    private static readonly BroadcastPlan TurnedOff = Plans.Detecting(false, 6, 30, 300);
 
     [TestMethod]
     public void AServerWithEnoughPlayersIsAMatchAfterTheWait()
     {
-        var detector = new MatchDetector(Settings);
+        var detector = new MatchDetector();
         var live = Servers.Live(8, 0, ServerState.Online);
 
-        detector.Observe(live, Start);
+        detector.Observe(Plan, live, Start);
         Assert.IsFalse(detector.IsActive);
 
-        detector.Observe(live, Start.AddSeconds(29));
+        detector.Observe(Plan, live, Start.AddSeconds(29));
         Assert.IsFalse(detector.IsActive);
 
-        detector.Observe(live, Start.AddSeconds(30));
+        detector.Observe(Plan, live, Start.AddSeconds(30));
         Assert.IsTrue(detector.IsActive);
     }
 
     [TestMethod]
     public void PlayersWhoLeaveBeforeTheWaitAreNotAMatch()
     {
-        var detector = new MatchDetector(Settings);
+        var detector = new MatchDetector();
 
-        detector.Observe(Servers.Live(8, 0, ServerState.Online), Start);
-        detector.Observe(Servers.Live(2, 0, ServerState.Online), Start.AddSeconds(20));
-        detector.Observe(Servers.Live(8, 0, ServerState.Online), Start.AddSeconds(40));
+        detector.Observe(Plan, Servers.Live(8, 0, ServerState.Online), Start);
+        detector.Observe(Plan, Servers.Live(2, 0, ServerState.Online), Start.AddSeconds(20));
+        detector.Observe(Plan, Servers.Live(8, 0, ServerState.Online), Start.AddSeconds(40));
 
         Assert.IsFalse(detector.IsActive);
     }
@@ -48,11 +44,11 @@ public class MatchDetectorTests
     [TestMethod]
     public void BotsDoNotCountAsPlayers()
     {
-        var detector = new MatchDetector(Settings);
+        var detector = new MatchDetector();
         var live = Servers.Live(5, 3, ServerState.Online);
 
-        detector.Observe(live, Start);
-        detector.Observe(live, Start.AddMinutes(1));
+        detector.Observe(Plan, live, Start);
+        detector.Observe(Plan, live, Start.AddMinutes(1));
 
         Assert.IsFalse(detector.IsActive);
     }
@@ -60,11 +56,11 @@ public class MatchDetectorTests
     [TestMethod]
     public void AnOfflineServerHasNoMatch()
     {
-        var detector = new MatchDetector(Settings);
+        var detector = new MatchDetector();
         var live = Servers.Live(8, 0, ServerState.Offline);
 
-        detector.Observe(live, Start);
-        detector.Observe(live, Start.AddMinutes(1));
+        detector.Observe(Plan, live, Start);
+        detector.Observe(Plan, live, Start.AddMinutes(1));
 
         Assert.IsFalse(detector.IsActive);
     }
@@ -74,9 +70,9 @@ public class MatchDetectorTests
     {
         var detector = ActiveDetector();
 
-        detector.Observe(Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(10));
-        detector.Observe(Servers.Live(8, 0, ServerState.Online), Start.AddMinutes(14));
-        detector.Observe(Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(16));
+        detector.Observe(Plan, Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(10));
+        detector.Observe(Plan, Servers.Live(8, 0, ServerState.Online), Start.AddMinutes(14));
+        detector.Observe(Plan, Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(16));
 
         Assert.IsTrue(detector.IsActive);
     }
@@ -86,8 +82,8 @@ public class MatchDetectorTests
     {
         var detector = ActiveDetector();
 
-        detector.Observe(Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(10));
-        detector.Observe(Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(15));
+        detector.Observe(Plan, Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(10));
+        detector.Observe(Plan, Servers.Live(3, 0, ServerState.Online), Start.AddMinutes(15));
 
         Assert.IsFalse(detector.IsActive);
     }
@@ -97,20 +93,90 @@ public class MatchDetectorTests
     {
         var detector = ActiveDetector();
 
-        detector.Observe(null, Start.AddMinutes(10));
+        detector.Observe(Plan, null, Start.AddMinutes(10));
         Assert.IsTrue(detector.IsActive);
 
-        detector.Observe(null, Start.AddMinutes(15));
+        detector.Observe(Plan, null, Start.AddMinutes(15));
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
+    public void ABroadcastTurnedOffOnTheSiteHasNoMatch()
+    {
+        var detector = new MatchDetector();
+        var live = Servers.Live(8, 0, ServerState.Online);
+
+        detector.Observe(TurnedOff, live, Start);
+        detector.Observe(TurnedOff, live, Start.AddMinutes(1));
+
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
+    public void AMatchEndsAfterTheWaitWhenTheBroadcastIsTurnedOffOnTheSite()
+    {
+        var detector = ActiveDetector();
+        var live = Servers.Live(8, 0, ServerState.Online);
+
+        detector.Observe(TurnedOff, live, Start.AddMinutes(10));
+        Assert.IsTrue(detector.IsActive);
+
+        detector.Observe(TurnedOff, live, Start.AddMinutes(15));
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
+    public void WithoutAPlanThereIsNoMatch()
+    {
+        var detector = new MatchDetector();
+        var live = Servers.Live(8, 0, ServerState.Online);
+
+        detector.Observe(null, live, Start);
+        detector.Observe(null, live, Start.AddMinutes(1));
+
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
+    public void AMatchEndsAtOnceWhenThereIsNoPlanAnymore()
+    {
+        var detector = ActiveDetector();
+
+        detector.Observe(null, Servers.Live(8, 0, ServerState.Online), Start.AddMinutes(10));
+
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
+    public void ThePlayersNeededAndTheWaitsAreTheOnesOfThePlan()
+    {
+        var detector = new MatchDetector();
+        var plan = Plans.Detecting(true, 2, 5, 10);
+        var playing = Servers.Live(2, 0, ServerState.Online);
+        var alone = Servers.Live(1, 0, ServerState.Online);
+
+        detector.Observe(plan, playing, Start);
+        detector.Observe(plan, playing, Start.AddSeconds(4));
+        Assert.IsFalse(detector.IsActive);
+
+        detector.Observe(plan, playing, Start.AddSeconds(5));
+        Assert.IsTrue(detector.IsActive);
+
+        detector.Observe(plan, alone, Start.AddSeconds(20));
+        detector.Observe(plan, alone, Start.AddSeconds(29));
+        Assert.IsTrue(detector.IsActive);
+
+        detector.Observe(plan, alone, Start.AddSeconds(30));
         Assert.IsFalse(detector.IsActive);
     }
 
     private static MatchDetector ActiveDetector()
     {
-        var detector = new MatchDetector(Settings);
+        var detector = new MatchDetector();
         var live = Servers.Live(8, 0, ServerState.Online);
 
-        detector.Observe(live, Start);
-        detector.Observe(live, Start.AddSeconds(30));
+        detector.Observe(Plan, live, Start);
+        detector.Observe(Plan, live, Start.AddSeconds(30));
 
         return detector;
     }

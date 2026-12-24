@@ -1,0 +1,1 @@
+{ "server": "servidor-test", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 4, "startAfterSeconds": 5, "stopAfterSeconds": 20, "delayInSeconds": 60 }

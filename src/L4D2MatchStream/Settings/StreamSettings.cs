@@ -4,8 +4,6 @@ public class StreamSettings
 {
     public HubSettings Hub { get; init; } = new();
 
-    public MatchSettings Match { get; init; } = new();
-
     public GameSettings Game { get; init; } = new();
 
     public CaptureSettings Capture { get; init; } = new();

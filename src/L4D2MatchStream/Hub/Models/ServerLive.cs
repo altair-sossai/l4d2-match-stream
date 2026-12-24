@@ -4,8 +4,6 @@ public class ServerLive
 {
     public required ServerSummary Server { get; init; }
 
-    public LiveBroadcast? Broadcast { get; init; }
-
     public IReadOnlyList<LivePlayer> Survivors { get; init; } = [];
 
     public IReadOnlyList<LivePlayer> Infected { get; init; } = [];

@@ -5,25 +5,25 @@ using L4D2MatchStream.Settings;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class BroadcastWriter(BroadcastSettings broadcastSettings, HubSettings hubSettings)
+public class BroadcastWriter(HubSettings hubSettings)
 {
-    public BroadcastDescription Write(ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
+    public BroadcastDescription Write(BroadcastPlan plan, ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
     {
         return new BroadcastDescription
         {
-            Title = Title(server, startedAt, matches),
-            Text = Text(server, matches)
+            Title = Title(plan, server, startedAt, matches),
+            Text = Text(plan, server, matches)
         };
     }
 
-    private string Title(ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
+    private static string Title(BroadcastPlan plan, ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
     {
         var newest = matches.FirstOrDefault();
         var isOnAir = newest is not null && string.Equals(newest.Campaign, server.Campaign, StringComparison.OrdinalIgnoreCase);
         var score = newest is not null && isOnAir ? newest.Score() : string.Empty;
         var date = startedAt.ToString(AppConsts.TitleDateFormat, CultureInfo.InvariantCulture);
 
-        var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server.Name);
+        var withServer = plan.Title.Replace(AppConsts.ServerPlaceholder, server.Name);
         var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server.Campaign);
         var withScore = withCampaign.Replace(AppConsts.ScorePlaceholder, score);
         var withDate = withScore.Replace(AppConsts.DatePlaceholder, date);
@@ -36,10 +36,10 @@ public class BroadcastWriter(BroadcastSettings broadcastSettings, HubSettings hu
         return title.Length > AppConsts.TitleMaxLength ? title[..AppConsts.TitleMaxLength] : title;
     }
 
-    private string Text(ServerSummary server, IReadOnlyList<MatchDetails> matches)
+    private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<MatchDetails> matches)
     {
         var site = hubSettings.Url.TrimEnd(AppConsts.UrlSeparator);
-        var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + hubSettings.ServerPublicId;
+        var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + plan.Server;
         var blocks = matches.Select(match => Block(match, site)).ToList();
         var lines = matches.Select(match => Line(match, site)).ToList();
 

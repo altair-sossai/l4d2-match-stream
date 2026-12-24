@@ -1,3 +1,4 @@
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Sessions.Enums;
 using L4D2MatchStream.Tests.Fakes;
 
@@ -126,32 +127,134 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
-    public async Task TheBroadcastIsAsLateAsTheSettingsSayWhenTheSiteHasNoDelay()
+    public async Task TheTitleFollowsTheTemplateOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of("{server} - {campaign}", BroadcastPrivacy.Public, 60);
+
+        await scenario.GoLiveAsync();
+
+        var title = scenario.Broadcasts.Titles.Single();
+
+        Assert.AreEqual(Servers.Name + " - " + Servers.Campaign, title);
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60);
+
+        await scenario.GoLiveAsync();
+
+        var started = scenario.Broadcasts.Started.Single();
+
+        Assert.AreEqual(BroadcastPrivacy.Unlisted, started.Privacy);
+        Assert.AreEqual(Plans.Server, started.Server);
+    }
+
+    [TestMethod]
+    [DataRow(60, 60)]
+    [DataRow(300, 300)]
+    [DataRow(5, 60)]
+    [DataRow(100000, 900)]
+    public async Task TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits(int asked, int expected)
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, asked);
+
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(TimeSpan.FromSeconds(expected), scenario.Publisher.Delay);
+    }
+
+    [TestMethod]
+    public async Task NothingStartsWhileTheSiteGivesNoPlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = null;
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(TimeSpan.FromMinutes(1));
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsEmpty(scenario.Game.Starts);
+        Assert.IsEmpty(scenario.Hub.LiveAsked);
+    }
+
+    [TestMethod]
+    public async Task APlanThatArrivesLaterStartsTheMatchThatIsOn()
+    {
+        var scenario = new DirectorScenario();
+        var plan = scenario.Hub.Plan;
+
+        scenario.Hub.Plan = null;
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(Second + Second + Second);
+
+        scenario.Hub.Plan = plan;
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual(4, scenario.Hub.PlanReads);
+        Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task ThePlanIsAskedAgainOnlyAfterItsInterval()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval);
+
+        Assert.AreEqual(1, scenario.Hub.PlanReads);
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual(2, scenario.Hub.PlanReads);
+    }
+
+    [TestMethod]
+    public async Task TheServerAskedAboutIsTheOneOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.RunAsync(Second + Second);
+
+        CollectionAssert.AreEqual(new[] { Plans.Server, Plans.Server }, scenario.Hub.LiveAsked);
+    }
+
+    [TestMethod]
+    public async Task APlanThatCannotBeReadKeepsTheLastOne()
     {
         var scenario = new DirectorScenario();
 
         await scenario.GoLiveAsync();
 
-        Assert.AreEqual(DirectorScenario.Delay, scenario.Publisher.Delay);
+        scenario.Hub.Plan = null;
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval + DirectorScenario.SettingsInterval);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
     }
 
     [TestMethod]
-    [DataRow(300, 300)]
-    [DataRow(5, 60)]
-    [DataRow(100000, 900)]
-    public async Task TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits(int asked, int expected)
+    public async Task ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir()
     {
         var scenario = new DirectorScenario();
 
-        scenario.Hub.Live = Servers.LiveWithDelay(asked);
+        await scenario.GoLiveAsync();
 
-        await scenario.RunAsync(Second);
+        scenario.Hub.Plan = Plans.Detecting(false, 6, 0, 0);
 
-        scenario.Game.IsConnected = true;
+        await scenario.RunAsync(DirectorScenario.SettingsInterval + Second);
 
-        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
-
-        Assert.AreEqual(TimeSpan.FromSeconds(expected), scenario.Publisher.Delay);
+        Assert.AreEqual(SessionState.Draining, scenario.Director.State);
     }
 
     [TestMethod]

@@ -3,19 +3,21 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
-using L4D2MatchStream.Settings;
+using L4D2MatchStream.Hub;
+using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings, TimeProvider time) : IBroadcastService
+public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time) : IBroadcastService
 {
-    public async Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+    public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         var token = await TokenAsync(cancellationToken);
-        var stream = await FindStreamAsync(token, cancellationToken) ?? await CreateStreamAsync(token, cancellationToken);
+        var stream = await FindStreamAsync(token, plan.Server, cancellationToken) ?? await CreateStreamAsync(token, plan.Server, cancellationToken);
         var scheduledAt = time.GetUtcNow();
-        var id = await CreateBroadcastAsync(token, description, scheduledAt, cancellationToken);
+        var id = await CreateBroadcastAsync(token, plan.Privacy, description, scheduledAt, cancellationToken);
         var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
         await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
@@ -63,24 +65,12 @@ public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings
 
     private async Task<string> TokenAsync(CancellationToken cancellationToken)
     {
-        var form = new Dictionary<string, string>
-        {
-            ["client_id"] = settings.YouTube.ClientId,
-            ["client_secret"] = settings.YouTube.ClientSecret,
-            ["refresh_token"] = settings.YouTube.RefreshToken,
-            ["grant_type"] = AppConsts.YouTubeRefreshGrant
-        };
+        var token = await hub.YouTubeTokenAsync(cancellationToken) ?? throw new HttpRequestException("The site gave no access to YouTube.");
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, AppConsts.YouTubeTokenUrl);
-        request.Content = new FormUrlEncodedContent(form);
-
-        var answer = await SendAsync(request, cancellationToken);
-        var token = answer["access_token"] ?? throw new JsonException("YouTube sent no access token.");
-
-        return token.GetValue<string>();
+        return token.AccessToken;
     }
 
-    private async Task<YouTubeStream?> FindStreamAsync(string token, CancellationToken cancellationToken)
+    private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
     {
         var answer = await SendAsync(HttpMethod.Get, AppConsts.YouTubeOwnStreamsUrl, token, null, cancellationToken);
         var items = answer["items"]?.AsArray() ?? [];
@@ -88,16 +78,16 @@ public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings
         return items
             .OfType<JsonNode>()
             .Select(YouTubeStream.From)
-            .FirstOrDefault(stream => stream.Title == settings.YouTube.StreamTitle);
+            .FirstOrDefault(stream => stream.Title == title);
     }
 
-    private async Task<YouTubeStream> CreateStreamAsync(string token, CancellationToken cancellationToken)
+    private async Task<YouTubeStream> CreateStreamAsync(string token, string title, CancellationToken cancellationToken)
     {
         var body = new JsonObject
         {
             ["snippet"] = new JsonObject
             {
-                ["title"] = settings.YouTube.StreamTitle
+                ["title"] = title
             },
             ["cdn"] = new JsonObject
             {
@@ -116,9 +106,9 @@ public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings
         return YouTubeStream.From(answer);
     }
 
-    private async Task<string> CreateBroadcastAsync(string token, BroadcastDescription description, DateTimeOffset scheduledAt, CancellationToken cancellationToken)
+    private async Task<string> CreateBroadcastAsync(string token, BroadcastPrivacy privacy, BroadcastDescription description, DateTimeOffset scheduledAt, CancellationToken cancellationToken)
     {
-        var privacy = settings.YouTube.Privacy.ToString();
+        var status = privacy.ToString();
 
         var body = new JsonObject
         {
@@ -130,7 +120,7 @@ public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings
             },
             ["status"] = new JsonObject
             {
-                ["privacyStatus"] = privacy.ToLowerInvariant(),
+                ["privacyStatus"] = status.ToLowerInvariant(),
                 ["selfDeclaredMadeForKids"] = false
             },
             ["contentDetails"] = new JsonObject
@@ -156,11 +146,6 @@ public class YouTubeBroadcastService(HttpClient http, BroadcastSettings settings
         if (body is not null)
             request.Content = JsonContent.Create(body);
 
-        return await SendAsync(request, cancellationToken);
-    }
-
-    private async Task<JsonNode> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
         using var response = await http.SendAsync(request, cancellationToken);
 
         var text = await response.Content.ReadAsStringAsync(cancellationToken);

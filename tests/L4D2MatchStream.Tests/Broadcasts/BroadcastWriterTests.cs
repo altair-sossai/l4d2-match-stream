@@ -1,4 +1,5 @@
 using L4D2MatchStream.Broadcasts;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Settings;
@@ -13,15 +14,26 @@ public class BroadcastWriterTests
     private const int Played = 60;
 
     private static readonly DateTimeOffset StartedAt = new(2026, 12, 23, 20, 0, 0, TimeSpan.Zero);
+    private static readonly BroadcastPlan Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, 60);
 
     private readonly ServerSummary server = Servers.Live(8, 0, ServerState.Online).Server;
 
     [TestMethod]
     public void TheTitleHasTheCampaignAndTheServerWhileNoMapHasEnded()
     {
-        var description = Writer().Write(server, StartedAt, []);
+        var description = Writer().Write(Plan, server, StartedAt, []);
 
         Assert.AreEqual("Dark Carnival | Competitive 1", description.Title);
+    }
+
+    [TestMethod]
+    public void TheTitleFollowsTheTemplateOfThePlan()
+    {
+        var plan = Plans.Of("{server} {date} - {campaign}", BroadcastPrivacy.Public, 60);
+
+        var description = Writer().Write(plan, server, StartedAt, []);
+
+        Assert.AreEqual("Competitive 1 2026-12-23 20:00 - Dark Carnival", description.Title);
     }
 
     [TestMethod]
@@ -29,7 +41,7 @@ public class BroadcastWriterTests
     {
         var match = Games.Of(7, Servers.Campaign, 812, 640, StartedAt);
 
-        var description = Writer().Write(server, StartedAt, [match]);
+        var description = Writer().Write(Plan, server, StartedAt, [match]);
 
         Assert.AreEqual("Dark Carnival 812 x 640 | Competitive 1", description.Title);
     }
@@ -39,7 +51,7 @@ public class BroadcastWriterTests
     {
         var match = Games.Of(7, OtherCampaign, 812, 640, StartedAt);
 
-        var description = Writer().Write(server, StartedAt, [match]);
+        var description = Writer().Write(Plan, server, StartedAt, [match]);
 
         Assert.AreEqual("Dark Carnival | Competitive 1", description.Title);
     }
@@ -60,7 +72,7 @@ public class BroadcastWriterTests
 
         var match = Games.Of(7, Servers.Campaign, 812, 640, StartedAt);
 
-        var description = Writer().Write(server, StartedAt, [match]);
+        var description = Writer().Write(Plan, server, StartedAt, [match]);
 
         Assert.AreEqual(expected.ReplaceLineEndings("\n"), description.Text);
     }
@@ -85,7 +97,7 @@ public class BroadcastWriterTests
             ]
         };
 
-        var description = Writer().Write(server, StartedAt, [match]);
+        var description = Writer().Write(Plan, server, StartedAt, [match]);
 
         Assert.DoesNotContain("MVP", description.Text);
     }
@@ -99,7 +111,7 @@ public class BroadcastWriterTests
             .Reverse()
             .ToList();
 
-        var description = Writer().Write(server, StartedAt, matches);
+        var description = Writer().Write(Plan, server, StartedAt, matches);
         var detailed = description.Text.Split("MVP: ").Length - 1;
 
         Assert.IsLessThanOrEqualTo(5000, description.Text.Length);
@@ -118,7 +130,7 @@ public class BroadcastWriterTests
             State = ServerState.Online
         };
 
-        var description = Writer().Write(named, StartedAt, []);
+        var description = Writer().Write(Plan, named, StartedAt, []);
 
         Assert.AreEqual(100, description.Title.Length);
         Assert.DoesNotContain("<", description.Title + description.Text);
@@ -129,10 +141,9 @@ public class BroadcastWriterTests
     {
         var hubSettings = new HubSettings
         {
-            Url = "https://stats.example.com/",
-            ServerPublicId = "competitive-1"
+            Url = "https://stats.example.com/"
         };
 
-        return new BroadcastWriter(new BroadcastSettings(), hubSettings);
+        return new BroadcastWriter(hubSettings);
     }
 }

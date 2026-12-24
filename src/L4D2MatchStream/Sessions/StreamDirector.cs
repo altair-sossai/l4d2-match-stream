@@ -22,13 +22,14 @@ public class StreamDirector(
     BroadcastJournal journal,
     HubSettings hubSettings,
     GameSettings gameSettings,
-    BroadcastSettings broadcastSettings,
     TimeProvider time,
     ILogger<StreamDirector> logger)
 {
+    private BroadcastPlan? plan;
     private ServerLive? live;
     private ServerSummary? server;
     private Broadcast? broadcast;
+    private DateTimeOffset nextPlan;
     private DateTimeOffset nextPoll;
     private DateTimeOffset nextCheck;
     private DateTimeOffset nextJoin;
@@ -43,10 +44,18 @@ public class StreamDirector(
     {
         var now = time.GetUtcNow();
 
+        if (now >= nextPlan)
+        {
+            plan = await hub.PlanAsync(cancellationToken) ?? plan;
+
+            // Until the site answers once, it is asked again as often as the live state, not once in each step.
+            nextPlan = now + (plan is null ? hubSettings.PollInterval : hubSettings.SettingsInterval);
+        }
+
         if (now >= nextPoll)
         {
-            live = await hub.LiveAsync(cancellationToken);
-            detector.Observe(live, now);
+            live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+            detector.Observe(plan, live, now);
             nextPoll = now + hubSettings.PollInterval;
         }
 
@@ -117,9 +126,9 @@ public class StreamDirector(
 
         nextCheck = now + gameSettings.CheckInterval;
 
-        if (server is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
+        if (server is not null && plan is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
         {
-            await GoLiveAsync(server, now, cancellationToken);
+            await GoLiveAsync(server, plan, now, cancellationToken);
 
             return;
         }
@@ -136,19 +145,17 @@ public class StreamDirector(
         State = SessionState.Idle;
     }
 
-    private async Task GoLiveAsync(ServerSummary playing, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
         if (broadcast is null)
         {
-            var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;
+            delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
 
-            delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+            var description = journal.Open(playing, current, delay);
 
-            var description = journal.Open(playing, delay);
-
-            broadcast = await broadcasts.StartAsync(description, cancellationToken);
+            broadcast = await broadcasts.StartAsync(current, description, cancellationToken);
 
             logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
         }
