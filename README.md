@@ -88,6 +88,8 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 - A computer with an NVIDIA video card (the encoder used is NVENC).
 - Ubuntu Server 24.04, the NVIDIA driver, Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - The 32-bit libraries of the NVIDIA driver (`libnvidia-gl-<version>:i386`): the game is a 32-bit program.
+- `mode = "legacy"` in `/etc/nvidia-container-runtime/config.toml`. In the default mode the container receives only the 64-bit libraries of the driver, and the game would not be drawn by the video card. For the same reason the Compose file uses `runtime: nvidia`, not `gpus`.
+- Ubuntu 24.04 does not let a program inside a container create user namespaces, which Steam needs. The Compose file turns off the seccomp and AppArmor profiles of Docker for the container and unmasks its system paths (`security_opt`), and Steam then runs under the `steam` AppArmor profile that Ubuntu already has. Nothing has to change on the machine.
 
 ### 2. The plugin, on each game server
 

@@ -88,6 +88,8 @@ La imagen tiene el programa, `ffmpeg`, una pantalla virtual, el servidor de soni
 - Una computadora con una tarjeta de video NVIDIA (el codificador que se usa es NVENC).
 - Ubuntu Server 24.04, el controlador de NVIDIA, Docker y el [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - Las bibliotecas de 32 bits del controlador de NVIDIA (`libnvidia-gl-<version>:i386`): el juego es un programa de 32 bits.
+- `mode = "legacy"` en `/etc/nvidia-container-runtime/config.toml`. En el modo por defecto el contenedor recibe solo las bibliotecas de 64 bits del controlador, y el juego no sería dibujado por la tarjeta de video. Por el mismo motivo el archivo de Compose usa `runtime: nvidia`, y no `gpus`.
+- Ubuntu 24.04 no deja que un programa dentro de un contenedor cree user namespaces, que Steam necesita. El archivo de Compose apaga los perfiles de seccomp y de AppArmor de Docker para el contenedor y libera sus rutas de sistema (`security_opt`), y Steam pasa a ejecutarse bajo el perfil de AppArmor `steam` que Ubuntu ya tiene. No hay que cambiar nada en la máquina.
 
 ### 2. El plugin, en cada servidor de juego
 

@@ -2,15 +2,11 @@ x-stream: &stream
   image: ghcr.io/altair-sossai/l4d2-match-stream:latest
   restart: unless-stopped
   shm_size: 1gb
+  runtime: nvidia
   security_opt:
     - seccomp:unconfined
-  deploy:
-    resources:
-      reservations:
-        devices:
-          - driver: nvidia
-            count: all
-            capabilities: [gpu]
+    - apparmor:unconfined
+    - systempaths=unconfined
 
 services:
   servidor-1:
