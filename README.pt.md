@@ -286,6 +286,8 @@ O `l4d2_stream_camera` só age sobre a conta de transmissão escolhida para o se
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tempo que a câmera fica em um jogador. |
 | `stream_camera_third_person_chance` | `30` | Chance, de 0 a 100, de terceira pessoa. |
 | `stream_camera_infected_chance` | `30` | Chance, de 0 a 100, de mostrar um jogador infectado. |
+| `stream_camera_tank_seconds` | `20` | Tempo que a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador, em segundos. `0` deixa o Tank por conta do sorteio. |
+| `stream_camera_tank_chance` | `50` | Chance, de 0 a 100, de mostrar o Tank, em terceira pessoa, a cada troca de câmera enquanto ele está vivo. |
 | `stream_camera_requests` | `1` | Deixa os jogadores usarem `!cam`. |
 | `stream_camera_request_seconds` | `60` | Tempo que a câmera fica no jogador pedido. |
 | `stream_camera_request_cooldown` | `30` | Tempo que um jogador espera para pedir de novo. |

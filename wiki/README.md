@@ -244,7 +244,7 @@ Outras regras:
 | Título e descrição | Título `{campaign} {score} \| {server}` (até 100 caracteres), reescrito quando o site publica um resultado, com o mesmo atraso do vídeo; descrição com as partidas da noite, o placar, os times e o MVP (até 5000 caracteres). As partidas são lidas do site uma vez por minuto |
 | Ritmo do programa | Um passo (*tick*) por segundo; jogo e captura conferidos a cada 15 s |
 | Jogo | Aberto direto pelo script `stream-game` (Steam Linux Runtime 1.0 + VirtualGL), controlado pela porta de console `27999`. A transmissão só começa quando o mapa termina de carregar (`status` + `getpos`) |
-| Plugin deste repositório | `l4d2_stream_camera` 1.1.0 (425 linhas), compilado com `spcomp64` 1.12.0.7260 |
+| Plugin deste repositório | `l4d2_stream_camera` 1.2.0 (462 linhas), compilado com `spcomp64` 1.12.0.7260 |
 | Plugins vizinhos | `l4d2_broadcast_accounts` 1.2.0, `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site); `l4d2_afk_to_spec` 1.2.0 e ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` (servidor) |
 | Máquina usada | Notebook com placa NVIDIA GTX 1060 (6 GB), Ubuntu Server 24.04, driver NVIDIA 580, NVIDIA Container Toolkit 1.20 em modo `legacy` |
 | Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, sem pedir aprovação desde 2026-12-24; ainda não rodou) |

@@ -286,6 +286,8 @@ El contenedor también lee `VNC_PASSWORD` (enciende la pantalla remota), `STREAM
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tiempo que la cámara se queda en un jugador. |
 | `stream_camera_third_person_chance` | `30` | Probabilidad, de 0 a 100, de tercera persona. |
 | `stream_camera_infected_chance` | `30` | Probabilidad, de 0 a 100, de mostrar a un jugador infectado. |
+| `stream_camera_tank_seconds` | `20` | Tiempo que la cámara se queda en el Tank, en tercera persona, cuando aparece o cambia de jugador, en segundos. `0` deja al Tank al azar. |
+| `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, en cada cambio de cámara mientras está vivo. |
 | `stream_camera_requests` | `1` | Permite que los jugadores usen `!cam`. |
 | `stream_camera_request_seconds` | `60` | Tiempo que la cámara se queda en el jugador pedido. |
 | `stream_camera_request_cooldown` | `30` | Tiempo que un jugador espera para pedir de nuevo. |
