@@ -333,6 +333,13 @@ Action Camera_Command(int client, int args)
 
     if (StrEqual(argument, AUTOMATIC_ARGUMENT, false))
     {
+        if (g_iRequestedUserId == 0)
+        {
+            CReplyToCommand(client, "%t %t", "Tag", "Automatic", requester);
+
+            return Plugin_Handled;
+        }
+
         g_iRequestedUserId = 0;
 
         CPrintToChatAll("%t %t", "Tag", "Automatic", requester);
