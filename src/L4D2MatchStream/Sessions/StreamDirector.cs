@@ -27,7 +27,7 @@ public class StreamDirector(
     ILogger<StreamDirector> logger)
 {
     private BroadcastPlan? plan;
-    private ServerLive? live;
+    private ServerLive? serverLive;
     private ServerSummary? server;
     private Broadcast? broadcast;
     private DateTimeOffset nextPlan;
@@ -58,8 +58,8 @@ public class StreamDirector(
 
         if (now >= nextPoll)
         {
-            live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
-            detector.Observe(plan, live, now);
+            serverLive = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+            detector.Observe(plan, serverLive, now);
             nextPoll = now + hubSettings.PollInterval;
         }
 
@@ -95,11 +95,11 @@ public class StreamDirector(
 
     private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!detector.IsActive || live is null || plan is null || !live.Server.HasAddress())
+        if (!detector.IsActive || serverLive is null || plan is null || !serverLive.Server.HasAddress())
             return;
 
-        server = live.Server;
-        address = live.Server.Address;
+        server = serverLive.Server;
+        address = serverLive.Server.Address;
 
         // The picture is chosen once for the whole broadcast: the game and the capture have to agree on its size.
         video = plan.VideoOr(captureSettings.Video);
@@ -186,15 +186,7 @@ public class StreamDirector(
     {
         if (!detector.IsActive)
         {
-            await encoder.StopAsync(cancellationToken);
-            await game.StopAsync(cancellationToken);
-
-            publisher.Complete();
-
-            deadline = now + delay + AppConsts.DrainGrace;
-            State = SessionState.Draining;
-
-            logger.LogInformation("The match ended. The broadcast goes on until what was captured is sent.");
+            await StartDrainingAsync(now, cancellationToken);
 
             return;
         }
@@ -211,6 +203,27 @@ public class StreamDirector(
             encoder.Start(video);
         }
 
+        await WatchGameAsync(now, cancellationToken);
+
+        if (broadcast is not null)
+            await journal.FollowAsync(broadcast, serverLive, cancellationToken);
+    }
+
+    private async Task StartDrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await encoder.StopAsync(cancellationToken);
+        await game.StopAsync(cancellationToken);
+
+        publisher.Complete();
+
+        deadline = now + delay + AppConsts.DrainGrace;
+        State = SessionState.Draining;
+
+        logger.LogInformation("The match ended. The broadcast goes on until what was captured is sent.");
+    }
+
+    private async Task WatchGameAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var state = await game.StateAsync(cancellationToken);
 
         if (state == GameState.Playing)
@@ -228,9 +241,6 @@ public class StreamDirector(
         }
 
         previousGameState = state;
-
-        if (broadcast is not null)
-            await journal.FollowAsync(broadcast, live, cancellationToken);
     }
 
     private async Task RejoinAsync(CancellationToken cancellationToken)
