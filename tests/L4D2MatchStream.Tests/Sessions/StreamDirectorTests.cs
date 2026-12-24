@@ -114,7 +114,7 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
-    public async Task TheTitleHasTheServerTheCampaignAndTheDate()
+    public async Task TheTitleHasTheCampaignAndTheServer()
     {
         var scenario = new DirectorScenario();
 
@@ -122,7 +122,7 @@ public class StreamDirectorTests
 
         var title = scenario.Broadcasts.Titles.Single();
 
-        Assert.StartsWith(Servers.Name + " - " + Servers.Campaign + " - 2026-12-23 ", title);
+        Assert.AreEqual(Servers.Campaign + " | " + Servers.Name, title);
     }
 
     [TestMethod]
@@ -152,6 +152,26 @@ public class StreamDirectorTests
         await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
 
         Assert.AreEqual(TimeSpan.FromSeconds(expected), scenario.Publisher.Delay);
+    }
+
+    [TestMethod]
+    public async Task TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Hub.Matches.Add(Games.Of(7, Servers.Campaign, 812, 640, scenario.Time.GetUtcNow()));
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second);
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual("Dark Carnival 812 x 640 | Competitive 1", scenario.Broadcasts.Updates.Single().Title);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
     }
 
     [TestMethod]

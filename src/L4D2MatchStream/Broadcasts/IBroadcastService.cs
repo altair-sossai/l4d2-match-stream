@@ -6,5 +6,7 @@ public interface IBroadcastService
 {
     Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken);
 
+    Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken);
+
     Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken);
 }

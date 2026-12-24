@@ -8,7 +8,7 @@ public class BroadcastSettings
 
     public TimeSpan Delay { get; init; } = TimeSpan.FromMinutes(1);
 
-    public string Title { get; init; } = "{server} - {campaign} - {date}";
+    public string Title { get; init; } = "{campaign} {score} | {server}";
 
     public string RtmpUrl { get; init; } = string.Empty;
 

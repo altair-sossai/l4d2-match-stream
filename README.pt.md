@@ -128,6 +128,7 @@ Toda configuração pode ser passada como variável de ambiente, com `__` entre 
 | `Stream:Hub:Url` | | Endereço do hub. |
 | `Stream:Hub:ServerPublicId` | | Identificador público do servidor de jogo no hub. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub. |
+| `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das partidas do servidor, de onde saem o título e a descrição da transmissão. |
 | `Stream:Match:MinimumPlayers` | `6` | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. |
 | `Stream:Match:StartAfter` | `00:00:30` | Tempo com jogadores suficientes antes de a transmissão começar. |
 | `Stream:Match:StopAfter` | `00:05:00` | Tempo sem jogadores suficientes antes de a transmissão terminar. |
@@ -144,7 +145,7 @@ Toda configuração pode ser passada como variável de ambiente, com `__` entre 
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:Delay` | `00:01:00` | Com quanto atraso o público vê a partida. O atraso definido para o servidor no hub, quando existe, é usado no lugar. Fica sempre entre 1 e 15 minutos. |
-| `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Título da transmissão. |
+| `Stream:Broadcast:Title` | `{campaign} {score} \| {server}` | Título da transmissão. `{campaign}`, `{score}` (do jogo no ar, depois que o primeiro mapa termina), `{server}` e `{date}` são trocados. O título acompanha o jogo durante a transmissão, com o mesmo atraso do vídeo. |
 | `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Acesso ao canal. |
 | `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Nome da chave de transmissão deste contêiner no canal. O programa encontra a chave com esse nome ou a cria. Cada contêiner que compartilha um canal precisa da sua. |
 | `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` ou `Private`. |

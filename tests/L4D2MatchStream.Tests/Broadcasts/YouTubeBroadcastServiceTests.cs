@@ -34,7 +34,8 @@ public class YouTubeBroadcastServiceTests
 
     private static readonly BroadcastDescription Description = new()
     {
-        Title = "Competitive 1 - Dark Carnival - 2026-12-23 20:00"
+        Title = "Dark Carnival 812 x 640 | Competitive 1",
+        Text = "Competitive 1\nhttps://stats.example.com/servers/competitive-1"
     };
 
     private readonly FakeHttpHandler handler = new();
@@ -111,6 +112,63 @@ public class YouTubeBroadcastServiceTests
         Assert.IsNull(handler.Requests[0].Authorization);
         Assert.AreEqual("Bearer token-1", handler.Requests[1].Authorization);
         Assert.AreEqual("Bearer token-1", handler.Requests[3].Authorization);
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastIsCreatedWithItsTitleAndItsDescription()
+    {
+        handler.Answer(HttpStatusCode.OK, Token);
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        await Service().StartAsync(Description, CancellationToken.None);
+
+        var snippet = JsonNode.Parse(handler.Requests[2].Body)?["snippet"];
+
+        Assert.AreEqual(Description.Title, snippet?["title"]?.GetValue<string>());
+        Assert.AreEqual(Description.Text, snippet?["description"]?.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task TheTitleAndTheDescriptionAreChangedOnTheBroadcastThatIsOnAir()
+    {
+        handler.Answer(HttpStatusCode.OK, Token);
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Token);
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        var service = Service();
+        var broadcast = await service.StartAsync(Description, CancellationToken.None);
+
+        await service.UpdateAsync(broadcast, Description, CancellationToken.None);
+
+        var update = handler.Requests[5];
+        var body = JsonNode.Parse(update.Body);
+        var snippet = body?["snippet"];
+
+        Assert.AreEqual(HttpMethod.Put, update.Method);
+        Assert.Contains("liveBroadcasts?part=id,snippet", update.Url);
+        Assert.AreEqual("Bearer token-1", update.Authorization);
+        Assert.AreEqual("broadcast-1", body?["id"]?.GetValue<string>());
+        Assert.AreEqual(Description.Title, snippet?["title"]?.GetValue<string>());
+        Assert.AreEqual(Description.Text, snippet?["description"]?.GetValue<string>());
+        Assert.AreEqual("2026-12-23T20:00:00.0000000+00:00", snippet?["scheduledStartTime"]?.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatIsNotOfYouTubeIsNotChanged()
+    {
+        var broadcast = new Broadcast
+        {
+            IngestUrl = "rtmp://ingest.example/live/key"
+        };
+
+        await Service().UpdateAsync(broadcast, Description, CancellationToken.None);
+
+        Assert.IsEmpty(handler.Requests);
     }
 
     [TestMethod]

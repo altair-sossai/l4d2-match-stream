@@ -128,6 +128,7 @@ Every setting can be given as an environment variable, with `__` between the lev
 | `Stream:Hub:Url` | | Address of the hub. |
 | `Stream:Hub:ServerPublicId` | | Public identifier of the game server in the hub. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub. |
+| `Stream:Hub:MatchesInterval` | `00:01:00` | Time between two readings of the matches of the server, which the title and the description of the broadcast are written from. |
 | `Stream:Match:MinimumPlayers` | `6` | Human players, survivors plus infected, for a match to count. |
 | `Stream:Match:StartAfter` | `00:00:30` | Time with enough players before the broadcast starts. |
 | `Stream:Match:StopAfter` | `00:05:00` | Time without enough players before the broadcast ends. |
@@ -144,7 +145,7 @@ Every setting can be given as an environment variable, with `__` between the lev
 | `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API. `Rtmp` sends to `RtmpUrl`. |
 | `Stream:Broadcast:Delay` | `00:01:00` | How late the viewers see the match. The delay set for the server on the hub, when there is one, is used instead. Always kept between 1 and 15 minutes. |
-| `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Title of the broadcast. |
+| `Stream:Broadcast:Title` | `{campaign} {score} \| {server}` | Title of the broadcast. `{campaign}`, `{score}` (of the game on air, once its first map has ended), `{server}` and `{date}` are replaced. The title follows the game during the broadcast, as late as the video. |
 | `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Access to the channel. |
 | `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Name of the stream key of this container on the channel. The program finds the key with this name or creates it. Each container that shares a channel needs its own. |
 | `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` or `Private`. |

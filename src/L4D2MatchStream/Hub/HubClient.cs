@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using L4D2MatchStream.Hub.Models;
@@ -17,16 +18,36 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task<ServerLive?> LiveAsync(CancellationToken cancellationToken)
     {
+        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + settings.ServerPublicId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MatchSummary>?> MatchesAsync(CancellationToken cancellationToken)
+    {
+        var server = Uri.EscapeDataString(settings.ServerPublicId);
+        var page = await GetAsync<MatchPage>(AppConsts.MatchesPath + AppConsts.MatchesOfServerQuery + server, cancellationToken);
+
+        return page?.Items;
+    }
+
+    public async Task<MatchDetails?> MatchAsync(int id, CancellationToken cancellationToken)
+    {
+        var number = id.ToString(CultureInfo.InvariantCulture);
+
+        return await GetAsync<MatchDetails>(AppConsts.MatchesPath + AppConsts.UrlSeparator + number, cancellationToken);
+    }
+
+    private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class
+    {
         try
         {
-            using var response = await http.GetAsync(AppConsts.ServerLivePath + settings.ServerPublicId, cancellationToken);
+            using var response = await http.GetAsync(path, cancellationToken);
 
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (response.IsSuccessStatusCode)
-                return JsonSerializer.Deserialize<ServerLive>(text, Options);
+                return JsonSerializer.Deserialize<T>(text, Options);
 
-            logger.LogWarning("The site answered {Status} for the server {Server}.", response.StatusCode, settings.ServerPublicId);
+            logger.LogWarning("The site answered {Status} for {Path}.", response.StatusCode, path);
         }
         catch (HttpRequestException exception)
         {

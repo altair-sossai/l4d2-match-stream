@@ -1,4 +1,3 @@
-using System.Globalization;
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Capture;
@@ -20,6 +19,7 @@ public class StreamDirector(
     ICaptureEncoder encoder,
     IStreamPublisher publisher,
     IBroadcastService broadcasts,
+    BroadcastJournal journal,
     HubSettings hubSettings,
     GameSettings gameSettings,
     BroadcastSettings broadcastSettings,
@@ -117,9 +117,9 @@ public class StreamDirector(
 
         nextCheck = now + gameSettings.CheckInterval;
 
-        if (await game.StateAsync(cancellationToken) == GameState.Playing)
+        if (server is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
         {
-            await GoLiveAsync(now, cancellationToken);
+            await GoLiveAsync(server, now, cancellationToken);
 
             return;
         }
@@ -136,13 +136,8 @@ public class StreamDirector(
         State = SessionState.Idle;
     }
 
-    private async Task GoLiveAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task GoLiveAsync(ServerSummary playing, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var description = new BroadcastDescription
-        {
-            Title = Title()
-        };
-
         await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
         if (broadcast is null)
@@ -150,7 +145,12 @@ public class StreamDirector(
             var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;
 
             delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+
+            var description = journal.Open(playing, delay);
+
             broadcast = await broadcasts.StartAsync(description, cancellationToken);
+
+            logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
         }
 
         await publisher.StopAsync(cancellationToken);
@@ -162,8 +162,6 @@ public class StreamDirector(
         nextCheck = now;
         nextJoin = now;
         State = SessionState.Live;
-
-        logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
     }
 
     private async Task LiveAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -211,6 +209,9 @@ public class StreamDirector(
         }
 
         gameState = state;
+
+        if (broadcast is not null)
+            await journal.FollowAsync(broadcast, live, cancellationToken);
     }
 
     private async Task RejoinAsync(CancellationToken cancellationToken)
@@ -230,7 +231,12 @@ public class StreamDirector(
     private async Task DrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!publisher.IsDrained && now < deadline)
+        {
+            if (broadcast is not null)
+                await journal.FollowAsync(broadcast, null, cancellationToken);
+
             return;
+        }
 
         await publisher.StopAsync(cancellationToken);
         await EndBroadcastAsync(cancellationToken);
@@ -244,6 +250,8 @@ public class StreamDirector(
     {
         if (broadcast is null)
             return;
+
+        await journal.CloseAsync(broadcast, cancellationToken);
 
         try
         {
@@ -259,19 +267,5 @@ public class StreamDirector(
         }
 
         broadcast = null;
-    }
-
-    private string Title()
-    {
-        var localNow = time.GetLocalNow();
-        var date = localNow.ToString(AppConsts.TitleDateFormat, CultureInfo.InvariantCulture);
-        var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server?.Name);
-        var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server?.Campaign);
-
-        var withDate = withCampaign.Replace(AppConsts.DatePlaceholder, date);
-        var withoutOpening = withDate.Replace(AppConsts.TitleOpeningBracket, string.Empty);
-        var title = withoutOpening.Replace(AppConsts.TitleClosingBracket, string.Empty);
-
-        return title.Length > AppConsts.TitleMaxLength ? title[..AppConsts.TitleMaxLength] : title;
     }
 }

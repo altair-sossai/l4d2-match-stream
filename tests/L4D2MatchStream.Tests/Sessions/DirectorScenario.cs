@@ -1,3 +1,4 @@
+using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Matches;
 using L4D2MatchStream.Sessions;
@@ -46,8 +47,10 @@ public class DirectorScenario
         };
 
         var detector = new MatchDetector(matchSettings);
+        var writer = new BroadcastWriter(broadcastSettings, hubSettings);
+        var journal = new BroadcastJournal(Hub, Broadcasts, writer, hubSettings, Time, NullLogger<BroadcastJournal>.Instance);
 
-        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, hubSettings, gameSettings, broadcastSettings, Time, NullLogger<StreamDirector>.Instance);
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, broadcastSettings, Time, NullLogger<StreamDirector>.Instance);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));

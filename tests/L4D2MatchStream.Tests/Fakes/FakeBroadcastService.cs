@@ -9,7 +9,11 @@ public class FakeBroadcastService : IBroadcastService
 
     public List<string> Titles { get; } = [];
 
+    public List<BroadcastDescription> Updates { get; } = [];
+
     public int Ended { get; private set; }
+
+    public bool FailsToUpdate { get; set; }
 
     public bool FailsToEnd { get; set; }
 
@@ -29,6 +33,16 @@ public class FakeBroadcastService : IBroadcastService
         };
 
         return Task.FromResult(broadcast);
+    }
+
+    public Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken)
+    {
+        if (FailsToUpdate)
+            throw new HttpRequestException("YouTube answered 403.");
+
+        Updates.Add(description);
+
+        return Task.CompletedTask;
     }
 
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
