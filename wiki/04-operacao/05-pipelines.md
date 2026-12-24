@@ -299,7 +299,7 @@ O caminho depende do que mudou:
 |---|---|---|
 | O programa (`src/`), o `Dockerfile` ou os arquivos de `deploy/docker/` (entrada do contêiner, `stream-game`, `appsettings.json` da imagem) | Build and publish | Imagem nova no GHCR; na máquina, `docker compose pull` e `docker compose up -d` |
 | `deploy/docker-compose.yml` | Build and publish roda, mas o arquivo **não está na imagem** | O deploy por pipeline copia o arquivo para a pasta da instalação. À mão: copiar o arquivo e rodar `up -d` |
-| `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma chave nova precisa ser acrescentada à mão em cada `.env` |
+| `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma variável nova precisa ser acrescentada à mão em cada `.env`. Foi o caso em 2026-12-24: `Stream__Hub__Key` entrou e as variáveis da partida, do título, do atraso e do YouTube saíram, porque passaram para o site |
 | O plugin (`plugins/`) | Plugins | Copiar `plugins/left4dead2` para o servidor de jogo (o artefato do workflow traz a mesma pasta) |
 | Só documentação (`.md`) | Nenhum | — |
 

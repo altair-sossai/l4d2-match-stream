@@ -4,9 +4,9 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o canal existe e já pediu a liberação de transmissões ao vivo, e o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token* do canal) foi configurado de verdade em 2026-12-24, sem custo; o que **ainda não aconteceu** é o programa criar uma transmissão no YouTube com esses valores.
+> **Em uma frase:** o canal existe e já pediu a liberação de transmissões ao vivo, e o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token* do canal) foi configurado de verdade em 2026-12-24, sem custo; desde a mudança desse mesmo dia, os três valores que saem dessa configuração são digitados **no site** (e não mais no `.env`), e o programa recebe do site só um token de acesso de cerca de uma hora; o que **ainda não aconteceu** é o programa criar uma transmissão no YouTube.
 
-Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do que você precisa* e *Instalação → 3. YouTube*, com cada campo e cada valor), [`PRIVACY.pt.md`](../../PRIVACY.pt.md) (a política de privacidade que a tela de consentimento aponta), [`src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), [`src/L4D2MatchStream/AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs), [`src/L4D2MatchStream/Settings/YouTubeSettings.cs`](../../src/L4D2MatchStream/Settings/YouTubeSettings.cs) e [`deploy/server.env.example`](../../deploy/server.env.example).
+Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do que você precisa* e *Instalação → 3. YouTube*, com cada campo e cada valor), [`PRIVACY.pt.md`](../../PRIVACY.pt.md) (a política de privacidade que a tela de consentimento aponta), [`src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), [`src/L4D2MatchStream/AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs), [`src/L4D2MatchStream/Hub/HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (o pedido do token ao site) e [`deploy/server.env.example`](../../deploy/server.env.example). O lado do site está em `l4d2-playstats-hub: docs/manual/administration.pt.md` (seção *Transmissões*).
 
 ## Onde estamos
 
@@ -18,12 +18,14 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | Identidade do canal (banner, foto, descrição, links, país, palavras-chave) | **Feito.** Publicado pelo YouTube Studio; o e-mail de contato ficou vazio de propósito, porque seria público |
 | Projeto no Google Cloud com a YouTube Data API v3 | **Feito** em 2026-12-24. Sem organização e **sem conta de faturamento** |
 | Tela de consentimento OAuth publicada e cliente OAuth | **Feito** em 2026-12-24. App **Em produção**, não verificado (o esperado); cliente do tipo "App para computador" |
-| *Refresh token* do canal no `.env` | **Feito** em 2026-12-24, na segunda tentativa: a primeira autorização saiu do canal pessoal. Os três valores estão no `.env` do contêiner, com permissão `600` |
+| *Refresh token* do canal obtido e conferido | **Feito** em 2026-12-24, na segunda tentativa: a primeira autorização saiu do canal pessoal. Naquele momento os três valores foram gravados no `.env` do contêiner (permissão `600`), que era o destino deles no desenho de então |
+| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Pendente.** O destino mudou no mesmo dia: o código do programa e o do site já esperam os valores no site, mas a mudança ainda não foi publicada no site de produção nem aplicada à máquina. Não há registro de que algum desses passos tenha sido feito |
+| Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Pendente**, pelo mesmo motivo |
 | Política de privacidade no endereço público | **Pendente.** O link aponta para o `PRIVACY.md` da branch `main`, e o arquivo só chega lá no merge |
-| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner continua em modo de espera (`Kind=Rtmp`, `MinimumPlayers=99`) |
+| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina continua em modo de espera, com a imagem e o `.env` de antes da mudança (`Kind=Rtmp`, `MinimumPlayers=99`) |
 | Duas transmissões ao mesmo tempo no mesmo canal | **Não testado** |
 
-⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 11 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. Do passo 12 em diante (o que o **programa** faz com os três valores) a fonte continua sendo o **código**, lido linha a linha e com testes unitários das requisições, e a **documentação do Google**: o programa ainda não fez nenhuma chamada ao YouTube. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
+⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova está **pendente**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**: o programa ainda não fez nenhuma chamada ao YouTube, e o site ainda não trocou o *refresh token* no Google de verdade. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
 
 ### Os conceitos, do zero
 
@@ -33,15 +35,16 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | **Conta de marca** | Um canal com nome próprio, separado do nome da pessoa, que pertence a uma conta Google e pode ter vários administradores | O canal da comunidade, criado sob um Gmail |
 | **YouTube Studio** | O painel de administração do canal | Onde se confere a identidade e as transmissões |
 | **Transmissão** (`liveBroadcast`) | O evento que o público assiste: título, descrição, privacidade, início e fim | Uma por partida, criada pelo programa, que reescreve o título e a descrição enquanto ela está no ar |
-| **Fluxo** (`liveStream`) | O "cano" por onde o vídeo entra no YouTube: um endereço de envio mais uma chave | Um por contêiner, reaproveitado em todas as partidas |
-| **Chave de transmissão** | O segredo que identifica um fluxo. Quem tem a chave envia vídeo para o canal | O programa a recebe da API; ninguém a digita |
+| **Fluxo** (`liveStream`) | O "cano" por onde o vídeo entra no YouTube: um endereço de envio mais uma chave | Um por servidor de jogo, reaproveitado em todas as partidas |
+| **Chave de stream** | O segredo que identifica um fluxo. Quem tem a chave envia vídeo para o canal | O programa a recebe da API; ninguém a digita. (Esta wiki a chamava de "chave de transmissão" até 2026-12-24; hoje esse nome é só da chave do site) |
 | **RTMP** | O protocolo com que o vídeo é enviado ao YouTube | O segundo `ffmpeg` envia os segmentos por ele |
 | **Google Cloud** | A plataforma do Google onde se liga uma API e se criam credenciais | Só para ter um projeto e um cliente OAuth. Nada roda lá |
 | **YouTube Data API v3** | A interface com que programas mexem num canal | Criar, ligar e encerrar transmissões |
 | **OAuth 2.0** | O protocolo pelo qual o dono de uma conta autoriza um programa a agir por ele, sem entregar a senha | Como o programa ganha acesso ao canal |
 | **Escopo** | O "tamanho" da autorização | `https://www.googleapis.com/auth/youtube`: gerenciar a conta do YouTube |
-| ***Access token*** | Um crachá de curta duração que acompanha cada chamada à API | O programa pede um novo no início e no fim de cada transmissão |
-| ***Refresh token*** | Um token de longa duração que serve só para pedir *access tokens* novos | O valor que fica no `.env` |
+| ***Access token*** (token de acesso) | Um crachá de curta duração (cerca de uma hora) que acompanha cada chamada à API | O programa pede um **ao site** antes de criar, renomear e encerrar cada transmissão |
+| ***Refresh token*** | Um token de longa duração que serve só para pedir *access tokens* novos | Fica **no site**, criptografado. É o site que o troca no Google; ele nunca chega à máquina que transmite |
+| **Chave de transmissão** | O segredo com que o programa se apresenta ao site (`Stream__Hub__Key`) | Com ela o programa lê como o servidor é transmitido e pede o token de acesso. Não é do YouTube |
 
 As bases estão em [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md); o código, em [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md).
 
@@ -51,10 +54,10 @@ As bases estão em [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-o
 flowchart LR
     subgraph Canal["Canal do YouTube"]
         B1["Transmissão (liveBroadcast)<br/>título, privacidade, início e fim<br/>uma por partida"]
-        S1["Fluxo (liveStream)<br/>endereço de envio + chave<br/>um por contêiner, reaproveitado"]
+        S1["Fluxo (liveStream)<br/>endereço de envio + chave de stream<br/>um por servidor de jogo, reaproveitado"]
         B1 -- "bind" --- S1
     end
-    C["Contêiner servidor-1"] -- "vídeo por RTMP, com a chave" --> S1
+    C["Contêiner servidor-1"] -- "vídeo por RTMP, com a chave de stream" --> S1
     V["Público"] -- "assiste" --> B1
 ```
 
@@ -127,27 +130,27 @@ Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela 
 
 ## Parte 2 — A API (feito em 2026-12-24)
 
-O programa não usa a tela do YouTube. Ele precisa de três valores para agir em nome do canal:
+O programa não usa a tela do YouTube: ele chama a API, em nome do canal. Para isso existem três valores:
 
 | Valor | De onde vem | O que é |
 |---|---|---|
-| `ClientId` | Do cliente OAuth criado no Google Cloud | A identidade do **programa** |
-| `ClientSecret` | Do mesmo cliente | A senha do programa |
-| `RefreshToken` | Do consentimento dado pelo dono do canal | A prova de que o **canal** autorizou aquele programa |
+| *Client ID* | Do cliente OAuth criado no Google Cloud | A identidade do **aplicativo** diante do Google |
+| *Client secret* | Do mesmo cliente | A senha do aplicativo |
+| *Refresh token* | Do consentimento dado pelo dono do canal | A prova de que o **canal** autorizou aquele aplicativo |
 
-Os três são criados **uma vez** e servem a todos os contêineres que transmitem para o canal.
+Os três são criados **uma vez**, digitados **no site** ([passo 11](#11-onde-cada-valor-vai-no-site)) e servem a todos os servidores de jogo transmitidos para o canal. O programa não fica com nenhum deles: o site os usa para pedir ao Google um token de acesso, e é só esse token que viaja até a máquina.
 
 ```mermaid
 flowchart TD
     A["6. Projeto no Google Cloud<br/>sem organização, sem faturamento"] --> B["7. Ativar a YouTube Data API v3"]
     B --> C["8. Google Auth Platform:<br/>começar, branding, escopo"]
     C --> C2["8. Publicar o app<br/>(Em produção)"]
-    C2 --> D["9. Cliente OAuth (App para computador)<br/>ClientId + ClientSecret, no JSON"]
+    C2 --> D["9. Cliente OAuth (App para computador)<br/>client ID + client secret, no JSON"]
     D --> E["10. Consentimento no navegador,<br/>escolhendo o canal da comunidade"]
     E --> F["Código de autorização"]
     F --> G["Troca do código<br/>por um refresh token"]
     G --> G2["Conferir pela API<br/>que o canal é o certo"]
-    G2 --> H["11. Os três valores no .env"]
+    G2 --> H["11. Os três valores no site<br/>(Configurações > Transmissões)"]
 ```
 
 Esta parte segue a mesma ordem da seção **3. YouTube** do [`README.pt.md`](../../README.pt.md), que traz cada campo e cada valor numa tabela. Aqui a ênfase é o **porquê** de cada passo e o que aconteceu de verdade. Os nomes das telas são os do console em português, em 2026-12-24; o Google os muda com frequência.
@@ -260,8 +263,8 @@ O **cliente OAuth** é a credencial do programa. Em **Clientes > Criar cliente**
 
 Ao criar, o Google entrega dois valores:
 
-- o **ID do cliente** (`ClientId`), que não é segredo sozinho;
-- o **segredo do cliente** (`ClientSecret`), que é.
+- o **ID do cliente** (*client ID*), que não é segredo sozinho;
+- o **segredo do cliente** (*client secret*), que é.
 
 > ⚠️ **Atenção: baixe o JSON na hora.** O Google mostra o segredo do cliente **só no momento da criação**. O botão **Fazer o download do JSON** entrega um arquivo com `client_id` e `client_secret`. Quem perde esse momento precisa criar outro segredo. O cliente foi criado e o JSON foi baixado pelo próprio dono do canal, e o arquivo fica **fora de qualquer repositório**.
 
@@ -287,7 +290,7 @@ sequenceDiagram
     T-->>D: access_token + refresh_token
     D->>Y: GET channels (mine=true), com o access_token
     Y-->>D: o título do canal autorizado
-    Note over D: é o canal da comunidade? Então o refresh_token vai para o .env
+    Note over D: é o canal da comunidade? Então o refresh_token vai para o site (passo 11)
 ```
 
 **Passo A: o endereço de autorização.** Monte este endereço, numa linha só, e abra no navegador:
@@ -337,7 +340,7 @@ A resposta é um JSON neste formato (valores fictícios):
 }
 ```
 
-O valor de `refresh_token` é o que vai para o `.env`. O `access_token` vale por uma hora e serve para o passo E.
+O valor de `refresh_token` é o que vai para o site, no passo 11. O `access_token` vale por uma hora e serve para o passo E.
 
 **Passo E: conferir o canal.** Antes de guardar o token, pergunte à API **de quem ele é**:
 
@@ -347,15 +350,15 @@ curl.exe -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.co
 
 A resposta traz o **título do canal** autorizado. Se não for o da comunidade, volte ao passo A.
 
-**Como foi feito neste projeto.** Os passos A a E não foram digitados à mão, um a um. Foram feitos com um pequeno ajudante pessoal em PowerShell, que **escuta na porta de *loopback*** (por isso, com ele, a página do passo C abre em vez de dar erro) e grava os três valores **direto no `.env` da máquina, por SSH, sem mostrá-los na tela**. Esse ajudante **não está no repositório**. Os comandos `curl` acima, que são os do README, fazem a mesma coisa, com a diferença de que os valores passam pelo seu terminal.
+**Como foi feito neste projeto.** Os passos A a E não foram digitados à mão, um a um. Foram feitos com um pequeno ajudante pessoal em PowerShell, que **escuta na porta de *loopback*** (por isso, com ele, a página do passo C abre em vez de dar erro) e grava os três valores **direto no `.env` da máquina, por SSH, sem mostrá-los na tela**. Esse era o destino no desenho daquele momento; no de hoje, os valores são digitados no site (passo 11), e o que foi gravado no `.env` fica para ser apagado. Esse ajudante **não está no repositório**. Os comandos `curl` acima, que são os do README, fazem a mesma coisa, com a diferença de que os valores passam pelo seu terminal.
 
-**Outra conferência possível.** O pedido que o programa faz no início de cada transmissão (`TokenAsync`, em `YouTubeBroadcastService.cs`) é a troca do *refresh token* por um *access token* novo:
+**Outra conferência possível.** O pedido que o **site** faz ao Google cada vez que o programa lhe pede acesso é a troca do *refresh token* por um *access token* novo. Dá para fazer a mesma troca à mão:
 
 ```powershell
 curl.exe -s https://oauth2.googleapis.com/token -d client_id=<client-id> -d client_secret=<client-secret> -d refresh_token=<refresh-token> -d grant_type=refresh_token
 ```
 
-E a primeira chamada de leitura do programa lista os fluxos do canal, sem mudar nada:
+E a primeira chamada que o programa faz com esse token lista os fluxos do canal, sem mudar nada:
 
 ```powershell
 curl.exe -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.com/youtube/v3/liveStreams?part=id,snippet,cdn,contentDetails&mine=true&maxResults=50"
@@ -363,58 +366,70 @@ curl.exe -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.co
 
 Um JSON com `"items"` (vazio, num canal novo) diz que o token vale, que a API está ativada no projeto e que o canal responde. Estas duas chamadas **não foram registradas** como executadas em 2026-12-24; ficam como roteiro.
 
-> ⚠️ **Atenção.** O *refresh token* com esse escopo equivale à senha do canal para tudo o que a API permite: criar, alterar e apagar vídeos e transmissões. Trate-o como senha. Ele mora só no `.env` da máquina (permissão `600`, fora do git: o `.gitignore` do repositório já ignora `deploy/*.env`). Não cole o valor em conversas, capturas de tela ou documentos.
+> ⚠️ **Atenção.** O *refresh token* com esse escopo equivale à senha do canal para tudo o que a API permite: criar, alterar e apagar vídeos e transmissões. Trate-o como senha. No desenho de hoje ele mora **só no site**, criptografado no banco de dados, e nunca é escrito de volta na página. Enquanto a cópia gravada no `.env` da máquina em 2026-12-24 não for apagada, esse arquivo (permissão `600`, fora do git: o `.gitignore` do repositório já ignora `deploy/*.env`) continua valendo como senha do canal. Não cole o valor em conversas, capturas de tela ou documentos.
 
 **Quando um *refresh token* deixa de valer**, segundo a documentação do Google: a tela de consentimento está em teste (7 dias); o dono do canal removeu o acesso nas configurações da conta; o token ficou seis meses sem uso. Em qualquer desses casos, o conserto é repetir este passo 10.
 
 📚 [Google: OAuth 2.0 para aplicativos de computador](https://developers.google.com/identity/protocols/oauth2/native-app) · [Google: validade dos refresh tokens](https://developers.google.com/identity/protocols/oauth2#expiration)
 
-### 11. Onde cada valor vai no `.env`
+### 11. Onde cada valor vai: no site
 
-No `servidor-1.env` da máquina ([Primeira configuração](02-primeira-configuracao.md)):
+No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Transmissões** e digite os três valores:
 
-```ini
-Stream__Broadcast__Kind=YouTube
-Stream__Broadcast__Delay=00:01:00
-Stream__Broadcast__Title={campaign} {score} | {server}
-Stream__Broadcast__YouTube__ClientId=<client-id>
-Stream__Broadcast__YouTube__ClientSecret=<client-secret>
-Stream__Broadcast__YouTube__RefreshToken=<refresh-token>
-Stream__Broadcast__YouTube__StreamTitle=servidor-1
-Stream__Broadcast__YouTube__Privacy=Public
-```
-
-| Variável | Valor | Observação |
+| Campo | Valor | O que acontece com ele |
 |---|---|---|
-| `Stream__Broadcast__Kind` | `YouTube` | Com `Rtmp`, os campos `YouTube__*` são ignorados |
-| `...YouTube__ClientId` | O ID do cliente OAuth (passo 9) | O mesmo em todos os contêineres |
-| `...YouTube__ClientSecret` | O segredo do cliente (passo 9) | O mesmo em todos os contêineres |
-| `...YouTube__RefreshToken` | O *refresh token* (passo 10) | O mesmo em todos os contêineres que usam o mesmo canal |
-| `...YouTube__StreamTitle` | Um nome por contêiner | **Diferente** em cada contêiner (veja abaixo) |
-| `...YouTube__Privacy` | `Public`, `Unlisted` ou `Private` | Veja [Privacidade](#14-privacidade) |
+| **Client ID** | O ID do cliente OAuth (passo 9) | É salvo como está. Um campo vazio mantém o valor salvo |
+| **Client secret** | O segredo do cliente (passo 9) | É salvo **criptografado**. Nunca é escrito de volta na página: um campo vazio mantém o valor salvo |
+| **Refresh token** | O *refresh token* (passo 10) | Idem: criptografado, nunca escrito de volta |
+| **Remover as chaves do YouTube salvas** | — | Apaga os três valores |
 
-Depois de editar, aplique com `docker compose up -d servidor-1` (o `restart` não relê o `.env`).
+É uma configuração **do site inteiro**, feita uma vez: um canal serve a todos os servidores de jogo. Nenhum dos três vai em arquivo da máquina que transmite.
 
-**Estado em 2026-12-24.** Os três valores (`ClientId`, `ClientSecret`, `RefreshToken`) já estão no `.env` do contêiner, na máquina, e o arquivo tem permissão `600`. Mas o contêiner continua em **modo de espera**: `Stream__Broadcast__Kind=Rtmp` (os campos `YouTube__*` são ignorados) e `Stream__Match__MinimumPlayers=99` (nenhuma partida é detectada). Por isso **o programa ainda não criou nenhuma transmissão**. Para tirar o acesso um dia: remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections), com o canal escolhido, e apague os três valores.
+| Pergunta | Resposta |
+|---|---|
+| Com o que o site criptografa? | Com a **chave de segredos** dele, um arquivo guardado fora da pasta de dados, a mesma que protege a chave da API da Steam. O manual do site explica onde ela fica e avisa: ela não vai no backup, guarde uma cópia à parte |
+| O *client ID* também é criptografado? | Não, e não precisa: sozinho ele não é segredo. No código do site, só o *client secret* e o *refresh token* levam a marca de segredo |
+| O que chega ao programa? | Só o **token de acesso**, que vale cerca de uma hora (passo 12) |
+| E no `.env` do contêiner? | Nada do YouTube. Só `Stream__Broadcast__Kind=YouTube`, que diz "crie a transmissão pela API", e a chave de transmissão, com que o programa pede o token ao site ([Primeira configuração](02-primeira-configuracao.md)) |
+
+> 💡 **Por que no site, e não no `.env`?** Até 2026-12-24 os três valores iam no `.env` de cada contêiner. Mudou por duas razões. A primeira: o dono do projeto prefere configurar pela interface do site, com os valores no banco de dados, como todo o resto da comunidade. A segunda: o *refresh token* é a senha do canal, e a máquina que transmite roda a Steam e o jogo, programas de terceiros, num contêiner com o isolamento afrouxado. Agora ele fica em **um lugar só**, criptografado, e a máquina guarda apenas uma chave que serve para **pedir** um acesso de cerca de uma hora.
+>
+> O preço, dito sem enfeite: o site virou dependência também para o acesso ao YouTube (site fora do ar, nenhuma transmissão é criada, renomeada ou encerrada pelo programa), e quem tiver a **chave de transmissão** de um servidor consegue pedir ao site um acesso ao canal. Ela passou a ser o segredo a proteger na máquina.
+
+**Estado em 2026-12-24.** Este passo, na forma nova, está **pendente**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. O que falta, e que esta wiki não tem como confirmar que foi feito:
+
+1. publicar no site de produção a versão que tem a tela **Transmissões**;
+2. digitar ali os três valores;
+3. apagar as três linhas `Stream__Broadcast__YouTube__*` do `.env` da máquina;
+4. gerar a chave de transmissão do servidor e pôr em `Stream__Hub__Key` ([Primeira configuração](02-primeira-configuracao.md));
+5. atualizar a imagem do contêiner.
+
+Para tirar o acesso um dia: remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections), com o canal escolhido, e use **Remover as chaves do YouTube salvas** no site.
 
 ### 12. O que o programa faz com esses valores
 
-Tudo abaixo está em [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), e os endereços, em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs).
+O programa **não toca** nos três valores. Ele pede ao site um token de acesso e, com ele, chama o YouTube. O pedido ao site está em [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`YouTubeTokenAsync`); o resto, em [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), com os endereços em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs).
 
 ```mermaid
 sequenceDiagram
     participant P as Programa (contêiner)
+    participant S as Site (hub)
     participant T as oauth2.googleapis.com/token
     participant Y as YouTube Data API v3
     participant I as Endereço de envio (RTMP)
+    Note over P,S: ao iniciar e uma vez por minuto
+    P->>S: GET api/broadcast/settings (chave de transmissão)
+    S-->>P: o plano (ligada ou não, título, privacidade, jogadores, tempos, atraso)
     Note over P: a partida começou e o jogo conectou
-    P->>T: POST refresh_token + client_id + client_secret
-    T-->>P: access_token
+    P->>S: POST api/broadcast/youtube-token (chave de transmissão)
+    S->>T: POST refresh_token + client_id + client_secret
+    T-->>S: access_token (cerca de uma hora)
+    S-->>P: accessToken
     P->>Y: GET liveStreams (os fluxos do canal)
     Y-->>P: lista de fluxos
-    alt nenhum fluxo tem o título StreamTitle
-        P->>Y: POST liveStreams (título = StreamTitle, rtmp, reutilizável)
-        Y-->>P: fluxo novo, com endereço e chave
+    alt nenhum fluxo tem como título o identificador do servidor
+        P->>Y: POST liveStreams (título = identificador do servidor, rtmp, reutilizável)
+        Y-->>P: fluxo novo, com endereço e chave de stream
     end
     P->>Y: POST liveBroadcasts (título, descrição, privacidade, início e fim automáticos)
     Y-->>P: identificador da transmissão
@@ -422,25 +437,39 @@ sequenceDiagram
     Note over P: a captura começa. Cada segmento espera o atraso
     P->>I: vídeo, a partir de um minuto depois
     loop quando o título ou a descrição mudam (no máximo a cada 30 s)
-        P->>T: POST refresh_token (um access_token novo)
+        P->>S: POST api/broadcast/youtube-token (um token novo)
         P->>Y: PUT liveBroadcasts (título e descrição novos)
     end
     Note over P: a partida acabou e a fila esvaziou
-    P->>T: POST refresh_token (um access_token novo)
+    P->>S: POST api/broadcast/youtube-token (um token novo)
     P->>Y: POST liveBroadcasts/transition (complete)
 ```
+
+**O pedido do token, de perto.** O programa manda um `POST` sem corpo, com a chave de transmissão no cabeçalho `Authorization`. O site confere a chave, lê os três valores, faz a troca no Google e responde:
+
+| Resposta do site | Quando | O que o programa faz |
+|---|---|---|
+| `200`, com `accessToken` e `expiresInSeconds` | O Google aceitou | Usa o token nas chamadas seguintes |
+| `401`, com `error` (`MissingToken`, `UnknownServer`, `InvalidKey` ou `Disabled`) | A chave de transmissão está vazia, é de um servidor que não existe, não confere (ou foi trocada por uma nova), ou o servidor está desativado no site | Registra `The site answered Unauthorized for ...` e a etapa falha |
+| `409`, com `error: NotConfigured` | Falta algum dos três valores no site | Registra `The site answered Conflict for ...` e a etapa falha |
+| `502`, com `error: Refused` | O Google recusou os valores, respondeu algo que não é um token, ou não respondeu em 15 s | Registra `The site answered BadGateway for ...` e a etapa falha |
+
+"A etapa falha" quer dizer: o serviço do YouTube lança `The site gave no access to YouTube.`, e o laço principal registra `The broadcast step failed and will be tried again.` O motivo que o **Google** deu (um `invalid_grant`, por exemplo) não chega ao programa: fica no log **do site**, na linha `Google refused the YouTube keys saved in the settings: <código> <erro>`.
+
+O programa pede um token **a cada operação** (criar, renomear, encerrar) e não o guarda. Uma partida pode durar mais do que a uma hora de validade, e pedir de novo custa uma chamada ao site, que por sua vez faz uma ao Google. Essa troca não gasta cota da YouTube Data API.
 
 O que o código pede em cada criação:
 
 | Recurso | Campo | Valor | Efeito |
 |---|---|---|---|
+| Fluxo | `snippet.title` | O identificador público do servidor de jogo, que veio no plano | É por esse nome que o programa acha o fluxo na partida seguinte (passo 13) |
 | Fluxo | `cdn.ingestionType` | `rtmp` | O vídeo entra por RTMP |
 | Fluxo | `cdn.frameRate` e `cdn.resolution` | `variable` | O YouTube aceita a resolução e a taxa de quadros que chegarem |
-| Fluxo | `contentDetails.isReusable` | `true` | A mesma chave serve para todas as partidas |
-| Transmissão | `snippet.title` | O título montado com o molde de `Title` (`{campaign}`, `{score}`, `{server}`, `{date}`), com no máximo 100 caracteres e sem `<` nem `>` | O que o público lê |
+| Fluxo | `contentDetails.isReusable` | `true` | A mesma chave de stream serve para todas as partidas |
+| Transmissão | `snippet.title` | O título montado com o molde de **Título da transmissão**, do plano (`{campaign}`, `{score}`, `{server}`, `{date}`), com no máximo 100 caracteres e sem `<` nem `>` | O que o público lê |
 | Transmissão | `snippet.description` | O texto com o servidor, o endereço dele no site e as partidas da noite, com no máximo 5000 caracteres | O que aparece embaixo do vídeo |
 | Transmissão | `snippet.scheduledStartTime` | A hora atual | A transmissão é "agendada para agora" |
-| Transmissão | `status.privacyStatus` | `public`, `unlisted` ou `private` | Vem de `Privacy` |
+| Transmissão | `status.privacyStatus` | `public`, `unlisted` ou `private` | Vem de **Quem pode assistir à transmissão**, do plano |
 | Transmissão | `status.selfDeclaredMadeForKids` | `false` | Não é conteúdo feito para crianças |
 | Transmissão | `contentDetails.enableAutoStart` | `true` | Entra no ar quando o vídeo começa a chegar |
 | Transmissão | `contentDetails.enableAutoStop` | `true` | Sai do ar quando o vídeo para de chegar |
@@ -457,59 +486,68 @@ O título e a descrição **não ficam como foram criados**. Enquanto a transmis
 
 Os valores da tabela são exemplos. A mudança espera o mesmo atraso do vídeo, para o título não contar o resultado antes de o público vê-lo. As regras completas (de onde vem o placar, quem é o MVP, o que acontece quando não cabe) estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 
-> ⚠️ **Atenção.** A mudança de título e descrição foi vista funcionar em 2026-12-24 contra um site de mentira e um servidor RTMP local (onde "mudar o título" só aparece no log). **Contra a API real do YouTube ela nunca rodou.**
+> ⚠️ **Atenção.** A mudança de título e descrição foi vista funcionar em 2026-12-24 contra um site de mentira e um servidor RTMP local (onde "mudar o título" só aparece no log). **Contra a API real do YouTube ela nunca rodou.** O pedido do token ao site também não foi exercitado contra o Google de verdade: do lado do site há testes unitários com um Google de mentira.
 
-Três consequências desse desenho:
+Quatro consequências desse desenho:
 
 - **A transmissão é criada cerca de um minuto antes de ter vídeo.** O programa cria a transmissão, começa a capturar e só envia o primeiro segmento quando ele completa o atraso. É o `enableAutoStart` que faz a transmissão entrar no ar sozinha quando o vídeo chega.
 - **O atraso de um minuto é o piso.** A latência do próprio YouTube soma por cima dele.
-- **O endereço de envio leva a chave.** O programa monta `endereço + "/" + chave` (prefere o endereço seguro, `rtmpsIngestionAddress`) e entrega ao `ffmpeg`. A chave nunca é escrita no log pelo programa.
+- **O endereço de envio leva a chave de stream.** O programa monta `endereço + "/" + chave` (prefere o endereço seguro, `rtmpsIngestionAddress`) e entrega ao `ffmpeg`. A chave nunca é escrita no log pelo programa.
+- **Uma transmissão no ar não muda de regra.** O atraso, o molde do título e a privacidade são os do plano **no momento em que ela começou**. Mudar um deles no site vale para a próxima.
 
-### 13. Uma chave de transmissão por contêiner (`StreamTitle`)
+### 13. Uma chave de stream por servidor de jogo
 
-O programa não guarda chave nenhuma. A cada partida ele pergunta à API pelos fluxos do canal e procura um cujo **título** seja igual ao `StreamTitle`. Achou, usa. Não achou, cria um com esse título, e nas próximas partidas ele já existe.
+Aqui "chave" é a do **YouTube**: a chave de stream, o segredo do fluxo por onde o vídeo entra. Não confunda com a chave de transmissão, que é do site.
+
+O programa não guarda chave de stream nenhuma. A cada partida ele pergunta à API pelos fluxos do canal e procura um cujo **título** seja igual ao **identificador público do servidor de jogo** (o campo `server` do plano). Achou, usa. Não achou, cria um com esse título, e nas próximas partidas ele já existe.
 
 ```mermaid
 flowchart TD
     A["Partida começou"] --> B["GET liveStreams?mine=true<br/>(até 50 fluxos)"]
-    B --> C{"Existe um fluxo com<br/>título = StreamTitle?"}
-    C -- "sim" --> D["Usa o endereço e a chave dele"]
+    B --> C{"Existe um fluxo com título =<br/>identificador do servidor?"}
+    C -- "sim" --> D["Usa o endereço e a chave de stream dele"]
     C -- "não" --> E["POST liveStreams<br/>com esse título"]
     E --> D
 ```
 
-Por isso cada contêiner precisa do **seu** `StreamTitle`:
+Como cada servidor de jogo tem o seu identificador, cada um ganha o seu fluxo, sem ninguém configurar nada:
 
-| Configuração | Resultado |
+| Situação | Resultado |
 |---|---|
-| `servidor-1` usa `StreamTitle=servidor-1` e `servidor-2` usa `StreamTitle=servidor-2` | Dois fluxos, duas chaves. Cada partida vai para a sua transmissão |
-| Os dois usam o mesmo `StreamTitle` | Os dois enviariam vídeo com a **mesma chave**, para o mesmo fluxo |
+| Dois contêineres, cada um com a chave de transmissão de **um servidor diferente** | Dois fluxos, duas chaves de stream. Cada partida vai para a sua transmissão |
+| Dois contêineres com a chave de transmissão do **mesmo** servidor (um engano) | Os dois achariam o mesmo fluxo e enviariam vídeo com a **mesma chave de stream** |
 
-Os limites que o README registra: um canal aceita várias transmissões ao mesmo tempo, **10 no máximo**, e 3 por chave. Na prática isso nunca foi exercitado: duas transmissões simultâneas num canal estão **não testadas**.
+> **Até 2026-12-24** o nome do fluxo era uma configuração do `.env`, `Stream__Broadcast__YouTube__StreamTitle`, e era preciso lembrar de dar um nome diferente a cada contêiner. Essa configuração não existe mais. Um fluxo criado com o nome antigo continua no canal, sem uso; pode ser apagado pelo YouTube Studio.
 
-Um detalhe do código: a busca lê só a primeira página da lista, de até 50 fluxos. Um canal usado só por este programa tem um fluxo por contêiner e fica muito longe disso.
+Os limites que o README registra: um canal aceita várias transmissões ao mesmo tempo, **10 no máximo**, e 3 por chave de stream. Na prática isso nunca foi exercitado: duas transmissões simultâneas num canal estão **não testadas**.
+
+Um detalhe do código: a busca lê só a primeira página da lista, de até 50 fluxos. Um canal usado só por este programa tem um fluxo por servidor de jogo e fica muito longe disso.
 
 ### 14. Privacidade
 
-| `Privacy` | Quem vê | Quando usar |
-|---|---|---|
-| `Public` | Qualquer pessoa; aparece no canal e na busca | A operação normal |
-| `Unlisted` | Só quem tem o link | Mostrar a alguém antes de abrir ao público |
-| `Private` | Só o dono do canal | O primeiro teste real |
+A privacidade é um campo do site: **Quem pode assistir à transmissão**, na aba Transmissão do servidor de jogo.
 
-O padrão do código é `Public`. Como o programa ainda não criou nenhuma transmissão no YouTube, o caminho prudente é a primeira sair com `Private`.
+| No site | No plano (`privacy`) | Quem vê | Quando usar |
+|---|---|---|---|
+| Pública | `Public` | Qualquer pessoa; aparece no canal e na busca | A operação normal |
+| Não listada | `Unlisted` | Só quem tem o link | Mostrar a alguém antes de abrir ao público |
+| Privada | `Private` | Só o dono do canal | O primeiro teste real |
+
+O que um servidor novo usa é **Pública**. Como o programa ainda não criou nenhuma transmissão no YouTube, o caminho prudente é a primeira sair como **Privada**. A escolha vale para as transmissões criadas depois dela: a que já está no ar não muda.
 
 ### 15. Roteiro do primeiro teste real (sugerido, ainda não executado)
 
 1. Espere a liberação das transmissões ao vivo (passo 5).
-2. Os passos 6 a 11 já estão feitos. No `.env`, tire o contêiner do modo de espera: `Stream__Broadcast__Kind=YouTube`, `Stream__Broadcast__YouTube__Privacy=Private`, e `Stream__Match__MinimumPlayers` de volta ao valor de verdade.
-3. Aplique com `docker compose up -d servidor-1` e acompanhe `docker compose logs -f servidor-1`.
-4. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.`
+2. Conclua o passo 11 na forma nova: os três valores salvos no site, o `.env` da máquina só com as cinco linhas de hoje e a chave de transmissão do servidor em `Stream__Hub__Key`, com `Stream__Broadcast__Kind=YouTube`. Aplique com `docker compose up -d servidor-1`.
+3. No site, na aba Transmissão do servidor: **Quem pode assistir à transmissão** em **Privada**, e ligue **Transmitir as partidas deste servidor**. O programa relê o plano em até um minuto; não é preciso recriar o contêiner.
+4. Acompanhe `docker compose logs -f servidor-1`. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.`
 5. No YouTube Studio, a transmissão aparece assim que é criada e entra no ar quando o vídeo chega.
-6. Quando o site publicar o resultado do primeiro mapa, espere a linha `The title of the broadcast became "..."` (depois do atraso) e confira no YouTube Studio se o título e a descrição mudaram mesmo. Uma linha `The title and the description of the broadcast could not be changed: ...` diz que a API recusou: anote a mensagem.
+6. Quando o site publicar o resultado do primeiro mapa, espere a linha `The title of the broadcast became "..."` (depois do atraso) e confira no YouTube Studio se o título e a descrição mudaram mesmo. Uma linha `The title and the description of the broadcast could not be changed: ...` diz que a mudança falhou: anote a mensagem.
 7. No fim da partida: `The match ended. ...` e, quando a fila esvazia, `The broadcast ended.`
 8. Confira o canal: a transmissão está no canal **da comunidade**, com o título e a descrição certos e privada.
-9. Só então troque para `Public`.
+9. Só então troque para **Pública**, no site.
+
+Se em vez da linha `The broadcast "..." started.` vier `The broadcast step failed and will be tried again.`, a linha logo acima diz o que o site respondeu ao pedido do token: a tabela do passo 12 e o "E se...?" abaixo dizem o que fazer.
 
 Anote o resultado em [O que foi testado](../05-testes/01-o-que-foi-testado.md): esta página deixa de dizer "não testado" quando esse roteiro passar.
 
@@ -523,32 +561,37 @@ As três primeiras linhas são da configuração do Google e **foram observadas*
 | O console diz "Seu aplicativo precisa ser verificado" | O app pede um escopo confidencial e tem logotipo | A página de Público-alvo | Nada. Para o canal do próprio dono a verificação não é necessária |
 | O *refresh token* é do canal **pessoal** | Na escolha de conta, foi escolhida a conta pessoal em vez do canal (conta de marca) | `channels?part=snippet&mine=true` devolve o título do canal errado ([passo E](#10-obter-o-refresh-token)) | Refazer o passo 10 escolhendo o canal. Remover o acesso dado por engano em Apps e serviços de terceiros, na conta Google |
 
-O que é certo, pelo código: qualquer resposta de erro do Google vira uma exceção com o texto `YouTube answered <código>: <corpo>`, e o laço principal a registra como `The broadcast step failed and will be tried again.` Enquanto a partida durar e o jogo estiver conectado, o programa tenta criar a transmissão de novo a cada 15 segundos (`CheckInterval`).
+O que é certo, pelo código: há dois lugares onde a criação pode falhar. **No pedido do token ao site**, o programa registra `The site answered <estado> for .../api/broadcast/youtube-token.` e a exceção `The site gave no access to YouTube.` **Na API do YouTube**, qualquer resposta de erro vira uma exceção com o texto `YouTube answered <código>: <corpo>`. Nos dois casos o laço principal registra `The broadcast step failed and will be tried again.`, e, enquanto a partida durar e o jogo estiver conectado, o programa tenta criar a transmissão de novo a cada 15 segundos (`CheckInterval`).
 
 | Sintoma no log | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
-| `YouTube answered 400` com `invalid_grant` | O *refresh token* não vale mais (tela de consentimento em teste, acesso revogado, seis meses sem uso) | O `curl.exe` de conferência do passo 10 dá o mesmo erro | Publicar a tela de consentimento e refazer o passo 10 |
-| `YouTube answered 401` com `invalid_client` | `ClientId` ou `ClientSecret` errados | Comparar com o cliente OAuth no Google Cloud | Corrigir o `.env` e rodar `up -d servidor-1` |
+| `The site answered Unauthorized for .../api/broadcast/youtube-token.` | A chave de transmissão do `.env` não vale: vazia, de outro servidor, trocada por uma nova no site, ou o servidor foi desativado. O mesmo erro aparece antes, na leitura do plano | O campo `error` da resposta do site (`MissingToken`, `UnknownServer`, `InvalidKey`, `Disabled`); o comando está no [Runbook](04-runbook.md) | Gerar outra chave na aba **Chave de transmissão**, pôr em `Stream__Hub__Key` e rodar `up -d servidor-1` |
+| `The site answered Conflict for .../api/broadcast/youtube-token.` | O site respondeu `409 NotConfigured`: falta algum dos três valores em Configurações > Transmissões | A tela Transmissões, na administração do site | Passo 11 |
+| `The site answered BadGateway for .../api/broadcast/youtube-token.` | O site respondeu `502 Refused`: o Google recusou os valores salvos, ou não respondeu a tempo | O log **do site**: `Google refused the YouTube keys saved in the settings: <código> <erro>`, ou `Google could not be asked for the access to the YouTube channel: ...` | Depende do erro do Google: as duas linhas seguintes |
+| No log do site, `400 invalid_grant` | O *refresh token* não vale mais (tela de consentimento em teste, acesso revogado, seis meses sem uso) | O `curl.exe` de conferência do passo 10 dá o mesmo erro | Publicar a tela de consentimento, refazer o passo 10 e salvar o token novo no site |
+| No log do site, `401 invalid_client` | *Client ID* ou *client secret* errados | Comparar com o cliente OAuth no Google Cloud | Corrigir em Configurações > Transmissões. Não há contêiner a recriar |
+| `The site could not be reached: ...` ou `The site took too long to answer.` na hora de criar a transmissão | O site está fora do ar ou lento | Abrir o site no navegador | Esperar: o programa tenta de novo a cada 15 s. Sem o site não há token, e sem token não há transmissão |
 | `YouTube answered 403` dizendo que a API não foi usada ou está desativada no projeto | A YouTube Data API v3 não foi ativada | A biblioteca de APIs do projeto | Passo 7 |
 | `YouTube answered 403` com `liveStreamingNotEnabled` | O canal autorizado não tem transmissões ao vivo liberadas: ainda dentro das 24 horas, ou o consentimento foi dado com o canal errado | Abrir a opção de transmitir ao vivo no canal da comunidade | Esperar a liberação; refazer o passo 10 com o canal certo |
 | `YouTube answered 403` com `quotaExceeded` | A cota diária do projeto acabou | O painel de cotas da API no Google Cloud | Esperar a virada da cota e descobrir o que estava repetindo chamadas |
-| As transmissões aparecem no canal pessoal | O consentimento foi dado com o canal errado, e o passo E não foi feito | O YouTube Studio do canal pessoal | Refazer o passo 10, escolhendo o canal da comunidade |
-| `The title and the description of the broadcast could not be changed: ...` | A chamada que muda o título e a descrição falhou, ou demorou demais | A linha traz a resposta do Google | Nada urgente: a transmissão continua com o título anterior, e o programa tenta de novo na próxima leitura (no mínimo 30 s depois). Se repetir sempre, anotar a mensagem: esta chamada nunca rodou contra a API real |
+| As transmissões aparecem no canal pessoal | O consentimento foi dado com o canal errado, e o passo E não foi feito | O YouTube Studio do canal pessoal | Refazer o passo 10, escolhendo o canal da comunidade, e salvar o token novo no site |
+| A transmissão saiu pública e eu queria privada (ou o contrário) | **Quem pode assistir à transmissão** estava em outro valor quando ela começou | A aba Transmissão do servidor, no site | Mudar no site vale para a próxima. A que está no ar se muda à mão, no YouTube Studio |
+| `The title and the description of the broadcast could not be changed: ...` | A chamada que muda o título e a descrição falhou, ou demorou demais. Com `The site gave no access to YouTube.` no fim, quem falhou foi o pedido do token | A linha traz a resposta do Google, ou a do site | Nada urgente: a transmissão continua com o título anterior, e o programa tenta de novo na próxima leitura (no mínimo 30 s depois). Se repetir sempre, anotar a mensagem: esta chamada nunca rodou contra a API real |
 | `The broadcast could not be ended: ...` no fim da partida | A chamada de encerramento falhou | A linha traz a resposta do Google | Nada urgente: o `enableAutoStop` encerra a transmissão quando o vídeo para. Conferir no YouTube Studio |
 
 ## ✅ Autoavaliação
 
 1. O que já está pronto no YouTube e o que falta?
-   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal no <code>.env</code>. Falta, e não foi testado: o programa criar a primeira transmissão real (o contêiner está em modo de espera) e duas transmissões ao mesmo tempo. Pendente: o link da política de privacidade só abre depois do merge na <code>main</code>.</details>
+   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal, obtido e conferido. Pendente: salvar os três valores no site (o destino deles desde a mudança de 2026-12-24; naquele dia eles foram gravados no <code>.env</code> da máquina, o destino de antes), gerar a chave de transmissão do servidor e atualizar o contêiner; e o link da política de privacidade, que só abre depois do merge na <code>main</code>. Falta, e não foi testado: o programa criar a primeira transmissão real (o contêiner está em modo de espera) e duas transmissões ao mesmo tempo.</details>
 
 2. Por que a tela de consentimento OAuth precisa estar "em produção"?
-   <details><summary>Resposta</summary>Porque em modo de teste o <em>refresh token</em> expira em 7 dias. O programa funcionaria uma semana e depois toda transmissão falharia com <code>invalid_grant</code>, até alguém refazer o consentimento.</details>
+   <details><summary>Resposta</summary>Porque em modo de teste o <em>refresh token</em> expira em 7 dias. O programa funcionaria uma semana e depois toda transmissão falharia: o Google responderia <code>invalid_grant</code> ao site, e o site responderia <code>502 Refused</code> ao programa, até alguém refazer o consentimento e salvar o token novo no site.</details>
 
-3. Qual é a diferença entre o *access token* e o *refresh token*, e qual dos dois fica no `.env`?
-   <details><summary>Resposta</summary>O <em>access token</em> é o crachá de curta duração que acompanha cada chamada à API. O <em>refresh token</em> dura muito mais e serve só para pedir <em>access tokens</em> novos. No <code>.env</code> fica o <em>refresh token</em>; o programa pede um <em>access token</em> novo no início e no fim de cada transmissão.</details>
+3. Qual é a diferença entre o *access token* e o *refresh token*, e onde fica cada um?
+   <details><summary>Resposta</summary>O <em>access token</em> é o crachá de curta duração que acompanha cada chamada à API. O <em>refresh token</em> dura muito mais e serve só para pedir <em>access tokens</em> novos. O <em>refresh token</em> fica <strong>no site</strong>, criptografado, junto com o <em>client secret</em>; nunca chega à máquina que transmite. O <em>access token</em> é o que o site entrega ao programa, a cada pedido (<code>POST api/broadcast/youtube-token</code>): o programa pede um antes de criar, renomear e encerrar cada transmissão, e não o guarda.</details>
 
-4. Dois contêineres usam o mesmo canal. O que precisa ser diferente entre os dois `.env`, e o que pode ser igual?
-   <details><summary>Resposta</summary>Diferente: o <code>StreamTitle</code> (e, claro, o <code>ServerPublicId</code>). Com o mesmo <code>StreamTitle</code>, os dois achariam o mesmo fluxo e enviariam vídeo com a mesma chave. Iguais: <code>ClientId</code>, <code>ClientSecret</code> e <code>RefreshToken</code>, que são do programa e do canal.</details>
+4. Dois contêineres usam o mesmo canal. O que precisa ser diferente entre os dois, e o que é comum?
+   <details><summary>Resposta</summary>Diferente: a <strong>chave de transmissão</strong> em <code>Stream__Hub__Key</code>, uma por servidor de jogo. É ela que diz ao site qual servidor cada contêiner transmite, e o identificador desse servidor vira o nome do fluxo no canal: servidores diferentes, fluxos e chaves de stream diferentes. Com a mesma chave de transmissão nos dois, os dois achariam o mesmo fluxo e enviariam vídeo com a mesma chave de stream. Comum: o <em>client ID</em>, o <em>client secret</em> e o <em>refresh token</em>, que nem ficam nos contêineres: são salvos uma vez no site e valem para todos os servidores.</details>
 
 5. Em que momento a mesma armadilha do "canal ativo" aparece duas vezes, e o que a pegou na segunda vez?
    <details><summary>Resposta</summary>Na verificação por telefone (vale para o canal ativo no navegador) e no consentimento OAuth (o <em>refresh token</em> fica preso à conta escolhida na tela). Uma conta Google com conta de marca aparece como dois itens, a conta pessoal e o canal. Em 2026-12-24 a primeira autorização escolheu a conta pessoal e gerou um token do canal pessoal. Quem pegou o erro foi a leitura do canal pela API (<code>channels?part=snippet&amp;mine=true</code>), antes de qualquer transmissão. Por isso o endereço leva <code>prompt=select_account</code> e o passo E existe.</details>
@@ -556,8 +599,8 @@ O que é certo, pelo código: qualquer resposta de erro do Google vira uma exce�
 6. O programa cria a transmissão e só envia vídeo um minuto depois. Como a transmissão entra no ar?
    <details><summary>Resposta</summary>Pelo <code>enableAutoStart</code>: a transmissão é criada "agendada para agora" e ligada ao fluxo, e o YouTube a põe no ar quando o vídeo começa a chegar. O <code>enableAutoStop</code> faz o inverso no fim, e o programa ainda pede o encerramento explicitamente.</details>
 
-7. Por que a primeira transmissão real deveria ser `Private`?
-   <details><summary>Resposta</summary>Porque o programa ainda não fez nenhuma chamada à API real: a configuração do Google foi feita, mas criar, ligar, renomear e encerrar uma transmissão nunca rodaram. Com <code>Private</code>, um título errado, uma imagem ruim ou uma transmissão criada no canal errado não chegam ao público.</details>
+7. Por que a primeira transmissão real deveria ser privada?
+   <details><summary>Resposta</summary>Porque o programa ainda não fez nenhuma chamada à API real: a configuração do Google foi feita, mas criar, ligar, renomear e encerrar uma transmissão nunca rodaram. Com <strong>Privada</strong> em "Quem pode assistir à transmissão", na aba Transmissão do servidor, um título errado, uma imagem ruim ou uma transmissão criada no canal errado não chegam ao público.</details>
 
 8. Quanto custa usar a YouTube Data API neste projeto, e o que acontece se a cota acabar?
    <details><summary>Resposta</summary>Nada. O projeto não tem conta de faturamento vinculada, então não há o que cobrar; a API não tem plano pago e dá 10.000 unidades de cota por dia, com cada requisição do programa custando 1. Sem cota, a API recusa as requisições até a virada do dia. Mais cota só por um formulário com auditoria.</details>
@@ -567,3 +610,9 @@ O que é certo, pelo código: qualquer resposta de erro do Google vira uma exce�
 
 10. Por que baixar o JSON do cliente OAuth no momento da criação?
     <details><summary>Resposta</summary>Porque o Google só mostra o segredo do cliente nesse momento. O arquivo traz <code>client_id</code> e <code>client_secret</code> e deve ficar fora de qualquer repositório.</details>
+
+11. O log do programa mostra `The site answered BadGateway for .../api/broadcast/youtube-token.` Onde está o motivo, e por que ele não aparece no log do programa?
+    <details><summary>Resposta</summary>No log <strong>do site</strong>, na linha <code>Google refused the YouTube keys saved in the settings: &lt;código&gt; &lt;erro&gt;</code>. Quem fala com o Google sobre o <em>refresh token</em> é o site; ao programa ele só responde <code>502</code> com <code>Refused</code>, sem repassar o que o Google disse. Para o programa, o resultado é um só: <code>The site gave no access to YouTube.</code>, e a etapa é tentada de novo.</details>
+
+12. O que alguém consegue fazer com a chave de transmissão de um servidor, e como se cancela uma chave que vazou?
+    <details><summary>Resposta</summary>Ler como aquele servidor é transmitido e pedir ao site tokens de acesso ao canal do YouTube, de cerca de uma hora cada. Não consegue ler o <em>refresh token</em> nem o <em>client secret</em>, que nunca saem do site. Cancela-se gerando outra chave na aba Chave de transmissão do servidor: a antiga deixa de valer na hora, e o programa fica parado até o <code>.env</code> ter a nova.</details>

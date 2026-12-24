@@ -34,7 +34,7 @@ flowchart TD
 ## Antes de tudo: três regras
 
 1. **Olhe antes de mexer.** A ordem é sempre: o log do programa, depois a tela, depois o console do jogo. Reiniciar "para ver se resolve" apaga a evidência.
-2. **Parar ou recriar o contêiner durante uma partida corta a transmissão.** Ao receber o sinal de parada, o programa para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão, **sem** esperar a fila esvaziar: o último minuto capturado não chega ao público. `docker compose up -d` depois de mudar o `.env` também recria. Prefira operar fora de partidas. O Compose dá 45 s ao contêiner para fazer tudo isso (`stop_grace_period`); no teste de 2026-12-24, um `docker compose stop` no meio de uma transmissão levou 3,7 s e o programa saiu com código 0. O [deploy por pipeline](06-deploy-por-pipeline.md) respeita esta regra sozinho: espera a transmissão acabar.
+2. **Parar ou recriar o contêiner durante uma partida corta a transmissão.** Ao receber o sinal de parada, o programa para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão, **sem** esperar a fila esvaziar: o último minuto capturado não chega ao público. `docker compose up -d` depois de mudar o `.env` também recria. Prefira operar fora de partidas. Mudar **como o servidor é transmitido** (título, privacidade, jogadores, tempos, atraso, ligar e desligar) não pede nada disso: é feito no site, e o programa lê sozinho ([Mudar uma configuração da transmissão](#mudar-uma-configuração-da-transmissão)). O Compose dá 45 s ao contêiner para fazer tudo isso (`stop_grace_period`); no teste de 2026-12-24, um `docker compose stop` no meio de uma transmissão levou 3,7 s e o programa saiu com código 0. O [deploy por pipeline](06-deploy-por-pipeline.md) respeita esta regra sozinho: espera a transmissão acabar.
 3. **Nunca use `docker compose down -v`.** O `-v` apaga os volumes, e o volume guarda o login da Steam e o jogo. `down` sem `-v` é seguro.
 
 ## O que o programa já resolve sozinho
@@ -43,7 +43,9 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 
 | Falha | Reação automática | Ritmo |
 |---|---|---|
-| O site não responde, ou responde com erro | Trata como "sem partida". Uma transmissão no ar só é encerrada se isso durar o `StopAfter` | Pergunta a cada 10 s; `StopAfter` padrão de 5 min |
+| O site não responde, ou responde com erro, quando o programa pergunta pelo servidor | Trata como "sem partida". Uma transmissão no ar só é encerrada se isso durar os **Segundos antes de a transmissão terminar** | Pergunta a cada 10 s; 300 s (5 min) por padrão |
+| O site não entrega o plano de transmissão (fora do ar, ou a chave de transmissão foi recusada) | Fica com o **último plano lido**. Se nunca leu nenhum, não há partida para ele: nada começa | Tenta de novo a cada 10 s enquanto não tem plano; depois, uma vez por minuto |
+| O site não entrega o acesso ao YouTube | A etapa falha com `The site gave no access to YouTube.` e é tentada de novo | A criação, a cada 15 s; a mudança de título, no mínimo 30 s depois |
 | O jogo não entra no servidor, ou não termina de carregar o mapa, na primeira vez | Fecha o jogo e começa de novo | `StartTimeout`: 3 min |
 | O jogo está carregando um mapa (no começo, ou numa troca de mapa durante a transmissão) | Espera. Um jogo que só está carregando **não** recebe ordem de conectar de novo. Quando o mapa termina de carregar, os comandos de conexão são enviados outra vez | Conferido a cada 15 s (`CheckInterval`) |
 | O jogo sai do servidor durante a transmissão | Manda `connect <endereço>` pelo console; se o jogo fechou, abre de novo | Primeira tentativa depois de 15 s; as seguintes a cada 90 s (`JoinTimeout`) |
@@ -66,10 +68,29 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | O jogo está no servidor? Já carregou o mapa? | `status` e `getpos` pelo console do jogo (abaixo) | São as mesmas perguntas que o programa faz |
 | A placa está sendo usada? | `nvidia-smi`, no host | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
 | Quanto há na fila do atraso? | `docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer` | Perto de 46 MB com um minuto de atraso |
-| O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê. Traz `broadcast.delayInSeconds` quando o atraso foi definido no site |
+| O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê para saber quem está jogando. É a API pública: não pede chave e não traz nada da transmissão |
+| Como o site manda transmitir este servidor? A chave de transmissão vale? | O comando do plano (abaixo) | É o que o programa lê ao iniciar e uma vez por minuto |
 | Que partidas o site já publicou? | `curl -s "<Url>/api/v1/matches?server=<identificador>"` | É de onde saem o placar do título e a descrição |
 | Que atraso está valendo? | A linha `The broadcast "..." started. It reaches the viewers <atraso> late.` no log | O valor é fixado quando a transmissão começa |
-| Que configuração o contêiner recebeu? | `docker compose exec servidor-1 env \| grep Stream__` | Mostra segredos: não cole a saída em lugar nenhum |
+| Que configuração o contêiner recebeu? | `docker compose exec servidor-1 env \| grep Stream__` | Mostra a chave de transmissão: não cole a saída em lugar nenhum |
+
+**O comando do plano.** Ele faz, de dentro do contêiner, a mesma pergunta que o programa faz: `GET api/broadcast/settings`, com a chave de transmissão no cabeçalho `Authorization`. As aspas simples fazem as duas variáveis serem lidas **dentro** do contêiner, então a chave não aparece na tela nem fica no histórico do terminal:
+
+```bash
+docker compose exec servidor-1 sh -c 'curl -s -w "\n%{http_code}\n" -H "Authorization: $Stream__Hub__Key" "$Stream__Hub__Url/api/broadcast/settings"'
+```
+
+| Resposta | O que quer dizer |
+|---|---|
+| `200` e um JSON com `server`, `enabled`, `title`, `privacy`, `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` e `delayInSeconds` | A chave vale, e esse é o plano. `"enabled":false` é a transmissão desligada no site |
+| `401` e `{"error":"MissingToken"}` | `Stream__Hub__Key` está vazia ou não tem a forma `<id público do servidor>:<segredo>` |
+| `401` e `{"error":"UnknownServer"}` | O identificador que vem antes dos dois-pontos não é de nenhum servidor do site |
+| `401` e `{"error":"InvalidKey"}` | O segredo não confere: a chave foi trocada por uma nova no site, foi copiada pela metade, ou é a chave do **servidor de jogo** (aba Chave) no lugar da de transmissão |
+| `401` e `{"error":"Disabled"}` | O servidor de jogo está desativado no site |
+| `404` | O site não tem esse endereço: `Stream__Hub__Url` errado, ou o site ainda não recebeu a versão com a transmissão |
+| `000` | O contêiner não chega ao site |
+
+As respostas `200` e `401` vêm do código e dos testes do site. O comando, nesta forma, **não foi executado** na máquina: na rodada de contêiner de 2026-12-24 o site era um substituto, que serve um arquivo e não confere a chave, e fora dessa rodada o contêiner roda a imagem de antes da mudança.
 
 ## Comandos de rotina
 
@@ -156,6 +177,43 @@ docker image inspect ghcr.io/altair-sossai/l4d2-match-stream:latest --format '{{
 
 A resposta é o commit de que a imagem foi construída.
 
+### Mudar uma configuração da transmissão
+
+Desde 2026-12-24, como um servidor é transmitido **não está mais no `.env`**. Está no site, na aba **Transmissão** do servidor de jogo:
+
+| Quero... | Campo no site |
+|---|---|
+| Parar de transmitir este servidor, ou voltar a transmitir | **Transmitir as partidas deste servidor** |
+| Mudar o título | **Título da transmissão** (`{campaign}`, `{score}`, `{server}`, `{date}`; até 100 caracteres) |
+| Mudar quem vê | **Quem pode assistir à transmissão** (Pública, Não listada, Privada) |
+| Mudar com quantos jogadores a transmissão começa | **Jogadores necessários para transmitir** (1 a 30; 6 por padrão) |
+| Mudar a espera antes de começar e de terminar | **Segundos antes de a transmissão começar** (0 a 600; 30) e **Segundos antes de a transmissão terminar** (30 a 3600; 300) |
+| Mudar o atraso | **Atraso da transmissão, em segundos** (60 a 900; 60) |
+
+Depois de **Salvar**, não há nada a fazer na máquina: o programa relê o plano uma vez por minuto. Não recrie o contêiner por causa disso.
+
+| O que muda | Quando passa a valer |
+|---|---|
+| Ligar e desligar, jogadores necessários, segundos antes de começar e de terminar | Em até um minuto, inclusive com uma transmissão no ar. Desligar no meio de uma partida encerra a transmissão depois dos segundos de espera do fim, como se a partida tivesse acabado |
+| Título, privacidade, atraso | Na **próxima** transmissão. A que está no ar fica com o que tinha ao começar |
+
+**Como conferir:** o comando do plano, em [Onde olhar](#onde-olhar), mostra o que o site está entregando. O programa não escreve linha nenhuma no log quando lê o plano.
+
+O que continua no `.env`, e ainda pede `docker compose up -d servidor-1` para mudar: o endereço do site, a chave de transmissão, `Stream__Broadcast__Kind` e a senha da tela remota.
+
+### Trocar a chave de transmissão
+
+Para quando a chave vazou, foi perdida, ou o log mostra `Unauthorized` para `api/broadcast/settings`. Faça **fora de partidas**: o último passo recria o contêiner.
+
+1. No site, na aba **Chave de transmissão** do servidor de jogo, use **Gerar uma chave de transmissão**. A chave aparece **uma vez**; copie-a. A antiga deixa de valer nesse instante.
+2. Na máquina, abra o `servidor-1.env` num editor e troque o valor de `Stream__Hub__Key`. Não use `echo` com a chave na linha de comando: ela ficaria no histórico do terminal.
+3. `docker compose up -d servidor-1`.
+4. Confira com o comando do plano: `200`.
+
+Entre o passo 1 e o 3 o programa segue com o último plano que leu, mas o site recusa os pedidos dele: o log mostra `Unauthorized` uma vez por minuto, e nenhuma transmissão é criada pelo YouTube. Não existe "desfazer": o site só guarda o resumo (*hash*) da chave, então a antiga não volta e a nova não pode ser lida de novo. Perdeu, gere outra.
+
+Trocar a chave **não** mexe nas chaves do YouTube nem no canal. Este roteiro vem do código e dos manuais; **não foi executado** na máquina.
+
 ## As linhas do log
 
 O programa escreve uma linha por acontecimento, em inglês, com data e hora no fuso do `TZ`. Uma sessão saudável, com os horários do teste ponta a ponta de 2026-12-23:
@@ -186,7 +244,7 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | Linha | Quem escreve | O que significa |
 |---|---|---|
 | `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado |
-| `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo do `StartAfter` |
+| `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo dos **Segundos antes de a transmissão começar**, com a transmissão ligada no site |
 | `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | O jogo terminou de carregar o mapa e a transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido). O tempo no fim é o atraso que vale para esta transmissão: o do site, ou o da configuração |
 | `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos |
 | `The title of the broadcast became "..."` | `BroadcastJournal` | O título e a descrição foram reescritos (no YouTube; com `Kind=Rtmp`, só a linha aparece) |
@@ -197,19 +255,19 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The broadcast ended.` | `StreamDirector` | A fila esvaziou e a transmissão foi encerrada |
 | `The site could not be reached: ...` | `HubClient` | Falha de rede até o site |
 | `The site took too long to answer.` | `HubClient` | O site não respondeu em 10 s |
-| `The site answered <Status> for <caminho>.` | `HubClient` | O site respondeu com erro. O caminho diz qual chamada: `api/v1/servers/...` (com `NotFound`, é identificador errado) ou `api/v1/matches...` (as partidas, usadas no título e na descrição) |
+| `The site answered <Status> for <endereço>.` | `HubClient` | O site respondeu com erro. O fim do endereço diz qual chamada: `api/broadcast/settings` (o plano; com `Unauthorized`, é a chave de transmissão), `api/broadcast/youtube-token` (o acesso ao YouTube: `Unauthorized`, `Conflict` ou `BadGateway`), `api/v1/servers/...` (quem está no servidor) ou `api/v1/matches...` (as partidas, usadas no título e na descrição) |
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
 | `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos` |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
-| `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de transmissão aparece como `<hidden>` |
+| `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de stream aparece como `<hidden>` |
 | `A part of what was captured could not be sent and was left out.` | `DelayedPublisher` | Um segmento não pôde ser enviado por um erro que não é de rede. Ele foi deixado de fora e o envio seguiu. A causa vem logo abaixo |
 | `The title and the description of the broadcast could not be changed: ...` | `BroadcastJournal` | O YouTube recusou a mudança, ou demorou demais. A transmissão segue com o título anterior |
 | `The broadcast step failed and will be tried again.` | `StreamWorker` | Uma exceção num passo. A causa vem logo abaixo; com YouTube, é `YouTube answered <código>: ...` |
 | `The broadcast could not be ended: ...` | `StreamDirector` | O pedido de encerramento falhou, ou demorou demais |
 
-> **A chave não aparece no log.** O endereço de envio leva a chave de transmissão no fim. Antes de escrever uma linha do `ffmpeg` do envio, o programa troca a chave por `<hidden>`. No teste de 2026-12-24, com um endereço RTMP inalcançável e uma chave de mentira, a chave apareceu **0 vezes** no log do contêiner e `<hidden>` apareceu 42 vezes. Detalhes em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
+> **A chave não aparece no log.** O endereço de envio leva a chave de stream do YouTube no fim. Antes de escrever uma linha do `ffmpeg` do envio, o programa troca a chave por `<hidden>`. No teste de 2026-12-24, com um endereço RTMP inalcançável e uma chave de mentira, a chave apareceu **0 vezes** no log do contêiner e `<hidden>` apareceu 42 vezes. Detalhes em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 
 As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is not installed in ...`, `The Steam Linux Runtime 1.0 is not installed in ...`) aparecem no mesmo log, sem data na frente.
 
@@ -218,6 +276,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 - [ ] `docker compose ps`: `servidor-1` está `running`.
 - [ ] `docker compose logs --since 1h servidor-1`: nenhum aviso repetido.
 - [ ] `curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>`, na máquina: `200`.
+- [ ] O comando do plano, em [Onde olhar](#onde-olhar): `200`, com `"enabled":true` se o servidor é para estar sendo transmitido.
 - [ ] `nvidia-smi`, no host: a placa aparece.
 - [ ] O retrato da tela não mostra uma janela de login da Steam.
 - [ ] `df -h /var/lib/docker`: há espaço livre.
@@ -227,11 +286,13 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 
 | Sintoma | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
-| Há partida no servidor e o log não diz nada | O freio `MinimumPlayers=99` ficou no `.env` | `docker compose exec servidor-1 env \| grep MinimumPlayers` | Apagar a linha e rodar `up -d servidor-1` |
-| Idem | Menos humanos nos times que o mínimo (6 por padrão), ou ainda não passaram os 30 s do `StartAfter` | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected` | Esperar, ou ajustar `MinimumPlayers` |
+| Há partida no servidor e o log não diz nada | A transmissão está **desligada no site**. É como todo servidor começa, e é o freio da fase de preparação | O comando do plano: `"enabled":false` | Ligar **Transmitir as partidas deste servidor**, na aba Transmissão do servidor. O programa lê em até um minuto |
+| Idem | Menos humanos nos times que os **Jogadores necessários para transmitir** (6 por padrão), ou ainda não passaram os **Segundos antes de a transmissão começar** (30 por padrão) | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected`. O comando do plano: `minimumPlayers` e `startAfterSeconds` | Esperar, ou ajustar os dois campos no site |
+| `The site answered Unauthorized for .../api/broadcast/settings.`, a cada 10 s desde que o contêiner subiu; nada começa | A chave de transmissão do `.env` não vale, e o programa nunca leu um plano | O comando do plano: o campo `error` diz o motivo | [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão) |
+| A mesma linha, uma vez por minuto, num contêiner que funcionava | Alguém gerou outra chave de transmissão no site, ou desativou o servidor. O programa segue com o último plano que leu, mas não consegue mais o acesso ao YouTube | Idem | Idem |
 | Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
 | `The site could not be reached` ou `took too long to answer`, repetidos | **Site fora do ar** ou a máquina sem internet | O `curl` do site, na máquina | Veja [O site fora do ar](#o-site-fora-do-ar) |
-| `The site answered NotFound for api/v1/servers/...` | `ServerPublicId` errado | O `curl` responde `404` | Corrigir o `.env` |
+| `The site answered NotFound for .../api/broadcast/settings.` | `Stream__Hub__Url` aponta para outro lugar, ou o site ainda não tem a versão com a transmissão. **Não observado**: vem da leitura do código | O comando do plano responde `404` | Corrigir o `.env`, ou atualizar o site |
 | Idem ao primeiro sintoma: há partida e o log não diz nada | O endereço que o site informa não tem a forma `host:porta` (só letras, números, pontos e hífens, e uma porta) | No `curl` do site, olhar `"address"` | Corrigir o cadastro do servidor no site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta) |
 | `The game is not installed in ...` | **O jogo não abre**: não foi instalado no volume | O teste da etapa 9 da [Primeira configuração](02-primeira-configuracao.md) | Veja [O jogo não abre](#o-jogo-não-abre) |
 | `The Steam Linux Runtime 1.0 is not installed in ...` | O runtime não veio com o jogo, ou a instalação não terminou | Idem | [Caso 6](#caso-6-unable-to-load-module-engineso) |
@@ -244,10 +305,11 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | `The game did not join the server in time ...` a cada 3 minutos | **O jogo não conecta**: a Steam sem login, o servidor inalcançável ou cheio, ou a conta barrada; ou o mapa não termina de carregar | O retrato da tela; `status` e `getpos` pelo console; `game.log` | Veja [O jogo não conecta](#o-jogo-não-conecta) |
 | A transmissão demora mais para começar do que antes | Nada: desde 2026-12-24 o programa espera o mapa carregar antes de criar a transmissão | `getpos` pelo console responde uma posição de verdade pouco antes de `The broadcast "..." started.` | Esperar |
 | A imagem da transmissão está preta, ou parada na tela de carregamento | Programa antigo (anterior a 2026-12-24), que ia ao ar durante o carregamento | O commit da imagem (`org.opencontainers.image.revision`) | Atualizar a imagem. Veja [Caso 12](#caso-12-a-transmissão-começava-na-tela-de-carregamento-e-ficava-preta) |
-| O atraso não é o que está no `.env` | O atraso foi definido no site, e o do site vence | `curl` do servidor: `broadcast.delayInSeconds`; a linha `It reaches the viewers ... late.` | Mudar o campo na aba **Transmissão** do servidor, no site. Vale na próxima transmissão |
+| Mudei o atraso, o título ou a privacidade no site, e a transmissão no ar continua como estava | Uma transmissão no ar fica com o atraso, o molde do título e a privacidade com que começou | O comando do plano mostra o valor novo; a linha `It reaches the viewers ... late.` mostra o atraso que está valendo | Nada: vale na próxima transmissão |
+| `The broadcast step failed and will be tried again.`, com `The site gave no access to YouTube.` | O site não entregou o token de acesso: chave de transmissão recusada (`Unauthorized`), chaves do YouTube não salvas no site (`Conflict`) ou recusadas pelo Google (`BadGateway`) | A linha `The site answered ... for .../api/broadcast/youtube-token.`, logo antes | Veja [A transmissão não inicia](#a-transmissão-não-inicia) |
 | O título não mostra o placar, ou mostra um placar antigo | O placar vem das estatísticas do site: só muda quando um mapa termina, e ainda espera o atraso. O resultado do último mapa só chega ao site quando a rodada seguinte começa | O `curl` das partidas (em [Onde olhar](#onde-olhar)) | Esperar. Veja [O título ou a descrição estão errados](#o-título-ou-a-descrição-estão-errados) |
 | `The site answered ... for api/v1/matches...` | O site recusou a leitura das partidas | O `curl` das partidas | A transmissão segue com o título que tinha. Conferir o site |
-| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou a mudança | A linha traz a resposta do Google | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
+| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou a mudança, ou o site não entregou o acesso ao YouTube | A linha traz a resposta do Google, ou `The site gave no access to YouTube.` | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
 | `A part of what was captured could not be sent and was left out.` | Um segmento da fila não pôde ser lido ou o `ffmpeg` do envio não iniciou | A exceção logo abaixo da linha | Se for uma vez, nada: o público perde 2 s. Se repetir, ler a exceção (disco, permissão, `ffmpeg`) |
 | `The broadcast step failed ...` com `YouTube answered ...` a cada 15 s | **A transmissão não inicia**: credenciais, API ou liberação do canal | A linha traz a resposta do Google | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
 | A captura começou e nada chega ao destino no primeiro minuto | Nada: é o atraso | `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.` | Esperar |
@@ -259,6 +321,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | `The capture was stopped.` e `The capture was started.` se alternando a cada 15 s | **Captura travada**: o `ffmpeg` morre ou não grava | As linhas de erro do `ffmpeg` no log | Veja [A captura travada](#a-captura-travada) |
 | O chat do servidor avisa que a conta foi movida para espectador por *lerp* | O jogo abriu com as configurações de rede padrão | Os argumentos em `Stream__Game__Arguments` | [Caso 10](#caso-10-o-aviso-de-lerp) |
 | `The game is not on the server. Joining ... again.` | **A conta foi expulsa** ou caiu | O console e o log do servidor de jogo | Veja [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
+| A mesma linha **repetida a cada 47 s, mais ou menos**, com o jogo aberto | `STREAM_GPU=0` no `.env`: o jogo é desenhado sem a placa de vídeo e fica lento demais para responder ao console. Visto em 2026-12-24 | `docker compose exec servidor-1 printenv STREAM_GPU`; o processo `hl2_linux` acima de 200% de processador (cerca de 245% no caso visto, contra cerca de 120% com a placa) | Apagar a linha `STREAM_GPU=0` do `.env` (vale o `1` da imagem) e aplicar com `docker compose up -d servidor-1` |
 | A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
 | A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | A conta sai do servidor com `The server has no players` | Ela ficou sozinha por mais de `l4d2_broadcast_alone_timeout` segundos e o `l4d2_broadcast_accounts` a desconectou | O log do SourceMod do servidor de jogo | [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
@@ -333,7 +396,7 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 
 - **Sintoma.** A transmissão mostrava o painel de boas-vindas do servidor (o MOTD) por cima do jogo, esperando alguém fechar.
 - **Causa.** Todo cliente que entra recebe esse painel. Um jogador clica em "ok"; o espectador automático não clica em nada.
-- **Correção.** `hidepanel info` entrou no começo dos `ConnectedCommands`, a lista de comandos que o programa envia pelo console assim que o jogo entra no servidor. Os outros três da lista são `gameui_hide` (esconde o console e os menus), `net_graph 0` e `cl_showpos 0`.
+- **Correção.** `hidepanel info` entrou no começo dos `ConnectedCommands`, a lista de comandos que o programa envia pelo console assim que o jogo entra no servidor. Os outros três da lista são `gameui_hide` (esconde o console e os menus), `net_graph 0` e `cl_showpos 0`. Desde 2026-12-24 a lista vai de novo a cada verificação (15 s) enquanto o jogo está no servidor: numa execução desse dia o painel apareceu cerca de 100 s **depois** de a transmissão começar.
 - **Segunda correção (2026-12-24).** Os comandos eram enviados uma conferência **depois** de a captura começar: os primeiros segundos gravados podiam ir ao ar com o painel e o console na frente. Agora eles são enviados **antes** de a transmissão ser criada e de a captura começar, e de novo a cada mapa que termina de carregar. Na segunda rodada de testes, o primeiro quadro capturado já era do jogo, sem tela de carregamento e sem console.
 
 ### Caso 9: "All players idle"
@@ -379,7 +442,15 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 O programa pergunta ao site a cada 10 segundos. Sem resposta, ele trata como "sem partida":
 
 - **sem transmissão no ar**, nada começa, e o log repete um aviso do `HubClient` a cada 10 segundos;
-- **com transmissão no ar**, ela **continua**. Só é encerrada se o site ficar fora por mais que o `StopAfter` (5 minutos por padrão). Uma queda curta do site não derruba a transmissão.
+- **com transmissão no ar**, ela **continua**. Só é encerrada se o site ficar fora por mais que os **Segundos antes de a transmissão terminar** (300 por padrão, 5 minutos). Uma queda curta do site não derruba a transmissão.
+
+Desde 2026-12-24 o site também é quem entrega o **plano de transmissão** e o **acesso ao YouTube**. Com ele fora do ar:
+
+- o plano que vale é o último que o programa leu. Um contêiner que subiu **durante** a queda não tem plano nenhum e espera;
+- nenhuma transmissão é criada, e o título e a descrição não mudam, porque cada uma dessas operações começa pedindo um token ao site. O vídeo de uma transmissão que já está no ar **continua saindo**: o envio vai direto ao YouTube e não passa pelo site;
+- se o site ainda está fora quando a transmissão termina, o pedido de encerramento falha (`The broadcast could not be ended: ...`), e quem a encerra é o próprio YouTube, quando o vídeo para de chegar (`enableAutoStop`).
+
+Este comportamento vem da leitura do código e dos testes unitários; **não foi observado** com o site real fora do ar.
 
 **Como confirmar**, na máquina e de dentro do contêiner (a imagem tem `curl`):
 
@@ -426,7 +497,7 @@ O log repete `The game did not join the server in time and will be started again
 Há três situações diferentes com a mesma cara:
 
 1. **Não há partida para o programa.** O log não diz nada. Volte às primeiras linhas da tabela de sintomas.
-2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` a cada 15 segundos. Com `Kind=YouTube`, a causa vem na linha seguinte (`YouTube answered ...`) e a tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) a traduz. Lembre que a API real do YouTube **não foi testada**.
+2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` a cada 15 segundos. Com `Kind=YouTube`, a causa vem junto. Se é `YouTube answered ...`, quem recusou foi o YouTube. Se é `The site gave no access to YouTube.`, quem recusou foi o **site**, e a linha anterior diz como: `The site answered Unauthorized ...` (a chave de transmissão não vale: [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão)), `Conflict` (faltam as chaves do YouTube em Administração > Configurações > Transmissões) ou `BadGateway` (o Google recusou as chaves salvas; o motivo está no log do site). A tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) traduz cada uma. Lembre que a API real do YouTube **não foi testada**.
 3. **Tudo certo, e é só o atraso.** `The capture was started.` já apareceu e `The stream was opened.` ainda não. Espere o atraso (um minuto, ou o que o site definiu: a linha `It reaches the viewers ... late.` diz quanto).
 4. **O jogo ainda está carregando o mapa.** `A match started on ...` já apareceu e `The broadcast "..." started.` ainda não. É o esperado por algumas dezenas de segundos (33 s no teste de 2026-12-24). Se passar de 3 minutos, é [O jogo não conecta](#o-jogo-não-conecta).
 
@@ -441,9 +512,9 @@ O título e a descrição são reescritos durante a transmissão, a partir das p
 | O título não tem placar no começo | O site ainda não publicou nenhum mapa desta partida | Esperar o fim do primeiro mapa |
 | O placar do título está um mapa atrasado | O placar segue as estatísticas, não o jogo ao vivo. E o resultado do último mapa só chega ao site quando a rodada seguinte começa | Nada: é um limite conhecido |
 | O placar mudou no site e o título não | A mudança espera o atraso da transmissão, de propósito, para não contar o resultado antes do vídeo. E o programa lê as partidas uma vez por minuto | Esperar. No teste de 2026-12-24, com 90 s de atraso, o título mudou 2 min 34 s depois de a transmissão ir ao ar (1 min até ler as partidas, mais os 90 s) |
-| O título saiu cortado | Passou de 100 caracteres | Encurtar o molde em `Stream__Broadcast__Title` |
+| O título saiu cortado | Passou de 100 caracteres | Encurtar o molde em **Título da transmissão**, na aba Transmissão do servidor, no site. Vale na próxima transmissão |
 | A descrição mostra as partidas antigas só com uma linha | Com muitas partidas na noite, as mais antigas viram resumo para caber em 5000 caracteres | Nada |
-| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou | Ler a mensagem. Esta chamada **nunca rodou contra a API real** |
+| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou, ou o site não entregou o acesso ao YouTube | Ler a mensagem. Esta chamada **nunca rodou contra a API real** |
 | `The site answered ... for api/v1/matches...` | O site não entregou as partidas | Conferir com o `curl` de [Onde olhar](#onde-olhar) |
 
 ### A captura travada
@@ -540,7 +611,7 @@ Se o jogo não usa a placa, confira nesta ordem:
    <details><summary>Resposta</summary>O log do programa (o que ele tentou), depois o retrato da tela com o <code>ffmpeg -f x11grab ... -frames:v 1</code> (janela de login da Steam? mensagem de erro do jogo?), depois o console do jogo pela porta 27999 (<code>status</code>) e o <code>game.log</code>. Reiniciar antes de olhar apaga a evidência.</details>
 
 2. O site saiu do ar por dois minutos no meio de uma partida transmitida. O que acontece com a transmissão?
-   <details><summary>Resposta</summary>Nada. Sem resposta do site, o detector vê "sem partida", mas só muda de estado depois do <code>StopAfter</code> (5 minutos por padrão). A transmissão continua, e o log mostra avisos do <code>HubClient</code> a cada 10 segundos.</details>
+   <details><summary>Resposta</summary>Nada. Sem resposta do site, o detector vê "sem partida", mas só muda de estado depois dos "Segundos antes de a transmissão terminar" do plano (300 por padrão, 5 minutos). A transmissão continua, e o log mostra avisos do <code>HubClient</code> a cada 10 segundos. Se o título tivesse de mudar nesses dois minutos, a mudança falharia (o token de acesso vem do site) e seria tentada de novo depois.</details>
 
 3. Por que `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.`?
    <details><summary>Resposta</summary>Porque o envio só abre quando o primeiro segmento completa a idade do atraso. No teste de 2026-12-23 foram 63 segundos: o minuto de atraso mais o tempo de fechar o primeiro segmento. Não é defeito.</details>
@@ -552,7 +623,7 @@ Se o jogo não usa a placa, confira nesta ordem:
    <details><summary>Resposta</summary>Pelo <code>nvidia-smi</code> do host e pelo <code>docker stats</code>. Desenho por software: <code>GPU-Util</code> em 0%, o jogo fora da lista de processos da placa e CPU perto de 270%. Com a placa em uso (13% a 34%, cerca de 880 MiB) e a imagem ainda ruim, o suspeito é a captura: a ordem das entradas do <code>ffmpeg</code> (caso 7).</details>
 
 6. Por que `docker compose restart servidor-1` no meio de uma partida é uma decisão cara?
-   <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, espera o <code>StartAfter</code>, abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
+   <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, lê o plano no site, espera os "Segundos antes de a transmissão começar", abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
 
 7. A transmissão começou e o log mostra `A match started on ...`, mas trinta segundos depois ainda não há `The broadcast "..." started.` É um defeito?
    <details><summary>Resposta</summary>Não. O programa espera o jogo terminar de carregar o mapa antes de criar a transmissão: ele pergunta <code>status</code> e <code>getpos</code>, e só segue quando há <code>hostname:</code> e uma posição diferente de zero. No teste de 2026-12-24 isso levou 33 s. Vira problema se passar de 3 minutos (<code>StartTimeout</code>).</details>
@@ -565,3 +636,9 @@ Se o jogo não usa a placa, confira nesta ordem:
 
 10. Dos treze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
    <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>, e depois o envio dos comandos antes da captura), 10 (argumentos de rede), 12 (esperar o mapa carregar) e 13 (reenviar o segmento quando o destino cai). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>
+
+11. Você quer que a próxima transmissão saia como não listada e com 120 s de atraso. Que comandos roda na máquina?
+   <details><summary>Resposta</summary>Nenhum. Os dois valores são campos da aba Transmissão do servidor, no site. O programa relê o plano uma vez por minuto, sem recriar o contêiner. Uma transmissão que já está no ar fica com a privacidade e o atraso com que começou; a mudança vale na seguinte.</details>
+
+12. O log mostra <code>The site answered Unauthorized for .../api/broadcast/settings.</code> uma vez por minuto, num contêiner que ontem funcionava. O que aconteceu, e como você confirma?
+   <details><summary>Resposta</summary>A chave de transmissão do <code>.env</code> deixou de valer: alguém gerou outra no site, ou o servidor foi desativado. "Uma vez por minuto" diz que o programa já tinha um plano (sem plano, ele tentaria a cada 10 s). O comando do plano mostra o motivo no campo <code>error</code>: <code>InvalidKey</code> ou <code>Disabled</code>. Conserto: gerar uma chave nova, pôr em <code>Stream__Hub__Key</code> e recriar o contêiner, fora de partidas.</details>

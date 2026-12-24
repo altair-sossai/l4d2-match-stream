@@ -8,6 +8,11 @@
 
 Este é o teste em que quase tudo é de verdade: a imagem, a Steam, o jogo, a placa de vídeo, a captura, o atraso, o plugin da câmera. Só duas peças são substitutas, as mesmas do [teste de contêiner](01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos): o site e o YouTube.
 
+> ⚠️ **Atenção: as rodadas registradas usaram as configurações antigas.** Em 2026-12-23 e 2026-12-24 (as duas rodadas desta página), os jogadores necessários, os tempos e o atraso eram configurações **do programa** (`Stream__Match__...`, `Stream__Broadcast__Delay`), o servidor era apontado por `Stream__Hub__ServerPublicId`, e o site de mentira tinha um arquivo só. Depois disso, no mesmo 2026-12-24, essas configurações foram para o site: o programa passou a ler um **plano de transmissão** com uma **chave de transmissão**. Nesta página:
+>
+> - o **roteiro** (passos 1 a 9) mostra como montar o mesmo teste **hoje**, com o plano. Uma rodada com o plano foi feita ainda em 2026-12-24, numa montagem como esta (site substituto com o plano num arquivo, RTMP local), e está em [O que foi testado](01-o-que-foi-testado.md#a-rodada-de-contêiner-com-o-plano-2026-12-24); o roteiro, passo a passo como está escrito aqui, não foi conferido contra ela;
+> - os **horários e resultados** são os das rodadas feitas com as configurações antigas. O que eles medem (captura, atraso, som, fim da partida) não depende de onde os números vêm.
+
 | O teste prova | O teste **não** prova |
 |---|---|
 | O programa detecta a partida e abre o jogo | A API do YouTube (o destino foi um servidor RTMP local) |
@@ -23,9 +28,10 @@ Este é o teste em que quase tudo é de verdade: a imagem, a Steam, o jogo, a pl
 ```mermaid
 flowchart LR
     subgraph maq["Máquina de transmissão (Ubuntu Server 24.04, GTX 1060)"]
-        HUB["hub<br/>busybox httpd<br/>um arquivo JSON no caminho da API"]
+        HUB["hub<br/>busybox httpd<br/>dois arquivos JSON nos caminhos das APIs"]
         ST["stream<br/>a imagem construída do código atual<br/>Steam + jogo + ffmpeg"]
         RT["rtmp<br/>mediamtx"]
+        ST -- "GET /api/broadcast/settings<br/>ao iniciar e a cada 1 min" --> HUB
         ST -- "GET /api/v1/servers/servidor-test<br/>a cada 5 s" --> HUB
         ST -- "RTMP, um minuto atrasado" --> RT
     end
@@ -38,7 +44,7 @@ flowchart LR
 |---|---|---|
 | `stream` | **De verdade** | O contêiner de produção, com a imagem construída do código do dia |
 | Servidor de jogo | **De verdade** (de teste) | Em outra máquina da rede, em ZoneMod, com um jogador humano num time |
-| `hub` | Substituta | Diz ao programa "há uma partida neste endereço" |
+| `hub` | Substituta | Diz ao programa como transmitir (o plano) e "há uma partida neste endereço" |
 | `rtmp` | Substituta | Recebe o vídeo no lugar do YouTube |
 
 > ⚠️ **Atenção.** O arquivo de Compose usado no dia não está no repositório. O que segue é uma montagem **equivalente**, feita com as peças de [`tests/container/docker-compose.yml`](../../tests/container/docker-compose.yml) e de [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml). Os **horários e resultados** são os do teste de 2026-12-23; os **comandos** são o roteiro para chegar a eles. Só o `StopAfter` de 20 s está registrado como valor do dia; as outras esperas do roteiro são as do teste de contêiner. No dia, as configurações foram: `PollInterval` de 5 s, `MinimumPlayers` 1 com um JSON que dizia um sobrevivente humano (o roteiro abaixo usa 4 e um JSON com quatro, como o de `tests/container`; o efeito é o mesmo), `StartAfter` de 5 s, `StopAfter` de 20 s e `Delay` de 1 minuto.
@@ -63,11 +69,27 @@ Dois detalhes que parecem pequenos e não são:
 Na máquina de transmissão, crie uma pasta de trabalho fora do repositório:
 
 ```bash
-mkdir -p ~/e2e/hub/api/v1/servers
+mkdir -p ~/e2e/hub/api/v1/servers ~/e2e/hub/api/broadcast
 cd ~/e2e
 ```
 
-Crie `playing.json`, no formato de [`tests/container/fixtures/playing.json`](../../tests/container/fixtures/playing.json). A única diferença que importa é o `address`, que aponta para o servidor de jogo de teste:
+O site de mentira responde a duas perguntas do programa. A primeira é **como transmitir**: crie `hub/api/broadcast/settings`, no formato de [`tests/container/hub/api/broadcast/settings`](../../tests/container/hub/api/broadcast/settings):
+
+```json
+{ "server": "servidor-test", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 4, "startAfterSeconds": 5, "stopAfterSeconds": 20, "delayInSeconds": 60 }
+```
+
+| Campo | No site de verdade | Aqui | Por quê |
+|---|---|---|---|
+| `server` | O identificador público do servidor de jogo | `servidor-test` | É com ele que o programa monta a segunda pergunta |
+| `enabled` | "Transmitir as partidas deste servidor" | `true` | Desligada, nada começa |
+| `minimumPlayers` | 6 | 4 | O `playing.json` abaixo tem 4 |
+| `startAfterSeconds`, `stopAfterSeconds` | 30 e 300 | 5 e 20 | Para o teste não demorar |
+| `delayInSeconds` | 60 | 60 | Igual: é o que se quer medir |
+
+O programa só aceita o plano **com todos os campos**: faltando um, ele o trata como "sem plano" e nada começa.
+
+A segunda pergunta é **quem está jogando**. Crie `playing.json`, no formato de [`tests/container/fixtures/playing.json`](../../tests/container/fixtures/playing.json). A única diferença que importa é o `address`, que aponta para o servidor de jogo de teste:
 
 ```json
 {
@@ -101,7 +123,7 @@ Comece **sem partida**:
 cp empty.json hub/api/v1/servers/servidor-test
 ```
 
-O arquivo servido não tem extensão: o caminho dele dentro de `hub/` é igual ao caminho da API.
+Os arquivos servidos não têm extensão: o caminho de cada um dentro de `hub/` é igual ao caminho da API.
 
 ## Passo 2: a imagem do código atual
 
@@ -142,13 +164,9 @@ services:
     environment:
       TZ: America/Sao_Paulo
       Stream__Hub__Url: http://hub:8080
-      Stream__Hub__ServerPublicId: servidor-test
+      Stream__Hub__Key: servidor-test:e2e
       Stream__Hub__PollInterval: "00:00:05"
-      Stream__Match__MinimumPlayers: "4"
-      Stream__Match__StartAfter: "00:00:05"
-      Stream__Match__StopAfter: "00:00:20"
       Stream__Broadcast__Kind: Rtmp
-      Stream__Broadcast__Delay: "00:01:00"
       Stream__Broadcast__RtmpUrl: rtmp://rtmp:1935/live/servidor-test
     volumes:
       - steam-home:/home/stream
@@ -164,7 +182,8 @@ volumes:
 | `rtmp` e `hub` | `tests/container` | Os dois substitutos. A porta do servidor RTMP é publicada só em `127.0.0.1`: ele não pede senha |
 | `shm_size`, `runtime`, `security_opt` | `deploy/docker-compose.yml` | O que a Steam e a placa exigem ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#5-o-compose-de-produção)) |
 | As variáveis `Stream__...` | As configurações de `tests/container/appsettings.json`, escritas como variáveis | O `appsettings.json` da imagem fica intacto: jogo de verdade, NVENC, 60 quadros por segundo |
-| `Stream__Match__StopAfter: "00:00:20"` | O valor do teste de 2026-12-23 | Para o fim da partida ser visto em segundos, e não em 5 minutos |
+| `Stream__Hub__Key: servidor-test:e2e` | Um texto qualquer no formato `<id>:<segredo>` | O servidor de arquivos não confere a chave. Com o site de verdade, aqui iria a chave gerada na aba **Chave de transmissão** |
+| Os jogadores, as esperas e o atraso | **Não estão aqui**: ficam no plano do passo 1 | Em 2026-12-23 eram variáveis deste arquivo (`Stream__Match__MinimumPlayers: "4"`, `...StartAfter: "00:00:05"`, `...StopAfter: "00:00:20"`, `Stream__Broadcast__Delay: "00:01:00"`). Essas variáveis não existem mais |
 | O volume `external` | O volume de produção | Reaproveita a Steam logada e o jogo já baixado. O nome é `<pasta-do-compose>_<volume>`; confira o seu com `docker volume ls` |
 
 ## Passo 4: subir e esperar a Steam
@@ -187,7 +206,7 @@ As mensagens do programa são em inglês. Os horários são os do teste de 2026-
 
 | Horário | Mensagem no log | O que aconteceu | Por que esse intervalo |
 |---|---|---|---|
-| 23:11:51 | `A match started on ...` e `The game was started to join ...` | O programa decidiu que há partida e abriu o jogo | Depois de ler o JSON (a cada 5 s) e de ver jogadores suficientes por `StartAfter` (5 s) |
+| 23:11:51 | `A match started on ...` e `The game was started to join ...` | O programa decidiu que há partida e abriu o jogo | Depois de ler o JSON (a cada 5 s) e de ver jogadores suficientes pelo tempo de começar (5 s) |
 | 23:12:08 | `The broadcast "..." started. It reaches the viewers 00:01:00 late.` e `The capture was started.` | O jogo estava dentro do servidor; a captura começou | **17 s**: a primeira conferência acontece 15 s depois de abrir o jogo (`CheckInterval`), e a pergunta `status` escuta a resposta por 2 s |
 | 23:13:11 | `The stream was opened.` | O primeiro segmento foi enviado ao servidor RTMP | **63 s**: o primeiro segmento, de 2 s, precisa ficar completo; depois espera os 60 s do atraso |
 
@@ -271,7 +290,7 @@ cp empty.json hub/api/v1/servers/servidor-test
 
 | Quando | Mensagem no log | O que aconteceu |
 |---|---|---|
-| **25 s** depois | `The capture was stopped.`, `The game was closed.` e `The match ended. The broadcast goes on until what was captured is sent.` | O programa leu o JSON vazio (até 5 s) e esperou `StopAfter` (20 s) para ter certeza. Parou a captura e fechou o jogo |
+| **25 s** depois | `The capture was stopped.`, `The game was closed.` e `The match ended. The broadcast goes on until what was captured is sent.` | O programa leu o JSON vazio (até 5 s) e esperou o tempo de terminar (20 s) para ter certeza. Parou a captura e fechou o jogo |
 | Por cerca de **64 s** | — | A transmissão **continuou**: o que já estava capturado ainda tinha que cumprir o seu minuto de atraso |
 | Ao final | `The broadcast ended.` | A fila esvaziou e o envio foi fechado |
 
@@ -300,7 +319,7 @@ O `down` remove os três contêineres do teste. O volume, por ser `external`, fi
 
 No dia seguinte, o programa mudou em vários pontos: passou a esperar o mapa carregar, a ler o atraso do site, a reescrever o título e a descrição, a esconder a chave no log, a não entregar os segredos ao jogo. O teste foi repetido na máquina real, com a mesma montagem (jogo, Steam e placa de verdade; site e YouTube substituídos), para conferir cada mudança.
 
-> ⚠️ **Como ler esta seção.** Os **resultados** abaixo são os registrados no dia. Os **comandos** são um roteiro para repetir cada conferência; os comandos exatos do dia não ficaram registrados, nem os arquivos do site de mentira (que nesta rodada respondia também o atraso e as partidas).
+> ⚠️ **Como ler esta seção.** Os **resultados** abaixo são os registrados no dia. Os **comandos** são um roteiro para repetir cada conferência; os comandos exatos do dia não ficaram registrados, nem os arquivos do site de mentira (que nesta rodada respondia também o atraso e as partidas). Esta rodada também é **anterior** à ida das configurações para o site: os tempos ainda eram variáveis do programa.
 
 ### O que foi conferido, em uma tabela
 
@@ -310,16 +329,16 @@ No dia seguinte, o programa mudou em vários pontos: passou a esperar o mapa car
 | 2 | O que o console responde durante o carregamento | `hostname:` aos **14 s** depois de o jogo ser aberto; estado `spawning` e posição zero até os **33 s**; depois `active`, com uma posição de verdade |
 | 3 | O fluxo | H.264 1280x720 a 60 quadros por segundo + AAC 48 kHz |
 | 4 | O som | Volume médio **−37,0 dB**, máximo **−24,8 dB** |
-| 5 | O atraso, com `Delay` de 1 min | **≈ 64 s**: o relógio do painel marcava 25:19 no fluxo e 26:23 na tela ao vivo |
+| 5 | O atraso, pedido de 1 min | **≈ 64 s**: o relógio do painel marcava 25:19 no fluxo e 26:23 na tela ao vivo |
 | 6 | A placa | 9 % de uso, 9 % do codificador, 885 MiB |
-| 7 | Os segredos fora da Steam e do jogo | A Steam e o `hl2_linux` com **0** variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa manteve as **9** dele |
+| 7 | Os segredos fora da Steam e do jogo | A Steam e o `hl2_linux` com **0** variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa manteve as **9** dele (as do Compose de então) |
 | 8 | A chave fora do log | Com um endereço RTMP inalcançável e uma chave de mentira: a chave apareceu **0** vezes no log do contêiner; `<hidden>`, **42** vezes |
 | 9 | O destino que cai no meio da transmissão | Depois da correção que este teste motivou: o servidor RTMP foi reiniciado no meio da transmissão e o envio reabriu **2 s** depois, sem segmento deixado de fora |
 | 10 | `!cam` (plugin 1.1.0) | `!cam auto` sem pedido em vigor não foi mostrado aos outros clientes; o pedido de um sobrevivente morto foi aceito; um nome desconhecido recebeu "is not a player on a team" |
 | 11 | A imunidade | Um admin com os direitos de kick, ban e votação e imunidade 50 recebeu "You cannot target this player" em `sm_kick`, `sm_ban`, `sm_votekick` e `sm_voteban`; o `sm_kickspecs` deixou a conta conectada; a votação de kick do jogo não começou |
 | 12 | Virada de rodada e troca de mapa | `sm_forcestart` e `changelevel` mantiveram a conta conectada como espectadora, sem reconectar, com a câmera nos jogadores |
 | 13 | `docker compose stop` no meio da transmissão | **3,7 s**; a captura parou, o jogo fechou, código de saída 0 |
-| 14 | O fim da partida, com `StopAfter` de 20 s | A captura parou **24 s** depois de o servidor esvaziar; a transmissão foi encerrada **64 s** depois |
+| 14 | O fim da partida, com o tempo de terminar em 20 s | A captura parou **24 s** depois de o servidor esvaziar; a transmissão foi encerrada **64 s** depois |
 | 15 | O atraso vindo do site (de mentira), 90 s | O log disse `reaches the viewers 00:01:30 late`; o envio abriu **93 s** depois da captura |
 | 16 | O título com o placar | O título virou `Dark Carnival 812 x 640 \| Local test` **2 min 34 s** depois de a transmissão ir ao ar: 1 min até as partidas serem lidas, mais os 90 s do atraso |
 | 17 | O deploy | Runner 2.339.1 registrado e online; `deploy/update.sh`, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada |
@@ -370,14 +389,14 @@ Os comandos são os dos [passos 6](#passo-6-provar-o-atraso) e [7](#passo-7-prov
 | Vídeo | H.264, 1280x720 | H.264, 1280x720, 60 quadros por segundo |
 | Som | AAC, 48 kHz | AAC, 48 kHz |
 | Volume médio / máximo | −41,6 dB / −25,3 dB | −37,0 dB / −24,8 dB |
-| Atraso medido, com `Delay` de 1 min | 63 s | ≈ 64 s (25:19 no fluxo, 26:23 ao vivo) |
+| Atraso medido, pedido de 1 min | 63 s | ≈ 64 s (25:19 no fluxo, 26:23 ao vivo) |
 | Placa | 13 % a 34 %, cerca de 880 MiB | 9 %, codificador a 9 %, 885 MiB |
 
 Os volumes são diferentes porque o que tocava no jogo era diferente; o que importa é estarem longe do silêncio digital. O uso da placa depende da cena. A placa se mede no host, com `nvidia-smi` e `nvidia-smi dmon -s u` ([Runbook](../04-operacao/04-runbook.md#a-placa-não-é-usada-como-medir)).
 
 ### Os segredos fora da Steam e do jogo (linha 7)
 
-O contêiner recebe as configurações como variáveis de ambiente, e entre elas estão os segredos do YouTube. Até 2026-12-23, todo processo iniciado no contêiner as herdava, incluídos a Steam e o jogo, que são programas de terceiros. Agora o script de entrada inicia a Steam sem as variáveis `Stream__*`, e apaga o `VNC_PASSWORD` depois de usá-lo ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)).
+O contêiner recebe as configurações como variáveis de ambiente, e entre elas há um segredo: no dia do teste, os três valores do YouTube; hoje, a **chave de transmissão** (`Stream__Hub__Key`), que também começa com `Stream__` e é escondida do mesmo jeito. Até 2026-12-23, todo processo iniciado no contêiner as herdava, incluídos a Steam e o jogo, que são programas de terceiros. Agora o script de entrada inicia a Steam sem as variáveis `Stream__*`, e apaga o `VNC_PASSWORD` depois de usá-lo ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)).
 
 Para contar as variáveis de um processo, leia o ambiente dele em `/proc`:
 
@@ -399,11 +418,11 @@ docker compose exec stream sh -c 'tr "\0" "\n" < /proc/$(pidof dotnet)/environ |
 | O jogo (`hl2_linux`) | 0 | Não |
 | O programa (`dotnet`) | 9 | — |
 
-O programa fica com as dele: é ele quem precisa delas.
+O programa fica com as dele: é ele quem precisa delas. O 9 é a conta das variáveis `Stream__` do Compose daquele dia; com o Compose do passo 3, são 5.
 
 ### A chave fora do log (linha 8)
 
-O endereço de envio termina com a chave de transmissão. Quando o envio falha, o `ffmpeg` escreve o endereço inteiro na mensagem de erro, e o programa repassa essa mensagem ao log. Para provocar isso, o teste apontou o destino para um endereço que não responde, com uma chave de mentira:
+O endereço de envio termina com a chave de stream. Quando o envio falha, o `ffmpeg` escreve o endereço inteiro na mensagem de erro, e o programa repassa essa mensagem ao log. Para provocar isso, o teste apontou o destino para um endereço que não responde, com uma chave de mentira:
 
 ```yaml
       Stream__Broadcast__RtmpUrl: rtmp://<endereço-inalcançável>/live/<chave-de-mentira>
@@ -463,12 +482,16 @@ O fim normal de uma partida repetiu o da primeira rodada:
 
 | | 2026-12-23 | 2026-12-24 |
 |---|---|---|
-| Da partida vazia à captura parada (`StopAfter` de 20 s) | 25 s | 24 s |
+| Da partida vazia à captura parada (tempo de terminar de 20 s) | 25 s | 24 s |
 | Da captura parada ao fim da transmissão | Cerca de 64 s | 64 s |
 
 ### O atraso do site e o título com o placar (linhas 15 e 16)
 
-O site de mentira desta rodada respondia duas coisas a mais: o atraso da transmissão, na resposta do servidor, e as partidas do servidor. O trecho que carrega o atraso:
+O site de mentira desta rodada respondia duas coisas a mais: o atraso da transmissão, na resposta do servidor, e as partidas do servidor.
+
+> ⚠️ **Atenção: o atraso não vem mais por aqui.** No dia do teste, o atraso de cada servidor vinha na **API pública**, dentro da resposta do servidor. No mesmo dia ele saiu de lá e passou a vir no plano de transmissão. Para repetir a conferência hoje, troque `"delayInSeconds": 60` por `90` no arquivo `hub/api/broadcast/settings` **antes** de começar a partida; o resto (o log, os 93 s, o título) deve se repetir. Dessa forma, **não foi rodado**.
+
+O trecho que carregava o atraso, como era:
 
 ```json
 {
@@ -483,7 +506,7 @@ sequenceDiagram
     participant P as Programa
     participant R as Servidor RTMP
     P->>S: GET api/v1/servers/servidor-test
-    S-->>P: partida + broadcast.delayInSeconds = 90
+    S-->>P: partida + atraso de 90 s (hoje, no plano)
     Note over P: mapa carregado: cria a transmissão<br/>"... It reaches the viewers 00:01:30 late."
     Note over P: título inicial, sem placar
     Note over P: a captura começa
@@ -496,7 +519,7 @@ sequenceDiagram
 
 | O que se viu | Valor | De onde vem |
 |---|---|---|
-| O atraso no log | `00:01:30` | Os 90 s do site venceram o `Delay` da configuração |
+| O atraso no log | `00:01:30` | Os 90 s do site venceram o atraso que o programa tinha na configuração dele (hoje não há mais essa configuração: só o site diz o atraso) |
 | Do começo da captura à abertura do envio | 93 s | 90 s de atraso, mais o tempo de fechar o primeiro segmento (os mesmos 3 s da primeira rodada) |
 | Do ar à mudança do título | 2 min 34 s | 1 min até as partidas serem lidas (`MatchesInterval`), mais os 90 s de atraso |
 | O título | `Dark Carnival 812 x 640 \| Local test` | O molde padrão, `{campaign} {score} \| {server}` |
@@ -512,6 +535,8 @@ O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e aparec
 | Parte | Situação |
 |---|---|
 | O programa chamando a API real do YouTube, incluída a mudança de título e descrição | Não testado. As credenciais foram criadas e conferidas à mão em 2026-12-24 |
+| Este roteiro com o plano de transmissão (passos 1 e 3 como estão hoje) | Os passos, como escritos, não foram rodados: as duas rodadas desta página usaram as configurações antigas. Uma terceira rodada, com o plano lido de um site substituto, está em [O que foi testado](01-o-que-foi-testado.md#a-rodada-de-contêiner-com-o-plano-2026-12-24) |
+| O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado. A leitura do plano foi vista com o programa no Windows contra um site local ([O que foi testado](01-o-que-foi-testado.md)) |
 | Duas transmissões ao mesmo tempo | Não testadas |
 | O workflow de deploy | Não rodou |
 
@@ -537,6 +562,7 @@ Os quatro primeiros só apareceram com o jogo de verdade, na primeira rodada. Ne
 | **Correção** | O comando `hidepanel info`, enviado pela porta de console assim que o jogo entra no servidor |
 | **Onde ficou** | `Game:ConnectedCommands` no mesmo arquivo. O plugin da câmera também pede ao cliente, a cada segundo, que esconda o painel |
 | **Segunda correção (2026-12-24)** | Os comandos eram enviados uma conferência depois de a captura começar, e os primeiros segundos podiam ir ao ar com o painel e o console na frente. Agora vão **antes** de a transmissão ser criada e de a captura começar, e de novo quando outro mapa termina de carregar |
+| **Terceira correção (2026-12-24, à tarde)** | Numa execução, o painel estava aberto cerca de 100 s **depois** de a transmissão começar. Os comandos passaram a ir **a cada verificação** (15 s) enquanto o jogo está no servidor. O painel não foi reproduzido: uma execução depois da correção ficou limpa |
 
 ### 3. "All players idle"
 
@@ -593,7 +619,7 @@ Com o teste montado e a partida rodando:
 
    O `-e XDG_RUNTIME_DIR=...` é necessário: sem ele o `ffmpeg` não encontra o servidor de som.
 
-2. Mude o atraso para 2 min (`Stream__Broadcast__Delay: "00:02:00"`), repita os passos 5 e 6 e confira que os dois números mudam juntos: o fluxo abre cerca de 123 s depois da captura, e o relógio do quadro recebido fica cerca de 123 s atrás. Não adianta tentar 30 s: desde 2026-12-24 o programa não aceita menos de 1 minuto, e um valor menor vira 60 s (a linha `It reaches the viewers 00:01:00 late.` mostra).
+2. Mude o atraso para 2 min (`"delayInSeconds": 120` no arquivo do plano, com a partida parada; o programa lê o plano de novo em até 1 min), repita os passos 5 e 6 e confira que os dois números mudam juntos: o fluxo abre cerca de 123 s depois da captura, e o relógio do quadro recebido fica cerca de 123 s atrás. Não adianta tentar 30 s: desde 2026-12-24 o programa não aceita menos de 1 minuto, e um valor menor vira 60 s (a linha `It reaches the viewers 00:01:00 late.` mostra).
 
 3. Com a partida rodando, derrube o jogo e veja o programa reabri-lo numa das conferências seguintes (ele confere a cada 15 s). A regra está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md):
 
@@ -631,5 +657,5 @@ Com o teste montado e a partida rodando:
 9. Com 90 s de atraso vindos do site, o título ganhou o placar 2 min 34 s depois de a transmissão ir ao ar. De onde vem esse tempo?
    <details><summary>Resposta</summary>De duas esperas somadas: o programa lê as partidas do site uma vez por minuto, e a mudança ainda espera o atraso da transmissão (90 s), para o título não contar o resultado antes de o vídeo mostrá-lo.</details>
 
-10. Como o teste provou que a chave de transmissão não vai para o log?
+10. Como o teste provou que a chave de stream não vai para o log?
    <details><summary>Resposta</summary>Apontando o destino para um endereço inalcançável com uma chave de mentira, o que faz o <code>ffmpeg</code> escrever o endereço nas mensagens de erro, e contando no log: a chave apareceu 0 vezes e <code>&lt;hidden&gt;</code>, 42 vezes.</details>

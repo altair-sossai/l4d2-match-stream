@@ -21,13 +21,15 @@ Os horários são os do **teste ponta a ponta de 2026-12-23**, feito na máquina
 
 **O teste não usou os valores padrão.** Para caber em poucos minutos e funcionar com um só jogador, alguns tempos foram encurtados:
 
-| Configuração | Padrão | No teste |
+| O quê | Padrão | No teste |
 |---|---|---|
 | `Stream:Broadcast:Kind` | `Rtmp` no código; `YouTube` no `.env` de exemplo | `Rtmp`, apontando para um servidor RTMP local (mediamtx) |
-| `Stream:Broadcast:Delay` | 1 min | 1 min |
-| `Stream:Match:StopAfter` | 5 min | **20 s** |
-| `Stream:Match:MinimumPlayers` | 6 | Reduzido (havia um jogador humano); o valor exato não ficou registrado |
+| Atraso | 1 min | 1 min |
+| Tempo sem jogadores para terminar | 5 min | **20 s** |
+| Jogadores necessários | 6 | Reduzido (havia um jogador humano); o valor exato não ficou registrado |
 | Site | O L4D2 PlayStats Hub | Um "site de mentira": um servidor de arquivos devolvendo um JSON no caminho da API |
+
+> ⚠️ **Atenção: de onde esses valores vêm mudou depois do teste.** Em 2026-12-23 o atraso, os jogadores e os tempos eram configurações do programa (`Stream:Broadcast:Delay`, `Stream:Match:*`), e foi por elas que o teste os encurtou. Desde 2026-12-24 eles vêm **do site**, no **plano de transmissão** que o programa lê com a chave de transmissão (passo 1). A jornada é a mesma; o que mudou é o primeiro pedido e de onde saem os números. Com o plano, esta jornada só foi vista em testes unitários e com o programa no Windows lendo um site local; **no contêiner, não**.
 
 Tudo o que diz respeito ao YouTube nesta página vem da leitura do código e dos testes unitários: contra o serviço real, **não testado**.
 
@@ -47,11 +49,15 @@ sequenceDiagram
     participant E as ffmpeg nº 2 (envio)
     participant Y as YouTube / RTMP
 
+    loop ao iniciar e a cada 1 min
+        P->>S: GET /api/broadcast/settings (chave de transmissão)
+        S-->>P: plano de transmissão
+    end
     loop a cada 10 s
         P->>S: GET /api/v1/servers/servidor-1
         S-->>P: servidor Online, jogadores nos times
     end
-    Note over P: MatchDetector, mínimo atingido por StartAfter
+    Note over P: MatchDetector, mínimo do plano atingido pelo tempo de começar
     P->>J: inicia o jogo com +connect (23:11:51)
     J->>G: conecta
     G->>J: caster, espectador, jogador a observar
@@ -73,7 +79,7 @@ sequenceDiagram
     end
     Note over P: um mapa terminou, espera o atraso
     P->>Y: título e descrição novos
-    Note over P: MatchDetector, abaixo do mínimo por StopAfter
+    Note over P: MatchDetector, abaixo do mínimo pelo tempo de terminar
     P->>C: para a captura
     P->>J: quit
     Note over F: a fila continua saindo por cerca de 1 min
@@ -107,7 +113,7 @@ stateDiagram-v2
     Starting --> Idle: StartTimeout (3 min) sem entrar
     Live --> Draining: a partida acabou
     Draining --> Idle: a fila esvaziou
-    Draining --> Idle: prazo esgotado (Delay + 2 min)
+    Draining --> Idle: prazo esgotado (atraso + 2 min)
     Live --> Idle: o programa foi parado (StopAsync)
     Starting --> Idle: o programa foi parado (StopAsync)
     Draining --> Idle: o programa foi parado (StopAsync)
@@ -164,28 +170,58 @@ O estado do diretor na memória:
 
 ```
 State     = Idle
-live      = (a última resposta do site)
+plan      = (o último plano de transmissão que o site entregou)
+live      = (a última resposta do site sobre o servidor)
 broadcast = null
 ```
 
 ### Passo 1 — O programa pergunta ao site
 
-O começo de todo passo é igual, em [`StreamDirector.TickAsync`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs):
+O começo de todo passo é igual, em [`StreamDirector.TickAsync`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs). São **duas perguntas**, cada uma com o seu relógio:
 
 ```csharp
 var now = time.GetUtcNow();
 
+if (now >= nextPlan)
+{
+    plan = await hub.PlanAsync(cancellationToken) ?? plan;
+
+    // Until the site answers once, it is asked again as often as the live state, not once in each step.
+    nextPlan = now + (plan is null ? hubSettings.PollInterval : hubSettings.SettingsInterval);
+}
+
 if (now >= nextPoll)
 {
-    live = await hub.LiveAsync(cancellationToken);
-    detector.Observe(live, now);
+    live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+    detector.Observe(plan, live, now);
     nextPoll = now + hubSettings.PollInterval;
 }
 ```
 
+**A primeira pergunta: como transmitir.** `hub.PlanAsync` faz `GET api/broadcast/settings`, mandando no cabeçalho `Authorization` a **chave de transmissão** (`Stream:Hub:Key`, no formato `<id público do servidor>:<segredo>`). O site reconhece, pela chave, **qual** servidor de jogo é, e devolve o **plano de transmissão** dele (valores do exemplo; o formato é o de [`tests/container/hub/api/broadcast/settings`](../../tests/container/hub/api/broadcast/settings)):
+
+```json
+{ "server": "servidor-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 6, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60 }
+```
+
+| Campo | O que é | Onde é usado nesta jornada |
+|---|---|---|
+| `server` | O identificador público do servidor de jogo | Na segunda pergunta, na leitura das partidas, no endereço da descrição e no nome da chave de stream |
+| `enabled` | A transmissão está ligada no site? | Passo 2 |
+| `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` | Quantos jogadores, e por quanto tempo, para começar e para terminar | Passos 2 e 11 |
+| `delayInSeconds` | O atraso | Passo 6 |
+| `title`, `privacy` | O molde do título e quem pode assistir | Passo 6 |
+
+- `?? plan`: se o site **não respondeu** (ou recusou a chave), `PlanAsync` devolve `null` e o programa **fica com o último plano** que tinha.
+- `nextPlan`: com um plano na mão, a pergunta se repete a cada `SettingsInterval` (1 min). Enquanto o site **nunca** respondeu, ela se repete a cada `PollInterval` (10 s).
+- É por isso que uma mudança feita no site chega ao programa em até um minuto, sem reiniciar nada.
+
+**A segunda pergunta: quem está jogando.**
+
 - `nextPoll` segura a pergunta: mesmo com um passo por segundo, o site só é consultado a cada `PollInterval` (10 s por padrão).
-- `hub.LiveAsync` faz `GET api/v1/servers/servidor-1` e devolve um `ServerLive`, ou `null` se algo falhou.
-- `detector.Observe` recebe a resposta **mesmo quando é `null`**. Site fora do ar conta como "sem jogadores" (veja [E se o site cai?](#o-site-cai)).
+- `plan is null ? null : ...`: sem plano, o programa nem sabe **qual** servidor perguntar. Nada começa.
+- `hub.LiveAsync(plan.Server, ...)` faz `GET api/v1/servers/servidor-1`, sem chave (é a API pública), e devolve um `ServerLive`, ou `null` se algo falhou.
+- `detector.Observe` recebe o plano e a resposta **mesmo quando são `null`**. Site fora do ar conta como "sem jogadores" (veja [E se o site cai?](#o-site-cai)).
 
 A resposta do site tem esta forma (valores fictícios; o formato é o de [`tests/container/fixtures/playing.json`](../../tests/container/fixtures/playing.json)):
 
@@ -202,14 +238,14 @@ A resposta do site tem esta forma (valores fictícios; o formato é o de [`tests
 
 De tudo isso, o programa lê **seis** campos: `server.name` e `server.campaign` (para o título), `server.address` (para onde conectar), `server.state`, e `isBot` de cada sobrevivente e de cada infectado. Os espectadores não são lidos: a própria conta de transmissão, quando entrar, não muda a contagem.
 
-Há um sétimo campo, que só vem quando um administrador definiu um atraso para o servidor no site: `"broadcast": { "delayInSeconds": 90 }`. Quando ele existe, é o atraso da transmissão, no lugar de `Stream:Broadcast:Delay` (passo 6).
+Por um curto período, em 2026-12-24, essa resposta trouxe um sétimo campo, `"broadcast": { "delayInSeconds": 90 }`, com o atraso. No mesmo dia ele **saiu da API pública**: o atraso agora vem só no plano de transmissão.
 
 ### Passo 2 — O detector decide que é uma partida
 
 [`MatchDetector.Observe`](../../src/L4D2MatchStream/Matches/MatchDetector.cs) é curto, e é a regra inteira:
 
 ```csharp
-var playing = live is not null && live.Server.State == ServerState.Online && live.HumanPlayers() >= settings.MinimumPlayers;
+var playing = plan is not null && plan.Enabled && live is not null && live.Server.State == ServerState.Online && live.HumanPlayers() >= plan.MinimumPlayers;
 
 if (playing == IsActive)
 {
@@ -220,7 +256,8 @@ if (playing == IsActive)
 
 changingSince ??= now;
 
-var wait = IsActive ? settings.StopAfter : settings.StartAfter;
+var seconds = IsActive ? plan?.StopAfterSeconds : plan?.StartAfterSeconds;
+var wait = TimeSpan.FromSeconds(seconds ?? 0);
 
 if (now - changingSince < wait)
     return;
@@ -229,12 +266,14 @@ IsActive = playing;
 changingSince = null;
 ```
 
-- `playing` é a foto do momento: há resposta, o servidor está `Online` e os humanos nos dois times somam pelo menos o mínimo.
+- `playing` é a foto do momento: há um plano, **a transmissão está ligada no site**, há resposta, o servidor está `Online` e os humanos nos dois times somam pelo menos o mínimo do plano.
 - Se a foto **concorda** com o que o detector já achava (`playing == IsActive`), nada muda e o cronômetro `changingSince` é zerado.
 - Se **discorda**, o cronômetro começa (só na primeira vez: `??=`).
-- A mudança só é aceita quando a discordância dura `StartAfter` (para ligar) ou `StopAfter` (para desligar). Uma foto de volta ao normal no meio zera tudo.
+- A mudança só é aceita quando a discordância dura `StartAfterSeconds` (para ligar) ou `StopAfterSeconds` (para desligar). Uma foto de volta ao normal no meio zera tudo.
+- O detector não guarda configuração nenhuma: os números chegam a cada chamada, dentro do plano. Um administrador que muda "Jogadores necessários para transmitir" no site muda a regra na próxima leitura do plano.
+- **Desligar a transmissão no site** é só mais um jeito de a foto virar `false`: a partida "acaba" depois de `StopAfterSeconds`, como quando os jogadores saem.
 
-No teste, Ana estava no time dos sobreviventes e o mínimo havia sido reduzido. Passado o `StartAfter`, `IsActive` virou `true`.
+No teste, Ana estava no time dos sobreviventes e o mínimo havia sido reduzido. Passado o tempo de começar, `IsActive` virou `true`.
 
 > ⚠️ **Atenção.** `Observe` só roda quando o site é consultado. Com consulta a cada 10 s, os tempos reais são sempre "o configurado, arredondado para cima até a próxima consulta".
 
@@ -341,13 +380,15 @@ if (now < nextCheck)
 
 nextCheck = now + gameSettings.CheckInterval;
 
-if (server is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
+if (server is not null && plan is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
 {
-    await GoLiveAsync(server, now, cancellationToken);
+    await GoLiveAsync(server, plan, now, cancellationToken);
 
     return;
 }
 ```
+
+O `plan` que segue para `GoLiveAsync` é o plano de transmissão **deste instante**: é dele que saem o atraso, o molde do título e a privacidade da live (passo 6).
 
 `StateAsync` abre uma conexão TCP em `127.0.0.1:27999`, escreve **dois** comandos, `status` e `getpos`, e escuta a resposta por 2 s. A resposta vira um de três estados:
 
@@ -372,13 +413,11 @@ await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);        
 
 if (broadcast is null)
 {
-    var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;                                // 2
+    delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds)); // 2
 
-    delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+    var description = journal.Open(playing, current, delay);                     // 3
 
-    var description = journal.Open(playing, delay);                              // 3
-
-    broadcast = await broadcasts.StartAsync(description, cancellationToken);     // 4
+    broadcast = await broadcasts.StartAsync(current, description, cancellationToken); // 4
 
     logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
 }
@@ -403,11 +442,13 @@ State = SessionState.Live;
    | `net_graph 0` | O gráfico de rede |
    | `cl_showpos 0` | As coordenadas do jogador |
 
-2. **O atraso.** Se o site definiu um atraso para o servidor (`broadcast.delayInSeconds`), vale ele; senão, vale `Stream:Broadcast:Delay`. O resultado é limitado a ficar entre 60 e 900 segundos e **fica fixo** até a transmissão terminar.
-3. **O título e a descrição.** `journal.Open` devolve o primeiro texto. Com os dados acima e o molde padrão `{campaign} {score} | {server}`: `Dark Carnival | Servidor 1`. Ainda não há placar: nenhum mapa terminou. A descrição, por enquanto, tem só o nome do servidor e o endereço da página dele no site. Tudo sobre isso em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
-4. **A transmissão.** `broadcasts.StartAsync` devolve o **endereço de envio**. No teste (`Kind = Rtmp`), é só o endereço configurado. Com `Kind = YouTube`, são quatro etapas: trocar o refresh token por um token de acesso, achar (ou criar) a chave de transmissão com o nome de `StreamTitle`, criar a live com o título e a descrição, e ligar uma à outra. **Não testado** contra o serviço real.
+2. **O atraso.** Vem do plano (`current` é o plano de transmissão; `DelayInSeconds` é o "Atraso da transmissão, em segundos" do site, 60 quando o campo está vazio). O programa ainda o limita a ficar entre 60 e 900 segundos, e ele **fica fixo** até a transmissão terminar.
+3. **O título e a descrição.** `journal.Open` guarda o plano e devolve o primeiro texto. Com os dados acima e o molde do plano (o padrão é `{campaign} {score} | {server}`): `Dark Carnival | Servidor 1`. Ainda não há placar: nenhum mapa terminou. A descrição, por enquanto, tem só o nome do servidor e o endereço da página dele no site. Tudo sobre isso em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
+4. **A transmissão.** `broadcasts.StartAsync` devolve o **endereço de envio**. No teste (`Kind = Rtmp`), é só o endereço configurado. Com `Kind = YouTube`, são quatro etapas: pedir ao **site** um token de acesso ao canal (`POST api/broadcast/youtube-token`, com a chave de transmissão; é o site que troca o *refresh token* no Google), achar (ou criar) no canal a **chave de stream** que tem como nome o identificador público do servidor, criar a live com o título, a descrição e a privacidade do plano, e ligar uma à outra. **Não testado** contra o serviço real.
 5. **A fila.** `publisher.Start` esvazia a pasta de buffer, cria uma fila nova com o atraso escolhido e dispara a tarefa que vai vigiar a pasta. Ainda não há nada para enviar.
 6. **A captura.** `encoder.Start` inicia o `ffmpeg` nº 1.
+
+O plano usado é o que o programa tinha **neste instante**. O atraso, o molde do título e a privacidade ficam com a transmissão até o fim: uma mudança feita no site durante a partida só vale para a transmissão seguinte.
 
 O `if (broadcast is null)` existe para o dia em que o passo 5 ou o 6 falha: a transmissão já criada fica guardada, e a tentativa seguinte **a reaproveita** em vez de criar outra no canal.
 
@@ -472,7 +513,7 @@ if (state == GameState.Playing && gameState != GameState.Playing)
 
 Como `gameState` já saiu de `GoLiveAsync` valendo `Playing`, os comandos de limpeza **não** são mandados de novo aqui. Eles voltam a ser mandados só quando o jogo **passa a** `Playing` vindo de outro estado: depois de carregar outro mapa, ou depois de voltar ao servidor.
 
-> ⚠️ **Atenção.** Os comandos de limpeza são do **cliente** e valem para o que está na tela naquele momento. Um mapa novo traz o painel de boas-vindas de volta; por isso eles são repetidos a cada mapa que termina de carregar (teste `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading`).
+> ⚠️ **Atenção.** Os comandos de limpeza são do **cliente** e valem para o que está na tela naquele momento. Um mapa novo traz o painel de boas-vindas de volta, e o servidor pode abri-lo depois de o jogo já estar nele; por isso, desde 2026-12-24, eles são repetidos **a cada verificação** (15 s) enquanto o jogo está no servidor (testes `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` e `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading`).
 
 ### Passo 8 — O minuto de espera
 
@@ -616,7 +657,7 @@ Mas não na hora: a mudança espera **o mesmo atraso do vídeo** antes de ir ao 
 
 ### Passo 11 — A partida acaba
 
-No teste, o JSON do site de mentira foi trocado por um sem jogadores. O detector passou a ver `playing = false`, discordando de `IsActive = true`, e o cronômetro de `StopAfter` começou. Com `StopAfter` de 20 s, a captura parou **25 s** depois da troca: os 20 s mais a espera até a consulta seguinte ao site.
+No teste, o JSON do site de mentira foi trocado por um sem jogadores. O detector passou a ver `playing = false`, discordando de `IsActive = true`, e o cronômetro do tempo de terminar começou (era a configuração `StopAfter` do programa; hoje é `StopAfterSeconds`, do plano). Com 20 s, a captura parou **25 s** depois da troca: os 20 s mais a espera até a consulta seguinte ao site.
 
 O primeiro bloco de `LiveAsync` trata disso:
 
@@ -705,8 +746,8 @@ O contêiner está de volta ao passo 0. Uma partida nova ganha uma sessão nova:
 
 | Quando | O que acontece | Quem | Estado |
 |---|---|---|---|
-| Antes | Contêiner de pé, Steam logada, programa perguntando ao site a cada 10 s | Programa | `Idle` |
-| T − `StartAfter` | O site passa a mostrar jogadores suficientes; o cronômetro começa | `MatchDetector` | `Idle` |
+| Antes | Contêiner de pé, Steam logada, programa lendo o plano de transmissão a cada 1 min e perguntando quem está no servidor a cada 10 s | Programa | `Idle` |
+| T − tempo de começar | A transmissão está ligada no site e ele passa a mostrar jogadores suficientes; o cronômetro começa | `MatchDetector` | `Idle` |
 | **23:11:51** | O jogo é aberto com `+connect` | `GameClient.Start` | `Starting` |
 | Em seguida | O jogo carrega, conecta; a conta vira caster e espectadora; a câmera escolhe um jogador | Jogo, plugins | `Starting` |
 | ≈ 23:12:06 (calculado: 15 s depois) | Primeira conferência pela porta de console (em 2026-12-23, só `status`; hoje, `status` + `getpos`, repetida a cada 15 s até o mapa carregar) | `GameClient.StateAsync` | `Starting` |
@@ -715,11 +756,11 @@ O contêiner está de volta ao passo 0. Uma partida nova ganha uma sessão nova:
 | **23:13:11** (63 s depois) | O primeiro segmento vence; o envio é aberto; o vídeo começa a chegar | `DelayedPublisher` | `Live` |
 | Durante a partida | Ronda a cada 15 s; câmera trocando; `!cam` | `LiveAsync`, plugin | `Live` |
 | A cada mapa que termina (não ocorreu no teste de 2026-12-23) | As partidas são lidas no site; um atraso depois, o título e a descrição mudam | `BroadcastJournal` | `Live` |
-| Fim: o site deixa de mostrar jogadores | O cronômetro de `StopAfter` começa | `MatchDetector` | `Live` |
+| Fim: o site deixa de mostrar jogadores (ou a transmissão é desligada no site) | O cronômetro do tempo de terminar começa | `MatchDetector` | `Live` |
 | 25 s depois (no teste) | Captura parada, jogo fechado, fila avisada | `LiveAsync` | `Draining` |
 | Cerca de 64 s depois (no teste) | A fila esvazia; o envio fecha; o último título é escrito; a transmissão é encerrada | `DrainingAsync` | `Idle` |
 
-Com os valores **padrão**, os intervalos seriam outros: 30 s de espera para começar e 5 minutos sem jogadores para terminar. O minuto de atraso é o mesmo.
+Com os valores **padrão** do site, os intervalos seriam outros: 30 s de espera para começar e 5 minutos sem jogadores para terminar. O minuto de atraso é o mesmo.
 
 ## O que aparece no log
 
@@ -747,7 +788,7 @@ E as de aviso, que marcam os desvios tratados na próxima seção:
 | `The game is not on the server. Joining <endereço> again.` | O jogo caiu do servidor durante a transmissão |
 | `The console of the game did not take the commands: ...` | A porta de console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | O `ffmpeg` nº 2 parou de aceitar dados; o mesmo segmento será reenviado |
-| `The stream said: ...` | Uma linha que o `ffmpeg` nº 2 escreveu, com o endereço de envio e a chave trocados por `<hidden>` |
+| `The stream said: ...` | Uma linha que o `ffmpeg` nº 2 escreveu, com o endereço de envio e a chave de stream trocados por `<hidden>` |
 | `A part of what was captured could not be sent and was left out.` | Um segmento falhou de um jeito não previsto; ele fica de fora e o envio continua |
 | `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou a mudança ou demorou demais; nova tentativa 30 s depois |
 | `The broadcast could not be ended: ...` | O YouTube recusou o encerramento ou demorou demais; a sessão termina assim mesmo |
@@ -761,17 +802,20 @@ Os casos abaixo vêm da leitura do código e dos testes unitários do diretor ([
 
 ### ...o site cai?
 
-`HubClient.LiveAsync` nunca lança erro: registra um aviso e devolve `null`. Para o detector, `null` é "sem jogadores".
+`HubClient.LiveAsync` e `HubClient.PlanAsync` nunca lançam erro: registram um aviso e devolvem `null`. Para o detector, estado ao vivo `null` é "sem jogadores". O plano é diferente: quando a leitura falha, o programa **fica com o último** que tinha.
 
 | Momento | Efeito |
 |---|---|
-| Em `Idle` | Nada começa. Quando o site voltar, vale a regra normal |
-| Em `Live`, queda **menor** que `StopAfter` (5 min) | Nada. A transmissão segue; quando o site volta, o cronômetro é zerado |
-| Em `Live`, queda **maior** que `StopAfter` | Para o programa, a partida acabou: captura parada, jogo fechado, fila drenada, live encerrada. **Mesmo que a partida continue.** Quando o site voltar, depois de `StartAfter`, começa uma live **nova** |
+| O programa acabou de subir e o site **nunca** respondeu | Não há plano. Nada começa, e o programa pergunta de novo a cada 10 s |
+| Em `Idle`, com um plano já lido | Nada começa. Quando o site voltar, vale a regra normal |
+| Em `Live`, queda **menor** que o tempo de terminar (5 min por padrão) | A transmissão segue; quando o site volta, o cronômetro é zerado. Mas, enquanto o site está fora, **não há token de acesso**: uma mudança de título que caia nesse intervalo falha e é tentada de novo depois |
+| Em `Live`, queda **maior** que o tempo de terminar | Para o programa, a partida acabou: captura parada, jogo fechado, fila drenada. **Mesmo que a partida continue.** O encerramento da live no YouTube também precisa de um token do site; se o site ainda estiver fora, ele falha (veja abaixo). Quando o site voltar, depois do tempo de começar, começa uma live **nova** |
 
-Testes: `AMatchEndsWhenTheSiteStopsAnsweringForTooLong` (detector) e `ASiteThatCannotBeReachedIsNoServer` (cliente do site).
+Testes: `AMatchEndsWhenTheSiteStopsAnsweringForTooLong` (detector), `ASiteThatCannotBeReachedIsNoServer` e `ASiteThatCannotBeReachedIsNoPlan` (cliente do site), `APlanThatCannotBeReadKeepsTheLastOne` e `NothingStartsWhileTheSiteGivesNoPlan` (diretor).
 
-> ⚠️ **Atenção.** O site é um ponto único de decisão. O programa não tem outra forma de saber que a partida continua. Veja [Pontos de atenção](../06-pontos-de-atencao.md#8-a-detecção-depende-inteira-do-site).
+O que acontece com uma live que não pôde ser encerrada por falta de token está em [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) e em [Pontos de atenção](../06-pontos-de-atencao.md): é leitura do código, **não foi observado**.
+
+> ⚠️ **Atenção.** O site é um ponto único de decisão, e desde 2026-12-24 também o único caminho até o YouTube. O programa não tem outra forma de saber que a partida continua, nem de conseguir um token. Veja [Pontos de atenção](../06-pontos-de-atencao.md#8-a-detecção-depende-inteira-do-site).
 
 ### ...o jogo fecha sozinho?
 
@@ -788,7 +832,7 @@ Acontece na reconexão que o registro como caster provoca, ou numa expulsão.
 Uma **troca de mapa** não entra aqui: durante o carregamento o jogo continua respondendo `hostname:`, o estado é `Loading`, e o programa só espera. Quando o mapa novo carrega, os comandos de limpeza são reenviados (testes `AGameThatLoadsAnotherMapIsNotToldToJoinAgain` e `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading`).
 
 1. Na primeira ronda em que o jogo aparece fora do servidor (`Offline`), o programa **só espera**: dá uma conferência (15 s) para o jogo voltar sozinho.
-2. Se voltou, reenvia os comandos de limpeza e segue.
+2. Se voltou, os comandos de limpeza vão de novo (como em toda verificação com o jogo no servidor) e a sessão segue.
 3. Se não voltou, manda `connect <endereço>` pelo console e espera 90 s antes de tentar outra vez.
 
 Testes: `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`, `AGameThatLeavesTheServerAndDoesNotComeBackJoinsItAgain`, `TheGameHasTimeToJoinBeforeAnotherTry`, `TheConnectedCommandsAreSentAgainAfterJoiningAgain`.
@@ -825,13 +869,31 @@ Depende de **quando** os jogadores voltam.
 
 | Os jogadores voltam... | O que acontece |
 |---|---|
-| Antes de `StopAfter` (5 min) | Para o programa, a partida **nunca acabou**. Mesma live, sem corte. É para isso que a histerese serve |
-| Depois de `StopAfter`, com a fila ainda drenando | O jogo já foi fechado. O programa **termina de drenar primeiro**; só em `Idle` ele olha o detector de novo, abre o jogo e cria uma **live nova** |
+| Antes do tempo de terminar (5 min por padrão) | Para o programa, a partida **nunca acabou**. Mesma live, sem corte. É para isso que a histerese serve |
+| Depois do tempo de terminar, com a fila ainda drenando | O jogo já foi fechado. O programa **termina de drenar primeiro**; só em `Idle` ele olha o detector de novo, abre o jogo e cria uma **live nova** |
 | Depois de tudo encerrado | Uma sessão nova, do passo 1 |
 
 Nos dois últimos casos há um trecho da partida nova que não é transmitido: o tempo de drenar (cerca de 1 min) mais o de o jogo abrir e entrar.
 
 Teste: `ANewMatchGetsANewBroadcast`; do lado do detector, `AMatchGoesOnWhenThePlayersComeBackInTime`.
+
+### ...a transmissão é desligada no site, com uma partida no ar?
+
+Na próxima leitura do plano (até 1 min), `plan.Enabled` vira `false` e a foto do detector vira "sem partida". Depois de `StopAfterSeconds`, a transmissão termina **como quando os jogadores saem**: captura parada, jogo fechado, fila drenada, live encerrada. Não é um corte seco.
+
+Testes: `AMatchEndsAfterTheWaitWhenTheBroadcastIsTurnedOffOnTheSite` (detector) e `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir` (diretor). Lido do código e dos testes; **não observado** com o programa de verdade.
+
+### ...o site não entrega o token de acesso?
+
+Acontece em três casos, e para o programa os três são iguais: `YouTubeTokenAsync` devolve `null`, e o `YouTubeBroadcastService` lança `The site gave no access to YouTube.` sem chamar o YouTube.
+
+| O site responde | Por quê | O que fazer |
+|---|---|---|
+| `401` | A chave de transmissão não vale (errada, ou outra foi gerada depois) | Gerar uma chave na aba **Chave de transmissão** do servidor e pôr em `Stream__Hub__Key` |
+| `409` (`NotConfigured`) | O site não tem os três valores do YouTube | Digitar em **Administração > Configurações > Transmissões** |
+| `502` (`Refused`) | O Google recusou, ou não respondeu | Conferir o *refresh token* ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)) |
+
+Na criação, o efeito é o do caso seguinte: nova tentativa a cada 15 s. Teste: `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`. Contra o site e o Google de verdade, **não testado**.
 
 ### ...o YouTube recusa criar a transmissão?
 
@@ -858,15 +920,15 @@ Teste: `StoppingClosesTheGameTheCaptureAndTheBroadcast`.
 | Peça real | Substituto | Onde |
 |---|---|---|
 | O jogo | Um script que abre o `glxgears` (engrenagens girando) e responde, na porta de console, `hostname: stand-in` ao `status` e uma linha `setpos` com uma posição fixa ao `getpos` | [`stand-in-game.py`](../../tests/container/stand-in-game.py) |
-| O site | Um servidor de arquivos (`busybox httpd`) com um JSON no caminho da API | `tests/container/hub/api/v1/servers/servidor-test` |
+| O site | Um servidor de arquivos (`busybox httpd`) com dois JSON nos caminhos das APIs: o plano de transmissão e o estado ao vivo | [`tests/container/hub/api/broadcast/settings`](../../tests/container/hub/api/broadcast/settings) e `tests/container/hub/api/v1/servers/servidor-test` |
 | O YouTube | Um servidor RTMP local (`mediamtx`) | [`docker-compose.yml`](../../tests/container/docker-compose.yml) |
 | A placa de vídeo | Codificação por software (`libx264`), a 30 quadros por segundo | [`appsettings.json`](../../tests/container/appsettings.json) |
 
-Os tempos dessa montagem: consulta ao site a cada 5 s, mínimo de 4 jogadores, 5 s para começar, 20 s para terminar, atraso de 1 min.
+Os tempos dessa montagem: consulta ao site a cada 5 s (no `appsettings.json` do teste) e, no plano de mentira, mínimo de 4 jogadores, 5 s para começar, 20 s para terminar e atraso de 60 s. A chave de transmissão do teste é um texto qualquer (`servidor-test:container-test`): o servidor de arquivos não confere chave nenhuma.
 
 Por que o jogo de mentira responde às duas perguntas: desde 2026-12-24 o programa só considera o mapa carregado com o `hostname:` **e** uma posição diferente de zero no `getpos`. Sem a segunda resposta, o estado ficaria em `Loading` para sempre e o programa não passaria de `Starting`. Como o script responde uma posição fixa desde a primeira pergunta, aqui não há "tela de carregamento": a primeira conferência já dá `Playing`.
 
-O site de mentira só tem o caminho `api/v1/servers/...`. Pela leitura do código, a leitura das partidas recebe 404 e vira um aviso no log, sem outro efeito: nesta montagem o título **nunca ganha placar** (fica `Dark Carnival | Container test`). Está anotado em [Pontos de atenção](../06-pontos-de-atencao.md).
+O site de mentira só tem esses dois caminhos. Pela leitura do código, a leitura das partidas recebe 404 e vira um aviso no log, sem outro efeito: nesta montagem o título **nunca ganha placar** (fica `Dark Carnival | Container test`). Está anotado em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 **1. Suba tudo.**
 
@@ -907,20 +969,20 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 40 casos em 32 métodos de teste (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24 ele foi rodado com o programa de hoje até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 48 casos em 39 métodos de teste, contados no código (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 
 1. O programa abriu o jogo às 23:11:51 e a captura começou às 23:12:08. De onde vêm esses 17 s?
    <details><summary>Resposta</summary>De <code>CheckInterval</code> (15 s): em <code>Starting</code>, o programa só confere o jogo a cada 15 s. Mais os 2 s em que ele escuta a resposta do console. Isso foi com o programa de 2026-12-23, que seguia em frente ao ver <code>hostname:</code>. O de hoje espera também o mapa carregar (<code>StateAsync</code> devolver <code>Playing</code>), e a virada cairia numa conferência posterior.</details>
 2. Por que o envio abriu 63 s depois da captura, e não 60?
-   <details><summary>Resposta</summary>O atraso é contado de quando cada segmento fica <b>pronto</b>, e um segmento só é considerado pronto quando o seguinte aparece (2 s depois). Some o tempo de o <code>ffmpeg</code> da captura arrancar. O atraso real é sempre um pouco maior que <code>Delay</code>, nunca menor.</details>
+   <details><summary>Resposta</summary>O atraso é contado de quando cada segmento fica <b>pronto</b>, e um segmento só é considerado pronto quando o seguinte aparece (2 s depois). Some o tempo de o <code>ffmpeg</code> da captura arrancar. O atraso real é sempre um pouco maior que o atraso pedido, nunca menor.</details>
 3. Em que ordem acontecem: criar a transmissão, iniciar a captura, mandar <code>hidepanel info</code>?
    <details><summary>Resposta</summary>Primeiro os comandos de conexão (<code>hidepanel info</code> e os outros), depois criar a transmissão, iniciar a fila e iniciar a captura, tudo em <code>GoLiveAsync</code>. Assim o primeiro quadro gravado já está limpo. Até 2026-12-23 os comandos iam um passo depois da captura, e os primeiros segundos podiam mostrar o painel.</details>
 4. A partida acabou. Por que a transmissão não é encerrada na hora?
-   <details><summary>Resposta</summary>Porque o público está um minuto atrás. Encerrar na hora cortaria o último minuto da partida. O estado <code>Draining</code> mantém o envio até a fila esvaziar (ou até <code>Delay</code> + 2 min, se algo emperrar).</details>
+   <details><summary>Resposta</summary>Porque o público está um minuto atrás. Encerrar na hora cortaria o último minuto da partida. O estado <code>Draining</code> mantém o envio até a fila esvaziar (ou até o atraso + 2 min, se algo emperrar).</details>
 5. Durante a transmissão, o site fica 2 minutos fora do ar. O que o público percebe?
-   <details><summary>Resposta</summary>Nada. Para a partida "acabar" é preciso ficar abaixo do mínimo por <code>StopAfter</code> (5 min por padrão). Respostas nulas contam como "sem jogadores", mas 2 minutos não bastam, e a volta do site zera o cronômetro.</details>
+   <details><summary>Resposta</summary>Na imagem, nada. Para a partida "acabar" é preciso ficar abaixo do mínimo pelo tempo de terminar (<code>StopAfterSeconds</code> do plano, 300 s por padrão). Respostas nulas contam como "sem jogadores", mas 2 minutos não bastam, e a volta do site zera o cronômetro. O plano não se perde: o programa fica com o último. O que pode atrasar é uma mudança de título que caia nesses 2 minutos, porque sem o site não há token de acesso.</details>
 6. O <code>ffmpeg</code> da captura travou e foi reiniciado. Por que o <code>ffmpeg</code> do envio também é reiniciado, um minuto depois?
    <details><summary>Resposta</summary>Porque a captura nova é outra rodada (<code>0002-...</code>), com a contagem de tempo do vídeo recomeçando. Quando o primeiro segmento da rodada nova vence, <code>OutputAsync</code> vê que a rodada mudou, fecha o processo de envio e abre outro.</details>
 7. Em qual estado o jogo está aberto? E a captura?

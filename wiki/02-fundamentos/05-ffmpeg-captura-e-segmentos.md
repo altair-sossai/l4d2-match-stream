@@ -264,7 +264,7 @@ ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:
 | `-bsf:a aac_adtstoasc` | Um ajuste de embalagem do áudio: no MPEG-TS, cada pedaço de AAC leva um cabeçalho próprio; no FLV, essa informação vai uma vez só, no começo |
 | `-f flv <endereço>` | Empacota em FLV e envia por RTMP ([RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md)) |
 
-O que este `ffmpeg` escreve na saída de erro não vai mais direto para o log do contêiner. Quando ele não consegue abrir o destino, a mensagem traz o endereço inteiro, **com a chave de transmissão**. Desde 2026-12-24 o programa lê essas linhas, troca o endereço e a chave por `<hidden>` e só então as registra (`The stream said: ...`).
+O que este `ffmpeg` escreve na saída de erro não vai mais direto para o log do contêiner. Quando ele não consegue abrir o destino, a mensagem traz o endereço inteiro, **com a chave de stream** do YouTube. Desde 2026-12-24 o programa lê essas linhas, troca o endereço e a chave por `<hidden>` e só então as registra (`The stream said: ...`).
 
 A lógica de **quando** cada segmento é escrito no *pipe* (a fila, o atraso) está em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 

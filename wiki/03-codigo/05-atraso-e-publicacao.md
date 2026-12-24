@@ -66,7 +66,7 @@ Um `Segment` é só isto: **um caminho de arquivo e um carimbo de hora**. O víd
 | `IsDrained` | "Tudo o que foi capturado já foi enviado?" | `DrainingAsync`, a cada passo |
 | `StopAsync` | "Pare e feche o envio" | `DrainingAsync`, `StopAsync`, e também `GoLiveAsync` e `StartingAsync` (para não deixar um publicador ligado depois de uma entrada no ar que falhou no meio) |
 
-O atraso é um **parâmetro do `Start`**, e não uma leitura da configuração. Até 2026-12-23 o publicador recebia o `BroadcastSettings` e lia `Delay` dele. Agora quem decide o atraso é o diretor, uma vez por transmissão: o valor que o site informou para o servidor ou, na falta dele, `Stream:Broadcast:Delay`, sempre preso entre 1 e 15 minutos ([Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso)). O publicador só obedece.
+O atraso é um **parâmetro do `Start`**, e não uma leitura da configuração. Até 2026-12-23 o publicador recebia o `BroadcastSettings` e lia `Delay` dele. Agora quem decide o atraso é o diretor, uma vez por transmissão: o valor que vem no **plano de transmissão** lido do site, sempre preso entre 1 e 15 minutos ([Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso)). Desde 2026-12-24 não há mais reserva no `.env`: `Stream:Broadcast:Delay` foi apagado, e quem não define um atraso no site recebe o padrão dele, 60 s. O publicador só obedece.
 
 ## `SegmentQueue`: quando cada segmento pode sair
 
@@ -485,7 +485,7 @@ ffmpeg
 | `-c copy` | **Não recodifica.** O vídeo e o som saem como a captura os produziu. Este `ffmpeg` quase não usa CPU |
 | `-bsf:a aac_adtstoasc` | Ajusta o empacotamento do som AAC: o formato usado dentro do MPEG-TS é diferente do que o FLV exige. É uma troca de embalagem, não de conteúdo |
 | `-f flv` | O formato de saída. É o que o RTMP transporta |
-| O endereço | `rtmp://...` ou `rtmps://...`, incluindo a chave de transmissão |
+| O endereço | `rtmp://...` ou `rtmps://...`, incluindo a chave de stream |
 
 | # | Trecho | O que faz |
 |---|---|---|
@@ -499,11 +499,13 @@ Do ponto de vista desse `ffmpeg`, ele está lendo **um único fluxo MPEG-TS cont
 
 O `ffmpeg` publicador só é iniciado quando o **primeiro segmento vence**: cerca de um minuto depois de a captura começar. No teste ponta a ponta: captura iniciada às 23:12:08, linha `The stream was opened.` às 23:13:11, **63 s** depois.
 
-> ⚠️ **Atenção.** O endereço de ingestão contém a **chave de transmissão** e é passado como argumento de processo. Quem listar os processos dentro do contêiner o vê. Nunca cole a linha de comando do publicador em documentação, print ou pedido de ajuda.
+> ⚠️ **Atenção.** O endereço de ingestão contém a **chave de stream** e é passado como argumento de processo. Quem listar os processos dentro do contêiner o vê. Nunca cole a linha de comando do publicador em documentação, print ou pedido de ajuda.
 
-### A chave de transmissão não vai para o log
+### A chave de stream não vai para o log
 
-O `ffmpeg` publicador, quando **não consegue abrir a saída**, imprime o endereço inteiro na mensagem de erro, e o endereço termina com a chave de transmissão. Até 2026-12-23 essas mensagens iam direto para a saída do contêiner. Numa queda de conexão, a chave seria escrita no log **a cada nova tentativa** (uma a cada 2 s), e um log colado num pedido de ajuda entregaria a chave do canal.
+> 📝 **Sobre o nome.** Até 2026-12-24 esta seção dizia "chave de transmissão". Esse nome passou a ser só o da chave do programa no site (`Stream:Hub:Key`). A chave que vai no fim do endereço RTMP, e que o YouTube chama de *stream key*, é a **chave de stream** ([Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md)).
+
+O `ffmpeg` publicador, quando **não consegue abrir a saída**, imprime o endereço inteiro na mensagem de erro, e o endereço termina com a chave de stream. Até 2026-12-23 essas mensagens iam direto para a saída do contêiner. Numa queda de conexão, a chave seria escrita no log **a cada nova tentativa** (uma a cada 2 s), e um log colado num pedido de ajuda entregaria a chave do canal.
 
 ```csharp
 private void LogWithoutIngest(object sender, DataReceivedEventArgs line)
@@ -746,8 +748,8 @@ Compare a hora escrita no vídeo com o relógio do seu computador. Para encerrar
 
 | E se... | Resposta |
 |---|---|
-| Eu configurar `Delay = 00:00:00`? | Cada segmento sai assim que é percebido como completo. O atraso real fica em torno da duração de um segmento. O requisito de anti-ghosting deixa de ser cumprido |
-| Eu configurar `Delay = 00:05:00`? | A pasta passa a guardar uns 150 segmentos (cerca de 230 MB, pela mesma conta), e a transmissão continua 5 minutos depois do fim da partida. O prazo de drenagem acompanha: `Delay + 2 min` |
+| O publicador recebesse um atraso zero? | Cada segmento sairia assim que fosse percebido como completo, e o atraso real ficaria em torno da duração de um segmento: o requisito de anti-ghosting deixaria de ser cumprido. Pelo programa isso não acontece: o diretor nunca entrega menos de 60 s ao `Start`, diga o plano o que disser. Só um teste que chame `Start` direto consegue |
+| O administrador puser 300 s de atraso no site? | A pasta passa a guardar uns 150 segmentos (cerca de 230 MB, pela mesma conta), e a transmissão continua 5 minutos depois do fim da partida. O prazo de drenagem acompanha: o atraso + 2 min. Vale a partir da próxima transmissão |
 | A varredura atrasar (a máquina engasgou por 3 s)? | Os arquivos que ficaram prontos nesse intervalo recebem o carimbo da varredura atrasada. Saem 3 s mais tarde do que poderiam. Nunca mais cedo |
 | Dois arquivos ficarem completos entre duas varreduras? | Os dois recebem o **mesmo** carimbo e vencem juntos. O primeiro é enviado sem pausas (porque o segundo já está vencido atrás dele); o segundo, no ritmo normal |
 | O endereço RTMP estiver errado? | O `ffmpeg` publicador abre, não conecta e sai. A escrita falha, o programa espera 2 s e tenta de novo, para sempre, com um aviso por tentativa. A captura segue e a pasta cresce. No fim da partida, a drenagem estoura o prazo e a sessão é encerrada assim mesmo |
@@ -792,7 +794,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../
 | `StreamDirectorTests.ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace` | Com o dublê: se `IsDrained` nunca vier, o diretor desiste depois de `Delay + DrainGrace` |
 | Teste do contêiner | O publicador de verdade contra um servidor RTMP local (mediamtx) |
 | Teste ponta a ponta (2026-12-23) | O publicador de verdade com o jogo: fluxo aberto 63 s depois da captura, relógio do jogo 63 s atrás, cerca de 64 s de drenagem, pasta vazia no fim ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| Segunda rodada (2026-12-24) | Atraso medido de cerca de 64 s com `Delay` de 1 min; com 90 s vindos do site, fluxo aberto 93 s depois da captura; chave de transmissão 0 vezes no log; servidor RTMP reiniciado no meio da transmissão e fluxo reaberto 2 s depois, sem segmento deixado de fora; transmissão encerrada 64 s depois do fim da captura |
+| Segunda rodada (2026-12-24) | Atraso medido de cerca de 64 s com `Delay` de 1 min; com 90 s vindos do site, fluxo aberto 93 s depois da captura; chave de stream 0 vezes no log; servidor RTMP reiniciado no meio da transmissão e fluxo reaberto 2 s depois, sem segmento deixado de fora; transmissão encerrada 64 s depois do fim da captura |
 
 O que **não** foi testado: o publicador contra o YouTube real, duas transmissões ao mesmo tempo e o uso por muitas horas.
 
@@ -814,7 +816,7 @@ O que **não** foi testado: o publicador contra o YouTube real, duas transmissõ
    <details><summary>Resposta</summary>Porque o último minuto capturado ainda está na pasta, esperando o atraso. Depois do <code>Complete()</code>, a tarefa envia tudo e liga <code>drained</code>. O diretor vê <code>IsDrained</code> e chama <code>StopAsync</code>; se a fila não esvaziar, ele desiste depois de <code>Delay + DrainGrace</code>.</details>
 8. Qual é a diferença entre um segmento que falha por `IOException` na escrita e um que falha por qualquer outro erro?
    <details><summary>Resposta</summary>A <code>IOException</code> da escrita quer dizer "o fluxo caiu": o segmento é <strong>reenviado</strong> até dar certo. Qualquer outro erro (arquivo ilegível, <code>ffmpeg</code> que não inicia) é tratado no <code>TryStepAsync</code>: vai para o log, o segmento é <strong>deixado de fora</strong> e o publicador segue. Em nenhum dos dois casos a tarefa morre.</details>
-9. Como a chave de transmissão é mantida fora do log do contêiner?
+9. Como a chave de stream é mantida fora do log do contêiner?
    <details><summary>Resposta</summary>A saída de erro do <code>ffmpeg</code> publicador é redirecionada para o programa (<code>RedirectStandardError</code>). Cada linha passa por <code>LogWithoutIngest</code>, que troca o endereço de ingestão e a chave (o que vem depois da última barra) por <code>&lt;hidden&gt;</code> antes de registrar.</details>
 10. De onde o publicador tira o atraso?
-    <details><summary>Resposta</summary>Do parâmetro <code>delay</code> de <code>Start</code>. Quem decide o valor é o diretor, uma vez por transmissão: o que o site informou para o servidor ou a configuração, preso entre 1 e 15 minutos.</details>
+    <details><summary>Resposta</summary>Do parâmetro <code>delay</code> de <code>Start</code>. Quem decide o valor é o diretor, uma vez por transmissão: o que vem no plano de transmissão lido do site, preso entre 1 e 15 minutos. Não há mais um atraso na configuração do programa.</details>

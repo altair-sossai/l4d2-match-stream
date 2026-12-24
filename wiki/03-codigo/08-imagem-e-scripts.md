@@ -247,7 +247,7 @@ ENTRYPOINT ["tini", "--", "stream-entrypoint"]
 |---|---|
 | O jogo | A Steam baixa para o volume `/home/stream`, na [primeira configuração](../04-operacao/02-primeira-configuracao.md) |
 | A Steam em si | O `steam-installer` é só o lançador; a Steam se baixa no primeiro arranque, também para o volume |
-| Conta Steam, senha, token do YouTube | O login é feito uma vez por uma pessoa, pela tela remota; o resto vem do arquivo `.env` |
+| Conta Steam, senha, chave de transmissão | O login é feito uma vez por uma pessoa, pela tela remota; a chave de transmissão vem do arquivo `.env`. O acesso ao YouTube não fica na imagem nem na máquina: o programa o pede ao site |
 | Driver da NVIDIA | Fica no host; o runtime `nvidia` monta as bibliotecas no contêiner quando ele inicia |
 
 Por isso a imagem pode ser pública: não carrega nada que seja de alguém.
@@ -383,7 +383,7 @@ fi
 | `for name in $(...)` + `unset "$name"` | Apaga cada uma dessas variáveis, **só dentro do subshell** |
 | `exec steam -silent` | Troca o subshell pela Steam, que nasce sem nenhuma `Stream__*` |
 
-Por que tudo isso? As variáveis `Stream__...` do arquivo `.env` configuram o programa, e algumas são **segredos**: o segredo do cliente OAuth e o refresh token do YouTube. O Docker as entrega a **todos** os processos do contêiner. Até 2026-12-23 a Steam as herdava, e o jogo também. Nenhum dos dois precisa delas, e os dois são programas de terceiros que carregam código que não é deste projeto.
+Por que tudo isso? As variáveis `Stream__...` do arquivo `.env` configuram o programa, e uma delas é **segredo**: a **chave de transmissão** (`Stream__Hub__Key`), com que o programa lê no site o plano de transmissão e pede o acesso ao canal do YouTube. (Até 2026-12-24 os segredos eram outros: o segredo do cliente OAuth e o refresh token do YouTube ficavam aqui. Hoje eles moram no site, e a máquina nunca os vê.) O Docker entrega as variáveis a **todos** os processos do contêiner. Até 2026-12-23 a Steam as herdava, e o jogo também. Nenhum dos dois precisa delas, e os dois são programas de terceiros que carregam código que não é deste projeto.
 
 ```mermaid
 flowchart TD
@@ -668,21 +668,24 @@ TZ=America/Sao_Paulo
 VNC_PASSWORD=
 
 Stream__Hub__Url=https://l4d2.com.br
-Stream__Hub__ServerPublicId=servidor-1
+Stream__Hub__Key=
 
 Stream__Broadcast__Kind=YouTube
-Stream__Broadcast__Delay=00:01:00
-Stream__Broadcast__Title={campaign} {score} | {server}
-Stream__Broadcast__YouTube__ClientId=
-Stream__Broadcast__YouTube__ClientSecret=
-Stream__Broadcast__YouTube__RefreshToken=
-Stream__Broadcast__YouTube__StreamTitle=servidor-1
-Stream__Broadcast__YouTube__Privacy=Public
 ```
+
+| Variável | Para quê |
+|---|---|
+| `TZ` | O fuso horário do contêiner |
+| `VNC_PASSWORD` | A senha da tela remota, só enquanto a Steam precisa de uma pessoa |
+| `Stream__Hub__Url` | O endereço do site |
+| `Stream__Hub__Key` | A **chave de transmissão** do servidor de jogo, `<id público do servidor>:<segredo>`, gerada no site. É ela que diz ao site qual servidor este contêiner transmite |
+| `Stream__Broadcast__Kind` | `YouTube` na vida real; `Rtmp` nos testes, com `Stream__Broadcast__RtmpUrl` |
+
+É o arquivo inteiro. Até 2026-12-24 ele trazia também o identificador do servidor, o atraso, o molde do título, as três chaves do YouTube, o nome da chave de stream e a privacidade. Tudo isso passou para o site: o que é de **um servidor** fica na aba Transmissão dele, e as chaves do canal ficam em Administração > Configurações > Transmissões ([Primeira configuração](../04-operacao/02-primeira-configuracao.md), [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)).
 
 Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente depois de usar.
 
-`Stream__Broadcast__Delay` é a **reserva**: quando o site define um atraso para o servidor, vale o do site ([Inicialização e configuração](01-inicializacao-e-configuracao.md#o-atraso-o-site-manda-a-configuração-é-a-reserva)). O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
+O atraso, o molde do título e os tempos da partida não têm mais variável: o programa os lê do site, no plano de transmissão, ao iniciar e uma vez por minuto ([Inicialização e configuração](01-inicializacao-e-configuracao.md)). O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
 ---
 
@@ -691,7 +694,7 @@ Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da c
 | Pergunta | Resposta |
 |---|---|
 | ...o contêiner iniciar sem placa (sem `runtime: nvidia`)? | Ele sobe. Com `STREAM_GPU=0` o jogo desenharia por software. Mas a captura da imagem usa `h264_nvenc`, que precisa da placa: sem ela o `ffmpeg` falha, e o programa tenta de novo a cada verificação |
-| ...o jogo ainda não estiver instalado no volume? | O `stream-game` sai com "The game is not installed in ...". O programa não vê o processo `hl2_linux`, espera `StartTimeout` (3 min) e tenta de novo. Para preparar um contêiner sem esse ciclo, use `Stream__Match__MinimumPlayers=99` ([Runbook](../04-operacao/04-runbook.md)) |
+| ...o jogo ainda não estiver instalado no volume? | O `stream-game` sai com "The game is not installed in ...". O programa não vê o processo `hl2_linux`, espera `StartTimeout` (3 min) e tenta de novo. Para preparar um contêiner sem esse ciclo, deixe **Transmitir as partidas deste servidor** desligado no site ([Runbook](../04-operacao/04-runbook.md)) |
 | ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
 | ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
@@ -772,8 +775,8 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
 7. Onde ficam o login da Steam e o jogo, e o que acontece com eles num `docker compose pull` seguido de `up -d`?
    <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>
 
-8. A Steam e o jogo enxergam o refresh token do YouTube que está no `.env`? Como isso é garantido?
-   <details><summary>Resposta</summary>Não. O <code>entrypoint.sh</code> inicia a Steam num subshell que apaga todas as variáveis <code>Stream__*</code> antes do <code>exec</code>, e o <code>GameClient</code> remove as mesmas variáveis do ambiente do processo do jogo. Só o programa fica com elas. A <code>VNC_PASSWORD</code> é apagada do ambiente de todos logo depois de a tela remota ser configurada.</details>
+8. A Steam e o jogo enxergam a chave de transmissão que está no `.env`? Como isso é garantido? E o refresh token do YouTube?
+   <details><summary>Resposta</summary>Não. O refresh token nem está na máquina: desde 2026-12-24 ele fica no site, que entrega ao programa só um token de acesso de cerca de uma hora. Quanto à chave de transmissão: o <code>entrypoint.sh</code> inicia a Steam num subshell que apaga todas as variáveis <code>Stream__*</code> antes do <code>exec</code>, e o <code>GameClient</code> remove as mesmas variáveis do ambiente do processo do jogo. Só o programa fica com elas. A <code>VNC_PASSWORD</code> é apagada do ambiente de todos logo depois de a tela remota ser configurada.</details>
 
 9. Por que o Compose define `stop_grace_period: 45s`?
    <details><summary>Resposta</summary>Porque o padrão do Docker é matar o contêiner 10 s depois do pedido de parada, e o programa pode precisar de mais do que isso para parar a captura, fechar o jogo, parar o publicador e encerrar a transmissão no YouTube. Morto antes do fim, a live ficaria sem o pedido de encerramento.</details>

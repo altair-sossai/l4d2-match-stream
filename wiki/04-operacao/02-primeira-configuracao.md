@@ -4,9 +4,11 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** para cada servidor de jogo transmitido, você cria uma conta Steam só para isso, registra a conta no site, sobe o contêiner com um freio de mão (`MinimumPlayers=99`), entra na Steam uma única vez pela tela remota, instala o jogo, e só então tira a senha da tela remota e solta o freio.
+> **Em uma frase:** para cada servidor de jogo transmitido, você cria uma conta Steam só para isso, registra a conta no site, gera ali a **chave de transmissão** do servidor, sobe o contêiner com a transmissão ainda **desligada no site** (o freio de mão), entra na Steam uma única vez pela tela remota, instala o jogo, e só então tira a senha da tela remota e liga a transmissão.
 
-Referências no repositório: [`README.md`](../../README.md) (seções *Installing* e *Settings*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`deploy/server.env.example`](../../deploy/server.env.example), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh) e [`deploy/docker/game.sh`](../../deploy/docker/game.sh).
+> ⚠️ **O que mudou em 2026-12-24.** Como um servidor é transmitido (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso) passou a ser definido **no site**, na aba Transmissão do servidor, e não mais no `.env`. O `.env` encolheu para cinco linhas. Esta página descreve o desenho novo, que está no código das duas partes (o programa e o site), mas **ainda não foi publicado no site de produção nem aplicado ao contêiner da máquina**: fica pendente. Os testes feitos estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+
+Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Instalação* e *Configurações*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`deploy/server.env.example`](../../deploy/server.env.example), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh) e [`deploy/docker/game.sh`](../../deploy/docker/game.sh). As telas do site estão no manual dele (`l4d2-playstats-hub: docs/manual/administration.pt.md`).
 
 ⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose. Os de `ssh -L` e `scp` rodam **no seu computador**. Os de `sm ...` rodam no console do **servidor de jogo**. A senha da conta Steam e o código do Steam Guard são digitados **por uma pessoa**, na tela remota; eles nunca vão para um arquivo.
 
@@ -18,7 +20,9 @@ Referências no repositório: [`README.md`](../../README.md) (seções *Installi
 | **SteamID64** | O número de 17 dígitos que identifica uma conta Steam | O que se cadastra no site |
 | **Steam Guard** | A segunda etapa do login da Steam: um código enviado por e-mail ou gerado no celular | Pedido no primeiro login dentro do contêiner |
 | **Volume** | Uma pasta que o Docker guarda fora do contêiner e que sobrevive quando o contêiner é recriado | `servidor-1-home`, montado em `/home/stream`: guarda o login da Steam e o jogo |
-| **`env_file`** | Um arquivo de texto com `NOME=valor` que o Compose transforma em variáveis de ambiente | `servidor-1.env`: toda a configuração de um contêiner |
+| **Chave de transmissão** | O segredo com que o programa se apresenta ao site, na forma `<id público do servidor>:<segredo>` | Gerada na aba **Chave de transmissão** do servidor, mostrada uma única vez. Vai em `Stream__Hub__Key`. Não é a chave do servidor de jogo, nem a chave de stream do YouTube |
+| **Plano de transmissão** | A resposta do site à pergunta "como este servidor é transmitido?" | O programa a lê ao iniciar e uma vez por minuto (`GET /api/broadcast/settings`) |
+| **`env_file`** | Um arquivo de texto com `NOME=valor` que o Compose transforma em variáveis de ambiente | `servidor-1.env`: o que o contêiner precisa saber **antes** de falar com o site (o endereço e a chave) |
 | **VNC / noVNC** | VNC é um protocolo para ver e controlar uma tela a distância; noVNC é um cliente VNC que roda no navegador | A "tela remota": como você enxerga a tela virtual do contêiner |
 | **Túnel SSH** | Uma porta do seu computador ligada, por dentro da conexão SSH, a uma porta da máquina | Como a tela remota chega ao seu navegador sem ficar exposta na rede |
 | **URL `steam://`** | Um endereço que a Steam entende como comando | `steam://open/main` e `steam://install/550` |
@@ -28,9 +32,9 @@ Referências no repositório: [`README.md`](../../README.md) (seções *Installi
 
 ```mermaid
 flowchart TD
-    A["1. Criar a conta Steam<br/>de transmissão"] --> B["2. Registrar a conta no site<br/>(Conta de transmissão)"]
+    A["1. Criar a conta Steam<br/>de transmissão"] --> B["2. No site: a conta, a aba Transmissão<br/>(desligada) e a chave de transmissão"]
     B --> C["3. Plugins no servidor de jogo"]
-    C --> D["4. Pasta com o Compose e o .env<br/>MinimumPlayers=99 e VNC_PASSWORD"]
+    C --> D["4. Pasta com o Compose e o .env<br/>a chave e VNC_PASSWORD"]
     D --> E["5. Subir o contêiner"]
     E --> F["6. Abrir a tela remota<br/>(túnel SSH + noVNC)"]
     F --> G["7. Login na Steam<br/>(a pessoa digita)"]
@@ -38,7 +42,7 @@ flowchart TD
     H --> I{"9. Jogo e Steam Linux<br/>Runtime 1.0 instalados?"}
     I -- "não" --> H
     I -- "sim" --> J["10. Tirar a senha do VNC"]
-    J --> K["11. Baixar o MinimumPlayers"]
+    J --> K["11. Ligar a transmissão no site"]
 ```
 
 E quem fala com quem, na ordem do tempo:
@@ -52,16 +56,20 @@ sequenceDiagram
     participant ST as Steam
     P->>ST: cria a conta e compra o jogo
     P->>S: cadastra o SteamID64 em Conta de transmissão
+    P->>S: gera a chave de transmissão (mostrada uma vez)
     G->>S: GET /api/broadcast-accounts (a cada 5 min)
     S-->>G: a lista com o SteamID64 da conta
-    P->>C: docker compose up -d servidor-1 (MinimumPlayers=99)
+    P->>C: docker compose up -d servidor-1 (com a chave no .env)
+    C->>S: GET /api/broadcast/settings (com a chave)
+    S-->>C: o plano de transmissão, com a transmissão desligada
     C->>ST: baixa o cliente da Steam para o volume
     P->>C: túnel SSH + tela remota
     P->>ST: senha e Steam Guard, digitados na tela remota
     P->>C: steam://install/550
     ST-->>C: jogo + Steam Linux Runtime 1.0 no volume
-    P->>C: tira VNC_PASSWORD e baixa MinimumPlayers
-    Note over C,S: daqui em diante o contêiner pergunta ao site,<br/>a cada 10 s, se há partida
+    P->>C: tira VNC_PASSWORD
+    P->>S: liga "Transmitir as partidas deste servidor"
+    Note over C,S: o contêiner relê o plano uma vez por minuto e pergunta ao site,<br/>a cada 10 s, se há partida
 ```
 
 > 💡 **Analogia.** É a instalação de um caixa eletrônico. O técnico (você) abre o equipamento uma vez, com a chave (a senha do VNC), configura, tranca e leva a chave embora. Depois disso a máquina trabalha sozinha. A analogia deixa de valer num ponto: aqui a "chave" não fica guardada com ninguém, ela deixa de existir. Sem `VNC_PASSWORD`, o serviço de tela remota nem é iniciado.
@@ -84,9 +92,13 @@ Três cuidados práticos:
 
 📚 [Steam: contas de usuário limitadas](https://help.steampowered.com/pt-br/faqs/view/71D3-35C2-AD96-AA3A)
 
-## 2. Registrar a conta no site
+## 2. No site: a conta, a aba Transmissão e a chave de transmissão
 
-No site (o L4D2 PlayStats Hub), abra a **Administração**, entre na página do servidor de jogo e vá à aba **Transmissão** (*Broadcast*, em inglês). Preencha **Conta de transmissão (opcional)** com o SteamID64 ou com o link do perfil, e salve.
+No site (o L4D2 PlayStats Hub), abra a **Administração** e entre na página do servidor de jogo. Ela tem seis abas: Conexão, Detalhes, **Transmissão**, **Chave de transmissão**, Chave e Excluir. Esta etapa usa as duas do meio.
+
+### A conta de transmissão
+
+Na aba **Transmissão**, preencha **Conta de transmissão (opcional)** com o SteamID64 ou com o link do perfil.
 
 O que esse campo muda:
 
@@ -94,16 +106,57 @@ O que esse campo muda:
 - a conta não aparece entre os espectadores da página ao vivo do servidor nem na resposta da API pública;
 - num jogo de campeonato com "só os participantes entram", a conta é liberada junto com a equipe do campeonato.
 
-Na mesma aba, logo abaixo, fica o campo **Atraso da transmissão, em segundos (opcional)**, salvo pelo mesmo botão. Aceita um número inteiro de **60 a 900**, ou vazio:
+### Como o servidor é transmitido
 
-| Campo | O que acontece |
+O resto da aba é para o programa. O site guarda os valores e o programa os lê **ao iniciar e uma vez por minuto**: nada disso é configurado na máquina.
+
+| Campo | Vazio usa | Faixa | O que faz |
+|---|---|---|---|
+| **Transmitir as partidas deste servidor** | Desligado | — | Ligado, o programa entra no servidor e vai ao ar quando uma partida começa. Desligado, nenhuma partida deste servidor é transmitida |
+| **Título da transmissão (opcional)** | `{campaign} {score} \| {server}` | Até 100 caracteres | O molde do título no YouTube. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor e `{date}` a data e a hora do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
+| **Quem pode assistir à transmissão** | Pública | Pública, Não listada, Privada | Pública aparece no canal; Não listada fica para quem tem o link; Privada, para o dono do canal |
+| **Jogadores necessários para transmitir (opcional)** | 6 | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar |
+| **Segundos antes de a transmissão começar (opcional)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
+| **Segundos antes de a transmissão terminar (opcional)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
+| **Atraso da transmissão, em segundos (opcional)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
+
+**Salvar** grava a conta e esses valores juntos. Um texto que não é uma conta Steam, ou um número fora da faixa, é recusado, e **nada** é salvo. Nenhum desses valores aparece na API pública do site.
+
+**Por enquanto, deixe "Transmitir as partidas deste servidor" desligado.** É o freio de mão desta página: a etapa 11 o solta.
+
+Três coisas que valem saber desde já:
+
+| Pergunta | Resposta |
 |---|---|
-| Vazio | O atraso é o do `.env` (`Stream__Broadcast__Delay`, padrão 1 minuto) |
-| Com um número | Esse número vale para as transmissões **deste** servidor e vence o `.env`. O programa lê o valor quando a transmissão começa: mudar o campo no meio de uma partida só vale para a próxima |
+| Mudei um campo. Preciso reiniciar o contêiner? | Não. O programa relê o plano de transmissão uma vez por minuto |
+| E a transmissão que já está no ar? | Fica com o **atraso**, o **molde do título** e a **privacidade** com que começou. A mudança vale para a próxima |
+| E se eu desligar a transmissão no meio de uma partida? | Ela termina como quando os jogadores saem: depois dos "segundos antes de terminar", com a fila de vídeo esvaziada |
 
-Como o programa chega a esse número está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#de-onde-vem-o-atraso). No teste de 2026-12-24, com um site de mentira respondendo 90 segundos, o log disse `It reaches the viewers 00:01:30 late.` e o vídeo começou a sair 93 s depois da captura. O campo do site de verdade não foi usado nesse teste.
+Como o programa usa cada campo está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md).
 
-O **identificador público** do servidor (o texto que aparece na aba de detalhes e que nunca muda) é o valor que vai em `Stream__Hub__ServerPublicId`, na etapa 4. Anote-o.
+> **Um registro de antes da mudança.** Num teste de 2026-12-24, feito quando o atraso ainda chegava ao programa pela API pública, um site de mentira respondeu 90 segundos: o log disse `It reaches the viewers 00:01:30 late.` e o vídeo começou a sair 93 s depois da captura. Com o desenho de hoje, o atraso vem no plano de transmissão; o caminho novo foi conferido em testes unitários e com o programa lendo um site local de verdade, não numa transmissão inteira.
+
+### A chave de transmissão
+
+Na aba **Chave de transmissão**, clique em **Gerar uma chave de transmissão**. O site mostra o token **uma única vez**, nessa aba, na forma:
+
+```text
+<id público do servidor>:<segredo>
+```
+
+Copie-o agora: ele vai em `Stream__Hub__Key`, na etapa 4.
+
+| Pergunta | Resposta |
+|---|---|
+| Para que serve? | É como o programa diz ao site **qual servidor** ele transmite e prova que pode ler o plano dele. Não há mais um campo separado com o identificador do servidor: ele é a primeira metade da chave |
+| O que ela abre? | Duas coisas, e só elas: ler o plano de transmissão (`GET /api/broadcast/settings`) e pedir ao site o acesso ao canal do YouTube (`POST /api/broadcast/youtube-token`) |
+| É a mesma chave do servidor de jogo? | Não. A da aba **Chave** é a que os plugins usam, e ela não faz nenhuma dessas duas coisas. O contrário também vale: a chave de transmissão não serve aos plugins |
+| O site guarda a chave? | Não. Guarda só o *hash* dela. Por isso ela aparece uma vez: perdeu, gere outra |
+| E se eu gerar outra? | A antiga deixa de valer na hora. O programa fica parado até o `.env` ter a nova |
+
+> ⚠️ **Atenção: é um segredo.** Quem tem a chave de transmissão pode pedir ao site um acesso ao canal do YouTube. Trate-a como senha: só no `.env` da máquina (com `chmod 600`), nunca em conversa, captura de tela ou repositório. Se vazar, gere outra na mesma aba.
+
+> 💡 **Analogia.** É o crachá de um prestador de serviço: abre duas portas do prédio (o plano e o pedido de acesso ao canal), tem o nome de um servidor só, e a portaria o cancela emitindo outro. A analogia deixa de valer num ponto: o crachá não dá o acesso ao canal em si, só o direito de **pedir** um acesso de cerca de uma hora de cada vez.
 
 ## 3. Os plugins no servidor de jogo
 
@@ -156,7 +209,7 @@ cp server.env.example servidor-1.env
 chmod 600 servidor-1.env
 ```
 
-O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e, mais tarde, o token do YouTube.
+O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e a chave de transmissão.
 
 > ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`l4d2-match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
 >
@@ -179,51 +232,58 @@ O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) tem um bloco co
 
 ### Cada variável do `.env`
 
-Toda configuração do programa pode vir como variável de ambiente. A regra é a do .NET: `Stream:Hub:Url` vira `Stream__Hub__Url`, com dois sublinhados no lugar de cada `:`. As durações usam o formato `hh:mm:ss`. O que está no `.env` **vence** o `appsettings.json` da imagem.
+O `.env` de um contêiner tem só o que o programa precisa saber **antes** de falar com o site: onde o site está e com que chave se apresentar. A regra dos nomes é a do .NET: `Stream:Hub:Url` vira `Stream__Hub__Url`, com dois sublinhados no lugar de cada `:`. O que está no `.env` **vence** o `appsettings.json` da imagem.
 
 | Variável | Exemplo | O que é |
 |---|---|---|
 | `TZ` | `America/Sao_Paulo` | O fuso horário do contêiner. Vale para o horário dos logs e para a `{date}` do título da transmissão |
 | `VNC_PASSWORD` | (vazio) | Com valor, liga a tela remota com essa senha (até 8 caracteres; o protocolo VNC ignora o resto). Vazio, a tela remota **não é iniciada**. O script de entrada apaga a variável do ambiente depois de usá-la: o programa, a Steam e o jogo não a enxergam |
 | `Stream__Hub__Url` | `https://l4d2.com.br` | O endereço do site |
-| `Stream__Hub__ServerPublicId` | `<identificador-do-servidor>` | O identificador público do servidor de jogo no site (etapa 2) |
+| `Stream__Hub__Key` | `<id público do servidor>:<segredo>` | A **chave de transmissão** do servidor de jogo, gerada no site (etapa 2). Ela diz ao site qual servidor este contêiner transmite. É um segredo |
 | `Stream__Broadcast__Kind` | `YouTube` | `YouTube` cria a transmissão pela API. `Rtmp` envia para um endereço fixo (`Stream__Broadcast__RtmpUrl`), usado nos testes |
-| `Stream__Broadcast__Delay` | `00:01:00` | O atraso com que o público vê a partida, **quando o site não define outro**. O administrador pode definir o atraso de cada servidor no site (aba **Transmissão** do servidor, de 60 a 900 segundos), e esse valor vence o do `.env`. De um jeito ou de outro, o programa não aceita menos de 1 minuto nem mais de 15. Um minuto é o mínimo combinado contra *ghosting* |
-| `Stream__Broadcast__Title` | `{campaign} {score} \| {server}` | O molde do título da transmissão. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor no site e `{date}` a data e a hora locais do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
-| `Stream__Broadcast__YouTube__ClientId` | (vazio) | O cliente OAuth ([Canal do YouTube](03-canal-do-youtube.md)) |
-| `Stream__Broadcast__YouTube__ClientSecret` | (vazio) | O segredo do cliente OAuth |
-| `Stream__Broadcast__YouTube__RefreshToken` | (vazio) | O token que dá ao programa acesso ao canal |
-| `Stream__Broadcast__YouTube__StreamTitle` | `servidor-1` | O nome da chave de transmissão **deste** contêiner no canal. Cada contêiner precisa de um nome diferente |
-| `Stream__Broadcast__YouTube__Privacy` | `Public` | `Public`, `Unlisted` ou `Private` |
 
-Três variáveis não estão no exemplo, mas você vai usar:
+É o arquivo inteiro.
 
-| Variável | Padrão | O que é |
-|---|---|---|
-| `Stream__Match__MinimumPlayers` | `6` | Quantos jogadores humanos (sobreviventes mais infectados) fazem uma partida contar |
-| `Stream__Match__StartAfter` | `00:00:30` | Quanto tempo com jogadores suficientes antes de começar |
-| `Stream__Match__StopAfter` | `00:05:00` | Quanto tempo sem jogadores suficientes antes de encerrar |
+> ⚠️ **Atenção: nada de `STREAM_GPU=0` no `.env` de verdade.** A variável não aparece na tabela porque a imagem já traz `STREAM_GPU=1`. Se uma linha `STREAM_GPU=0` sobrar da fase de preparação, o jogo é desenhado sem a placa de vídeo, fica lento demais para responder ao console, e o programa passa a repetir `The game is not on the server. Joining ... again.`. Aconteceu em 2026-12-24 ([Pontos de atenção](../06-pontos-de-atencao.md)). Em modo real, apague a linha.
 
-A tabela completa, com as configurações do jogo e da captura, está no [`README.md`](../../README.md) (seção *Settings*) e em [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md).
+O que **saiu** dele em 2026-12-24, e para onde foi:
 
-### A fase de preparação: `MinimumPlayers=99`
+| Antes, no `.env` | Agora |
+|---|---|
+| `Stream__Hub__ServerPublicId` | Vem dentro da chave de transmissão e volta no plano |
+| `Stream__Match__MinimumPlayers`, `StartAfter`, `StopAfter` | Aba Transmissão do servidor: jogadores necessários, segundos antes de começar e de terminar |
+| `Stream__Broadcast__Delay` | Aba Transmissão: atraso da transmissão |
+| `Stream__Broadcast__Title` | Aba Transmissão: título da transmissão |
+| `Stream__Broadcast__YouTube__Privacy` | Aba Transmissão: quem pode assistir à transmissão |
+| `Stream__Broadcast__YouTube__ClientId`, `ClientSecret`, `RefreshToken` | Administração > Configurações > Transmissões, uma vez para o site inteiro ([Canal do YouTube](03-canal-do-youtube.md)) |
+| `Stream__Broadcast__YouTube__StreamTitle` | Não existe mais: a chave de stream do YouTube leva o nome do identificador público do servidor |
 
-Antes de subir o contêiner pela primeira vez, acrescente esta linha ao `servidor-1.env` e preencha a senha da tela remota:
+Uma variável antiga que sobrar no arquivo não quebra nada: o programa simplesmente não a lê. Mas apague as três do YouTube, que são segredos e não têm mais por que estar na máquina.
+
+Outras configurações (os intervalos de leitura do site, o jogo, a captura) têm padrões que servem e raramente mudam. A tabela completa está no [`README.pt.md`](../../README.pt.md) (seção *Configurações*) e em [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md).
+
+> 💡 **Por que tirar tudo isso do `.env`?** Duas razões. A primeira é de uso: o dono do projeto prefere configurar pela interface do site, com os valores no banco de dados, como todo o resto da comunidade, em vez de editar arquivos por SSH e recriar contêineres. A segunda é de segurança: as chaves do canal do YouTube ficam em **um lugar só**, criptografadas no site, e a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um acesso de cerca de uma hora. O preço: o site virou dependência também para o acesso ao YouTube, e a chave de transmissão passou a ser o segredo a proteger na máquina.
+
+### A fase de preparação: a transmissão desligada no site
+
+Antes de subir o contêiner pela primeira vez, preencha no `servidor-1.env` a chave de transmissão e a senha da tela remota:
 
 ```ini
 VNC_PASSWORD=<senha-de-ate-8-caracteres>
-Stream__Match__MinimumPlayers=99
+Stream__Hub__Key=<id público do servidor>:<segredo>
 ```
 
-Um servidor de versus tem no máximo 8 jogadores humanos nos times. Com o mínimo em 99, o detector de partida **nunca** considera que há partida, e o programa nunca abre o jogo. É o freio de mão.
+E confira, no site, que **Transmitir as partidas deste servidor** está **desligado** (é como um servidor começa). Com a transmissão desligada, o detector de partida **nunca** considera que há partida, e o programa nunca abre o jogo. É o freio de mão.
 
 Por que isso importa:
 
 - o jogo ainda não está instalado, e cada tentativa de abri-lo encheria o log de erros;
 - você vai estar com a janela da Steam aberta, e o jogo não pode aparecer por cima no meio do login;
-- com as credenciais do YouTube preenchidas, uma partida qualquer criaria uma transmissão pública antes de você ter visto a imagem.
+- com as chaves do YouTube já salvas no site, uma partida qualquer criaria uma transmissão pública antes de você ter visto a imagem.
 
-Durante a preparação os campos do YouTube podem ficar vazios: o programa só fala com o YouTube quando uma partida começa, e com o freio puxado nenhuma começa.
+Durante a preparação as chaves do YouTube nem precisam estar no site: o programa só pede o acesso ao canal quando uma partida começa, e com o freio puxado nenhuma começa.
+
+> **Até 2026-12-24** o freio era uma linha no `.env`, `Stream__Match__MinimumPlayers=99` (um servidor de versus nunca chega a 99 jogadores). Essa variável não existe mais. Se você a encontrar num `.env` antigo, ela não faz nada.
 
 ## 5. Subir o contêiner
 
@@ -237,7 +297,7 @@ docker compose logs servidor-1
 |---|---|---|
 | `up -d servidor-1` | Baixa a imagem (na primeira vez), cria o volume e o contêiner e o inicia em segundo plano (`-d`) | Linhas `Pulled`, `Created`, `Started` |
 | `ps` | Lista os contêineres do projeto | `servidor-1` com estado `running` e a porta `127.0.0.1:6081->6080/tcp` |
-| `logs servidor-1` | Mostra o que o contêiner escreveu | A linha `Application started` do programa e mais nada: com o freio puxado, ele só observa |
+| `logs servidor-1` | Mostra o que o contêiner escreveu | A linha `Application started` do programa e mais nada: com a chave certa e a transmissão desligada, ele só observa. Se aparecer `The site answered Unauthorized for .../api/broadcast/settings.` a cada 10 segundos, a chave do `.env` está errada ou vazia (veja [E se...?](#e-se)) |
 
 > ⚠️ **Atenção.** Diga sempre o nome do serviço no `up`. O arquivo descreve também o `servidor-2`, que aponta para um `servidor-2.env` que você ainda não criou. `docker compose up -d` sem nome tenta subir os dois e para com `env file ... servidor-2.env not found`. Com o nome, o Compose só lê o `.env` do serviço pedido. (Conferido em simulação, com `--dry-run`, no Compose v5.8.1.)
 
@@ -350,22 +410,21 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:6081/vnc.html
 
 Com a tela remota ligada, a resposta é `200`. Depois de tirar a senha, é `000`: a porta continua publicada pelo Docker, mas não há mais nada escutando dentro do contêiner. Feche também o túnel SSH no seu computador.
 
-## 11. Baixar o `MinimumPlayers`
+## 11. Ligar a transmissão no site
 
-Só agora solte o freio. No `servidor-1.env`, apague a linha `Stream__Match__MinimumPlayers=99` (o padrão volta a ser `6`) ou ponha o valor que quiser, e aplique:
+Só agora solte o freio. No site, na aba **Transmissão** do servidor, ligue **Transmitir as partidas deste servidor**, confira os outros campos (quem pode assistir, principalmente) e salve. **Não há comando a rodar na máquina**: o programa relê o plano em até um minuto. Para acompanhar:
 
 ```bash
-docker compose up -d servidor-1
 docker compose logs -f servidor-1
 ```
 
 O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o contêiner). Na próxima partida com jogadores suficientes, as linhas `A match started on ...` e `The game was started to join ...` aparecem. O que cada linha significa está no [Runbook](04-runbook.md).
 
-> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as credenciais, o jogo abre e conecta, mas a criação da transmissão falha a cada tentativa. Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
+> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa. E a primeira transmissão de verdade merece **Privada** em "Quem pode assistir à transmissão". Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
 
 ## Um segundo servidor de jogo
 
-Repita a página inteira com tudo em dobro: outra conta Steam, outro cadastro no site, `servidor-2.env` com outro `ServerPublicId` e outro `StreamTitle`, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. Os dois contêineres podem usar o mesmo canal do YouTube. Duas transmissões ao mesmo tempo: **não testado**.
+Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: **não testado**.
 
 ## E se...?
 
@@ -380,7 +439,9 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 | A página `vnc.html` não abre | Túnel SSH fechado, ou `VNC_PASSWORD` vazio | Na máquina, o `curl` da etapa 10 responde `000` | Reabrir o túnel; preencher a senha e rodar `up -d servidor-1` |
 | O VNC recusa a senha | A senha tem mais de 8 caracteres e o que vale são os 8 primeiros | Tente só os 8 primeiros | Usar uma senha de até 8 caracteres |
 | Mudei o `.env` e nada mudou | Foi usado `restart`, que não relê o arquivo | `docker compose exec servidor-1 env \| grep Stream__` mostra os valores antigos | `docker compose up -d servidor-1` |
-| O log repete `The site answered NotFound for api/v1/servers/<identificador>.` | `Stream__Hub__ServerPublicId` errado | `curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>` responde `404` | Corrigir o identificador (etapa 2) |
+| O log repete, a cada 10 s, `The site answered Unauthorized for .../api/broadcast/settings.` | `Stream__Hub__Key` vazia, copiada pela metade, de outro servidor, trocada por uma nova no site, ou é a chave do **servidor de jogo** (aba Chave) no lugar da de transmissão. Também acontece quando o servidor está desativado no site | A resposta do site diz o motivo no campo `error`: `MissingToken`, `UnknownServer`, `InvalidKey` ou `Disabled` (o comando está no [Runbook](04-runbook.md)) | Gerar outra chave na aba **Chave de transmissão**, pôr no `.env` e rodar `up -d servidor-1` |
+| O log repete `The site answered NotFound for .../api/broadcast/settings.` (**não observado**: vem da leitura do código) | O site ainda não tem a versão com as configurações da transmissão, ou `Stream__Hub__Url` aponta para outro lugar | Abrir a página do servidor na administração: se não há aba **Chave de transmissão**, é a versão | Atualizar o site; conferir o endereço |
+| Liguei a transmissão no site e nada começa | O plano é relido uma vez por minuto; a partida ainda precisa dos jogadores e dos segundos antes de começar | Esperar um minuto e olhar o log na próxima partida | Se o log continua mudo com o servidor cheio, veja o [Runbook](04-runbook.md) |
 | A Steam pede login de novo depois de recriar o contêiner | **Remember me** desmarcado, ou a pasta do Compose mudou de nome (volume novo) | `docker volume ls` mostra dois volumes `..._servidor-1-home` | Refazer as etapas 6 e 7; manter o nome da pasta |
 
 ## Checklist final
@@ -388,19 +449,20 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 - [ ] A conta de transmissão existe, tem o jogo e é usada só para isso.
 - [ ] O SteamID64 está em **Conta de transmissão** na página do servidor, no site.
 - [ ] `sm plugins list` mostra `l4d2_broadcast_accounts` e `l4d2_stream_camera` com um modo de partida carregado.
-- [ ] `servidor-1.env` tem permissão `600` e o `ServerPublicId` certo.
+- [ ] `servidor-1.env` tem permissão `600` e a chave de transmissão **deste** servidor em `Stream__Hub__Key`.
+- [ ] O log não mostra `The site answered Unauthorized ...`.
 - [ ] O teste da etapa 9 responde `jogo e runtime instalados`.
 - [ ] A Steam entra sozinha depois de um `restart`.
 - [ ] `VNC_PASSWORD` está vazio, e o `curl` da etapa 10 responde `000`.
-- [ ] O `MinimumPlayers=99` só saiu depois de tudo acima.
+- [ ] **Transmitir as partidas deste servidor** só foi ligado, no site, depois de tudo acima.
 
 ## ✅ Autoavaliação
 
 1. Por que uma conta Steam por servidor de jogo, e não uma para todos?
    <details><summary>Resposta</summary>Porque uma conta Steam não abre o jogo em dois lugares ao mesmo tempo. Cada contêiner é um cliente real do jogo, com a sua conta. Duas partidas simultâneas pedem duas contas (e dois contêineres).</details>
 
-2. O que o `Stream__Match__MinimumPlayers=99` garante durante a preparação?
-   <details><summary>Resposta</summary>Que o detector de partida nunca fica ativo: um servidor de versus não chega a 99 jogadores humanos nos times. Sem partida, o programa não abre o jogo nem fala com o YouTube, e você pode instalar e testar sem que uma transmissão comece no meio.</details>
+2. O que a transmissão **desligada no site** garante durante a preparação, e como se solta esse freio?
+   <details><summary>Resposta</summary>Que o detector de partida nunca fica ativo: com o plano dizendo "desligada", não há partida para o programa, por mais cheio que o servidor esteja. Sem partida, ele não abre o jogo nem pede o acesso ao YouTube, e você pode instalar e testar sem que uma transmissão comece no meio. Solta-se ligando <strong>Transmitir as partidas deste servidor</strong> na aba Transmissão; o programa relê o plano em até um minuto, sem recriar o contêiner. (Até 2026-12-24 o freio era <code>Stream__Match__MinimumPlayers=99</code> no <code>.env</code>.)</details>
 
 3. Você mudou o `VNC_PASSWORD` no `.env` e rodou `docker compose restart servidor-1`. A tela remota continuou igual. Por quê?
    <details><summary>Resposta</summary>O <code>restart</code> reinicia o mesmo contêiner, que já foi criado com as variáveis antigas. Quem relê o <code>.env</code> e recria o contêiner é <code>docker compose up -d servidor-1</code>.</details>
@@ -416,3 +478,9 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 
 7. A senha da conta Steam fica guardada em algum arquivo?
    <details><summary>Resposta</summary>Não. Ela e o código do Steam Guard são digitados por uma pessoa, na tela remota, uma vez. O que fica no volume é a sessão que a própria Steam grava com o <strong>Remember me</strong>.</details>
+
+8. O que há no `.env` de um contêiner, e por que o atraso, o título e as chaves do YouTube não estão mais lá?
+   <details><summary>Resposta</summary>Cinco linhas: <code>TZ</code>, <code>VNC_PASSWORD</code>, <code>Stream__Hub__Url</code>, <code>Stream__Hub__Key</code> e <code>Stream__Broadcast__Kind</code>. O resto passou para o site em 2026-12-24: o que é de um servidor fica na aba Transmissão dele, e as chaves do canal ficam em Administração &gt; Configurações &gt; Transmissões. Duas razões: configurar pela interface do site, como o resto da comunidade, sem editar arquivos nem recriar contêineres; e manter o refresh token do canal num lugar só, criptografado, longe da máquina que roda a Steam e o jogo.</details>
+
+9. Qual é a diferença entre a chave de transmissão, a chave do servidor de jogo e a chave de stream?
+   <details><summary>Resposta</summary>A <strong>chave de transmissão</strong> é do programa: gerada na aba Chave de transmissão, vai em <code>Stream__Hub__Key</code>, lê o plano e pede o acesso ao YouTube. A <strong>chave do servidor de jogo</strong> (aba Chave) é dos plugins do servidor de jogo e não faz nenhuma dessas duas coisas. A <strong>chave de stream</strong> é do YouTube: o segredo do endereço para onde o vídeo é enviado; o programa a recebe da API e ninguém a digita.</details>

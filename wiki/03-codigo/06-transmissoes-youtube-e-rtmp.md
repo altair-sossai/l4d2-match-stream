@@ -6,9 +6,9 @@ Arquivos: [`Broadcasts/IBroadcastService.cs`](../../src/L4D2MatchStream/Broadcas
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** antes de enviar vídeo, o programa pergunta a um `IBroadcastService` "para onde eu mando?"; a versão `Rtmp` devolve um endereço fixo, e a versão `YouTube` cria uma transmissão nova no canal pela API, liga a ela a chave deste contêiner, devolve o endereço de ingestão e, durante a partida, **reescreve o título e a descrição** quando o programa pede.
+> **Em uma frase:** antes de enviar vídeo, o programa pergunta a um `IBroadcastService` "para onde eu mando?"; a versão `Rtmp` devolve um endereço fixo, e a versão `YouTube` pede ao site um token de acesso, cria uma transmissão nova no canal pela API, liga a ela a chave de stream deste servidor, devolve o endereço de ingestão e, durante a partida, **reescreve o título e a descrição** quando o programa pede.
 
-> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Nenhuma requisição deste programa chegou ao YouTube de verdade até 2026-12-24, e isso inclui a mudança de título e descrição. Nessa data as credenciais foram criadas e conferidas à mão (o *refresh token* do canal, lendo o canal pela API: [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); o contêiner seguiu em modo de espera. O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
+> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Nenhuma requisição deste programa chegou ao YouTube de verdade até 2026-12-24, e isso inclui a mudança de título e descrição. Nessa data as credenciais foram criadas e conferidas à mão (o *refresh token* do canal, lendo o canal pela API: [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); o contêiner seguiu em modo de espera. No mesmo dia as credenciais **saíram do programa**: hoje o site as guarda e entrega ao programa só um token de acesso. Essa entrega tem testes unitários dos dois lados, mas **não foi testada contra o Google**, e a mudança ainda não foi publicada no site de produção nem atualizada no contêiner da máquina. O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
 
 ## Para que serve
 
@@ -17,7 +17,7 @@ O [publicador](05-atraso-e-publicacao.md) só sabe enviar vídeo para um endere�
 ```csharp
 public interface IBroadcastService
 {
-    Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken);
+    Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken);
     Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken);
     Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken);
 }
@@ -25,11 +25,13 @@ public interface IBroadcastService
 
 | Método | Quem chama, e quando | O que devolve ou faz |
 |---|---|---|
-| `StartAsync` | O diretor, quando o jogo está no servidor com o mapa carregado (`GoLiveAsync`) | Um `Broadcast`: o endereço para onde enviar e, se houver, o identificador da live |
+| `StartAsync` | O diretor, quando o jogo está no servidor com o mapa carregado (`GoLiveAsync`). Recebe o **plano de transmissão** ([página 02](02-hub-e-deteccao-de-partida.md)), de onde saem a privacidade e o nome da chave de stream | Um `Broadcast`: o endereço para onde enviar e, se houver, o identificador da live |
 | `UpdateAsync` | O `BroadcastJournal`, quando o título ou a descrição mudou e o atraso já passou ([página 12](12-titulo-e-descricao-da-transmissao.md)) | Troca o título e a descrição da live que está no ar |
 | `EndAsync` | O diretor, quando a fila esvaziou (`DrainingAsync`) ou o programa está parando | Encerra a live |
 
-> 💡 **Analogia.** Pense num salão de festas. A versão `Rtmp` é ter a chave de um salão que é sempre o mesmo: você chega e entra. A versão `YouTube` é ligar para a administração a cada festa: "abra um evento com este nome, no meu salão de sempre", e no fim "pode fechar o evento". A analogia deixa de valer num ponto: no YouTube, o **evento** (a transmissão) e o **salão** (a chave de transmissão) são duas coisas separadas, criadas por chamadas separadas e ligadas por uma terceira.
+> 💡 **Analogia.** Pense num salão de festas. A versão `Rtmp` é ter a chave de um salão que é sempre o mesmo: você chega e entra. A versão `YouTube` é ligar para a administração a cada festa: "abra um evento com este nome, no meu salão de sempre", e no fim "pode fechar o evento". A analogia deixa de valer num ponto: no YouTube, o **evento** (a transmissão) e o **salão** (a chave de stream) são duas coisas separadas, criadas por chamadas separadas e ligadas por uma terceira.
+
+> 📝 **Dois nomes parecidos.** Desde 2026-12-24 esta wiki reserva **chave de transmissão** para a chave do programa no site (`Stream:Hub:Key`, gerada na aba **Chave de transmissão** do servidor de jogo). A chave do YouTube, que esta página chamava assim, passou a ser **chave de stream** (ou só "chave", quando o contexto é o YouTube). As duas se encontram nesta página: a primeira é o que o programa mostra ao site para receber o token de acesso; a segunda é o que ele recebe do YouTube para enviar o vídeo.
 
 ## Tipos
 
@@ -50,7 +52,7 @@ public class Broadcast                         // a resposta
 public enum BroadcastKind { Rtmp, YouTube }
 public enum BroadcastPrivacy { Public, Unlisted, Private }
 
-public class YouTubeStream                     // uma chave de transmissão do canal
+public class YouTubeStream                     // uma chave de stream do canal
 {
     public required string Id { get; init; }
     public required string Title { get; init; }
@@ -88,12 +90,14 @@ else
 | `Rtmp` (padrão do código) | `RtmpBroadcastService` | Teste do contêiner, teste ponta a ponta, desenvolvimento |
 | `YouTube` (valor do modelo de `.env`) | `YouTubeBroadcastService` | Produção |
 
+`Kind` é uma das poucas coisas da transmissão que **continuam** na máquina: é uma decisão de montagem (qual classe registrar), tomada antes de o programa falar com o site. O resto (título, privacidade, atraso, quem é o servidor) vem no plano.
+
 ## `RtmpBroadcastService`: o caso simples
 
 ```csharp
 public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastService
 {
-    public Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+    public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         var broadcast = new Broadcast
         {
@@ -115,7 +119,7 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
 }
 ```
 
-Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o título e a descrição. `UpdateAsync` e `EndAsync` não fazem nada: um servidor RTMP comum não tem título para mudar, e a transmissão termina quando o envio para.
+Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o plano, o título e a descrição. `UpdateAsync` e `EndAsync` não fazem nada: um servidor RTMP comum não tem título para mudar, e a transmissão termina quando o envio para.
 
 > ⚠️ **Atenção.** Com `Kind = Rtmp`, o título e a descrição continuam sendo **calculados**: o `BroadcastJournal` chama `UpdateAsync`, que não faz nada, e registra no log `The title of the broadcast became "..."`. É assim que dá para ver o título funcionando sem YouTube: só o log o mostra.
 
@@ -128,7 +132,7 @@ A API de lives do YouTube separa duas coisas que, na tela do YouTube Studio, par
 | Na API | Nesta wiki | O que é | Quanto dura |
 |---|---|---|---|
 | `liveBroadcast` | **Transmissão** (a live) | O evento que o público abre: título, privacidade, página, vídeo gravado depois | Uma por partida |
-| `liveStream` | **Chave de transmissão** | O ponto de entrada do vídeo: um endereço de ingestão + um nome secreto | Reutilizável: a mesma para todas as partidas deste contêiner |
+| `liveStream` | **Chave de stream** | O ponto de entrada do vídeo: um endereço de ingestão + um nome secreto | Reutilizável: a mesma para todas as partidas deste servidor de jogo |
 | `bind` | **Ligar** | "O vídeo que chegar por esta chave pertence a esta transmissão" | Uma ligação por partida |
 
 Daí o desenho do programa: **a chave é achada (ou criada uma vez); a transmissão é criada a cada partida.**
@@ -138,12 +142,12 @@ Os conceitos de RTMP e OAuth estão em [RTMP, YouTube e OAuth](../02-fundamentos
 ## `YouTubeBroadcastService.StartAsync`: quatro ou cinco requisições
 
 ```csharp
-public async Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
 {
     var token = await TokenAsync(cancellationToken);                                                   // 1
-    var stream = await FindStreamAsync(token, cancellationToken) ?? await CreateStreamAsync(token, cancellationToken);   // 2 (e 3)
+    var stream = await FindStreamAsync(token, plan.Server, cancellationToken) ?? await CreateStreamAsync(token, plan.Server, cancellationToken);   // 2 (e 3)
     var scheduledAt = time.GetUtcNow();
-    var id = await CreateBroadcastAsync(token, description, scheduledAt, cancellationToken);           // 4
+    var id = await CreateBroadcastAsync(token, plan.Privacy, description, scheduledAt, cancellationToken);   // 4
     var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
     await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);                         // 5
@@ -157,19 +161,22 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
 }
 ```
 
-O horário de início (`scheduledAt`) é lido **uma vez**, aqui, e guardado no `Broadcast` devolvido. Ele vai no corpo da criação e, depois, no corpo de cada mudança de título.
+O horário de início (`scheduledAt`) é lido **uma vez**, aqui, e guardado no `Broadcast` devolvido. Ele vai no corpo da criação e, depois, no corpo de cada mudança de título. Do plano, o serviço usa dois campos: `plan.Server` (o nome da chave de stream) e `plan.Privacy`.
 
 ```mermaid
 sequenceDiagram
     participant P as YouTubeBroadcastService
-    participant G as oauth2.googleapis.com
+    participant S as Site (L4D2 PlayStats Hub)
+    participant G as Google (OAuth)
     participant Y as www.googleapis.com/youtube/v3
 
-    P->>G: 1. POST /token (refresh token)
-    G-->>P: access_token
+    P->>S: 1. POST api/broadcast/youtube-token, com a chave de transmissão
+    S->>G: refresh token + client secret (guardados no site)
+    G-->>S: token de acesso (cerca de 1 h)
+    S-->>P: accessToken
     P->>Y: 2. GET liveStreams?mine=true
     Y-->>P: as chaves do canal
-    alt nenhuma chave com o nome configurado
+    alt nenhuma chave com o nome do servidor
         P->>Y: 3. POST liveStreams (cria a chave)
         Y-->>P: a chave nova
     end
@@ -180,52 +187,65 @@ sequenceDiagram
     Note over P: devolve Broadcast { Id, ScheduledAt, IngestUrl }
 ```
 
-Com a chave já existente são **4** requisições; na primeira vez de um contêiner, **5**. Os testes conferem essa contagem (`Assert.HasCount(4, handler.Requests)`).
+Com a chave já existente são **4** requisições: **uma ao site** (o token) e **três ao YouTube**. Na primeira vez de um servidor de jogo, **5** (quatro ao YouTube). Os testes conferem as duas contas separadamente: `Assert.AreEqual(1, hub.TokenReads)` para o site e `Assert.HasCount(3, handler.Requests)` para o YouTube.
 
 Nos exemplos abaixo, os valores entre `<...>` são segredos ou identificadores; os demais são os textos exatos que o código envia.
 
-### 1. Trocar o refresh token por um access token
+### 1. Pedir o token de acesso ao site
 
 ```csharp
 private async Task<string> TokenAsync(CancellationToken cancellationToken)
 {
-    var form = new Dictionary<string, string>
-    {
-        ["client_id"] = settings.YouTube.ClientId,
-        ["client_secret"] = settings.YouTube.ClientSecret,
-        ["refresh_token"] = settings.YouTube.RefreshToken,
-        ["grant_type"] = AppConsts.YouTubeRefreshGrant
-    };
+    var token = await hub.YouTubeTokenAsync(cancellationToken) ?? throw new HttpRequestException("The site gave no access to YouTube.");
 
-    using var request = new HttpRequestMessage(HttpMethod.Post, AppConsts.YouTubeTokenUrl);
-    request.Content = new FormUrlEncodedContent(form);
-
-    var answer = await SendAsync(request, cancellationToken);
-    var token = answer["access_token"] ?? throw new JsonException("YouTube sent no access token.");
-
-    return token.GetValue<string>();
+    return token.AccessToken;
 }
 ```
 
 ```http
-POST https://oauth2.googleapis.com/token
-Content-Type: application/x-www-form-urlencoded
-
-client_id=<...>&client_secret=<...>&refresh_token=<...>&grant_type=refresh_token
+POST https://<endereço do site>/api/broadcast/youtube-token
+Authorization: <id público do servidor>:<segredo>
 ```
+
+```json
+{ "accessToken": "<token de acesso>", "expiresInSeconds": 3599 }
+```
+
+Até a manhã de 2026-12-24 este método tinha quinze linhas: montava um formulário com `client_id`, `client_secret` e `refresh_token`, tirados do `.env`, e o enviava ao Google. Hoje ele tem duas, e **o programa não conhece mais nenhuma dessas três credenciais**. Quem fala com o Google é o site.
+
+| Quem | O que guarda | O que faz |
+|---|---|---|
+| O site | O Client ID, o Client secret e o Refresh token do canal, em **Administração > Configurações > Transmissões**. O client secret e o refresh token ficam criptografados no banco | A cada pedido do programa, troca o refresh token por um token de acesso no Google e o devolve. Não guarda o token entre um pedido e outro |
+| O programa | Só a **chave de transmissão** (`Stream:Hub:Key`) | Pede o token ao site (o método `YouTubeTokenAsync` do `HubClient`, [página 02](02-hub-e-deteccao-de-partida.md)) e o usa nas chamadas ao YouTube |
+
+O que o site responde, e o que o programa faz com cada resposta:
+
+| Resposta do site | Quando | No programa |
+|---|---|---|
+| `200` com `accessToken` e `expiresInSeconds` | O Google aceitou | O `accessToken` é usado. O `expiresInSeconds` **não é lido** (a classe `YouTubeToken` só tem `AccessToken`) |
+| `401` com `{ "error": ... }` | A chave de transmissão falta, está errada ou foi trocada no site | `YouTubeTokenAsync` devolve `null` |
+| `409` com `{ "error": "NotConfigured" }` | Falta alguma das três credenciais nas configurações do site | `null` |
+| `502` com `{ "error": "Refused" }` | O Google recusou as credenciais, ou o site não conseguiu falar com o Google | `null` |
+| Nenhuma em 10 s (`Stream:Hub:Timeout`) | O site demorou | `null` |
+
+Todo `null` vira a mesma exceção: `HttpRequestException("The site gave no access to YouTube.")`. O **motivo** não está nela: está uma linha acima no log, no aviso do `HubClient` (`The site answered Conflict for .../api/broadcast/youtube-token.`). E **nada é pedido ao YouTube** (teste `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`).
 
 | Detalhe | Explicação |
 |---|---|
-| Corpo em formulário, não JSON | É o formato do OAuth 2 para esse pedido |
-| Sem cabeçalho `Authorization` | Esta é a chamada que **obtém** a credencial. O teste `EveryCallCarriesTheAccessTokenOfTheRefreshToken` confere que o cabeçalho é nulo aqui |
-| Só `access_token` é lido | O `expires_in` da resposta é ignorado. O programa não guarda o token: pede um novo a cada `StartAsync` e a cada `EndAsync` |
+| `POST` sem corpo | O site sabe qual é o servidor pela chave. Não há nada a enviar (teste `TheAccessToYouTubeIsAskedWithTheKey`) |
+| O token **não** é guardado | O serviço pede um novo a cada `StartAsync`, a cada `UpdateAsync` e a cada `EndAsync`. Do lado do site também não há cache: cada pedido do programa vira um pedido ao Google |
+| O que chega à máquina é só o token de acesso | Ele vale cerca de uma hora. O refresh token, que não vence sozinho, e o client secret nunca saem do site |
 
-Por que não guardar o token? Um access token dura cerca de uma hora (o exemplo do teste traz `"expires_in": 3599`), e uma partida pode durar mais do que isso. O `EndAsync` pede o seu próprio token justamente porque o do começo da partida pode já ter vencido. São duas chamadas a mais por partida, em troca de nunca lidar com token vencido.
+Por que não guardar o token? Um token de acesso dura cerca de uma hora (o exemplo do teste traz `"expiresInSeconds": 3599`), e uma partida pode durar mais do que isso. O `EndAsync` pede o seu próprio token justamente porque o do começo da partida pode já ter vencido. São chamadas a mais por partida, em troca de nunca lidar com token vencido.
+
+> 💡 **Analogia.** O refresh token é a **chave-mestra** do canal; o token de acesso é um **crachá de visitante** que vale uma hora. Antes, a chave-mestra ficava numa gaveta da máquina que roda o Steam e o jogo. Agora ela fica no cofre da portaria (o site), e a máquina recebe um crachá por vez, mostrando a sua chave de transmissão. A analogia deixa de valer num ponto: quem tem a chave de transmissão pode pedir **quantos crachás quiser**. Ela continua sendo um segredo; a diferença é que trocá-la é um clique no site (**Gerar uma chave de transmissão**), e não uma autorização nova no Google.
+
+> ⚠️ **Não testado contra o Google.** A troca feita pelo site (refresh token → token de acesso) tem teste unitário no site, e o pedido do programa ao site tem teste unitário aqui. O caminho inteiro, com o Google de verdade, ainda não foi exercitado.
 
 ### 2. Achar a chave deste contêiner
 
 ```csharp
-private async Task<YouTubeStream?> FindStreamAsync(string token, CancellationToken cancellationToken)
+private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
 {
     var answer = await SendAsync(HttpMethod.Get, AppConsts.YouTubeOwnStreamsUrl, token, null, cancellationToken);
     var items = answer["items"]?.AsArray() ?? [];
@@ -233,7 +253,7 @@ private async Task<YouTubeStream?> FindStreamAsync(string token, CancellationTok
     return items
         .OfType<JsonNode>()
         .Select(YouTubeStream.From)
-        .FirstOrDefault(stream => stream.Title == settings.YouTube.StreamTitle);
+        .FirstOrDefault(stream => stream.Title == title);
 }
 ```
 
@@ -246,10 +266,10 @@ Authorization: Bearer <access token>
 |---|---|
 | `mine=true` | As chaves do canal dono da credencial |
 | `maxResults=50` | Até 50 chaves, numa página só. O código não pede a página seguinte |
-| `stream.Title == settings.YouTube.StreamTitle` | A chave é achada **pelo nome**, com comparação exata (maiúsculas contam) |
+| `stream.Title == title` | A chave é achada **pelo nome**, com comparação exata (maiúsculas contam). O `title` é o `plan.Server` que o `StartAsync` passou |
 | `FirstOrDefault` | A primeira que casar. Se não houver, `null`, e o `??` do `StartAsync` chama a criação |
 
-É aqui que mora a configuração `Stream:Broadcast:YouTube:StreamTitle`. Ela é o **nome da chave** deste contêiner no canal (`servidor-1` no modelo de `.env`; `l4d2-match-stream` se você não configurar).
+O **nome da chave** no canal é o identificador público do servidor de jogo no site (o campo `server` do plano; `competitive-1` nos testes). Até a manhã de 2026-12-24 era uma configuração à parte, `Stream:Broadcast:YouTube:StreamTitle`, com o padrão `l4d2-match-stream`. Ela foi apagada: o nome agora vem de quem já é único por definição.
 
 ### 3. Criar a chave (só se não existir)
 
@@ -258,7 +278,7 @@ var body = new JsonObject
 {
     ["snippet"] = new JsonObject
     {
-        ["title"] = settings.YouTube.StreamTitle
+        ["title"] = title
     },
     ["cdn"] = new JsonObject
     {
@@ -283,7 +303,7 @@ Authorization: Bearer <access token>
 Content-Type: application/json
 
 {
-  "snippet": { "title": "servidor-1" },
+  "snippet": { "title": "competitive-1" },
   "cdn": { "ingestionType": "rtmp", "frameRate": "variable", "resolution": "variable" },
   "contentDetails": { "isReusable": true }
 }
@@ -291,12 +311,12 @@ Content-Type: application/json
 
 | Campo | Valor | Significado |
 |---|---|---|
-| `snippet.title` | O `StreamTitle` | O nome pelo qual a chave será achada da próxima vez |
+| `snippet.title` | O identificador público do servidor (`plan.Server`) | O nome pelo qual a chave será achada da próxima vez |
 | `cdn.ingestionType` | `rtmp` | O vídeo chega por RTMP |
 | `cdn.frameRate`, `cdn.resolution` | `variable` | O YouTube aceita o que chegar, em vez de exigir um formato fixo |
 | `contentDetails.isReusable` | `true` | A mesma chave pode ser ligada a uma transmissão depois da outra |
 
-Esta requisição acontece **uma vez na vida** de cada contêiner (enquanto ninguém apagar a chave no canal).
+Esta requisição acontece **uma vez na vida** de cada servidor de jogo (enquanto ninguém apagar a chave no canal, e enquanto o identificador público do servidor não mudar).
 
 ### Ler a chave: `YouTubeStream.From`
 
@@ -327,12 +347,13 @@ public static YouTubeStream From(JsonNode item)
 | 2 | A verificação | Sem identificador, título, endereço ou nome, lança `JsonException` |
 | 3 | `endereço + "/" + nome` | O endereço de ingestão completo |
 
-Com os dados do teste (fictícios): `rtmps://a.rtmps.youtube.com/live2` + `/` + `key-1` = `rtmps://a.rtmps.youtube.com/live2/key-1`. O `streamName` é a **chave de transmissão** de verdade: quem a tem pode enviar vídeo para o canal.
+Com os dados do teste (fictícios): `rtmps://a.rtmps.youtube.com/live2` + `/` + `key-1` = `rtmps://a.rtmps.youtube.com/live2/key-1`. O `streamName` é a **chave de stream** de verdade: quem a tem pode enviar vídeo para o canal.
 
 ### 4. Criar a transmissão
 
 ```csharp
-var privacy = settings.YouTube.Privacy.ToString();
+// CreateBroadcastAsync(token, privacy, description, scheduledAt, cancellationToken): privacy é o plan.Privacy
+var status = privacy.ToString();
 
 var body = new JsonObject
 {
@@ -344,7 +365,7 @@ var body = new JsonObject
     },
     ["status"] = new JsonObject
     {
-        ["privacyStatus"] = privacy.ToLowerInvariant(),
+        ["privacyStatus"] = status.ToLowerInvariant(),
         ["selfDeclaredMadeForKids"] = false
     },
     ["contentDetails"] = new JsonObject
@@ -383,7 +404,7 @@ Content-Type: application/json
 | `snippet.title` | O título pronto | O nome da live |
 | `snippet.description` | A descrição pronta | O texto abaixo do vídeo |
 | `snippet.scheduledStartTime` | Agora, em UTC, no formato ISO 8601 | A API exige um horário de início. "Agora" = começa já |
-| `status.privacyStatus` | `public`, `unlisted` ou `private` | Quem pode ver. Vem de `Stream:Broadcast:YouTube:Privacy`, em minúsculas |
+| `status.privacyStatus` | `public`, `unlisted` ou `private` | Quem pode ver. Vem do campo `privacy` do plano, em minúsculas |
 | `status.selfDeclaredMadeForKids` | `false` | Declaração obrigatória: o conteúdo não é feito para crianças |
 | `contentDetails.enableAutoStart` | `true` | A live **entra no ar sozinha** quando o vídeo começa a chegar pela chave ligada |
 | `contentDetails.enableAutoStop` | `true` | A live **termina sozinha** algum tempo depois de o vídeo parar de chegar |
@@ -401,11 +422,11 @@ POST https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?part=id,contentDe
 Authorization: Bearer <access token>
 ```
 
-Sem corpo: tudo vai na URL. A partir daqui, o que chegar pela chave pertence a esta transmissão. O teste `TheBroadcastUsesTheStreamOfTheChannelWithTheConfiguredTitle` confere os dois identificadores na URL.
+Sem corpo: tudo vai na URL. A partir daqui, o que chegar pela chave pertence a esta transmissão. O teste `TheBroadcastUsesTheStreamOfTheChannelNamedAfterTheServer` confere os dois identificadores na URL.
 
 ## `UpdateAsync`: duas requisições
 
-Esta é a chamada nova de 2026-12-24. Ela troca o título e a descrição de uma transmissão que já existe.
+Esta é a chamada nova de 2026-12-24. Ela troca o título e a descrição de uma transmissão que já existe. Repare que ela **não recebe o plano**: não precisa do nome da chave nem da privacidade, que já ficaram definidos na criação.
 
 ```csharp
 public async Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken)
@@ -432,7 +453,7 @@ public async Task UpdateAsync(Broadcast broadcast, BroadcastDescription descript
 ```
 
 ```http
-POST https://oauth2.googleapis.com/token                    (um token novo, como no passo 1)
+POST https://<endereço do site>/api/broadcast/youtube-token   (um token novo, como no passo 1)
 
 PUT https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet
 Authorization: Bearer <access token>
@@ -451,7 +472,7 @@ Content-Type: application/json
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | `if (broadcast.Id is null \|\| broadcast.ScheduledAt is null) return` | Uma transmissão que não é do YouTube não tem o que mudar | É o teste `ABroadcastThatIsNotOfYouTubeIsNotChanged`: nenhuma requisição é feita |
-| 2 | `TokenAsync` | Um access token novo | A mudança pode acontecer horas depois da criação; o token do começo já venceu |
+| 2 | `TokenAsync` | Um token de acesso novo, pedido ao site | A mudança pode acontecer horas depois da criação; o token do começo já venceu |
 | 3 | `["id"] = broadcast.Id` | Diz **qual** transmissão mudar | Numa atualização, o identificador vai no corpo |
 | 4 | `scheduledStartTime` | O **mesmo** horário enviado na criação | A API de atualização exige esse campo sempre que a parte `snippet` é enviada. Sem ele, o YouTube recusa. Por isso o `Broadcast` guarda `ScheduledAt` |
 | 5 | `PUT ...liveBroadcasts?part=id,snippet` | Atualiza só a parte `snippet` | `part=id,snippet` diz ao YouTube que só o título, a descrição e o horário estão no corpo. Privacidade e demais opções ficam como estavam |
@@ -461,6 +482,7 @@ Content-Type: application/json
 | Quanto custa em cota? | Pela tabela oficial de custos consultada em 2026-12-24, `liveBroadcasts.update` custa **1 unidade** (das 10.000 por dia do projeto). Veja [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api) |
 | Com que frequência é chamada? | No máximo **uma vez a cada 30 segundos**, e só quando o que há para escrever é diferente do que já foi escrito. Na prática: quando um mapa termina ou a campanha muda |
 | O que acontece se o YouTube recusar? | `SendAsync` lança `HttpRequestException`. Quem pega é o `BroadcastJournal`: vira um aviso no log, e a mesma mudança é tentada de novo 30 s depois. A live e o envio do vídeo não são afetados |
+| E se o **site** não der o token? | A mesma coisa: `TokenAsync` lança `HttpRequestException("The site gave no access to YouTube.")`, o `BroadcastJournal` registra o aviso e tenta de novo 30 s depois |
 | O título ainda pode "contar o que o público não viu"? | Não: quem decide **quando** chamar é o `BroadcastJournal`, que segura cada mudança pelo atraso da transmissão |
 | Foi testado contra o YouTube? | **Não.** Só contra o servidor HTTP de mentira |
 
@@ -480,7 +502,7 @@ public async Task EndAsync(Broadcast broadcast, CancellationToken cancellationTo
 ```
 
 ```http
-POST https://oauth2.googleapis.com/token                    (um token novo, como no passo 1)
+POST https://<endereço do site>/api/broadcast/youtube-token   (um token novo, como no passo 1)
 
 POST https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id=<id da transmissão>
 Authorization: Bearer <access token>
@@ -490,7 +512,7 @@ Authorization: Bearer <access token>
 
 ## O envio comum: `SendAsync`
 
-Todas as chamadas passam por dois métodos pequenos:
+Todas as chamadas ao YouTube passam por um método pequeno. (Eram dois: o segundo, sem o cabeçalho `Authorization`, só servia ao pedido de token ao Google, que saiu do programa.)
 
 ```csharp
 private async Task<JsonNode> SendAsync(HttpMethod method, string url, string token, JsonObject? body, CancellationToken cancellationToken)
@@ -501,11 +523,6 @@ private async Task<JsonNode> SendAsync(HttpMethod method, string url, string tok
     if (body is not null)
         request.Content = JsonContent.Create(body);
 
-    return await SendAsync(request, cancellationToken);
-}
-
-private async Task<JsonNode> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-{
     using var response = await http.SendAsync(request, cancellationToken);
 
     var text = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -517,16 +534,17 @@ private async Task<JsonNode> SendAsync(HttpRequestMessage request, CancellationT
 }
 ```
 
-Ao contrário do `HubClient`, que engole os erros e devolve `null`, este serviço **lança**. A diferença é de propósito: "não consegui saber se há partida" tem uma resposta razoável (trate como se não houvesse); "não consegui criar a transmissão" não tem: sem endereço, não há para onde enviar.
+Ao contrário do `HubClient`, que engole os erros e devolve `null`, este serviço **lança**. A diferença é de propósito: "não consegui saber se há partida" tem uma resposta razoável (trate como se não houvesse); "não consegui criar a transmissão" não tem: sem endereço, não há para onde enviar. É por isso que o `TokenAsync` transforma o `null` do `HubClient` numa exceção: aqui, "o site não deu o token" tem de interromper o que vinha depois.
 
 A mensagem da exceção leva o **código** e o **corpo** da resposta. Como o YouTube explica os erros no corpo, o log passa a dizer o motivo. É o que o teste `AnErrorSaysWhatYouTubeAnswered` confere, com a mensagem de um canal sem lives liberadas: `The user is not enabled for live streaming.`
 
-O que vai para o log é a **resposta**. A requisição, com os segredos, nunca é registrada.
+O que vai para o log é a **resposta**. A requisição, com o token de acesso, nunca é registrada.
 
 ### Quem trata cada erro
 
 | Onde falhou | Exceção | Quem pega | Efeito |
 |---|---|---|---|
+| Qualquer um dos três, o site não deu o token | `HttpRequestException` (`The site gave no access to YouTube.`) | O mesmo de cada linha abaixo, conforme o método | O mesmo efeito de uma resposta sem sucesso do YouTube, sem nenhuma requisição ao YouTube |
 | `StartAsync`, resposta sem sucesso (401, 403, 500...) | `HttpRequestException` | O `StreamWorker` | Erro no log. O diretor continua em `Starting` e tenta de novo na verificação seguinte (15 s) |
 | `StartAsync`, resposta sem um campo esperado | `JsonException` | O `StreamWorker` | Idem |
 | `StartAsync`, sem resposta em 100 s | `TaskCanceledException` (tempo limite padrão do `HttpClient`) | O `StreamWorker` | Erro no log; **o programa continua** e tenta de novo na verificação seguinte |
@@ -564,13 +582,13 @@ Na linha do tempo de uma sessão:
 
 | Momento | O programa | A transmissão no YouTube |
 |---|---|---|
-| O jogo está no servidor, com o mapa carregado | `StartAsync`: 4 ou 5 requisições | Criada e ligada à chave |
+| O jogo está no servidor, com o mapa carregado | `StartAsync`: 4 ou 5 requisições (a primeira, ao site) | Criada e ligada à chave |
 | Cerca de 1 min depois | O publicador envia o primeiro segmento | Entra no ar sozinha (esperado; não testado) |
-| Durante a partida | Vídeo o tempo todo. `UpdateAsync` (2 requisições) quando um mapa termina ou a campanha muda, com o atraso da transmissão e no máximo uma vez a cada 30 s | No ar; o título e a descrição acompanham o jogo |
+| Durante a partida | Vídeo o tempo todo. `UpdateAsync` (2 requisições: uma ao site, uma ao YouTube) quando um mapa termina ou a campanha muda, com o atraso da transmissão e no máximo uma vez a cada 30 s | No ar; o título e a descrição acompanham o jogo |
 | A partida acaba | Para a captura; a fila drena por cerca de 1 min | No ar, mostrando o último minuto |
 | A fila esvaziou | Fecha o publicador; `UpdateAsync` com o último resultado, se ainda não foi escrito; `EndAsync`: 2 requisições | Encerrada |
 
-Até 2026-12-23 o programa não falava com a API do YouTube durante a partida. Agora fala, mas pouco, e uma falha da API no meio da live continua **sem afetar o envio do vídeo**: a mudança de título que falha vira um aviso e é tentada de novo.
+Até 2026-12-23 o programa não falava com a API do YouTube durante a partida. Agora fala, mas pouco, e uma falha da API no meio da live continua **sem afetar o envio do vídeo**: a mudança de título que falha vira um aviso e é tentada de novo. O mesmo vale para o site: se ele ficar fora do ar no meio da live, o vídeo segue (o envio usa só o endereço de ingestão, recebido no começo); o que para são as mudanças de título e, no fim, o pedido de encerramento.
 
 ## O título e a descrição
 
@@ -578,7 +596,7 @@ Até 2026-12-23 o título era montado uma vez, no `StreamDirector`, com o molde 
 
 | Item | Como é hoje |
 |---|---|
-| Molde padrão do título | `{campaign} {score} \| {server}` (`Stream:Broadcast:Title`) |
+| Molde do título | Vem no plano (campo `title`; no site, **Título da transmissão**, na aba **Transmissão** do servidor de jogo). Vazio no site vale `{campaign} {score} \| {server}`. Até a manhã de 2026-12-24 era `Stream:Broadcast:Title` |
 | Placeholders | `{campaign}`, `{score}`, `{server}` e `{date}` |
 | Exemplo no começo | `Dark Carnival \| Competitive 1` |
 | Exemplo depois do primeiro mapa | `Dark Carnival 812 x 640 \| Competitive 1` |
@@ -591,35 +609,40 @@ Até 2026-12-23 o título era montado uma vez, no `StreamDirector`, com o molde 
 
 ## Privacidade
 
-`Stream:Broadcast:YouTube:Privacy` é o enum `BroadcastPrivacy`. O texto enviado é o nome do valor em minúsculas:
+A privacidade vem no plano (`plan.Privacy`), no enum `BroadcastPrivacy`. No site, é o campo **Quem pode assistir à transmissão**, na aba **Transmissão** do servidor de jogo. O texto enviado ao YouTube é o nome do valor em minúsculas:
 
-| Configuração | Enviado | Quem vê |
-|---|---|---|
-| `Public` (padrão) | `public` | Todos |
-| `Unlisted` | `unlisted` | Quem tiver o endereço |
-| `Private` | `private` | Só o dono do canal e quem ele convidar |
+| No site | No plano | Enviado | Quem vê |
+|---|---|---|---|
+| Pública (o que vale quando nada foi escolhido) | `Public` | `public` | Todos |
+| Não listada | `Unlisted` | `unlisted` | Quem tiver o endereço |
+| Privada | `Private` | `private` | Só o dono do canal e quem ele convidar |
 
-Para os primeiros testes contra o YouTube real, `Unlisted` ou `Private` evitam que uma live de teste apareça para os inscritos do canal.
+Para os primeiros testes contra o YouTube real, `Unlisted` ou `Private` evitam que uma live de teste apareça para os inscritos do canal. E a troca agora é pela tela, sem recriar o contêiner.
 
-## Uma chave por contêiner: `StreamTitle`
+A privacidade é enviada **na criação** e só nela (o `UpdateAsync` manda `part=id,snippet`). Mudar o campo no site durante uma live não muda a live que está no ar: vale para a próxima (teste `TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan`, do diretor).
 
-Um canal aceita várias lives ao mesmo tempo (até 10 fluxos ativos, segundo a ficha do projeto). Por isso dois servidores de jogo podem dividir **um** canal. Mas cada contêiner precisa da **sua** chave:
+## Uma chave por contêiner: o nome do servidor
+
+Um canal aceita várias lives ao mesmo tempo (até 10 fluxos ativos, segundo a ficha do projeto). Por isso dois servidores de jogo podem dividir **um** canal. Mas cada contêiner precisa da **sua** chave de stream:
 
 ```mermaid
 flowchart LR
     subgraph Canal["Um canal do YouTube"]
-        K1["chave 'servidor-1'"] --- B1["transmissão da partida do servidor 1"]
-        K2["chave 'servidor-2'"] --- B2["transmissão da partida do servidor 2"]
+        K1["chave 'competitive-1'"] --- B1["transmissão da partida do servidor 1"]
+        K2["chave 'competitive-2'"] --- B2["transmissão da partida do servidor 2"]
     end
-    C1["contêiner servidor-1<br/>StreamTitle=servidor-1"] -->|RTMPS| K1
-    C2["contêiner servidor-2<br/>StreamTitle=servidor-2"] -->|RTMPS| K2
+    C1["contêiner 1<br/>chave de transmissão do servidor competitive-1"] -->|RTMPS| K1
+    C2["contêiner 2<br/>chave de transmissão do servidor competitive-2"] -->|RTMPS| K2
 ```
+
+O nome da chave de stream é o identificador público do servidor de jogo, que chega no plano. Como cada contêiner tem a chave de transmissão de **um** servidor, e o site não tem dois servidores com o mesmo identificador, os nomes não se repetem por construção.
 
 | Situação | O que acontece |
 |---|---|
-| Cada contêiner com o seu `StreamTitle` | Cada um acha (ou cria) a sua chave e envia por ela |
-| Dois contêineres com o **mesmo** `StreamTitle` | Os dois acham a mesma chave e enviam vídeo para o mesmo ponto de entrada. É o erro que a configuração existe para evitar |
-| Ninguém configura `StreamTitle` | Todos usam o padrão `l4d2-match-stream`: o caso acima |
+| Cada contêiner com a chave de transmissão do seu servidor | Cada um acha (ou cria) a sua chave de stream e envia por ela |
+| Dois contêineres com a **mesma** chave de transmissão | Os dois recebem o mesmo plano, acham a mesma chave de stream e enviam vídeo para o mesmo ponto de entrada. É o erro que restou possível: uma chave de transmissão copiada para dois arquivos `.env` |
+| Ninguém configura um nome | Não existe mais esse caso. Antes, com `StreamTitle` esquecido, todos usavam o padrão `l4d2-match-stream` e caíam na linha acima |
+| O contêiner já tinha uma chave com o nome antigo (de `StreamTitle`) | Ela fica no canal, sem uso. Na primeira partida depois da mudança, o passo 2 não acha uma chave com o identificador do servidor e o passo 3 cria outra. Leitura do código; não observado |
 
 Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
 
@@ -631,11 +654,13 @@ Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 9 testes (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`).
+São 10 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`).
 
-**2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatency`, e só ele. Desfaça a mudança.
+**2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan`, e só ele. Desfaça a mudança.
 
-**3. Entenda o servidor HTTP de mentira.** Abra [`Fakes/FakeHttpHandler.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeHttpHandler.cs). São 41 linhas: uma fila de respostas (`Answer`) e uma lista das requisições recebidas (`Requests`). Depois leia o teste `AStreamIsCreatedWhenTheChannelHasNone` e responda: por que ele enfileira **cinco** respostas e os outros, quatro?
+**3. Entenda o servidor HTTP de mentira.** Abra [`Fakes/FakeHttpHandler.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeHttpHandler.cs). São 44 linhas: uma fila de respostas (`Answer`) e uma lista das requisições recebidas (`Requests`). Depois leia o teste `AStreamNamedAfterTheServerIsCreatedWhenTheChannelHasNone` e responda: por que ele enfileira **quatro** respostas e os outros, três? E por que nenhum deles enfileira a resposta do token?
+
+<details><summary>Resposta</summary>Quatro porque, sem a chave de stream no canal, há uma requisição a mais ao YouTube: a criação da chave. E nenhum enfileira o token porque ele não vem mais por HTTP dentro deste serviço: vem do <code>IHubClient</code>, que nos testes é o <code>FakeHubClient</code> com <code>Token = "token-1"</code>.</details>
 
 **4. Use a versão `Rtmp`.** O teste do contêiner roda o programa com `Kind = Rtmp` contra um servidor RTMP local: veja o experimento 4 da [página 05](05-atraso-e-publicacao.md).
 
@@ -644,18 +669,22 @@ São 9 testes (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Faile
 | Decisão (visível no código ou na ficha do projeto) | O que ela traz |
 |---|---|
 | Uma interface com duas implementações | O programa inteiro pôde ser testado de ponta a ponta sem YouTube. O `StreamDirector` não sabe qual está em uso |
-| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São sete tipos de chamada, todos visíveis em cerca de 170 linhas |
+| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São seis tipos de chamada ao YouTube, todos visíveis em cerca de 160 linhas |
+| As credenciais do canal no site, e só um token de acesso na máquina (2026-12-24) | O refresh token fica em **um** lugar, criptografado no banco do site, em vez de em um `.env` por contêiner. A máquina que roda o Steam e o jogo guarda só uma chave que lê o plano e pede um token de uma hora. Trocar essa chave é um clique no site, sem autorizar nada de novo no Google. E segue a preferência do dono do projeto: configurar pela interface do site e pelo banco, como o resto, e não em arquivos `.env` |
+| O nome da chave de stream é o identificador do servidor | Uma configuração a menos, e sem risco de dois contêineres ficarem com o mesmo nome padrão |
 | Um canal para vários servidores, uma chave por contêiner | Está na ficha: um canal aguenta várias lives ao mesmo tempo |
 | Chave **reutilizável**, achada pelo nome | Nenhum identificador do YouTube precisa ser guardado em arquivo: o contêiner pode ser recriado do zero e reencontra a sua chave |
 | Transmissão nova a cada partida | Cada partida vira um vídeo próprio no canal, com o seu título |
 | Título e descrição reescritos pela mesma interface (`UpdateAsync`) | Quem decide o texto e a hora (`BroadcastJournal`) não sabe se o destino é o YouTube ou um RTMP: chama a interface, e a versão `Rtmp` não faz nada |
 | O horário de início guardado no `Broadcast` | A atualização exige o mesmo `scheduledStartTime`; guardá-lo evita uma leitura a mais no YouTube antes de cada mudança |
 | `enableAutoStart` e `enableAutoStop` | Ninguém precisa "apertar o botão" de entrar no ar; e, se o programa morrer sem encerrar, a live não fica aberta para sempre |
-| Token novo a cada uso | Nunca há token vencido para tratar |
+| Token novo a cada uso | Nunca há token vencido para tratar. O custo: cada uso depende de o site e o Google responderem naquele momento |
 | Erro ao **encerrar** vira aviso | Uma live que o YouTube se recusa a encerrar não pode impedir a partida seguinte |
 | Preferência por RTMPS | O vídeo e a chave trafegam cifrados |
 
-A ficha de fatos não registra alternativas avaliadas para esta parte.
+O preço da decisão das credenciais: o site passou a estar **no caminho** de toda chamada ao YouTube. Antes, com o site fora do ar, o programa ainda conseguia encerrar uma live ou mudar um título; hoje não consegue pedir o token. O vídeo em si não depende disso.
+
+A ficha de fatos não registra outras alternativas avaliadas para esta parte.
 
 ## Perguntas "e se...?"
 
@@ -663,13 +692,17 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 
 | E se... | Resposta |
 |---|---|
-| O refresh token for revogado ou vencer? | O passo 1 recebe um erro; `HttpRequestException` com o corpo da resposta vai para o log a cada 15 s enquanto houver partida. Nenhuma transmissão é criada. O jogo fica aberto no servidor, sem captura |
+| O refresh token for revogado ou vencer? | O Google recusa o pedido **do site**, que responde `502` (`Refused`) ao programa e registra o motivo no log **dele**. No programa, `The site answered BadGateway for ...` e `The site gave no access to YouTube.` a cada 15 s enquanto houver partida. Nenhuma transmissão é criada. O jogo fica aberto no servidor, sem captura. O conserto é no site: gravar um refresh token novo em **Administração > Configurações > Transmissões** |
+| Ninguém preencheu as credenciais do YouTube no site? | `409` (`NotConfigured`): o mesmo efeito no programa, com `Conflict` no log |
+| A chave de transmissão for trocada no site e o `.env` ficar com a antiga? | `401` no pedido de token (e na leitura do plano). O programa segue detectando partidas com o último plano que leu, abre o jogo, e falha ao criar a transmissão a cada 15 s. Reiniciado, não lê plano nenhum e fica parado |
+| O site estiver fora do ar na hora de encerrar a live? | `EndAsync` lança, o diretor registra `The broadcast could not be ended` e segue para `Idle`. Se a live estava no ar, o `enableAutoStop` deve encerrá-la quando o vídeo parar |
+| Alguém tiver a chave de transmissão? | Pode ler o plano e pedir tokens de acesso ao canal, de uma hora cada, enquanto a chave valer. Não consegue o refresh token nem o client secret. Gerar outra chave no site invalida a anterior na hora |
 | O canal não tiver lives liberadas? | O YouTube recusa com 403, e a mensagem aparece no log (teste `AnErrorSaysWhatYouTubeAnswered`). A liberação de lives num canal novo leva até 24 h |
-| Alguém apagar a chave no YouTube Studio? | Na partida seguinte o passo 2 não a encontra, e o passo 3 cria outra com o mesmo nome |
+| Alguém apagar a chave de stream no YouTube Studio? | Na partida seguinte o passo 2 não a encontra, e o passo 3 cria outra com o mesmo nome |
 | Houver duas chaves com o mesmo nome no canal? | Vale a primeira que o YouTube listar |
 | O canal tiver mais de 50 chaves? | Só a primeira página é lida. Se a chave deste contêiner não estiver nela, o programa cria outra a cada partida |
 | Uma das chaves listadas vier sem endereço ou sem nome? | `YouTubeStream.From` lança `JsonException` ao ler esse item, e a busca inteira falha, mesmo que a chave certa esteja na lista (os itens depois da chave encontrada não chegam a ser lidos) |
-| A partida durar 3 horas? | Nada muda: cada `UpdateAsync` e o `EndAsync` pedem um token novo |
+| A partida durar 3 horas? | Nada muda: cada `UpdateAsync` e o `EndAsync` pedem um token novo ao site |
 | O YouTube recusar a mudança de título? | Aviso no log e nova tentativa 30 s depois, até dar certo ou a transmissão terminar. O vídeo não é afetado |
 | O YouTube recusar o encerramento? | Aviso no log, sessão encerrada do lado do programa (teste `ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`). Se a live chegou a entrar no ar, o `enableAutoStop` deve encerrá-la quando o vídeo parar |
 | O publicador não conseguir enviar nada (rede fora)? | A transmissão foi criada e ligada, mas nunca recebe vídeo. No fim, o programa pede o encerramento de uma live que nunca entrou no ar; o que o YouTube responde a isso não foi testado |
@@ -680,51 +713,59 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 
 ## Testes do módulo
 
-### `YouTubeBroadcastServiceTests` — 9 testes
+### `YouTubeBroadcastServiceTests` — 10 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler`, credenciais fictícias (`client-1`, `secret-1`, `refresh-1`), privacidade `Unlisted` e um relógio parado em 2026-12-23 20:00 UTC. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas.
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler` (que faz o papel do YouTube), um `FakeHubClient` que entrega o token `token-1` (o papel do site) e um relógio parado em 2026-12-23 20:00 UTC. O plano é `Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60)`: servidor `competitive-1`, privacidade `Unlisted`. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas. As respostas enfileiradas são **só as do YouTube**: o token não passa pelo `FakeHttpHandler`.
 
 | Teste | Respostas enfileiradas | O que prova |
 |---|---|---|
-| `TheBroadcastUsesTheStreamOfTheChannelWithTheConfiguredTitle` | token; lista com **duas** chaves (`Another stream` e `l4d2-match-stream`); transmissão; ligação | Escolhe a chave pelo título, e não a primeira da lista. Devolve o endereço **RTMPS** + `/key-1`. Faz exatamente 4 requisições. A URL da ligação leva `id=broadcast-1` e `streamId=stream-1` |
-| `AStreamIsCreatedWhenTheChannelHasNone` | token; lista vazia; chave criada; transmissão; ligação | A terceira requisição é um `POST` com o título `l4d2-match-stream` e `isReusable: true` |
-| `TheBroadcastStartsAndStopsByItselfWithNormalLatency` | token; lista; transmissão; ligação | O corpo da criação: título, `scheduledStartTime` = `2026-12-23T20:00:00.0000000+00:00`, `privacyStatus` = `unlisted`, `enableAutoStart` e `enableAutoStop` verdadeiros, `latencyPreference` = `normal` |
-| `EveryCallCarriesTheAccessTokenOfTheRefreshToken` | idem | O pedido de token leva `refresh_token=refresh-1` e `client_id=client-1` no corpo e **não** leva `Authorization`. As outras chamadas levam `Bearer token-1` |
-| `TheBroadcastIsCreatedWithItsTitleAndItsDescription` | idem | O corpo da criação leva o título em `snippet.title` e o texto em `snippet.description` |
-| `TheTitleAndTheDescriptionAreChangedOnTheBroadcastThatIsOnAir` | as quatro da criação; token; resposta da atualização | A sexta requisição é um `PUT` em `liveBroadcasts?part=id,snippet`, com `Bearer token-1`, o `id` da transmissão, o título, a descrição e o **mesmo** `scheduledStartTime` da criação |
-| `ABroadcastThatIsNotOfYouTubeIsNotChanged` | nenhuma | `UpdateAsync` numa transmissão sem `Id` não faz nenhuma requisição |
-| `EndingCompletesTheBroadcast` | token; resposta do encerramento | A URL tem `liveBroadcasts/transition`, `broadcastStatus=complete` e `id=broadcast-1` |
+| `TheBroadcastUsesTheStreamOfTheChannelNamedAfterTheServer` | lista com **duas** chaves (`competitive-2` e `competitive-1`); transmissão; ligação | Escolhe a chave pelo nome do servidor, e não a primeira da lista. Devolve o endereço **RTMPS** + `/key-1`. Faz exatamente 3 requisições ao YouTube. A URL da ligação leva `id=broadcast-1` e `streamId=stream-1` |
+| `AStreamNamedAfterTheServerIsCreatedWhenTheChannelHasNone` | lista só com a chave de outro servidor; chave criada; transmissão; ligação | A segunda requisição é um `POST` com o título `competitive-1` e `isReusable: true` |
+| `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan` | lista; transmissão; ligação | O corpo da criação: título, `scheduledStartTime` = `2026-12-23T20:00:00.0000000+00:00`, `privacyStatus` = `unlisted` (a do plano), `enableAutoStart` e `enableAutoStop` verdadeiros, `latencyPreference` = `normal` |
+| `EveryCallCarriesTheAccessTokenOfTheSite` | lista vazia; chave criada; transmissão; ligação | O token é pedido ao site **uma** vez; as 4 requisições levam `Bearer token-1` e todas vão para `https://www.googleapis.com/youtube/v3/`: o serviço não fala mais com o endereço de token do Google |
+| `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube` | nenhuma | Com o site sem dar o token, `StartAsync`, `UpdateAsync` e `EndAsync` lançam `HttpRequestException` (`The site gave no access to YouTube.`) e **nenhuma** requisição chega ao YouTube |
+| `TheBroadcastIsCreatedWithItsTitleAndItsDescription` | lista; transmissão; ligação | O corpo da criação leva o título em `snippet.title` e o texto em `snippet.description` |
+| `TheTitleAndTheDescriptionAreChangedOnTheBroadcastThatIsOnAir` | as três da criação; resposta da atualização | O token foi pedido **duas** vezes (uma por método). A quarta requisição é um `PUT` em `liveBroadcasts?part=id,snippet`, com `Bearer token-1`, o `id` da transmissão, o título, a descrição e o **mesmo** `scheduledStartTime` da criação |
+| `ABroadcastThatIsNotOfYouTubeIsNotChanged` | nenhuma | `UpdateAsync` numa transmissão sem `Id` não pede token nem faz requisição |
+| `EndingCompletesTheBroadcast` | resposta do encerramento | A URL tem `liveBroadcasts/transition`, `broadcastStatus=complete` e `id=broadcast-1`, com `Bearer token-1` |
 | `AnErrorSaysWhatYouTubeAnswered` | 403 com uma mensagem de erro | `StartAsync` lança `HttpRequestException` cuja mensagem contém `403` e o texto do YouTube |
 
-O que esses testes garantem: **o programa envia o que o código diz que envia**. O que eles não garantem: que o YouTube aceite essas requisições e reaja como esperado. Isso só o teste contra o serviço real dirá.
+O que esses testes garantem: **o programa envia o que o código diz que envia**. O que eles não garantem: que o YouTube aceite essas requisições e reaja como esperado, nem que o site consiga de fato o token no Google. Isso só o teste contra os serviços reais dirá.
+
+O pedido do token em si (método, endereço, cabeçalho com a chave, respostas 401, 409 e 502) é testado em `HubClientTests` ([página 02](02-hub-e-deteccao-de-partida.md)).
 
 ### O resto
 
 | O quê | Como é exercitado |
 |---|---|
-| `RtmpBroadcastService` | Sem teste unitário (são 27 linhas sem lógica). Usado no teste do contêiner e no teste ponta a ponta |
-| O título e a descrição | `BroadcastWriterTests` (7) e `BroadcastJournalTests` (7), descritos na [página 12](12-titulo-e-descricao-da-transmissao.md); e `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`: o primeiro título é `Dark Carnival \| Competitive 1` |
+| `RtmpBroadcastService` | Sem teste unitário (são 28 linhas sem lógica). Usado no teste do contêiner e no teste ponta a ponta |
+| A privacidade e o nome da chave saindo do plano | `StreamDirectorTests.TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan` ([página 07](07-diretor-da-sessao.md)) |
+| O título e a descrição | `BroadcastWriterTests` (8) e `BroadcastJournalTests` (8), descritos na [página 12](12-titulo-e-descricao-da-transmissao.md); e `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`: o primeiro título é `Dark Carnival \| Competitive 1` |
 | O encerramento que falha | `StreamDirectorTests.ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`, com o `FakeBroadcastService` configurado para lançar `HttpRequestException("YouTube answered 403.")`; e `...TakesTooLongToEndDoesNotHoldTheNextOne`, com `TaskCanceledException` |
 | A criação que demora demais | `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` |
 | Uma transmissão por partida | `StreamDirectorTests.ANewMatchGetsANewBroadcast`: duas partidas, dois títulos registrados |
 
 ## ✅ Autoavaliação
 
-1. Qual é a diferença entre "transmissão" e "chave de transmissão", e qual das duas é criada a cada partida?
-   <details><summary>Resposta</summary>A transmissão (<code>liveBroadcast</code>) é o evento que o público abre, com título e privacidade. A chave (<code>liveStream</code>) é o ponto de entrada do vídeo. A transmissão é criada a cada partida; a chave é reutilizada, e só é criada se não existir uma com o nome configurado.</details>
+1. Qual é a diferença entre "transmissão" e "chave de stream", e qual das duas é criada a cada partida?
+   <details><summary>Resposta</summary>A transmissão (<code>liveBroadcast</code>) é o evento que o público abre, com título e privacidade. A chave de stream (<code>liveStream</code>) é o ponto de entrada do vídeo. A transmissão é criada a cada partida; a chave é reutilizada, e só é criada se não existir uma com o nome do servidor (o identificador público dele no site).</details>
 2. Quantas requisições `StartAsync` faz, e do que depende o número?
-   <details><summary>Resposta</summary>Quatro quando a chave já existe (token, lista de chaves, criação da transmissão, ligação); cinco quando precisa criar a chave.</details>
+   <details><summary>Resposta</summary>Quatro quando a chave de stream já existe: uma ao site (o token) e três ao YouTube (lista de chaves, criação da transmissão, ligação). Cinco quando precisa criar a chave.</details>
 3. Onde está, nas requisições ao YouTube, o pedido de 1 minuto de atraso?
    <details><summary>Resposta</summary>Em lugar nenhum. O atraso é feito inteiro pelo programa, na fila de segmentos. O YouTube recebe o vídeo já atrasado.</details>
-4. Por que `EndAsync` pede um access token novo, em vez de usar o do `StartAsync`?
-   <details><summary>Resposta</summary>Porque o serviço não guarda token, e o do começo provavelmente já venceu: um access token dura cerca de uma hora, e a partida pode durar mais.</details>
-5. Dois contêineres dividem um canal e os dois ficaram com `StreamTitle` padrão. O que acontece?
-   <details><summary>Resposta</summary>Os dois acham a mesma chave (<code>l4d2-match-stream</code>) e enviam vídeo para o mesmo ponto de entrada. Cada contêiner precisa de um <code>StreamTitle</code> diferente.</details>
+4. Por que `EndAsync` pede um token de acesso novo, em vez de usar o do `StartAsync`?
+   <details><summary>Resposta</summary>Porque o serviço não guarda token, e o do começo provavelmente já venceu: um token de acesso dura cerca de uma hora, e a partida pode durar mais.</details>
+5. Dois contêineres dividem um canal. O que impede que os dois usem a mesma chave de stream, e em que caso isso ainda pode acontecer?
+   <details><summary>Resposta</summary>O nome da chave de stream é o identificador público do servidor de jogo, que vem no plano; cada contêiner tem a chave de transmissão de um servidor, então os nomes são diferentes. Ainda pode acontecer se a <strong>mesma</strong> chave de transmissão for posta em dois contêineres: os dois recebem o mesmo plano e enviam para o mesmo ponto de entrada.</details>
 6. O YouTube responde 403 ao pedido de encerramento. O programa fica preso?
    <details><summary>Resposta</summary>Não. O <code>StreamDirector</code> captura a <code>HttpRequestException</code>, registra um aviso e volta para <code>Idle</code>, pronto para a próxima partida.</details>
 7. O que, nesta página, foi verificado contra o YouTube de verdade?
-   <details><summary>Resposta</summary>Nada. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. O teste contra o serviço real ainda não foi feito.</details>
+   <details><summary>Resposta</summary>Nada. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. O teste contra o serviço real ainda não foi feito, e a entrega do token pelo site também não foi testada contra o Google.</details>
 8. Por que o `Broadcast` guarda `ScheduledAt`?
    <details><summary>Resposta</summary>Porque a atualização de uma transmissão (<code>liveBroadcasts.update</code> com <code>part=id,snippet</code>) exige o <code>scheduledStartTime</code> de novo. O programa envia de volta o mesmo horário usado na criação, sem precisar ler a transmissão antes.</details>
 9. Com `Kind = Rtmp`, o que acontece com o título e a descrição?
    <details><summary>Resposta</summary>São calculados do mesmo jeito, mas <code>RtmpBroadcastService.UpdateAsync</code> não faz nada. O único lugar em que o título aparece é o log: <code>The title of the broadcast became "..."</code>.</details>
+10. Quais credenciais do YouTube existem na máquina que transmite, e quais ficam só no site?
+    <details><summary>Resposta</summary>Na máquina, nenhuma credencial do Google fica guardada: ela recebe, a cada uso, um token de acesso que vale cerca de uma hora. O Client ID, o Client secret e o Refresh token ficam só no site, em Administração &gt; Configurações &gt; Transmissões. O que a máquina guarda é a chave de transmissão, que é do site, não do Google.</details>
+11. O log mostra `The site gave no access to YouTube.`. Onde procurar o motivo?
+    <details><summary>Resposta</summary>Na linha de aviso logo antes, do <code>HubClient</code>: <code>The site answered Unauthorized</code> (a chave de transmissão), <code>Conflict</code> (faltam as credenciais no site) ou <code>BadGateway</code> (o Google recusou, ou o site não o alcançou), ou então <code>The site could not be reached</code> / <code>took too long to answer</code>. No caso do <code>BadGateway</code>, o detalhe está no log do site.</details>

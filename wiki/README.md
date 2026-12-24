@@ -2,7 +2,7 @@
 
 Bem-vindo à wiki do **L4D2 Match Stream**, o projeto que transmite no YouTube, sozinho e de dentro do jogo, as partidas competitivas dos servidores de Left 4 Dead 2 da comunidade — com **pelo menos um minuto de atraso**, para a live não servir de espião para o outro time.
 
-Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (51 arquivos `.cs`, cerca de 2.000 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
+Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (50 arquivos `.cs`, cerca de 2.000 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
 
 > Conferida contra o código em 2026-12-24.
 
@@ -88,7 +88,7 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 | [Placa de vídeo no contêiner](02-fundamentos/03-placa-de-video-no-conteiner.md) | Driver NVIDIA, NVIDIA Container Toolkit e o modo `legacy`, VirtualGL e NVENC |
 | [Steam e o jogo no Linux](02-fundamentos/04-steam-e-o-jogo-no-linux.md) | O cliente da Steam, pressure-vessel, o Steam Linux Runtime 1.0 e por que um jogo de 32 bits dá trabalho |
 | [ffmpeg, captura e segmentos](02-fundamentos/05-ffmpeg-captura-e-segmentos.md) | Entradas, codificadores, H.264, AAC, quadro-chave, MPEG-TS e o corte em segmentos |
-| [RTMP, YouTube e OAuth](02-fundamentos/06-rtmp-youtube-e-oauth.md) | Como um vídeo chega ao YouTube, chave de transmissão × transmissão, a YouTube Data API v3 e o refresh token |
+| [RTMP, YouTube e OAuth](02-fundamentos/06-rtmp-youtube-e-oauth.md) | Como um vídeo chega ao YouTube, chave de stream × transmissão, a YouTube Data API v3, o refresh token (que mora no site) e o token de acesso |
 | [SourceMod e SourcePawn](02-fundamentos/07-sourcemod-e-sourcepawn.md) | Plugins do servidor de jogo: forwards, timers, ConVars, natives, admins e imunidade |
 | [Um worker em .NET](02-fundamentos/08-dotnet-worker.md) | Host genérico, `BackgroundService`, configuração por JSON e variáveis de ambiente, `TimeProvider`, processos filhos |
 
@@ -98,7 +98,7 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 |---|---|
 | [Índice do código](03-codigo/README.md) | Mapa das pastas e das classes, e a ordem de leitura |
 | [Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md) | `Program.cs`, as classes de `Settings`, de onde vem cada valor |
-| [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md) | `HubClient` e `MatchDetector`: perguntar ao site e decidir, com histerese, se há uma partida; o endereço `host:porta`, o atraso que vem do site |
+| [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md) | `HubClient` e `MatchDetector`: ler o plano de transmissão com a chave de transmissão, perguntar ao site quem está jogando e decidir, com histerese, se há uma partida; o endereço `host:porta`; o pedido do token de acesso |
 | [Cliente do jogo](03-codigo/03-cliente-do-jogo.md) | `GameClient`: abrir o jogo, falar com ele pela porta de console, saber se o mapa já carregou (`GameState`), fechá-lo |
 | [Captura](03-codigo/04-captura.md) | `CaptureEncoder` e `SegmentDirectory`: o `ffmpeg` que grava tela e som em segmentos |
 | [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) | `SegmentQueue` e `DelayedPublisher`: a fila que segura cada segmento e o `ffmpeg` que envia |
@@ -115,8 +115,8 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 | Página | Assunto |
 |---|---|
 | [Preparar a máquina](04-operacao/01-preparar-a-maquina.md) | Ubuntu Server, driver NVIDIA, Docker, NVIDIA Container Toolkit, acesso por SSH |
-| [Primeira configuração](04-operacao/02-primeira-configuracao.md) | O `.env` de cada servidor, a tela remota, o login na Steam e a instalação do jogo |
-| [Canal do YouTube](04-operacao/03-canal-do-youtube.md) | Ativar as lives e, feito de verdade em 2026-12-24, o projeto no Google Cloud, a tela de consentimento, o cliente OAuth e o refresh token; quanto custa (nada) |
+| [Primeira configuração](04-operacao/02-primeira-configuracao.md) | O `.env` de cada servidor, a chave de transmissão e as configurações no site, a tela remota, o login na Steam e a instalação do jogo |
+| [Canal do YouTube](04-operacao/03-canal-do-youtube.md) | Ativar as lives e, feito de verdade em 2026-12-24, o projeto no Google Cloud, a tela de consentimento, o cliente OAuth e o refresh token; onde os três valores vão (no site); quanto custa (nada) |
 | [Runbook](04-operacao/04-runbook.md) | Problemas conhecidos, como diagnosticar e o que fazer |
 | [Pipelines](04-operacao/05-pipelines.md) | GitHub Actions: build e testes, a imagem no GHCR e a conferência do `.smx` |
 | [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md) | Levar a imagem nova à máquina: o runner próprio, o deploy automático, a espera pelo fim da transmissão, a instalação passo a passo e o risco num repositório público |
@@ -125,12 +125,12 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 
 | Página | Assunto |
 |---|---|
-| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 90 testes unitários, os testes manuais e a lista do que não foi testado |
-| [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) | O teste de 2026-12-23 na máquina real (montagem, medidas e resultado) e a segunda rodada, de 2026-12-24 |
+| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 114 testes unitários, os testes manuais, o que foi testado da ida das configurações para o site e a lista do que não foi testado |
+| [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) | O teste de 2026-12-23 na máquina real (montagem, medidas e resultado) e a segunda rodada, de 2026-12-24; como montar o mesmo teste hoje, com o plano de transmissão |
 
 ### 6. [Pontos de atenção](06-pontos-de-atencao.md)
 
-Riscos e limites ditos sem enfeite: o isolamento afrouxado do contêiner, a conta Steam e os segredos, o que ainda consegue tirar a conta do servidor, dependências frágeis, o runner próprio num repositório público, o que foi corrigido em 2026-12-24 e o que continua aberto, e o que observar em produção.
+Riscos e limites ditos sem enfeite: o isolamento afrouxado do contêiner, a conta Steam e os segredos, a chave de transmissão que abre o canal, a ida das configurações para o site (implementada, não publicada), o que ainda consegue tirar a conta do servidor, dependências frágeis, o runner próprio num repositório público, o que foi corrigido em 2026-12-24 e o que continua aberto, e o que observar em produção.
 
 ### 7. [Plano de estudo](07-plano-de-estudo.md)
 
@@ -168,7 +168,7 @@ No computador de desenvolvimento, na raiz do repositório:
 
 ```bash
 dotnet build                 # compila o programa e os testes
-dotnet test                  # roda os 90 testes unitários
+dotnet test                  # roda os 114 testes unitários
 bash plugins/build.sh --check   # confere que o .smx versionado é o resultado do .sp (precisa do spcomp 1.12.0.7260)
 ```
 
@@ -179,7 +179,7 @@ cd tests/container
 docker compose up --build
 ```
 
-O jogo de mentira dessa montagem responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24, com o programa de hoje, ela foi rodada até `The capture was started.`. Veja [O que foi testado](05-testes/01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos).
+O jogo de mentira dessa montagem responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24 ela foi rodada até `The capture was started.`; depois disso os jogadores, os tempos e o atraso dela foram para um plano de transmissão de mentira (`hub/api/broadcast/settings`), e assim ela ainda não foi rodada. Veja [O que foi testado](05-testes/01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos).
 
 Na máquina de transmissão, na pasta da instalação (`~/l4d2-match-stream`):
 
@@ -232,14 +232,15 @@ Outras regras:
 | Item | Valor |
 |---|---|
 | Objetivo | Transmitir no YouTube, sem operador, as partidas competitivas (versus, ZoneMod) de servidores de Left 4 Dead 2 |
-| Requisito duro | A imagem chega ao público com **pelo menos 1 minuto** de atraso. O atraso se define no site, por servidor (60 a 900 s); sem valor no site, vale `Stream:Broadcast:Delay` (padrão `00:01:00`). O programa nunca aceita menos de 1 min nem mais de 15 |
-| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 51 arquivos `.cs`, cerca de 2.000 linhas |
-| Testes | **90** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests) |
+| Requisito duro | A imagem chega ao público com **pelo menos 1 minuto** de atraso. O atraso se define no site, por servidor (60 a 900 s; vazio vale 60). O programa nunca aceita menos de 1 min nem mais de 15 |
+| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 50 arquivos `.cs`, cerca de 2.000 linhas |
+| Testes | **114** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests), contados no código em 2026-12-24 |
 | Imagem | `ghcr.io/altair-sossai/l4d2-match-stream` (Ubuntu 24.04; tags `latest`, `sha-<commit>`, `<versão>`). **Não tem o jogo nem conta** |
-| Como roda | Um contêiner por servidor de jogo, cada um com a sua conta Steam, o seu volume e a sua chave de transmissão |
+| Como roda | Um contêiner por servidor de jogo, cada um com a sua conta Steam, o seu volume, a sua **chave de transmissão** (a do site, no `.env`) e a sua **chave de stream** (a do YouTube, com o nome do servidor) |
+| Configurações | Desde 2026-12-24 moram **no site**: ligar ou desligar, título, privacidade, jogadores, tempos e atraso na aba **Transmissão** de cada servidor de jogo; as três chaves do YouTube em **Administração > Configurações > Transmissões**. O `.env` ficou com a chave de transmissão, o endereço do site e o tipo de destino. O programa lê o plano de transmissão ao iniciar e a cada 1 min, e pede ao site um token de acesso (≈ 1 h) a cada vez que fala com o YouTube |
 | Vídeo | 1280x720 a 60 quadros por segundo, H.264 pela placa (`h264_nvenc`, 6000 kbit/s) + AAC 48 kHz (160 kbit/s) |
 | Atraso | Fila de segmentos MPEG-TS de 2 s em disco; publicados por um segundo `ffmpeg` sem recodificar (`-c copy`) |
-| Detecção de partida | `GET /api/v1/servers/{publicId}` no site a cada 10 s; 6 jogadores humanos por 30 s liga, 5 min abaixo disso desliga |
+| Detecção de partida | `GET /api/v1/servers/{publicId}` no site a cada 10 s; com os padrões do site, 6 jogadores humanos por 30 s liga, 5 min abaixo disso desliga. Com a transmissão desligada no site, nada começa |
 | Título e descrição | Título `{campaign} {score} \| {server}` (até 100 caracteres), reescrito quando o site publica um resultado, com o mesmo atraso do vídeo; descrição com as partidas da noite, o placar, os times e o MVP (até 5000 caracteres). As partidas são lidas do site uma vez por minuto |
 | Ritmo do programa | Um passo (*tick*) por segundo; jogo e captura conferidos a cada 15 s |
 | Jogo | Aberto direto pelo script `stream-game` (Steam Linux Runtime 1.0 + VirtualGL), controlado pela porta de console `27999`. A transmissão só começa quando o mapa termina de carregar (`status` + `getpos`) |
@@ -248,16 +249,16 @@ Outras regras:
 | Máquina usada | Notebook com placa NVIDIA GTX 1060 (6 GB), Ubuntu Server 24.04, driver NVIDIA 580, NVIDIA Container Toolkit 1.20 em modo `legacy` |
 | Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, sem pedir aprovação desde 2026-12-24; ainda não rodou) |
 | Licenças | Programa: MIT. Plugin: GPL-3.0 |
-| Testado de ponta a ponta | Em 2026-12-23, contra um servidor de jogo de teste e um servidor RTMP local: imagem chegou 63 s atrasada. Em 2026-12-24, segunda rodada: ≈ 64 s com 1 min de atraso, 93 s com os 90 s vindos de um site de mentira, o título com o placar (no log), os segredos fora do jogo, a chave fora do log |
-| YouTube | Em 2026-12-24: projeto no Google Cloud sem conta de faturamento (custo zero), app "Em produção", cliente OAuth e *refresh token* do canal no `.env`. O contêiner segue em modo de espera; o link da política de privacidade só abre depois do merge na `main` |
-| Não testado | O programa chamando a API real do YouTube (incluída a mudança de título e descrição), duas lives ao mesmo tempo, o workflow de deploy, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
+| Testado de ponta a ponta | Em 2026-12-23, contra um servidor de jogo de teste e um servidor RTMP local: imagem chegou 63 s atrasada. Em 2026-12-24, segunda rodada: ≈ 64 s com 1 min de atraso, 93 s com os 90 s vindos de um site de mentira, o título com o placar (no log), os segredos fora do jogo, a chave de stream fora do log. As duas rodadas são de antes de as configurações irem para o site |
+| YouTube | Em 2026-12-24: projeto no Google Cloud sem conta de faturamento (custo zero), app "Em produção", cliente OAuth e *refresh token* do canal criados e conferidos. No mesmo dia o destino dos três valores passou a ser o site, e não mais o `.env`; a mudança está implementada e **não publicada**: o que falta está em [Pontos de atenção](06-pontos-de-atencao.md). O contêiner segue em modo de espera; o link da política de privacidade só abre depois do merge na `main` |
+| Não testado | O programa chamando a API real do YouTube (incluída a mudança de título e descrição), o token de acesso pedido ao site com o Google de verdade, o contêiner lendo o plano do site de produção (em 2026-12-24 ele o leu de um site substituto, com RTMP local), duas lives ao mesmo tempo, o workflow de deploy, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
 
 ## Os repositórios envolvidos
 
 | Repositório | Papel | Onde entra nesta wiki |
 |---|---|---|
 | `l4d2-match-stream` (este) | O programa, a imagem do contêiner, o Compose, o plugin da câmera e as pipelines | Todas as páginas |
-| `l4d2-playstats-hub` | O site: guarda a **conta de transmissão** e o **atraso** de cada servidor de jogo, responde o estado ao vivo e as partidas (de onde saem o placar e a descrição); traz também os plugins `l4d2_broadcast_accounts`, `l4d2_shared_queue` e `l4d2_server_redirect` | [Hub e detecção](03-codigo/02-hub-e-deteccao-de-partida.md), [Conta de transmissão](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md), [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
+| `l4d2-playstats-hub` | O site: guarda a **conta de transmissão** e as **configurações da transmissão** de cada servidor de jogo, as **chaves do YouTube** do canal, entrega ao programa o plano de transmissão e o token de acesso, responde o estado ao vivo e as partidas (de onde saem o placar e a descrição); traz também os plugins `l4d2_broadcast_accounts`, `l4d2_shared_queue` e `l4d2_server_redirect` | [Hub e detecção](03-codigo/02-hub-e-deteccao-de-partida.md), [Conta de transmissão](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md), [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | `l4d2-zone-server` | A configuração dos servidores de jogo (ZoneMod): carrega os plugins nas listas dos modos de partida e traz os plugins ajustados para ignorar a conta | [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
 
 Como essas peças se encaixam está em [Arquitetura](01-visao-geral/02-arquitetura.md).

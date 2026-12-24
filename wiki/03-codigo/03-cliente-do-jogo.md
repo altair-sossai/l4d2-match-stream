@@ -37,7 +37,7 @@ public interface IGameClient
 | `IsRunning` | "O processo do jogo existe?" | `LiveAsync` e `RejoinAsync` |
 | `Start(address)` | "Abra o jogo e entre neste servidor" | `IdleAsync` (começo da sessão) e `RejoinAsync` (o jogo fechou no meio) |
 | `StateAsync` | "O jogo está **fora** de um servidor, **carregando** o mapa ou **jogando**?" | `StartingAsync` e `LiveAsync`, a cada `CheckInterval` |
-| `SendAsync(commands)` | "Execute estes comandos de console" | `GoLiveAsync` (os `ConnectedCommands`, antes de criar a transmissão), `LiveAsync` (os `ConnectedCommands` de novo, quando outro mapa termina de carregar) e `RejoinAsync` (`connect <endereço>`) |
+| `SendAsync(commands)` | "Execute estes comandos de console" | `GoLiveAsync` (os `ConnectedCommands`, antes de criar a transmissão), `LiveAsync` (os `ConnectedCommands` de novo, a cada verificação em que o jogo está no servidor) e `RejoinAsync` (`connect <endereço>`) |
 | `StopAsync` | "Feche o jogo" | `IdleAsync` (antes de abrir), `StartingAsync`, `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) |
 
 A resposta de `StateAsync` é um enum de três valores, em [`Game/Enums/GameState.cs`](../../src/L4D2MatchStream/Game/Enums/GameState.cs):
@@ -144,13 +144,15 @@ public void Start(string address)
 
 ### O jogo não recebe os segredos
 
-Todo processo filho **herda** as variáveis de ambiente de quem o iniciou. O programa recebe as suas configurações por variáveis `Stream__...`, e entre elas estão o `ClientSecret` e o `RefreshToken` do canal do YouTube. Sem o trecho (3), o jogo carregaria esses dois segredos no próprio ambiente, e o jogo é justamente o processo que **entra em servidores de outras pessoas** e carrega o que eles mandam.
+Todo processo filho **herda** as variáveis de ambiente de quem o iniciou. O programa recebe as suas configurações por variáveis `Stream__...`, e entre elas está a **chave de transmissão** (`Stream__Hub__Key`): com ela, qualquer um pode ler o plano de transmissão do servidor e pedir ao site um token de acesso ao canal do YouTube. Sem o trecho (3), o jogo carregaria esse segredo no próprio ambiente, e o jogo é justamente o processo que **entra em servidores de outras pessoas** e carrega o que eles mandam.
+
+Até a manhã de 2026-12-24 o que estava em jogo era ainda mais sério: as variáveis traziam o client secret e o *refresh token* do canal. Eles saíram da máquina (hoje ficam só no site, que entrega ao programa um token de acesso de cerca de uma hora: [Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md)). A proteção continua igual e continua necessária, agora para um segredo menor.
 
 `AppConsts.SettingsVariablePrefix` é `"Stream__"` (a seção `Stream` mais os dois sublinhados). `start.Environment` começa como uma cópia do ambiente do programa; o código lista os nomes com esse prefixo e remove cada um **só da cópia** que vai para o jogo. O programa continua com as suas.
 
 | Processo | Variáveis `Stream__*` no ambiente | `VNC_PASSWORD` |
 |---|---|---|
-| O programa (`dotnet`) | Todas (9 no teste) | Não (o `entrypoint.sh` a apaga depois de guardar a senha) |
+| O programa (`dotnet`) | Todas (9 no teste, feito com o `.env` daquele dia; o modelo de `.env` de hoje tem 3) | Não (o `entrypoint.sh` a apaga depois de guardar a senha) |
 | A Steam | Nenhuma (o `entrypoint.sh` a inicia sem elas) | Não |
 | O jogo (`hl2_linux`) | Nenhuma (este trecho) | Não |
 
@@ -401,7 +403,7 @@ O método é usado para três coisas:
 
 | Comandos | Quando | Para quê |
 |---|---|---|
-| Os `ConnectedCommands` | Cada vez que o diretor vê o jogo **passar a `Playing`**: na entrada (antes de criar a transmissão e de iniciar a captura), depois de cada troca de mapa e depois de cada reconexão | Limpar a tela |
+| Os `ConnectedCommands` | Na entrada (antes de criar a transmissão e de iniciar a captura) e, desde 2026-12-24, **a cada verificação** (`CheckInterval`, 15 s) em que o jogo está em `Playing`: isso cobre a troca de mapa, a reconexão e o painel que o servidor abre depois da chegada | Limpar a tela |
 | `connect <endereço>` | O jogo está aberto mas saiu do servidor | Entrar de novo sem reabrir o jogo |
 | `quit` | No `StopAsync` | Fechar o jogo |
 
@@ -533,7 +535,7 @@ A resposta ao `getpos` entrou em 2026-12-24, junto com a detecção de carregame
 | Escutar por tempo fixo | O protocolo não marca o fim da resposta. O preço são 2 s por verificação |
 | Três estados (`GameState`) em vez de um `bool` | "No servidor" e "pronto para mostrar" são momentos diferentes, separados por cerca de 20 s. Com um `bool` a live começava na tela de carregamento e ficava preta |
 | `getpos` para saber se o mapa carregou | Uma linha de formato fixo, que não depende do nome da conta no servidor |
-| Tirar as variáveis `Stream__*` do ambiente do jogo | O jogo entra em servidores de terceiros; não há motivo para ele carregar o segredo do canal do YouTube |
+| Tirar as variáveis `Stream__*` do ambiente do jogo | O jogo entra em servidores de terceiros; não há motivo para ele carregar a chave de transmissão, que dá acesso ao plano do servidor e, por meio do site, ao canal do YouTube |
 | `quit` e depois `Kill` | Saída limpa quando possível, garantia de que nada sobra quando não |
 
 A ficha de fatos não registra alternativas avaliadas para a forma de conversar com o jogo.
@@ -550,7 +552,7 @@ A ficha de fatos não registra alternativas avaliadas para a forma de conversar 
 | O jogo estiver num servidor e alguém escrever `hostname:` no chat? | Não muda nada: o jogo já está num servidor. O caso inverso (texto com `hostname:` aparecendo no console com o jogo **fora** de um servidor) daria um falso `Loading`; não foi observado |
 | O endereço que veio do site tiver um `;` ou uma quebra de linha? | Ele nunca chega aqui: `HasAddress()` o recusa e o diretor trata o servidor como "sem endereço" ([Hub e detecção](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
 | A conexão cair **durante a escrita** do comando? | `WriteAsync` lança `IOException`, que não é tratada em `ConsoleAsync` (só a leitura tem `catch`) nem em `StateAsync`. A exceção sobe até o `StreamWorker`, que registra o erro; a verificação seguinte acontece no próximo `CheckInterval` (leitura do código, não testado) |
-| Os `ConnectedCommands` forem enviados e a porta falhar? | Sai o aviso `The console of the game did not take the commands`. O diretor considera os comandos enviados e só os manda de novo quando o jogo voltar a `Playing` depois de carregar outro mapa ou de uma reconexão |
+| Os `ConnectedCommands` forem enviados e a porta falhar? | Sai o aviso `The console of the game did not take the commands`. O diretor considera os comandos enviados e os manda de novo na verificação seguinte em que o jogo estiver em `Playing` (desde 2026-12-24, 15 s depois) |
 | A lista de `ConnectedCommands` estiver vazia? | É enviada uma linha em branco. Sem efeito |
 | O `quit` funcionar em 1 segundo? | O laço de espera sai na primeira ou segunda olhada, o `foreach` não encontra nada para matar, e o log diz `The game was closed.` |
 | O programa parar (`docker stop`) durante a espera do `quit`? | O `Task.Delay` daquele passo é cancelado e a exceção sobe sem matar o processo. Em seguida o desligamento chama `StreamDirector.StopAsync`, que, se havia sessão em andamento, chama `GameClient.StopAsync` de novo: `quit`, espera e `Kill`. Dentro do contêiner, de todo modo, o jogo morre junto com o contêiner |
@@ -598,8 +600,8 @@ São os testes de `StreamDirectorTests` com `Game` no nome (`AGameThatNeverJoins
 5. Os argumentos têm `{address}` e `{consolePort}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
    <details><summary>Resposta</summary>Em <code>GameClient.Start</code>, argumento por argumento. Com <code>ArgumentList</code>, cada item é entregue ao processo como um argumento inteiro: não há regra de aspas ou espaços para errar.</details>
 6. Por que os `ConnectedCommands` são mandados de novo depois de uma reconexão?
-   <details><summary>Resposta</summary>Porque ao entrar de novo no servidor o jogo mostra outra vez o painel de boas-vindas (e o que mais aparecer na entrada). Os comandos limpam a tela a cada entrada. Quem decide quando reenviar é o diretor: sempre que o jogo passa a <code>Playing</code> vindo de outro estado.</details>
+   <details><summary>Resposta</summary>Porque ao entrar de novo no servidor o jogo mostra outra vez o painel de boas-vindas (e o que mais aparecer na entrada). Os comandos limpam a tela a cada entrada. Quem decide quando reenviar é o diretor: desde 2026-12-24, em toda verificação em que o jogo está em <code>Playing</code>, e não só quando ele chega a esse estado, porque o servidor pode abrir o painel depois da chegada.</details>
 7. Por cerca de 20 segundos o `status` já responde `hostname:` e o jogo ainda não está pronto. O que se vê na tela nesse intervalo, e o que acontecia quando o programa enviava `gameui_hide` ali?
    <details><summary>Resposta</summary>A tela de carregamento. O <code>gameui_hide</code> escondia a tela de carregamento e a visão do jogo ficava preta pelo resto da sessão. Por isso o <code>StateAsync</code> devolve <code>Loading</code> nesse intervalo (o <code>getpos</code> dá a posição zero) e o diretor só envia os comandos e entra no ar em <code>Playing</code>.</details>
 8. Por que o jogo é iniciado sem as variáveis `Stream__*`?
-   <details><summary>Resposta</summary>Porque um processo filho herda o ambiente de quem o inicia, e entre essas variáveis estão o <code>ClientSecret</code> e o <code>RefreshToken</code> do canal. O jogo entra em servidores de outras pessoas; ele não precisa desses segredos e não deve carregá-los.</details>
+   <details><summary>Resposta</summary>Porque um processo filho herda o ambiente de quem o inicia, e entre essas variáveis está a chave de transmissão (<code>Stream__Hub__Key</code>), com a qual se pede ao site um token de acesso ao canal. O jogo entra em servidores de outras pessoas; ele não precisa desse segredo e não deve carregá-lo. (Antes de 2026-12-24 eram o client secret e o refresh token do canal.)</details>

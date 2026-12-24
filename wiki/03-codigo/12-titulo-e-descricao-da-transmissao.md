@@ -8,7 +8,9 @@ Arquivos: [`Broadcasts/BroadcastWriter.cs`](../../src/L4D2MatchStream/Broadcasts
 
 > **Em uma frase:** o título da live acompanha o jogo que está no ar (`Dark Carnival 812 x 640 | Competitive 1`) e a descrição lista cada jogo da transmissão com placar, times, MVP e o endereço das estatísticas; os dados vêm do site, uma vez por minuto, e cada mudança chega ao YouTube **tão atrasada quanto o vídeo**, para o título nunca contar o que o público ainda não viu.
 
-> ⚠️ **Não testado contra o YouTube real.** As duas classes desta página têm 14 testes unitários, e o caminho inteiro (ler as partidas de um site de mentira, atrasar, escrever) foi visto funcionar em 2026-12-24 com um destino RTMP, onde só o **log** mostra o título. A chamada que troca o título e a descrição no YouTube nunca chegou ao YouTube de verdade.
+> ⚠️ **Não testado contra o YouTube real.** As duas classes desta página têm 16 testes unitários, e o caminho inteiro (ler as partidas de um site de mentira, atrasar, escrever) foi visto funcionar em 2026-12-24 com um destino RTMP, onde só o **log** mostra o título. A chamada que troca o título e a descrição no YouTube nunca chegou ao YouTube de verdade.
+
+> 📝 **Mudou em 2026-12-24: o molde do título vem do site.** O molde deixou de ser a variável `Stream__Broadcast__Title` do `.env` e passou a ser o campo **Título da transmissão**, na aba **Transmissão** do servidor de jogo, na administração do site. Ele chega ao programa dentro do **plano de transmissão** ([Hub e detecção de partida](02-hub-e-deteccao-de-partida.md)), junto com o identificador do servidor, que também saiu do `.env`. As regras de escrita desta página não mudaram; mudou de onde vêm essas duas entradas. Implementado no código de hoje, ainda não publicado no site de produção nem atualizado no contêiner da máquina.
 
 ## Para que serve
 
@@ -48,10 +50,10 @@ O programa já perguntava ao site "como está o servidor agora?" ([Hub e detecç
 | `GET /api/v1/matches/{id}` | `MatchAsync(id)` | Uma partida inteira | O placar, os times, os jogadores e as estatísticas |
 
 ```csharp
-public async Task<IReadOnlyList<MatchSummary>?> MatchesAsync(CancellationToken cancellationToken)
+public async Task<IReadOnlyList<MatchSummary>?> MatchesAsync(string server, CancellationToken cancellationToken)
 {
-    var server = Uri.EscapeDataString(settings.ServerPublicId);
-    var page = await GetAsync<MatchPage>(AppConsts.MatchesPath + AppConsts.MatchesOfServerQuery + server, cancellationToken);
+    var escaped = Uri.EscapeDataString(server);
+    var page = await GetAsync<MatchPage>(AppConsts.MatchesPath + AppConsts.MatchesOfServerQuery + escaped, cancellationToken);
 
     return page?.Items;
 }
@@ -65,6 +67,8 @@ public async Task<MatchDetails?> MatchAsync(int id, CancellationToken cancellati
 ```
 
 As duas passam pelo mesmo `GetAsync<T>` da consulta ao vivo: tempo limite de 10 s, resposta limitada a 1 MB e **`null` em qualquer falha**, com um aviso no log. `Uri.EscapeDataString` garante que o identificador do servidor vá para a URL como um valor, mesmo que tenha caracteres especiais.
+
+O `server` que `MatchesAsync` recebe é o identificador público do servidor de jogo. Quem o passa é o diário, que o tira do plano (`plan.Server`); até 2026-12-24 o método não tinha esse parâmetro e lia `Stream:Hub:ServerPublicId`. As duas chamadas continuam **sem** a chave de transmissão: são leituras que qualquer um pode fazer (teste `WhatAnyoneCanReadIsAskedWithoutTheKey`).
 
 ### A lista (fictícia, a mesma do teste)
 
@@ -203,18 +207,19 @@ Arquivo: [`Broadcasts/BroadcastWriter.cs`](../../src/L4D2MatchStream/Broadcasts/
 A classe tem **um** método público, e ele não guarda estado: com as mesmas entradas, devolve sempre o mesmo texto.
 
 ```csharp
-public BroadcastDescription Write(ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
+public BroadcastDescription Write(BroadcastPlan plan, ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
 {
     return new BroadcastDescription
     {
-        Title = Title(server, startedAt, matches),
-        Text = Text(server, matches)
+        Title = Title(plan, server, startedAt, matches),
+        Text = Text(plan, server, matches)
     };
 }
 ```
 
 | Entrada | O que é |
 |---|---|
+| `plan` | O plano de transmissão **com que esta transmissão começou**. O redator usa dois campos: `Title` (o molde) e `Server` (o identificador público, para o endereço da página do servidor) |
 | `server` | O servidor como o site o descreve **agora**: nome e campanha em jogo |
 | `startedAt` | Quando a transmissão começou (para o `{date}`) |
 | `matches` | Os jogos desta transmissão, **do mais novo para o mais antigo** |
@@ -222,14 +227,14 @@ public BroadcastDescription Write(ServerSummary server, DateTimeOffset startedAt
 ### O título
 
 ```csharp
-private string Title(ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
+private static string Title(BroadcastPlan plan, ServerSummary server, DateTimeOffset startedAt, IReadOnlyList<MatchDetails> matches)
 {
     var newest = matches.FirstOrDefault();                                                                  // (1)
     var isOnAir = newest is not null && string.Equals(newest.Campaign, server.Campaign, StringComparison.OrdinalIgnoreCase);   // (2)
     var score = newest is not null && isOnAir ? newest.Score() : string.Empty;                              // (3)
     var date = startedAt.ToString(AppConsts.TitleDateFormat, CultureInfo.InvariantCulture);
 
-    var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server.Name);             // (4)
+    var withServer = plan.Title.Replace(AppConsts.ServerPlaceholder, server.Name);                          // (4)
     var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server.Campaign);
     var withScore = withCampaign.Replace(AppConsts.ScorePlaceholder, score);
     var withDate = withScore.Replace(AppConsts.DatePlaceholder, date);
@@ -248,13 +253,13 @@ private string Title(ServerSummary server, DateTimeOffset startedAt, IReadOnlyLi
 | 1 | `matches.FirstOrDefault()` | O jogo mais novo desta transmissão | `null` enquanto nenhum mapa terminou |
 | 2 | `isOnAir` | "O jogo mais novo que eu conheço é **o que está no ar**?" | Compara a campanha do jogo com a campanha que o servidor joga agora, sem diferenciar maiúsculas |
 | 3 | `score` | O placar só entra se o jogo mais novo é o que está no ar | Senão, vazio |
-| 4 | As quatro trocas | Cada placeholder vira o seu valor | Um valor ausente (`null`) apaga o placeholder |
+| 4 | As quatro trocas, a partir de `plan.Title` | Cada placeholder vira o seu valor | Um valor ausente (`null`) apaga o placeholder. O método virou `static`: não usa mais nenhuma configuração do programa, só o que recebe |
 | 5 | `WithoutBrackets` | Tira `<` e `>` | O YouTube recusa um título com eles |
 | 6 | `Split` + `Join` | Junta espaços repetidos em um só | Um `{score}` vazio deixaria dois espaços seguidos |
 | 7 | `Trim(' ', '\|', '-')` | Tira espaços, barras e hífens **das pontas** | Um placeholder vazio na ponta deixaria um separador solto |
 | 8 | O corte | No máximo 100 caracteres | O YouTube recusa um título maior |
 
-O molde vem de `Stream:Broadcast:Title`. O padrão é `{campaign} {score} | {server}`:
+O molde vem do plano (`plan.Title`): é o campo **Título da transmissão** do servidor de jogo, no site, com até 100 caracteres. Vazio no site, o plano traz o padrão `{campaign} {score} | {server}`:
 
 | Placeholder | Trocado por | Exemplo (fictício) |
 |---|---|---|
@@ -282,10 +287,10 @@ A quarta linha é o motivo do passo (2). Quando um jogo novo começa, o jogo mai
 A descrição tem uma forma fixa: um **cabeçalho**, um **bloco** por jogo detalhado e, se faltar espaço, uma **linha** por jogo antigo.
 
 ```csharp
-private string Text(ServerSummary server, IReadOnlyList<MatchDetails> matches)
+private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<MatchDetails> matches)
 {
     var site = hubSettings.Url.TrimEnd(AppConsts.UrlSeparator);
-    var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + hubSettings.ServerPublicId;   // (1)
+    var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + plan.Server;                   // (1)
     var blocks = matches.Select(match => Block(match, site)).ToList();                                                // (2)
     var lines = matches.Select(match => Line(match, site)).ToList();                                                  // (3)
 
@@ -356,7 +361,7 @@ https://stats.example.com/matches/7
 | Linha | De onde vem |
 |---|---|
 | `Competitive 1` | `server.Name` |
-| `https://stats.example.com/servers/competitive-1` | `Stream:Hub:Url` + `/servers/` + `Stream:Hub:ServerPublicId` |
+| `https://stats.example.com/servers/competitive-1` | `Stream:Hub:Url` + `/servers/` + o identificador do servidor (`plan.Server`) |
 | (linha em branco) | Separador entre partes (`BlockBreak`) |
 | `Dark Carnival \| 812 x 640` | `match.Headline()`: campanha e placar |
 | `Team A: Alice, Bob` | `Team ` + código do time + `: ` + os nomes, separados por vírgula |
@@ -418,7 +423,7 @@ O diretor só o chama em três momentos:
 
 | Método | Quando o diretor chama | O que faz |
 |---|---|---|
-| `Open(server, delay)` | Ao criar a transmissão (`GoLiveAsync`) | Zera tudo, anota a hora de início e devolve o **primeiro** título e a primeira descrição |
+| `Open(server, plan, delay)` | Ao criar a transmissão (`GoLiveAsync`) | Zera tudo, **guarda o plano**, anota a hora de início e devolve o **primeiro** título e a primeira descrição |
 | `FollowAsync(broadcast, live)` | A cada verificação de `Live` (15 s) e a cada passo de `Draining` (1 s) | Lê o site quando é hora, agenda as mudanças e escreve as que venceram |
 | `CloseAsync(broadcast)` | Logo antes de encerrar a transmissão | Lê o site uma última vez e escreve **já** o que faltar |
 
@@ -428,6 +433,7 @@ O diretor só o chama em três momentos:
 private readonly Dictionary<int, MatchDetails> matches = [];
 private readonly Queue<ScheduledDescription> scheduled = new();
 private ServerSummary? server;
+private BroadcastPlan? plan;
 private BroadcastDescription? written;
 private BroadcastDescription? wanted;
 private BroadcastDescription? sent;
@@ -447,6 +453,7 @@ O coração da classe são **três descrições** e **uma fila**. Vale entender 
 | `sent` | A última descrição que o YouTube aceitou | "O que **está escrito** na live" |
 | `matches` | Os jogos desta transmissão, por identificador | |
 | `server` | O servidor como o site o descreveu por último | `null` = o diário está fechado |
+| `plan` | O plano de transmissão recebido no `Open` | "As regras **desta** transmissão": o molde do título e o identificador do servidor. Não é trocado até o próximo `Open` |
 | `startedAt`, `delay` | Quando a transmissão começou, e o atraso dela | |
 | `nextRead`, `nextSend` | Quando ler o site de novo; a partir de quando é permitido escrever no YouTube de novo | |
 
@@ -465,18 +472,19 @@ flowchart LR
 ### `Open`: o começo
 
 ```csharp
-public BroadcastDescription Open(ServerSummary playing, TimeSpan viewersDelay)
+public BroadcastDescription Open(ServerSummary playing, BroadcastPlan current, TimeSpan viewersDelay)
 {
     matches.Clear();
     scheduled.Clear();
 
     server = playing;
+    plan = current;                                              // (P)
     delay = viewersDelay;
     startedAt = time.GetLocalNow();                              // (1)
     nextRead = startedAt + hubSettings.MatchesInterval;          // (2)
     nextSend = startedAt;
 
-    var description = writer.Write(playing, startedAt, []);      // (3)
+    var description = writer.Write(current, playing, startedAt, []);   // (3)
 
     written = description;
     wanted = description;
@@ -490,7 +498,8 @@ public BroadcastDescription Open(ServerSummary playing, TimeSpan viewersDelay)
 |---|---|---|---|
 | 1 | `time.GetLocalNow()` | A hora de início, **local** | É ela que aparece no `{date}`, e por isso precisa do fuso do contêiner (`TZ`). Nas comparações com `lastMapAt`, o que conta é o instante, não o fuso |
 | 2 | `nextRead = startedAt + MatchesInterval` | A primeira leitura das partidas é **um minuto depois** | No instante zero não há o que ler: nenhum mapa terminou depois do começo |
-| 3 | `writer.Write(playing, startedAt, [])` | O primeiro texto, com a lista de jogos **vazia** | Título só com campanha e servidor; descrição só com o cabeçalho |
+| P | `plan = current` | Guarda o plano do início | O diretor relê o plano do site a cada minuto, mas o diário **não** recebe as releituras: fica com este até a transmissão acabar. Uma transmissão no ar não troca de molde pela metade |
+| 3 | `writer.Write(current, playing, startedAt, [])` | O primeiro texto, com a lista de jogos **vazia** | Título só com campanha e servidor; descrição só com o cabeçalho |
 | 4 | `written = wanted = sent = description` | As três descrições começam iguais | O diretor vai criar a transmissão com esse texto. Do ponto de vista do diário, ele "já foi enviado" |
 
 ### `FollowAsync`: um passo do diário
@@ -498,7 +507,7 @@ public BroadcastDescription Open(ServerSummary playing, TimeSpan viewersDelay)
 ```csharp
 public async Task FollowAsync(Broadcast broadcast, ServerLive? live, CancellationToken cancellationToken)
 {
-    if (server is null)                                              // (1)
+    if (server is null || plan is null)                              // (1)
         return;
 
     var now = time.GetUtcNow();
@@ -508,12 +517,12 @@ public async Task FollowAsync(Broadcast broadcast, ServerLive? live, Cancellatio
 
     if (now >= nextRead)                                             // (3)
     {
-        await ReadMatchesAsync(cancellationToken);
+        await ReadMatchesAsync(plan.Server, cancellationToken);
 
         nextRead = now + hubSettings.MatchesInterval;
     }
 
-    var description = writer.Write(server, startedAt, Newest());     // (4)
+    var description = writer.Write(plan, server, startedAt, Newest());   // (4)
 
     if (description != written)                                      // (5)
     {
@@ -547,9 +556,9 @@ public async Task FollowAsync(Broadcast broadcast, ServerLive? live, Cancellatio
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| 1 | `if (server is null) return` | O diário está fechado | Chamar fora de uma transmissão não faz nada |
+| 1 | `if (server is null \|\| plan is null) return` | O diário está fechado | Chamar fora de uma transmissão não faz nada |
 | 2 | `server = live.Server` | Atualiza a campanha (e o nome) com a última resposta ao vivo do site | É o que faz o título seguir a **campanha**. Se a consulta ao vivo falhou (`null`), fica o que já tinha |
-| 3 | `ReadMatchesAsync` | A cada `MatchesInterval` (1 min): relê as partidas do servidor | Veja abaixo |
+| 3 | `ReadMatchesAsync(plan.Server, ...)` | A cada `MatchesInterval` (1 min): relê as partidas do servidor do plano | Veja abaixo. É o teste `TheMatchesReadAreTheOnesOfTheServerOfThePlan` |
 | 4 | `writer.Write(...)` | Escreve o texto com o que se sabe **agora** | É barato: só monta texto |
 | 5 | `description != written` | O texto mudou em relação ao último? | Se mudou, **não vai para o YouTube**: entra na fila, com `Due = agora + atraso` |
 | 6 | O laço da fila | Tira da fila tudo o que já venceu; o último vira `wanted` | Se duas mudanças venceram juntas, só a mais nova interessa |
@@ -561,9 +570,9 @@ A única linha de comentário do método é também a única do programa inteiro
 ### `ReadMatchesAsync`: o que entra na transmissão
 
 ```csharp
-private async Task ReadMatchesAsync(CancellationToken cancellationToken)
+private async Task ReadMatchesAsync(string publicId, CancellationToken cancellationToken)
 {
-    var summaries = await hub.MatchesAsync(cancellationToken);
+    var summaries = await hub.MatchesAsync(publicId, cancellationToken);
 
     if (summaries is null)                                           // (1)
         return;
@@ -630,14 +639,14 @@ private async Task SendAsync(Broadcast broadcast, CancellationToken cancellation
 
 public async Task CloseAsync(Broadcast broadcast, CancellationToken cancellationToken)
 {
-    if (server is null)
+    if (server is null || plan is null)
         return;
 
-    await ReadMatchesAsync(cancellationToken);                                          // (4)
+    await ReadMatchesAsync(plan.Server, cancellationToken);                             // (4)
 
     scheduled.Clear();                                                                  // (5)
 
-    wanted = writer.Write(server, startedAt, Newest());
+    wanted = writer.Write(plan, server, startedAt, Newest());
     server = null;                                                                      // (6)
 
     if (wanted != sent)
@@ -711,20 +720,28 @@ A garantia que importa é de um lado só: o título **nunca** muda antes de `atr
 
 | Nome | Padrão | Onde | O que controla |
 |---|---|---|---|
-| `Stream:Broadcast:Title` | `{campaign} {score} \| {server}` | Configuração | O molde do título |
+| `title`, no plano | `{campaign} {score} \| {server}` (padrão do site) | O site: **Título da transmissão**, na aba **Transmissão** do servidor de jogo | O molde do título |
+| `server`, no plano | — | O site: o identificador público do servidor de jogo | De qual servidor ler as partidas, e o endereço da página dele na descrição |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Configuração | De quanto em quanto tempo as partidas do servidor são lidas |
-| `Stream:Hub:Url` e `Stream:Hub:ServerPublicId` | — | Configuração | Além de dizer a quem perguntar, formam os endereços que aparecem na descrição |
+| `Stream:Hub:Url` | — | Configuração | Além de dizer a quem perguntar, forma os endereços que aparecem na descrição |
 | `DescriptionSendInterval` | 30 s | `AppConsts` | O intervalo mínimo entre duas escritas no YouTube |
 | `TitleMaxLength` / `DescriptionMaxLength` | 100 / 5000 | `AppConsts` | Os limites do YouTube |
 | `TitleDateFormat` | `yyyy-MM-dd HH:mm` | `AppConsts` | O formato do `{date}` |
 | `ScoreSeparator`, `PartSeparator`, `NameSeparator`, `LabelSeparator` | ` x `, ` \| `, `, `, `: ` | `AppConsts` | A pontuação do texto |
 | `TeamLabel`, `MvpLabel` | `Team `, `MVP` | `AppConsts` | Os rótulos da descrição |
 
-Para trocar o molde num servidor, no `.env` dele:
+Para trocar o molde de um servidor, um administrador abre o servidor de jogo na administração do site, aba **Transmissão**, e escreve o molde em **Título da transmissão**, por exemplo:
 
-```bash
-Stream__Broadcast__Title={server} - {campaign} {score}
+```text
+{server} - {campaign} {score}
 ```
+
+Não há mais variável no `.env` para isso (`Stream__Broadcast__Title` foi apagada, e uma que tenha sobrado num arquivo antigo não é lida). O que acontece depois de salvar:
+
+| Situação | Quando o molde novo vale |
+|---|---|
+| Não há transmissão no ar | Na próxima: o diretor lê o plano novo em até um minuto, e o `GoLiveAsync` seguinte o entrega ao diário |
+| Há uma transmissão no ar | **Não vale para ela.** O diário guardou o plano do início. Vale para a próxima transmissão |
 
 O `{date}` continua disponível para quem quiser a data no título (`{campaign} {score} | {server} | {date}`), mas não está mais no padrão.
 
@@ -736,7 +753,7 @@ O `{date}` continua disponível para quem quiser a data no título (`{campaign} 
 dotnet test --filter "FullyQualifiedName~BroadcastWriterTests|FullyQualifiedName~BroadcastJournalTests"
 ```
 
-São 14 testes (7 de cada classe).
+São 16 testes (8 de cada classe), contados no código-fonte.
 
 **2. Tire o atraso do título e veja o teste que o protege.** Numa cópia local, em `FollowAsync`, troque `Due = now + delay` por `Due = now` e rode de novo. Deve falhar `TheScoreReachesTheTitleAsLateAsTheVideo`: ele exige que **nada** seja escrito até faltar 1 s para o atraso vencer. Desfaça a mudança.
 
@@ -771,6 +788,8 @@ docker compose logs servidor-1 | grep "The title of the broadcast became"
 | No fim, escrever na hora | Depois do encerramento não há segunda chance |
 | Rebaixar os jogos antigos a uma linha, em vez de cortar o texto | Todo jogo da noite continua na descrição, com o endereço das estatísticas |
 | Limpar e cortar **no redator** | O limite do YouTube é respeitado antes de a requisição sair; um nome de servidor comprido não impede mais a live |
+| O molde do título no site, por servidor (2026-12-24) | Quem administra o servidor de jogo muda o título pela tela, sem acesso à máquina. É a preferência do dono do projeto: configurar pela interface do site e pelo banco, como o resto, e não em arquivos `.env` |
+| O diário guarda o plano do início | Uma live não muda de molde no meio. O preço: para ver um molde novo, é preciso esperar a próxima transmissão |
 
 A ficha de fatos não registra alternativas avaliadas para esta parte.
 
@@ -790,18 +809,22 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 | A transmissão durar a noite inteira, com dez jogos? | A descrição lista os dez. Se passar de 5000 caracteres, os mais antigos viram uma linha cada |
 | Eu puser `Stream:Hub:MatchesInterval=00:00:10`? | O placar chega ao título até 50 s mais cedo (ainda com o atraso). Em troca, são seis chamadas à lista por minuto, por contêiner |
 | Eu configurar um molde sem nenhum placeholder? | O título fica fixo. A descrição continua acompanhando os jogos |
+| Alguém mudar o molde no site durante a live? | O título desta live continua no molde antigo até ela acabar. A próxima transmissão usa o novo |
+| O molde do site tiver `<` ou `>`, ou resultar num título com mais de 100 caracteres? | O redator tira os dois caracteres e corta em 100, como sempre. O site já limita o **molde** a 100 caracteres, mas o título depois das trocas pode ficar maior que o molde |
+| Sobrar `Stream__Broadcast__Title` num `.env` antigo? | Nada: ninguém lê essa variável. O título segue o plano |
 | O programa for parado no meio da live? | `StopAsync` do diretor passa por `EndBroadcastAsync`, que chama `CloseAsync`: o último resultado conhecido é escrito antes do encerramento, se der tempo dentro dos 45 s da parada |
 | Todos saírem logo depois da final? | É o limite da tabela acima: o site pode ainda não ter o último mapa, e a descrição fica sem o resultado final |
 
 ## Testes do módulo
 
-### `BroadcastWriterTests` — 7 testes
+### `BroadcastWriterTests` — 8 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs). Usam o servidor fictício `Competitive 1` jogando `Dark Carnival`, o site `https://stats.example.com/` e as partidas de `Games.Of(...)` (Time A: Alice e Bob; Time B: Carol e Dave).
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs). Usam o servidor fictício `Competitive 1` jogando `Dark Carnival`, o site `https://stats.example.com/`, um plano de mentira (`Plans.Of(...)`, servidor `competitive-1`, molde padrão) e as partidas de `Games.Of(...)` (Time A: Alice e Bob; Time B: Carol e Dave).
 
 | Teste | O que prova |
 |---|---|
 | `TheTitleHasTheCampaignAndTheServerWhileNoMapHasEnded` | Sem jogos: `Dark Carnival \| Competitive 1` (o `{score}` vazio não deixa espaço sobrando) |
+| `TheTitleFollowsTheTemplateOfThePlan` | Com o molde `{server} {date} - {campaign}` no plano: `Competitive 1 2026-12-23 20:00 - Dark Carnival` |
 | `TheTitleHasTheScoreOfTheGameOnAir` | Com um jogo da mesma campanha: `Dark Carnival 812 x 640 \| Competitive 1` |
 | `TheScoreOfTheGameBeforeStaysOutOfTheTitle` | Com um jogo de **outra** campanha (`The Parish`): o placar fica de fora |
 | `TheDescriptionTellsWhoPlayedTheScoreTheMvpAndWhereTheStatisticsAre` | A descrição inteira, caractere por caractere (o exemplo exato desta página) |
@@ -809,7 +832,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs`](../.
 | `TheOldestGamesBecomeOneLineEachWhenTheDescriptionWouldNotFit` | 60 jogos: no máximo 5000 caracteres; alguns detalhados, não todos; o mais novo é um bloco; a última linha é o mais antigo, na forma curta |
 | `WhatYouTubeRefusesStaysOutOfTheTitleAndTheDescription` | Servidor chamado `<b>` + 200 letras + `</b>`: título com 100 caracteres; nenhum `<` ou `>` no título nem na descrição |
 
-### `BroadcastJournalTests` — 7 testes
+### `BroadcastJournalTests` — 8 testes
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastJournalTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastJournalTests.cs). Um diário de verdade, com `FakeHubClient`, `FakeBroadcastService`, um relógio de mentira, `MatchesInterval` de 1 min e um atraso de **2 min**. O teste avança o relógio de segundo em segundo, chamando `FollowAsync` a cada um.
 
@@ -817,6 +840,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastJournalTests.cs`](../
 |---|---|---|
 | `TheScoreReachesTheTitleAsLateAsTheVideo` | Um mapa termina logo depois da abertura | Até 1 s antes de `1 min + 2 min`: **nenhuma** escrita. Dois segundos depois: uma escrita, com o placar no título e `MVP: Carol` na descrição |
 | `WhatDidNotChangeIsNeitherReadNorSentAgain` | O mesmo, por 10 min | Uma escrita só, e o detalhe da partida foi lido **uma** vez |
+| `TheMatchesReadAreTheOnesOfTheServerOfThePlan` | Abre, acompanha por 1 min e fecha | As duas leituras da lista (a do minuto e a do fechamento) pediram `competitive-1`, o servidor do plano |
 | `AGameThatEndedBeforeTheBroadcastStaysOut` | O site lista uma partida terminada 1 min antes da abertura | 10 min depois, nenhuma escrita |
 | `TheTitleFollowsTheCampaignOnAir` | A resposta ao vivo passa a dizer `The Parish` | Um atraso depois, o título é `The Parish \| Competitive 1` |
 | `AChangeThatYouTubeRefusesIsSentAgain` | O YouTube recusa por 5 min, depois aceita | Nenhuma escrita registrada enquanto recusa; depois, a escrita certa |
@@ -829,7 +853,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastJournalTests.cs`](../
 |---|---|
 | As duas rotas novas do site | `HubClientTests`: `TheMatchesOfTheServerAreRead`, `AMatchIsReadWithItsTeamsItsScoreAndItsAwards`, `ASiteThatCannotBeReachedHasNoMatches` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 | A chamada de atualização | `YouTubeBroadcastServiceTests`: três testes ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
-| O diário ligado ao diretor | `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`, `TheTitleFitsWhatYouTubeTakes`, `TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds` ([página 07](07-diretor-da-sessao.md)) |
+| O diário ligado ao diretor | `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`, `TheTitleFollowsTheTemplateOfThePlan`, `TheTitleFitsWhatYouTubeTakes`, `TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds` ([página 07](07-diretor-da-sessao.md)) |
 | Na máquina real | Segunda rodada, 2026-12-24: site de mentira, destino RTMP, título visto no log ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)) |
 | Contra o YouTube | **Não testado** |
 
@@ -851,5 +875,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastJournalTests.cs`](../
    <details><summary>Resposta</summary>Tenta com todos os jogos detalhados; não cabendo, rebaixa o mais antigo a uma linha (campanha, placar e endereço) e tenta de novo, até caber. Se nem com todos em uma linha couber, corta em 5000.</details>
 8. O YouTube respondeu 403 à mudança de título. O que acontece com a live e com a mudança?
    <details><summary>Resposta</summary>A live segue: o erro vira um aviso no log, dentro do diário. Como <code>sent</code> não mudou, a mesma mudança é tentada de novo depois de 30 s, a cada verificação, até dar certo.</details>
-9. Diga dois limites desta funcionalidade que um operador precisa conhecer.
+9. Um administrador troca o **Título da transmissão** no site às 21:00, com uma live no ar desde as 20:00. Quando o título muda?
+   <details><summary>Resposta</summary>Nesta live, não muda de molde: o diário guardou o plano com que a transmissão começou e escreve com ele até o fim (o placar e a campanha continuam sendo atualizados, no molde antigo). O molde novo vale a partir da próxima transmissão.</details>
+10. Diga dois limites desta funcionalidade que um operador precisa conhecer.
    <details><summary>Resposta</summary>O placar só muda quando um mapa termina (segue as estatísticas, não o jogo ao vivo). O último mapa de um jogo só chega ao site quando a rodada seguinte começa, então o resultado final pode faltar se todos saírem logo depois da final. E a atualização no YouTube ainda não foi testada contra o YouTube de verdade.</details>

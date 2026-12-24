@@ -6,7 +6,7 @@ Arquivos: [`Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/Stre
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o `StreamDirector` é uma máquina de quatro estados (`Idle`, `Starting`, `Live`, `Draining`) que, uma vez por segundo, olha a situação e dá **no máximo um passo**: abrir o jogo, começar a transmissão, consertar o que quebrou ou encerrar tudo.
+> **Em uma frase:** o `StreamDirector` é uma máquina de quatro estados (`Idle`, `Starting`, `Live`, `Draining`) que, uma vez por segundo, olha a situação e dá **no máximo um passo**: abrir o jogo, começar a transmissão, consertar o que quebrou ou encerrar tudo. Desde 2026-12-24 ele também guarda o **plano de transmissão**, que lê do site: é dali que vêm o servidor a vigiar, as regras do detector, o atraso, o título e a privacidade.
 
 ## Para que serve
 
@@ -66,9 +66,11 @@ Fora do diagrama há um quinto caminho: a parada do programa (`StopAsync`) leva 
 ## O estado que o diretor guarda
 
 ```csharp
+private BroadcastPlan? plan;
 private ServerLive? live;
 private ServerSummary? server;
 private Broadcast? broadcast;
+private DateTimeOffset nextPlan;
 private DateTimeOffset nextPoll;
 private DateTimeOffset nextCheck;
 private DateTimeOffset nextJoin;
@@ -82,11 +84,13 @@ public SessionState State { get; private set; }
 
 | Campo | Guarda | Usado em |
 |---|---|---|
-| `live` | A última resposta do site (ou `null`) | `Idle`; `GoLiveAsync` (o atraso que o site informou); `Live` (entregue ao diário, para o título seguir a campanha) |
+| `plan` | O último **plano de transmissão** lido do site (ou `null`, enquanto o site não respondeu nenhuma vez) | `TickAsync` (qual servidor consultar; entregue ao detector); `Starting` e `GoLiveAsync` (o atraso, e o plano que o diário e o serviço de transmissões recebem) |
+| `live` | A última resposta do site sobre o servidor (ou `null`) | `Idle`; `Live` (entregue ao diário, para o título seguir a campanha) |
 | `server`, `address` | O servidor da sessão atual, "fotografado" quando a partida foi detectada | O primeiro título; `RejoinAsync` |
 | `broadcast` | A transmissão criada (endereço, identificador e a hora marcada) | `GoLiveAsync`, `LiveAsync`, `DrainingAsync`, `EndBroadcastAsync` |
 | `delay` | O atraso **desta** transmissão, decidido quando ela é criada | `GoLiveAsync` (publicador e diário), o prazo da drenagem |
-| `nextPoll` | Quando consultar o site de novo | `TickAsync` |
+| `nextPlan` | Quando ler o plano de novo | `TickAsync` |
+| `nextPoll` | Quando consultar o estado ao vivo de novo | `TickAsync` |
 | `nextCheck` | Quando verificar o jogo e a captura de novo | `Starting`, `Live` |
 | `nextJoin` | A partir de quando é permitido tentar entrar no servidor de novo | `Live` |
 | `deadline` | Um prazo. Em `Starting`: o limite para o jogo entrar. Em `Draining`: o limite para a fila esvaziar | `Starting`, `Draining` |
@@ -101,10 +105,18 @@ public async Task TickAsync(CancellationToken cancellationToken)
 {
     var now = time.GetUtcNow();                              // (1)
 
+    if (now >= nextPlan)                                     // (P)
+    {
+        plan = await hub.PlanAsync(cancellationToken) ?? plan;
+
+        // Until the site answers once, it is asked again as often as the live state, not once in each step.
+        nextPlan = now + (plan is null ? hubSettings.PollInterval : hubSettings.SettingsInterval);
+    }
+
     if (now >= nextPoll)                                     // (2)
     {
-        live = await hub.LiveAsync(cancellationToken);
-        detector.Observe(live, now);
+        live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+        detector.Observe(plan, live, now);
         nextPoll = now + hubSettings.PollInterval;
     }
 
@@ -129,10 +141,20 @@ public async Task TickAsync(CancellationToken cancellationToken)
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | `var now = time.GetUtcNow()` | Lê o relógio **uma vez** | O passo inteiro usa o mesmo instante |
-| 2 | `if (now >= nextPoll)` | A cada `PollInterval` (10 s): consulta o site e alimenta o detector | Acontece em **todos** os estados. Mesmo durante a drenagem, o detector continua acompanhando o servidor |
+| P | `if (now >= nextPlan)` | A cada `SettingsInterval` (1 min): lê o plano de transmissão, com a chave de transmissão | `?? plan`: uma leitura que falha **mantém o plano anterior**. Enquanto não houver plano nenhum, a pergunta se repete a cada `PollInterval` (10 s), e não a cada passo. Acontece em todos os estados |
+| 2 | `if (now >= nextPoll)` | A cada `PollInterval` (10 s): consulta o estado ao vivo do servidor **do plano** e alimenta o detector com o plano e a resposta | Acontece em **todos** os estados. Mesmo durante a drenagem, o detector continua acompanhando o servidor. Sem plano, o site nem é consultado: `live` fica `null` |
 | 3 | `switch (State)` | Roda a lógica **só do estado atual** | Um passo executa um método de estado. Se ele trocar o `State`, o novo estado só roda no passo seguinte |
 
-Quem chama `TickAsync` é o `StreamWorker`, com 1 s de pausa entre um passo e o seguinte ([página 01](01-inicializacao-e-configuracao.md)). A primeira consulta acontece no primeiro passo: `nextPoll` começa no valor zero de `DateTimeOffset`, que é menor que qualquer "agora".
+Quem chama `TickAsync` é o `StreamWorker`, com 1 s de pausa entre um passo e o seguinte ([página 01](01-inicializacao-e-configuracao.md)). A primeira leitura do plano e a primeira consulta acontecem no primeiro passo, nessa ordem: `nextPlan` e `nextPoll` começam no valor zero de `DateTimeOffset`, que é menor que qualquer "agora".
+
+O bloco (P) é a novidade de 2026-12-24. O que é o plano, o que cada campo dele controla e a tabela de "quando ele é lido" estão em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md). Está implementado no código de hoje, com testes unitários; ainda não foi publicado no site de produção nem ficou no contêiner da máquina. Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Aqui importam as consequências para a máquina de estados:
+
+| Situação | Efeito no diretor | Teste |
+|---|---|---|
+| O site nunca deu um plano (fora do ar desde o início, chave de transmissão recusada) | Fica em `Idle`: sem plano, o detector nunca ativa, e o estado ao vivo nem é pedido | `NothingStartsWhileTheSiteGivesNoPlan` |
+| O plano chega depois, com uma partida já em andamento | A partida é detectada a partir daí, com a espera do plano | `APlanThatArrivesLaterStartsTheMatchThatIsOn` |
+| O plano para de chegar no meio de uma live | Nada: vale o último plano lido | `APlanThatCannotBeReadKeepsTheLastOne` |
+| A transmissão é desligada no site no meio de uma live | O detector desativa depois da espera de parada do plano; `Live` → `Draining`, como no fim de uma partida | `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir` |
 
 ## `Idle`: esperando a partida
 
@@ -186,9 +208,9 @@ private async Task StartingAsync(DateTimeOffset now, CancellationToken cancellat
 
     nextCheck = now + gameSettings.CheckInterval;
 
-    if (server is not null && await game.StateAsync(cancellationToken) == GameState.Playing)   // (3)
+    if (server is not null && plan is not null && await game.StateAsync(cancellationToken) == GameState.Playing)   // (3)
     {
-        await GoLiveAsync(server, now, cancellationToken);
+        await GoLiveAsync(server, plan, now, cancellationToken);
 
         return;
     }
@@ -225,7 +247,7 @@ flowchart TD
 |---|---|---|
 | 1 | Ainda há partida? | Feita **a cada passo** (1 s), antes do portão do intervalo. Se os jogadores foram embora, não faz sentido esperar 15 s para fechar o jogo |
 | 2 | Já é hora de verificar? | A verificação custa 2 s (a escuta do `status` e do `getpos`). Fazê-la a cada segundo travaria o laço |
-| 3 | O jogo está **jogando**? | Vem **antes** do prazo: um jogo que fica pronto exatamente na verificação em que o prazo vence ainda é aproveitado. Só `GameState.Playing` passa: `Loading` (no servidor, mas na tela de carregamento) espera como `Offline` |
+| 3 | O jogo está **jogando**? | Vem **antes** do prazo: um jogo que fica pronto exatamente na verificação em que o prazo vence ainda é aproveitado. Só `GameState.Playing` passa: `Loading` (no servidor, mas na tela de carregamento) espera como `Offline`. O `plan is not null` é uma formalidade para o compilador: sem plano o detector não estaria ativo, e a pergunta (1) já teria saído. O plano entregue ao `GoLiveAsync` é o **atual**, não o do instante em que a partida foi detectada |
 | 4 e 5 | O prazo venceu? | Só se chega aqui com o jogo fora do servidor ou ainda carregando. Fecha e volta a `Idle` |
 
 "Voltar a `Idle`" não é desistir. No passo seguinte, se ainda houver partida, `IdleAsync` abre o jogo de novo e arma um prazo novo. O efeito é um laço: **abrir, esperar 3 min, fechar, abrir de novo**, enquanto a partida durar. Não há limite de tentativas.
@@ -241,19 +263,17 @@ As duas saídas para `Idle` (blocos 1 e 5) também param o publicador e encerram
 ## A virada: `GoLiveAsync`
 
 ```csharp
-private async Task GoLiveAsync(ServerSummary playing, DateTimeOffset now, CancellationToken cancellationToken)
+private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, DateTimeOffset now, CancellationToken cancellationToken)
 {
     await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);   // (1)
 
     if (broadcast is null)                                                     // (2)
     {
-        var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;   // (3)
+        delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));   // (3)
 
-        delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+        var description = journal.Open(playing, current, delay);               // (4)
 
-        var description = journal.Open(playing, delay);                        // (4)
-
-        broadcast = await broadcasts.StartAsync(description, cancellationToken);   // (5)
+        broadcast = await broadcasts.StartAsync(current, description, cancellationToken);   // (5)
 
         logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
     }
@@ -274,9 +294,9 @@ private async Task GoLiveAsync(ServerSummary playing, DateTimeOffset now, Cancel
 |---|---|---|---|
 | 1 | `game.SendAsync(ConnectedCommands)` | Limpa a tela do jogo: fecha o painel de boas-vindas, esconde o console | **Antes de tudo.** O primeiro quadro que a captura gravar já é a partida, sem painel nem console |
 | 2 | `if (broadcast is null)` | Só cria a transmissão se esta partida ainda não tem uma | Uma segunda passada por aqui (depois de uma falha) **reaproveita** a transmissão |
-| 3 | `live?.Broadcast?.DelayInSeconds ?? ...` e `Math.Clamp` | Decide o atraso desta transmissão: o do site, se houver; senão a configuração. Sempre entre 60 e 900 s | Veja [De onde vem o atraso](#de-onde-vem-o-atraso) |
-| 4 | `journal.Open(playing, delay)` | Abre o **diário da transmissão** e recebe o primeiro título e a primeira descrição | O diário é a peça que depois reescreve os dois ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
-| 5 | `broadcasts.StartAsync` | Cria a transmissão e recebe o endereço de ingestão | Sem endereço não há para onde enviar |
+| 3 | `Math.Clamp(current.DelayInSeconds, ...)` | Decide o atraso desta transmissão: o do plano, sempre entre 60 e 900 s | Veja [De onde vem o atraso](#de-onde-vem-o-atraso) |
+| 4 | `journal.Open(playing, current, delay)` | Abre o **diário da transmissão** e recebe o primeiro título e a primeira descrição | O diário **guarda o plano** que recebeu aqui: o molde do título desta transmissão não muda mais, mesmo que o site mude ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
+| 5 | `broadcasts.StartAsync(current, ...)` | Cria a transmissão e recebe o endereço de ingestão | Sem endereço não há para onde enviar. O serviço tira do plano a privacidade e o nome da chave de stream ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
 | 6 | `publisher.StopAsync` | Para o publicador, se estiver ligado | Na primeira passada não faz nada. Numa segunda passada, impede que dois publicadores rodem ao mesmo tempo |
 | 7 | `publisher.Start(url, delay)` | Limpa a pasta de buffer e liga a tarefa de publicação, **com o atraso desta transmissão** | **Antes** da captura: a limpeza não pode apagar segmentos novos |
 | 8 | `encoder.Start` | Liga a captura | Por último. A partir daqui há vídeo sendo gravado |
@@ -293,17 +313,23 @@ No teste de 2026-12-24, o primeiro quadro capturado já era o jogo: sem tela de 
 ### De onde vem o atraso
 
 ```csharp
-var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;
-
-delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
 ```
 
 | Passo | Regra |
 |---|---|
-| 1. O site informou um atraso para este servidor? | A resposta de `GET /api/v1/servers/{publicId}` pode trazer `broadcast.delayInSeconds`. Quem define é um administrador, na aba **Broadcast** do servidor de jogo, no site (de 60 a 900 segundos, ou vazio) |
-| 2. Se não informou | Vale `Stream:Broadcast:Delay` (padrão `00:01:00`), como antes |
-| 3. Em qualquer dos casos | O valor é **preso entre 60 e 900 segundos** (`MinimumDelaySeconds` e `MaximumDelaySeconds`, em `AppConsts`) |
+| 1. De onde vem o número | Do campo `delayInSeconds` do **plano de transmissão**. Quem define é um administrador, no campo **Atraso da transmissão, em segundos**, na aba **Transmissão** do servidor de jogo, no site (de 60 a 900 segundos, ou vazio) |
+| 2. Se o administrador deixou vazio | O **site** põe o padrão dele, 60 s, no plano. O programa não tem mais reserva própria: `Stream:Broadcast:Delay` foi apagado |
+| 3. Em qualquer dos casos | O valor é **preso entre 60 e 900 segundos** (`MinimumDelaySeconds` e `MaximumDelaySeconds`, em `AppConsts`). O site já valida a mesma faixa; o programa confere de novo, porque o requisito é dele |
 | 4. Quando | **Uma vez**, no momento em que a transmissão é criada. Mudar o valor no site durante a live não muda a live em andamento; vale para a próxima |
+
+O atraso teve três endereços em dois dias, e vale conhecê-los para ler o histórico do repositório:
+
+| Quando | De onde vinha |
+|---|---|
+| Até 2026-12-23 | Só de `Stream:Broadcast:Delay`, no `.env` |
+| Manhã de 2026-12-24 | De `broadcast.delayInSeconds`, na resposta **pública** sobre o servidor; `Stream:Broadcast:Delay` era a reserva |
+| Hoje | Só do plano, lido com a chave de transmissão |
 
 O limite dos dois lados tem um motivo cada:
 
@@ -312,9 +338,9 @@ O limite dos dois lados tem um motivo cada:
 | Mínimo de 1 min | Um valor errado (ou `00:00:05` numa variável de ambiente) poria a partida no ar quase ao vivo. O requisito central do projeto, não servir de espião, cairia sem ninguém perceber |
 | Máximo de 15 min | Cada minuto de atraso são cerca de 46 MB de segmentos em disco. Um valor absurdo encheria o disco com vídeo esperando a vez |
 
-O teste `TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits` confere três casos: 300 s pedidos → 300 s; 5 s pedidos → 60 s; 100.000 s pedidos → 900 s. E `TheBroadcastIsAsLateAsTheSettingsSayWhenTheSiteHasNoDelay` confere que, sem o campo, vale a configuração.
+O teste `TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits` confere quatro casos: 60 s pedidos → 60 s; 300 s → 300 s; 5 s → 60 s; 100.000 s → 900 s.
 
-O atraso passou a ser um **dado da transmissão**, e não uma leitura da configuração: o diretor o entrega ao publicador (`publisher.Start(url, delay)`), ao diário (`journal.Open(playing, delay)`) e o usa no prazo da drenagem. Como se chega ao campo no JSON do site está em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md).
+O atraso é um **dado da transmissão**, e não uma leitura da configuração: o diretor o entrega ao publicador (`publisher.Start(url, delay)`), ao diário (`journal.Open(playing, current, delay)`) e o usa no prazo da drenagem. Como o plano chega do site está em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md).
 
 ### Uma transmissão por partida
 
@@ -366,7 +392,8 @@ private async Task LiveAsync(DateTimeOffset now, CancellationToken cancellationT
 
     var state = await game.StateAsync(cancellationToken);              // (4) estado do jogo
 
-    if (state == GameState.Playing && gameState != GameState.Playing)  // (5)
+    // The server can open its welcome window after the game is already on it, so the commands go at every check.
+    if (state == GameState.Playing)                                    // (5)
         await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
     if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)   // (6)
@@ -408,8 +435,7 @@ O jogo fecha de imediato; a **transmissão** continua. O público ainda vai ver 
 
 | Estado agora (`state`) | Estado na verificação anterior (`gameState`) | O processo existe? | Já pode tentar de novo? (`now >= nextJoin`) | O que o diretor faz |
 |---|---|---|---|---|
-| `Playing` | `Playing` | — | — | Nada. Tudo bem |
-| `Playing` | `Loading` ou `Offline` | — | — | **Envia os `ConnectedCommands`** (bloco 5). Outro mapa acabou de carregar, ou o jogo voltou ao servidor |
+| `Playing` | qualquer | — | — | **Envia os `ConnectedCommands`** (bloco 5), em **toda** verificação. Vale para o jogo que segue no servidor, para o mapa que acabou de carregar e para o jogo que voltou |
 | `Loading` | qualquer | — | — | **Nada.** O jogo está no servidor, carregando. Não é hora de comandos nem de `connect` |
 | `Offline` | `Playing` ou `Loading` | Sim | — | **Dá uma verificação de folga** (bloco 6): empurra `nextJoin` para daqui a 15 s. Acabou de sair; talvez volte sozinho |
 | `Offline` | `Playing` ou `Loading` | Não | Sim | **Abre o jogo de novo** (bloco 7). O jogo fechou |
@@ -419,14 +445,23 @@ O jogo fecha de imediato; a **transmissão** continua. O público ainda vai ver 
 
 No fim, `gameState = state`: a "memória" para a próxima verificação.
 
+> 📝 **Mudou em 2026-12-24: os comandos vão a cada verificação.** Até então o bloco 5 só enviava os `ConnectedCommands` quando o estado **virava** `Playing` (na chegada, no fim de um carregamento, na volta de uma reconexão). Numa execução de contêiner desse dia, o painel de boas-vindas do servidor (MOTD) apareceu por cima do jogo cerca de 100 s depois de a transmissão começar, embora `hidepanel info` tivesse sido enviado ao ir ao ar: o servidor pode abrir o painel **depois** de o jogo já estar nele. Agora o bloco 5 não olha mais o estado anterior: enquanto o jogo está no servidor, os comandos vão a cada `CheckInterval` (15 s por padrão).
+>
+> | Pergunta | Resposta |
+> |---|---|
+> | Repetir os comandos faz mal? | São comandos de limpeza do cliente (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`): repetidos, deixam a tela como já estava |
+> | E durante um carregamento? | Nada é enviado: o estado é `Loading`, não `Playing`. É a mesma regra que impede o `gameui_hide` de esconder a tela de carregamento |
+> | Quanto tempo um painel pode ficar no ar? | Até a verificação seguinte, pela leitura do código |
+> | Foi reproduzido? | **Não.** O painel nunca foi pego abrindo e sendo fechado. A correção se apoia em uma execução ruim antes e uma limpa depois (contêiner novo, tela amostrada a cada 5 s por 150 s) |
+
 A linha do `Loading` é a novidade de 2026-12-24, e ela resolve a **troca de mapa**. Numa partida de versus o servidor troca de mapa várias vezes, e a cada troca o cliente carrega de novo:
 
 | Instante | `state` | O que o diretor faz | Teste |
 |---|---|---|---|
 | O mapa acaba; o servidor carrega o próximo | `Loading` | Nada. Não manda `connect`: o jogo **não saiu** do servidor | `AGameThatLoadsAnotherMapIsNotToldToJoinAgain` (3 min carregando: nenhum comando, o jogo aberto uma vez só) |
-| O novo mapa termina de carregar | `Playing` | Reenvia os `ConnectedCommands`, porque a entrada no mapa novo pode trazer o painel de volta | `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading` |
+| O novo mapa termina de carregar | `Playing` | Envia os `ConnectedCommands` (como em toda verificação com o jogo no servidor), e a entrada no mapa novo pode trazer o painel de volta | `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading` |
 
-Antes disso, o diretor só sabia "conectado ou não". Como o console continua respondendo `hostname:` durante o carregamento, ele não reenviava os comandos na troca de mapa.
+Antes disso, o diretor só sabia "conectado ou não". Como o console continua respondendo `hostname:` durante o carregamento, ele não reenviava os comandos na troca de mapa. Desde a mudança do bloco 5, o reenvio na troca de mapa deixou de ser um caso especial: é só a primeira verificação em `Playing` depois do carregamento.
 
 **Diário (bloco 9).** `journal.FollowAsync` é a porta de entrada do [título e da descrição](12-titulo-e-descricao-da-transmissao.md): a cada verificação o diário decide se há algo novo a ler do site ou a escrever no YouTube. Ele recebe `live` (a última resposta do site), para que o título acompanhe a **campanha** em jogo. Uma falha do site ou do YouTube ali vira aviso no log, dentro do próprio diário; não interrompe a manutenção.
 
@@ -583,7 +618,7 @@ O filtro novo pergunta a única coisa que importa: "**eu** estou parando?". Se n
 |---|---|---|---|---|
 | `Idle` | `Starting` | `detector.IsActive && live is not null && live.Server.HasAddress()` | `IdleAsync` | Fecha jogo que tenha sobrado; abre o jogo; arma `deadline` (`StartTimeout`) e `nextCheck` |
 | `Starting` | `Idle` | `!detector.IsActive` | `StartingAsync` | Fecha o jogo; para o publicador e encerra a transmissão, se uma tentativa anterior os deixou |
-| `Starting` | `Live` | `now >= nextCheck` e `game.StateAsync() == Playing` | `StartingAsync` → `GoLiveAsync` | Envia os `ConnectedCommands`; decide o atraso; abre o diário; cria a transmissão (se ainda não há); liga publicador e captura |
+| `Starting` | `Live` | `now >= nextCheck`, há plano e `game.StateAsync() == Playing` | `StartingAsync` → `GoLiveAsync` | Envia os `ConnectedCommands`; decide o atraso pelo plano; abre o diário; cria a transmissão (se ainda não há); liga publicador e captura |
 | `Starting` | `Idle` | `now >= nextCheck`, não está `Playing` e `now >= deadline` | `StartingAsync` | Aviso; fecha o jogo; para o publicador e encerra a transmissão, se houver |
 | `Live` | `Live` | `now >= nextCheck` | `LiveAsync` | Reinicia a captura se parou; envia comandos, espera o carregamento, dá folga ou reconecta; chama o diário |
 | `Live` | `Draining` | `!detector.IsActive` | `LiveAsync` | Para a captura; fecha o jogo; `publisher.Complete()`; arma `deadline` (`delay + DrainGrace`) |
@@ -598,14 +633,14 @@ Repare no que **não existe**: nenhuma seta de `Live` para `Starting` e nenhuma 
 | Tempo | Padrão | Onde está | O que controla |
 |---|---|---|---|
 | `TickInterval` | 1 s | `AppConsts` | A pausa entre dois passos (no `StreamWorker`) |
-| `PollInterval` | 10 s | `Stream:Hub` | A frequência das consultas ao site |
-| `StartAfter` / `StopAfter` | 30 s / 5 min | `Stream:Match` | Quando o detector muda de opinião ([página 02](02-hub-e-deteccao-de-partida.md)) |
+| `PollInterval` | 10 s | `Stream:Hub` | A frequência das consultas ao estado ao vivo; e da leitura do plano, enquanto não houver nenhum |
+| `SettingsInterval` | 1 min | `Stream:Hub` | A frequência da leitura do plano de transmissão |
+| `startAfterSeconds` / `stopAfterSeconds` | 30 s / 300 s (padrões do site) | O plano | Quando o detector muda de opinião ([página 02](02-hub-e-deteccao-de-partida.md)). Até 2026-12-24 eram `StartAfter` / `StopAfter`, em `Stream:Match` |
 | `CheckInterval` | 15 s | `Stream:Game` | A frequência das verificações do jogo (`Starting` e `Live`), da captura e do diário (`Live`); e o tamanho da "folga" quando o jogo sai do servidor |
 | `StartTimeout` | 3 min | `Stream:Game` | Quanto o jogo tem para entrar no servidor **e carregar o mapa** na abertura |
 | `JoinTimeout` | 90 s | `Stream:Game` | Em `Live`, o intervalo mínimo entre duas tentativas de reconexão |
-| `Delay` | 1 min | `Stream:Broadcast` | O atraso, quando o site não informa um para o servidor. Entra no prazo da drenagem |
-| `broadcast.delayInSeconds` | — | A resposta do site | O atraso deste servidor, quando um administrador o definiu. Tem prioridade sobre `Delay` |
-| `MinimumDelaySeconds` / `MaximumDelaySeconds` | 60 / 900 | `AppConsts` | Os limites do atraso, venha de onde vier |
+| `delayInSeconds` | 60 s (padrão do site) | O plano | O atraso da transmissão. Fixado na criação de cada transmissão; entra no prazo da drenagem |
+| `MinimumDelaySeconds` / `MaximumDelaySeconds` | 60 / 900 | `AppConsts` | Os limites do atraso, diga o plano o que disser |
 | `DrainGrace` | 2 min | `AppConsts` | A folga, além do atraso, para a fila esvaziar |
 | `MatchesInterval` | 1 min | `Stream:Hub` | De quanto em quanto tempo o diário lê as partidas do servidor ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | `DescriptionSendInterval` | 30 s | `AppConsts` | O intervalo mínimo entre duas mudanças de título e descrição no YouTube |
@@ -621,7 +656,7 @@ Dois deles merecem uma comparação, porque parecem a mesma coisa:
 
 ### Uma sessão inteira no relógio
 
-Com os padrões, contando do instante em que o sexto jogador entra (valores aproximados; o que varia é quanto o jogo demora para abrir):
+Com os padrões, o plano já lido e a transmissão ligada no site, contando do instante em que o sexto jogador entra (valores aproximados; o que varia é quanto o jogo demora para abrir):
 
 | Instante | O que acontece | Estado depois |
 |---|---|---|
@@ -668,17 +703,21 @@ Duas diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... s
 | O endereço que veio do site não é `host:porta` | `Idle` | `HasAddress()` = `false` | Nada: o jogo não é aberto | Enquanto o endereço for esse | `AnAddressThatIsNotAHostAndAPortNeverReachesTheGame` (7 casos) |
 | O jogo abre mas não entra no servidor, ou não termina de carregar | `Starting` | `StateAsync` não chega a `Playing` até o prazo | Aviso; fecha o jogo; `Idle`; abre de novo | `StartTimeout` (3 min) | `AGameThatNeverJoinsIsStartedAgain` |
 | A partida acaba antes de o jogo entrar | `Starting` | `!detector.IsActive` | Fecha o jogo; `Idle`. Nenhuma transmissão foi criada | Até 1 s depois do detector | `AMatchThatEndsBeforeTheGameJoinsClosesTheGame` |
-| A criação da transmissão falha (YouTube recusa) | `Starting` | Exceção em `GoLiveAsync` | Erro no log; continua em `Starting`; tenta na próxima verificação | 15 s | — (leitura do código) |
+| O site nunca deu o plano (fora do ar desde o início, ou chave de transmissão recusada) | `Idle` | `plan` = `null` → o detector nunca ativa | Nada começa; a leitura do plano se repete | A cada `PollInterval` (10 s) | `NothingStartsWhileTheSiteGivesNoPlan`, `APlanThatArrivesLaterStartsTheMatchThatIsOn` |
+| A leitura do plano falha depois de já haver um | qualquer | `PlanAsync` devolve `null` | Segue com o plano anterior | Nova leitura em `SettingsInterval` (1 min) | `APlanThatCannotBeReadKeepsTheLastOne` |
+| A criação da transmissão falha (YouTube recusa, ou o site não dá o token de acesso) | `Starting` | Exceção em `GoLiveAsync` | Erro no log; continua em `Starting`; tenta na próxima verificação | 15 s | — (leitura do código) |
 | A criação da transmissão demora demais (YouTube lento) | `Starting` | `TaskCanceledException` em `GoLiveAsync` | Erro no log; **o programa continua**; tenta na próxima verificação | 15 s | `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` |
 | A captura ou o publicador não sobe depois de a transmissão ter sido criada | `Starting` | Exceção em `GoLiveAsync`, com `broadcast` já preenchido | Erro no log; a tentativa seguinte **reaproveita** a transmissão e para o publicador antes de ligá-lo | 15 s | `ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast` |
 | ...e a partida acaba antes de dar certo | `Starting` | `!detector.IsActive` | Fecha o jogo; para o publicador; **encerra a transmissão**; `Idle` | Até 1 s depois do detector | `AMatchThatEndsAfterTheCaptureFailedToStartEndsTheBroadcast` |
 | O servidor troca de mapa | `Live` | `state` = `Loading` | Nada enquanto carrega; reenvia os `ConnectedCommands` quando volta a `Playing` | Na verificação seguinte ao fim do carregamento | `AGameThatLoadsAnotherMapIsNotToldToJoinAgain`, `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading` |
 | O jogo cai do servidor, mas continua aberto | `Live` | `state` = `Offline` | Uma verificação de folga; depois `connect`; depois a cada `JoinTimeout` | 15 s de folga + 15 s | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`, `...AndDoesNotComeBackJoinsItAgain`, `TheGameHasTimeToJoinBeforeAnotherTry` |
 | O jogo fecha no meio | `Live` | `state` = `Offline` e `IsRunning` = `false` | Abre o jogo de novo, sem folga | Na verificação seguinte (até 15 s) | `AGameThatClosedIsStartedAgain` |
-| O jogo volta ao servidor | `Live` | `state` = `Playing` com `gameState` diferente de `Playing` | Reenvia os `ConnectedCommands` | Na verificação seguinte | `TheConnectedCommandsAreSentAgainAfterJoiningAgain` |
+| O jogo volta ao servidor | `Live` | `state` = `Playing` | Envia os `ConnectedCommands`, como em toda verificação com o jogo no servidor | Na verificação seguinte | `TheConnectedCommandsAreSentAgainAfterJoiningAgain` |
+| O servidor abre o painel de boas-vindas com o jogo já nele | `Live` | Nada: o programa não vê a tela | Os `ConnectedCommands` da verificação seguinte fecham o painel | Até 15 s | `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` (o envio; o painel em si não foi reproduzido) |
 | A captura morre ou trava | `Live` | `IsCapturing()` = `false` | Para e inicia outra (nova execução) | Na verificação seguinte | `ACaptureThatStoppedIsStartedAgain` |
 | A conexão RTMP cai | `Live` | O diretor **não percebe** | O publicador reconecta sozinho, a cada 2 s ([página 05](05-atraso-e-publicacao.md)) | — | — |
-| O site fica fora do ar | qualquer | `live` = `null` → o detector conta como "sem jogadores" | Nada até `StopAfter`; depois, o mesmo que o fim da partida | 5 min | `MatchDetectorTests.AMatchEndsWhenTheSiteStopsAnsweringForTooLong` |
+| O site fica fora do ar | qualquer | `live` = `null` → o detector conta como "sem jogadores"; o plano anterior continua valendo | Nada até a espera de parada do plano; depois, o mesmo que o fim da partida | 5 min (padrão do site) | `MatchDetectorTests.AMatchEndsWhenTheSiteStopsAnsweringForTooLong` |
+| A transmissão é desligada no site durante a live | `Live` | O plano lido traz `enabled` = `false` → o detector conta como "sem partida" | O mesmo que o fim da partida, depois da espera de parada | Até 1 min para ler o plano + a espera de parada | `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir` |
 | A fila não esvazia no fim | `Draining` | `IsDrained` não vem | Encerra assim mesmo no prazo | `Delay + DrainGrace` (3 min) | `ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace` |
 | O YouTube recusa encerrar a transmissão | `Draining` | `HttpRequestException` | Aviso; `Idle` | Imediato | `ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne` |
 | O YouTube demora demais para encerrar a transmissão | `Draining` | `TaskCanceledException` que não é a parada do programa | Aviso; `Idle` | O tempo limite do `HttpClient` | `ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne` |
@@ -695,7 +734,7 @@ A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 32 métodos de teste, que o executor conta como **40** casos (dois deles rodam com várias linhas de dados). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
+São 39 métodos de teste, que o executor conta como **48** casos (dois deles rodam com várias linhas de dados: um com 7, outro com 4). A contagem é do código-fonte de 2026-12-24. Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
 
 **2. Tire a folga e veja o teste que a protege.** Numa cópia local, apague o bloco (6) de `LiveAsync` (as duas linhas do `if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)`) e rode de novo. Deve falhar `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`: sem a folga, o `connect` é enviado já na primeira verificação. Desfaça a mudança.
 
@@ -715,6 +754,9 @@ São 32 métodos de teste, que o executor conta como **40** casos (dois deles ro
 | Comandos de tela antes da captura | O primeiro quadro gravado já é a partida |
 | `if (broadcast is null)` no `GoLiveAsync` | Uma partida, uma transmissão, mesmo quando a entrada no ar falha no meio |
 | O atraso decidido na criação da transmissão e preso entre 1 e 15 min | O administrador ajusta pelo site sem tocar na máquina, e um valor errado não quebra o requisito nem enche o disco |
+| O plano inteiro lido do site, e relido a cada minuto (2026-12-24) | Ligar ou desligar a transmissão de um servidor, mudar o mínimo de jogadores, o título, a privacidade ou o atraso é uma tela do site, sem `.env` nem reinício. É a preferência do dono do projeto: o que é configurável fica na interface do site e no banco, como o resto |
+| Um plano que falha não substitui o anterior | Uma queda do site não muda as regras no meio de uma live |
+| Título, privacidade e atraso fixados na criação | Uma transmissão no ar não muda de regra pela metade: o que o administrador muda no site vale para a próxima |
 | Título e descrição numa classe à parte (`BroadcastJournal`) | O diretor só diz "abra", "acompanhe" e "feche"; as regras do texto e do atraso do texto não entram na máquina de estados |
 | O laço só deixa passar o cancelamento da própria parada | Um YouTube lento não derruba o programa |
 | Em `Live`, consertar em vez de recomeçar | Uma queda do jogo não parte a live em duas |
@@ -732,12 +774,15 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 | O jogo demorar 4 min para abrir? | Aos 3 min é fechado e aberto de novo, e o ciclo se repete. Seria preciso aumentar `Stream:Game:StartTimeout` |
 | O jogo estiver aberto mas travado, sem entrar em servidor nenhum, em `Live`? | O diretor manda `connect` a cada 90 s. Ele **não** fecha e reabre um jogo que está aberto: em `Live` só existe reabertura quando o processo some. Leitura do código, não testado |
 | O jogo fechar logo depois de uma tentativa de reconexão? | Não é reaberto na hora: `nextJoin` ainda aponta para o fim do `JoinTimeout` da tentativa anterior. Espera até lá (no máximo 90 s) |
-| O site cair por 2 min durante a live? | Nada. O detector segura (`StopAfter` = 5 min) e o diretor nem usa `live` em `Live`: o endereço está guardado em `address` |
-| A partida recomeçar 3 min depois de "acabar"? | Não chegou a acabar para o diretor: `StopAfter` é 5 min. É a mesma live |
+| O site cair por 2 min durante a live? | Nada. O detector segura (a espera de parada do plano, 5 min por padrão), o plano anterior continua valendo e o diretor nem usa `live` para reconectar: o endereço está guardado em `address` |
+| A partida recomeçar 3 min depois de "acabar"? | Não chegou a acabar para o diretor: a espera de parada é de 5 min (padrão do site). É a mesma live |
+| O programa iniciar com o site fora do ar? | Fica em `Idle`, perguntando pelo plano a cada 10 s. Quando o site volta, o plano chega e a detecção começa dali |
+| Alguém desligar a transmissão do servidor no site durante a live? | Em até 1 min o plano novo chega; o detector passa a ver "sem partida" e, depois da espera de parada, a live termina pelo caminho normal (`Draining`). Não é um corte seco |
+| Alguém mudar o título ou a privacidade no site durante a live? | Nada muda nesta live: o diário guardou o plano do início, e a privacidade só é enviada na criação. Vale para a próxima |
 | Uma partida nova começar durante a drenagem? | Espera a drenagem terminar (cerca de 1 min). Depois `Idle` → `Starting`. O começo dessa partida não é transmitido |
 | A campanha mudar durante a live? | O título **muda**: o diário recebe a resposta do site a cada verificação e reescreve o título com a campanha nova, com o atraso da transmissão ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | O administrador mudar o atraso no site durante a live? | Nada muda nesta live: o atraso foi decidido no `GoLiveAsync`. A próxima transmissão usa o valor novo |
-| O site informar um atraso de 5 s? | Vira 60 s. E um de 100.000 s vira 900 s |
+| O plano trouxer um atraso de 5 s? | Vira 60 s. E um de 100.000 s vira 900 s. (O site só aceita de 60 a 900; a trava do programa é a segunda barreira) |
 | `ConnectedCommands` estiver vazio? | O `GoLiveAsync` envia uma linha em branco para o console. Sem efeito |
 | O mapa trocar durante a live? | O diretor vê `Loading`, espera, e reenvia os `ConnectedCommands` quando o mapa novo termina de carregar. A captura não para: o público vê a tela de carregamento, um atraso depois |
 | Uma exceção estourar no meio de `LiveAsync`? | O `StreamWorker` registra e o passo seguinte roda `LiveAsync` de novo. Como `nextCheck` já foi adiantado, a manutenção só se repete 15 s depois |
@@ -746,7 +791,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ## Testes do módulo
 
-Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (32 métodos, 40 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
+Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (39 métodos, 48 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
 
 ### A bancada: `DirectorScenario`
 
@@ -755,15 +800,16 @@ Cada teste cria um `DirectorScenario`, que monta um `StreamDirector` de verdade 
 | Peça | No cenário | O que o teste controla ou observa |
 |---|---|---|
 | Relógio | `FakeTimeProvider`, parado em 2026-12-23 20:00 UTC | Só anda quando o cenário manda |
-| Site | `FakeHubClient` | `Live`: o que o "site" responde sobre o servidor; `Matches`: as partidas que ele lista; `IsOffline` (interruptor); `MatchReads` (contador) |
-| Detector | `MatchDetector` **de verdade**, com `StartAfter` e `StopAfter` = **zero** | Reage na hora, para os testes não esperarem a histerese |
+| Site | `FakeHubClient` | `Plan`: o plano que o "site" entrega (ou `null`); `Live`: o que ele responde sobre o servidor; `Matches`: as partidas que ele lista; `IsOffline` (interruptor); `PlanReads`, `MatchReads` (contadores); `LiveAsked`, `MatchesAsked` (os identificadores pedidos) |
+| Plano | `Plans.Of(Plans.Title, BroadcastPrivacy.Public, 60)`: servidor `competitive-1`, ligado, 6 jogadores, esperas **zero**, atraso de 1 min | Cada teste pode trocar `Hub.Plan` por outro |
+| Detector | `MatchDetector` **de verdade**; as esperas zero vêm do plano | Reage na hora, para os testes não esperarem a histerese |
 | Jogo | `FakeGameClient` | `IsRunning`, `IsConnected`, `IsLoading` (interruptores); `Starts`, `Commands`, `Stops` (registros) |
 | Captura | `FakeCaptureEncoder` | `Capturing`, `FailsToStart` (interruptores); `Starts` (contador) |
 | Publicador | `FakeStreamPublisher` | `IsDrained` (interruptor); `IngestUrl`, `Delay`, `IsComplete`, `IsStopped` |
-| Transmissões | `FakeBroadcastService` | `FailsToEnd`, `FailsToUpdate`, `TimesOut` (interruptores); `Titles`, `Updates`, `Ended` |
+| Transmissões | `FakeBroadcastService` | `FailsToEnd`, `FailsToUpdate`, `TimesOut` (interruptores); `Started` (os planos recebidos), `Titles`, `Updates`, `Ended` |
 | Diário e redator | `BroadcastJournal` e `BroadcastWriter` **de verdade** | Recebem o site e o serviço de mentira; o que eles escrevem aparece em `Titles` e `Updates` |
 
-Os tempos são os padrões de produção: `Delay` 1 min, `StartTimeout` 3 min, `CheckInterval` 15 s, `JoinTimeout` 90 s. Só o `PollInterval` é 1 s. Dois dados de apoio moram em `Fakes/`: `Servers` (o servidor fictício `Competitive 1`, em `203.0.113.10:27015`, jogando `Dark Carnival`) e `Games` (uma partida fictícia com dois times e quatro jogadores).
+Os tempos são os padrões de produção: atraso de 1 min (no plano), `SettingsInterval` 1 min, `StartTimeout` 3 min, `CheckInterval` 15 s, `JoinTimeout` 90 s. Só o `PollInterval` é 1 s. Dois dados de apoio moram em `Fakes/`: `Servers` (o servidor fictício `Competitive 1`, em `203.0.113.10:27015`, jogando `Dark Carnival`) e `Games` (uma partida fictícia com dois times e quatro jogadores).
 
 | Método do cenário | O que faz |
 |---|---|
@@ -784,11 +830,18 @@ Os tempos são os padrões de produção: `Delay` 1 min, `StartTimeout` 3 min, `
 | `TheBroadcastWaitsForTheGameToFinishLoadingTheMap` | O jogo conecta, mas fica carregando | Continua em `Starting`; nenhuma transmissão, **nenhum comando**. Quando o carregamento termina, 16 s depois está em `Live` |
 | `TheBroadcastStartsWhenTheGameJoinsTheServer` | `GoLiveAsync()` | `Live`; o publicador recebeu o endereço devolvido pelo serviço; captura ligada 1 vez |
 | `TheTitleHasTheCampaignAndTheServer` | `GoLiveAsync()` | O título é exatamente `Dark Carnival \| Competitive 1` |
-| `TheBroadcastIsAsLateAsTheSettingsSayWhenTheSiteHasNoDelay` | `GoLiveAsync()`, o site sem atraso | O publicador recebeu 1 min, o da configuração |
-| `TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits` (3 casos) | O site informa 300, 5 e 100.000 s | O publicador recebeu 300, 60 e 900 s |
+| `TheTitleFollowsTheTemplateOfThePlan` | O plano traz o molde `{server} - {campaign}` | O título é `Competitive 1 - Dark Carnival` |
+| `TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan` | O plano traz a privacidade `Unlisted` | O serviço de transmissões recebeu um plano com `Unlisted` e o servidor `competitive-1` |
+| `TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits` (4 casos) | O plano traz 60, 300, 5 e 100.000 s | O publicador recebeu 60, 300, 60 e 900 s |
+| `NothingStartsWhileTheSiteGivesNoPlan` | Sem plano; partida; 1 min | `Idle`; o jogo não foi aberto e o estado ao vivo **não foi pedido** nenhuma vez |
+| `APlanThatArrivesLaterStartsTheMatchThatIsOn` | Sem plano e com partida por 3 s; o plano chega; 1 s | O plano foi pedido 4 vezes (uma por `PollInterval`, que no cenário é 1 s) e a sessão está em `Starting` |
+| `ThePlanIsAskedAgainOnlyAfterItsInterval` | 1 min; mais 1 s | 1 leitura do plano no primeiro minuto; a segunda só depois do `SettingsInterval` |
+| `TheServerAskedAboutIsTheOneOfThePlan` | 2 s | As duas consultas ao estado ao vivo pediram `competitive-1`, o servidor do plano |
+| `APlanThatCannotBeReadKeepsTheLastOne` | `Live`; o site deixa de dar o plano; 2 min | Continua em `Live` |
+| `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir` | `Live`; o plano passa a vir desligado (espera zero); 1 min + 1 s | `Draining` |
 | `TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds` | `Live`; o site passa a listar uma partida 812 x 640; a partida acaba; a fila esvazia | Uma única mudança de título, `Dark Carnival 812 x 640 \| Competitive 1`, escrita **antes** do encerramento, sem esperar o atraso |
 | `TheTitleFitsWhatYouTubeTakes` | O nome do servidor é `<b>` + 200 letras + `</b>` | O título tem 100 caracteres e nenhum `<` ou `>` |
-| `TheConnectedCommandsAreSentOnceTheGameIsOnTheServer` | `GoLiveAsync()` + 2 min | Os comandos foram enviados **uma** vez, e não a cada verificação |
+| `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` | `GoLiveAsync()`; limpa a lista de comandos; mais uma verificação (16 s) | Os comandos foram enviados **de novo**. Este teste tomou o lugar de `TheConnectedCommandsAreSentOnceTheGameIsOnTheServer`, que até 2026-12-24 exigia o contrário (uma vez só) |
 | `TheConnectedCommandsAreSentBeforeTheCaptureStarts` | A captura falha ao iniciar | Mesmo assim os comandos já tinham sido enviados: eles vêm antes |
 | `AGameThatNeverJoinsIsStartedAgain` | Partida; `StartTimeout` + 17 s sem conectar | 1 fechamento, 2 aberturas, de volta em `Starting` |
 | `AMatchThatEndsBeforeTheGameJoinsClosesTheGame` | Partida; 1 passo; a partida acaba; 2 passos | `Idle`; o jogo foi fechado |
@@ -815,7 +868,7 @@ E o teste do laço, em `StreamWorkerTests`:
 |---|---|---|
 | `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` | Um `StreamWorker` de verdade roda o diretor; a criação da transmissão lança `TaskCanceledException` | Houve uma segunda tentativa de criar: o laço **não morreu** com o cancelamento |
 
-O que os testes **não** cobrem: a parada do programa em `Starting` ou `Draining`; o detector ativo com `live` nulo em `Idle`; uma falha do **publicador** (e não da captura) no meio do `GoLiveAsync`. São caminhos lidos no código, não exercitados.
+O que os testes **não** cobrem: a parada do programa em `Starting` ou `Draining`; o detector ativo com `live` nulo em `Idle`; um plano que **muda** de servidor entre duas leituras; uma falha do **publicador** (e não da captura) no meio do `GoLiveAsync`. São caminhos lidos no código, não exercitados.
 
 ## ✅ Autoavaliação
 
@@ -831,13 +884,17 @@ O que os testes **não** cobrem: a parada do programa em `Starting` ou `Draining
    <details><summary>Resposta</summary>Captura (tecla <code>q</code>), depois o jogo, depois <code>publisher.Complete()</code>. Ficam ligados o publicador e a transmissão, até a fila esvaziar ou o prazo <code>Delay + DrainGrace</code> vencer. Só então o publicador é parado e a transmissão encerrada.</details>
 6. O campo `deadline` é usado em dois estados. Com que significado em cada um?
    <details><summary>Resposta</summary>Em <code>Starting</code>: o limite para o jogo recém-aberto entrar no servidor (agora + <code>StartTimeout</code>). Em <code>Draining</code>: o limite para a fila esvaziar (agora + <code>Delay</code> + <code>DrainGrace</code>).</details>
-7. Por que os testes do diretor usam o `MatchDetector` de verdade, mas com `StartAfter` e `StopAfter` em zero?
+7. Por que os testes do diretor usam o `MatchDetector` de verdade, mas com as duas esperas do plano em zero?
    <details><summary>Resposta</summary>Para exercitar a ligação real entre site, detector e diretor sem esperar a histerese: com zero, a primeira observação já muda a decisão. A histerese em si tem os seus próprios testes (<code>MatchDetectorTests</code>).</details>
 8. No primeiro teste ponta a ponta (2026-12-23), a captura começou 17 s depois de o jogo ser aberto. De onde vêm esses 17 s? E por que hoje seria mais?
    <details><summary>Resposta</summary>15 s até a primeira verificação de <code>Starting</code> (<code>CheckInterval</code>) mais 2 s de escuta da resposta do <code>status</code> (<code>ConsoleStatusListen</code>). Naquele código bastava o <code>hostname:</code>. Hoje o diretor espera <code>Playing</code>: se o mapa ainda está carregando na primeira verificação, a entrada no ar fica para uma das seguintes.</details>
 9. A captura falhou ao iniciar logo depois de a transmissão ter sido criada no YouTube. O que acontece na verificação seguinte, e o que acontecia antes de 2026-12-24?
    <details><summary>Resposta</summary>Hoje: o <code>GoLiveAsync</code> roda de novo, vê que <code>broadcast</code> não é nulo e <strong>não cria outra</strong>; para o publicador que tinha ligado, liga de novo e inicia a captura. Antes: criava uma transmissão nova a cada tentativa, todas deixadas no canal, e ligava o publicador por cima do que já rodava.</details>
-10. O site informa `delayInSeconds: 30` para o servidor e a configuração diz `Stream:Broadcast:Delay=00:02:00`. Com que atraso a live vai ao ar?
-    <details><summary>Resposta</summary>60 s. O valor do site tem prioridade sobre a configuração, e depois é preso entre 60 e 900 s.</details>
+10. O plano traz `delayInSeconds: 30` e alguém deixou `Stream__Broadcast__Delay=00:02:00` num `.env` antigo. Com que atraso a live vai ao ar?
+    <details><summary>Resposta</summary>60 s. Só o plano conta: a variável do <code>.env</code> não é mais lida por ninguém. E o valor do plano é preso entre 60 e 900 s.</details>
 11. Por que um tempo limite estourado numa chamada ao YouTube derrubava o programa, e o que mudou?
     <details><summary>Resposta</summary>O <code>HttpClient</code> lança <code>TaskCanceledException</code> quando estoura o tempo limite, e o laço do <code>StreamWorker</code> deixava passar todo cancelamento, como se fosse a parada do programa. O serviço terminava e o host parava. Agora o filtro é <code>when (!stoppingToken.IsCancellationRequested)</code>: só passa o cancelamento da parada de verdade; o resto vira erro no log e nova tentativa.</details>
+12. O programa inicia e o site está fora do ar. De quanto em quanto tempo ele pergunta pelo plano? E depois que o plano chega?
+    <details><summary>Resposta</summary>A cada <code>PollInterval</code> (10 s) enquanto não há plano nenhum; depois, a cada <code>SettingsInterval</code> (1 min). Enquanto não há plano, o estado ao vivo nem é consultado e o diretor fica em <code>Idle</code>.</details>
+13. Durante uma live, um administrador muda no site o atraso, o título e o mínimo de jogadores. O que vale para a live que está no ar?
+    <details><summary>Resposta</summary>Só o mínimo de jogadores (e as outras regras do detector), a partir da leitura seguinte do plano. O atraso foi fixado no <code>GoLiveAsync</code>, o molde do título ficou no plano que o diário guardou, e a privacidade só é enviada na criação: os três valem para a próxima transmissão.</details>

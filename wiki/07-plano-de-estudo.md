@@ -51,7 +51,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 90`.
+  Esperado: `Passed: 114` (o número foi contado no código dos testes em 2026-12-24; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -249,8 +249,8 @@ flowchart LR
    <details><summary>Resposta</summary>Que o vídeo e o som não são recodificados, só reempacotados de MPEG-TS para FLV. O atraso custa disco (cerca de 46 MB por minuto), não processador nem placa.</details>
 4. Por que o som vem antes do vídeo nos argumentos da captura?
    <details><summary>Resposta</summary>Com o vídeo antes, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros. Com o som antes e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados a 60 quadros por segundo.</details>
-5. Qual a diferença entre a chave de transmissão e a live, na API do YouTube?
-   <details><summary>Resposta</summary>A chave (<code>liveStream</code>) é o ponto de envio, reaproveitado, um por contêiner, achado pelo nome em <code>StreamTitle</code>. A live (<code>liveBroadcast</code>) é o evento que o público abre, criado a cada partida. Uma chamada liga as duas. Tudo isso: não testado contra o serviço real.</details>
+5. Qual a diferença entre a chave de stream e a live, na API do YouTube?
+   <details><summary>Resposta</summary>A chave de stream (<code>liveStream</code>) é o ponto de envio, reaproveitado, um por servidor de jogo, achado no canal pelo nome, que é o identificador público do servidor. A live (<code>liveBroadcast</code>) é o evento que o público abre, criado a cada partida. Uma chamada liga as duas. Tudo isso: não testado contra o serviço real.</details>
 
 ---
 
@@ -277,7 +277,7 @@ flowchart LR
   dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
   ```
 
-  Esperado: `Passed: 7` e `Passed: 40`.
+  Esperado: `Passed: 12` e `Passed: 48`.
 - [ ] Rode os testes do título e da descrição. Os de `BroadcastWriterTests` dizem **o que** é escrito; os de `BroadcastJournalTests`, **quando**:
 
   ```bash
@@ -285,8 +285,10 @@ flowchart LR
   dotnet test --filter "FullyQualifiedName~BroadcastJournalTests"
   ```
 
-  Esperado: `Passed: 7` em cada um. Ache o teste que prova que o placar chega ao título tão atrasado quanto o vídeo.
+  Esperado: `Passed: 8` em cada um. Ache o teste que prova que o placar chega ao título tão atrasado quanto o vídeo.
 - [ ] Em `GoLiveAsync`, ache a linha que decide o atraso. De onde vem o número, e entre quais limites ele fica?
+- [ ] No começo de `TickAsync`, ache as duas perguntas ao site. Qual delas leva a chave de transmissão? De quanto em quanto tempo cada uma se repete, e o que muda enquanto o site ainda não respondeu nenhuma vez?
+- [ ] Abra [`Plans.cs`](../tests/L4D2MatchStream.Tests/Fakes/Plans.cs) e `MatchDetectorTests`. Ache o teste que prova que desligar a transmissão no site encerra a partida **depois** da espera, e não na hora.
 - [ ] Para cada seção ["E se...?"](01-visao-geral/03-jornada-de-uma-transmissao.md#e-se) da jornada, abra o teste citado em [`StreamDirectorTests.cs`](../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) e ache: o que o teste prepara, quanto tempo ele faz passar e o que afirma.
 - [ ] Leia [`DirectorScenario.cs`](../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs). Explique como um teste faz "passar" 3 minutos em milissegundos.
 - [ ] Sem olhar a wiki, monte a tabela "estado → o que existe → o que faz sair dele" para `Idle`, `Starting`, `Live` e `Draining`. Confira com a jornada.
@@ -301,7 +303,7 @@ flowchart LR
 3. Por que `AddEnvironmentVariables()` é chamado depois de `AddJsonFile(...)` em `Program.cs`?
    <details><summary>Resposta</summary>Porque a última fonte adicionada ganha. Assim o <code>.env</code> de cada servidor vence o arquivo da imagem.</details>
 4. A resposta do site é `null`. O detector trata isso como o quê? Qual a consequência depois de 5 minutos?
-   <details><summary>Resposta</summary>Como "sem jogadores". Depois de <code>StopAfter</code> (5 min) seguidos, a partida é dada como encerrada e a live é drenada e fechada, mesmo que a partida continue.</details>
+   <details><summary>Resposta</summary>Como "sem jogadores". Depois do tempo de terminar do plano (<code>StopAfterSeconds</code>, 300 s por padrão) seguidos, a partida é dada como encerrada e a live é drenada e fechada, mesmo que a partida continue.</details>
 5. A resposta do exercício de leitura: por que `nextCheck` e `nextJoin`?
    <details><summary>Resposta</summary><code>nextCheck</code> marca a ronda (a cada 15 s). <code>nextJoin</code> marca quando é permitido <b>tentar entrar de novo</b>: uma conferência de tolerância quando o jogo cai mas está aberto, e 90 s entre duas tentativas. Com uma variável só, ou o programa mandaria <code>connect</code> a cada 15 s, ou conferiria a captura só a cada 90 s.</details>
 
@@ -378,20 +380,21 @@ flowchart LR
   Depois, devolva a "partida": `cp fixtures/playing.json hub/api/v1/servers/servidor-test`.
 - [ ] Leia [`.github/workflows/build.yml`](../.github/workflows/build.yml) e responda: em que situação a imagem é construída mas **não** publicada? Que mudanças não disparam a pipeline?
 - [ ] Leia [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) e [`deploy/update.sh`](../deploy/update.sh) e responda: por que um build de pull request não leva a um deploy? Como o script sabe que um servidor está no ar? Por que ele procura também o `ffmpeg`, e não só o jogo?
-- [ ] Escreva a sua lista de conferência para o **primeiro teste com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live, o `MinimumPlayers`, como saber pelo log se a criação falhou e o que olhar no canal depois.
+- [ ] Escreva a sua lista de conferência para o **primeiro teste com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live e os jogadores necessários (os dois na aba **Transmissão** do servidor, no site), se o site tem as três chaves do YouTube, como saber pelo log se o token não veio ou se a criação falhou, e o que olhar no canal depois.
 - [ ] Escolha três linhas da tabela "O que observar em produção" e, para cada uma, diga qual comando você rodaria primeiro.
-- [ ] (Só na máquina real.) Com `Stream__Match__MinimumPlayers=99` no `.env`, suba o contêiner e confirme no log que o jogo nunca é aberto. É a fase de preparação segura.
+- [ ] (Só na máquina real.) Com "Transmitir as partidas deste servidor" **desligado** na aba **Transmissão** do servidor, no site, suba o contêiner e confirme no log que o jogo nunca é aberto. É a fase de preparação segura.
+- [ ] No papel: liste o que existe no `.env` de um contêiner hoje e o que saiu dele em 2026-12-24. Para cada coisa que saiu, diga em qual tela do site ela está. Confira com [O projeto](01-visao-geral/01-o-projeto.md#9-as-configurações-e-as-chaves-moram-no-site).
 
 **Teste de compreensão**
 
-1. Para que serve `Stream__Match__MinimumPlayers=99`?
-   <details><summary>Resposta</summary>Para a fase de preparação: com um mínimo impossível, o detector nunca vê uma partida e o jogo nunca abre. Dá para subir o contêiner, fazer o login na Steam e instalar o jogo sem risco de uma live começar.</details>
+1. Para que serve deixar "Transmitir as partidas deste servidor" desligado no site?
+   <details><summary>Resposta</summary>Para a fase de preparação: com a transmissão desligada, o detector nunca vê uma partida e o jogo nunca abre. Dá para subir o contêiner, fazer o login na Steam e instalar o jogo sem risco de uma live começar. Até 2026-12-24 esse freio era um mínimo de jogadores impossível, no <code>.env</code>.</details>
 2. Quais são os passos da primeira configuração de um contêiner?
    <details><summary>Resposta</summary>Definir <code>VNC_PASSWORD</code> no <code>.env</code>; abrir um túnel SSH para a porta 6081; abrir <code>http://localhost:6081/vnc.html</code>; entrar na Steam (senha e Steam Guard digitados pela pessoa); instalar o jogo; tirar <code>VNC_PASSWORD</code>.</details>
 3. O teste ponta a ponta de 2026-12-23 provou o quê, e não provou o quê?
    <details><summary>Resposta</summary>Provou, na máquina real: o jogo aberto pelo programa, a conta em espectador com a câmera num jogador, vídeo 1280x720 com som chegando 63 s atrasado a um servidor RTMP local, e o fim limpo (fila esvaziada, jogo fechado). Não provou: o YouTube real, duas lives ao mesmo tempo, uso por muitas horas, uma partida com dois times cheios. A segunda rodada, em 2026-12-24, acrescentou: a transmissão só começa com o mapa carregado, o atraso vindo do site, o título com o placar (só no log), os segredos fora do jogo, a chave fora do log e a recuperação de uma queda do destino. E continuou sem provar o YouTube real, duas lives e o workflow de deploy.</details>
 4. Onde você olha primeiro quando a live não entrou?
-   <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (site, identificador, mínimo). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
+   <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (o site, a chave de transmissão, a transmissão desligada, o mínimo de jogadores). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
 5. Qual é, na sua avaliação, o maior risco do projeto hoje? Justifique com um item de Pontos de atenção.
    <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que o programa nunca usou de verdade (item 5), e o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não). Desde 2026-12-24 há uma terceira: o runner próprio num repositório público (item 22). O que importa é a justificativa.</details>
 
@@ -404,6 +407,7 @@ Você deve conseguir, sem consultar nada:
 - [ ] desenhar as peças e dizer quem fala com quem, e por qual protocolo;
 - [ ] contar uma transmissão do começo ao fim, com os quatro estados;
 - [ ] explicar a regra do atraso apontando a linha do código;
+- [ ] dizer onde mora cada configuração e cada segredo: na imagem, no `.env` ou no site;
 - [ ] ler as duas linhas de comando do `ffmpeg`;
 - [ ] dizer por que a Steam exigiu afrouxar o contêiner e o que isso custa;
 - [ ] explicar como os plugins reconhecem, dirigem, protegem e ignoram a conta;

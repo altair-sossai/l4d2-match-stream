@@ -77,7 +77,6 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 section.Bind(settings);
 
 builder.Services.AddSingleton(settings.Hub);
-builder.Services.AddSingleton(settings.Match);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
@@ -117,7 +116,7 @@ host.Run();
 | `AddJsonFile(settingsFile, false)` | Acrescenta esse arquivo como mais uma fonte. O `false` é "não é opcional": se o arquivo não existir, o programa não sobe |
 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, por cima do arquivo. É o que faz o `.env` do contêiner vencer o JSON da imagem |
 | `new StreamSettings()` + `section.Bind(settings)` | Preenche o objeto de configurações com a seção `Stream`. O que não vier da configuração fica com o valor padrão escrito na classe |
-| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor |
+| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São quatro grupos (`Hub`, `Game`, `Capture`, `Broadcast`); até 2026-12-24 havia um quinto, `Match`, que foi para o site (veja a nota mais abaixo) |
 | `AddSingleton(TimeProvider.System)` | Registra o relógio de verdade |
 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base, o tempo limite e o tamanho máximo de uma resposta (1 MB; uma resposta maior conta como site fora do ar) |
 | `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo |
@@ -135,37 +134,46 @@ A configuração do .NET é uma **pilha de fontes**. Todas viram um dicionário 
 | 2 | Variáveis de ambiente | |
 | 3 | Linha de comando | A chave `SettingsFile` |
 | 4 | O arquivo de `--SettingsFile` ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)) | O que é da imagem: como abrir o jogo, os argumentos do `ffmpeg`, a pasta de buffer |
-| 5 | Variáveis de ambiente, **de novo** | O que é de cada contêiner: o site, o servidor, os segredos do YouTube |
+| 5 | Variáveis de ambiente, **de novo** | O que é de cada contêiner: o endereço do site, a chave de transmissão, o tipo de destino |
 
 A fonte 5 é a que tem a última palavra. Uma consequência menos óbvia da ordem: uma configuração passada na linha de comando (`--Stream:Hub:Url=...`) **perde** para o arquivo e para as variáveis de ambiente.
 
 **Como uma variável de ambiente vira uma chave.** Dois sublinhados (`__`) fazem o papel do `:`, porque `:` não é aceito em nome de variável em todo sistema:
 
 ```
-Stream__Broadcast__YouTube__StreamTitle=servidor-1     →     Stream:Broadcast:YouTube:StreamTitle = "servidor-1"
+Stream__Hub__SettingsInterval=00:02:00     →     Stream:Hub:SettingsInterval = "00:02:00"
 ```
 
 **Como uma chave vira uma propriedade.** O `Bind` percorre as classes de [`Settings`](../../src/L4D2MatchStream/Settings/StreamSettings.cs) e converte o texto para o tipo da propriedade:
 
 ```csharp
-public class MatchSettings
+public class HubSettings
 {
-    public int MinimumPlayers { get; init; } = 6;
+    public string Url { get; init; } = string.Empty;
 
-    public TimeSpan StartAfter { get; init; } = TimeSpan.FromSeconds(30);
+    public string Key { get; init; } = string.Empty;
 
-    public TimeSpan StopAfter { get; init; } = TimeSpan.FromMinutes(5);
+    public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(10);
+
+    public TimeSpan SettingsInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    public TimeSpan MatchesInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
 }
 ```
 
 | Tipo da propriedade | Texto na configuração |
 |---|---|
-| `int` | `6` |
+| `string` | O próprio texto |
+| `int` (por exemplo, `GameSettings.ConsolePort`) | `27999` |
 | `TimeSpan` | `00:05:00` |
-| `enum` (`BroadcastKind`, `BroadcastPrivacy`) | O nome do valor: `YouTube`, `Unlisted` |
+| `enum` (`BroadcastKind`) | O nome do valor: `YouTube`, `Rtmp` |
 | `string[]` | No JSON, um vetor. Em variável de ambiente, um índice por variável: `Stream__Game__Arguments__0`, `Stream__Game__Arguments__1`... |
 
 As propriedades são `init`: depois da carga, ninguém muda uma configuração. O programa não usa `IOptions<T>`: lê tudo uma vez, na partida, e registra os objetos prontos. É mais simples, e o preço é conhecido: mudar uma configuração exige reiniciar o contêiner.
+
+> 📝 **Nem tudo o que o programa obedece é configuração do .NET.** Desde 2026-12-24, o que diz respeito à **transmissão de um servidor** (se ela está ligada, quantos jogadores, as duas esperas, o título, a privacidade, o atraso) não passa por nada desta seção. Esses valores ficam no site, na aba **Transmissão** do servidor de jogo, e chegam ao programa por HTTP, num objeto chamado **plano de transmissão**, relido a cada minuto ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). As classes `MatchSettings` e `YouTubeSettings` foram apagadas, e com elas as variáveis `Stream__Match__...` e `Stream__Broadcast__YouTube__...`. Ficou na configuração do .NET o que é **da máquina**: onde está o site, com que chave falar com ele, como abrir o jogo, como capturar. A diferença prática é a da frase acima: mudar uma configuração exige reiniciar o contêiner; mudar o plano, não. Implementado no código de hoje; ainda não publicado no site de produção nem atualizado no contêiner da máquina.
 
 > ⚠️ **Atenção.** Vetores em variáveis de ambiente **não substituem** o vetor do JSON: eles o sobrescrevem **posição por posição**. Definir só `Stream__Game__Arguments__0` troca o primeiro argumento e mantém os outros vinte. Para trocar a lista de argumentos inteira, monte outro arquivo JSON, como faz o [teste do contêiner](../../tests/container/docker-compose.yml).
 
@@ -192,6 +200,7 @@ flowchart TB
     D --> P
     D --> B
     D --> T
+    B -.->|"só a do YouTube:<br/>pede o token de acesso"| H
     E --> S
     P --> S
     G --> T
@@ -205,6 +214,8 @@ As classes usam **construtores primários**: os parâmetros do construtor aparec
 ```csharp
 public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<StreamWorker> logger) : BackgroundService
 ```
+
+A seta pontilhada é de 2026-12-24: o `YouTubeBroadcastService` passou a receber um `IHubClient`, porque é ao site que ele pede o token de acesso ao YouTube ([Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md)). Um detalhe do `AddHttpClient`: um cliente tipado é registrado como **transitório**, e não como instância única. Cada classe que pede um `IHubClient` recebe o seu `HubClient`, com o seu `HttpClient`. Como quem pede são singletons, cada um desses `HubClient` vive o programa inteiro.
 
 Por que tudo o que toca o mundo de fora está atrás de uma **interface** (`IHubClient`, `IGameClient`, `ICaptureEncoder`, `IStreamPublisher`, `IBroadcastService`)? Para os testes. O `StreamDirector` é testado com implementações de mentira de cada uma: um jogo que "conecta" quando o teste manda, uma captura que "para" quando o teste manda. Nenhum teste abre o jogo ou o `ffmpeg`.
 
@@ -457,10 +468,14 @@ client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
 ```
 
 ```csharp
-using var response = await http.GetAsync(AppConsts.ServerLivePath + settings.ServerPublicId, cancellationToken);
+using var request = new HttpRequestMessage(HttpMethod.Get, path);   // path = AppConsts.ServerLivePath + server
+
+using var response = await http.SendAsync(request, cancellationToken);
 ```
 
 A barra no fim do endereço base e o caminho relativo **sem** barra no começo (`api/v1/servers/`) não são acaso. É a regra de combinação de endereços: um caminho relativo substitui o último pedaço da base, a menos que a base termine em `/`; e um caminho começando em `/` descarta tudo o que a base tinha depois do domínio. O `TrimEnd('/') + '/'` aceita a configuração escrita com ou sem barra.
+
+O `server` do caminho não é mais uma configuração: é o identificador que o site devolve no plano de transmissão. E duas das cinco chamadas do `HubClient` (ler o plano e pedir o token de acesso ao YouTube) levam um cabeçalho a mais, `Authorization`, com a chave de transmissão (`Stream:Hub:Key`); as outras três são leituras públicas e vão sem ele.
 
 A política de erro do `HubClient` é não deixar erro nenhum subir: resposta sem sucesso, falha de rede, JSON inválido e tempo esgotado viram um **aviso no log** e o retorno `null`. Para o detector de partida, `null` é "não há partida agora". Como o detector exige um tempo contínuo antes de mudar de ideia, um tropeço do site não inicia nem derruba uma transmissão.
 
@@ -490,18 +505,30 @@ No contêiner, a saída do processo **é** o log: `docker compose logs servidor-
 
 ## Exemplo concreto
 
-A viagem de um valor, da operação até o código. Na preparação, usa-se um mínimo de jogadores impossível para o programa nunca abrir o jogo:
+A viagem de um valor, da operação até o código. O valor é a **chave de transmissão**, que o operador gera no site e cola no arquivo do contêiner:
 
 | Etapa | Onde | Valor |
 |---|---|---|
-| 1. Arquivo do contêiner | `deploy/servidor-1.env` | `Stream__Match__MinimumPlayers=99` |
+| 1. Arquivo do contêiner | `deploy/servidor-1.env` | `Stream__Hub__Key=<id público do servidor>:<segredo>` |
 | 2. Compose | `env_file: servidor-1.env` | Vira variável de ambiente do contêiner |
-| 3. Fonte de configuração | `AddEnvironmentVariables()` (a segunda) | Chave `Stream:Match:MinimumPlayers` = `"99"` |
-| 4. Vínculo | `section.Bind(settings)` | `settings.Match.MinimumPlayers` = `99` (`int`) |
-| 5. Registro | `AddSingleton(settings.Match)` | O objeto `MatchSettings` |
-| 6. Uso | `MatchDetector(MatchSettings settings)` | `live.HumanPlayers() >= settings.MinimumPlayers` nunca é verdadeiro |
+| 3. Fonte de configuração | `AddEnvironmentVariables()` (a segunda) | Chave `Stream:Hub:Key` |
+| 4. Vínculo | `section.Bind(settings)` | `settings.Hub.Key` (`string`) |
+| 5. Registro | `AddSingleton(settings.Hub)` | O objeto `HubSettings` |
+| 6. Uso | `HubClient(HttpClient http, HubSettings settings, ...)` | `request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key)`: a chave vai no cabeçalho `Authorization` |
 
-Nenhuma linha de código conhece a variável de ambiente pelo nome. O nome dela é **derivado** do caminho das classes: `Stream` → `Match` → `MinimumPlayers`.
+Nenhuma linha de código conhece a variável de ambiente pelo nome. O nome dela é **derivado** do caminho das classes: `Stream` → `Hub` → `Key`.
+
+Compare com a viagem de um valor que **saiu** da configuração. Até 2026-12-24, o mínimo de jogadores fazia exatamente o caminho acima (`Stream__Match__MinimumPlayers` → `MatchSettings` → `MatchDetector`). Hoje:
+
+| Etapa | Onde | Valor |
+|---|---|---|
+| 1. Tela do site | Aba **Transmissão** do servidor de jogo, campo **Jogadores necessários para transmitir** | `8` |
+| 2. Banco do site | Uma coluna do servidor de jogo | `8` |
+| 3. Resposta HTTP | `GET api/broadcast/settings`, com a chave de transmissão | `"minimumPlayers": 8` |
+| 4. Leitura | `JsonSerializer.Deserialize<BroadcastPlan>` no `HubClient` | `plan.MinimumPlayers` = `8` (`int`) |
+| 5. Uso | `detector.Observe(plan, live, now)` | `live.HumanPlayers() >= plan.MinimumPlayers` |
+
+Não há `Bind`, não há `AddSingleton`, e o valor pode mudar com o programa rodando. A "trava" antiga da preparação (`Stream__Match__MinimumPlayers=99`, para o programa nunca abrir o jogo) também mudou de lugar: hoje é deixar desmarcado **Transmitir as partidas deste servidor**, no site.
 
 ## 🧪 Experimente
 
@@ -514,24 +541,23 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Noventa testes que simulam minutos de partida sem esperar por eles. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; com os 90 de hoje não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **114** casos, contados no código-fonte (esta página não registrou uma execução nova). (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
-**O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; as duas variáveis de ambiente passam por cima dele: um site que não existe e um mínimo de jogadores impossível.
+**O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
 ```bash
 # bash
-Stream__Hub__Url=http://127.0.0.1:9 Stream__Match__MinimumPlayers=99 \
+Stream__Hub__Url=http://127.0.0.1:9 \
   dotnet run --project src/L4D2MatchStream -- --SettingsFile="$PWD/tests/container/appsettings.json"
 ```
 
 ```powershell
 # PowerShell
 $env:Stream__Hub__Url = "http://127.0.0.1:9"
-$env:Stream__Match__MinimumPlayers = "99"
 dotnet run --project src/L4D2MatchStream -- --SettingsFile="$PWD/tests/container/appsettings.json"
 ```
 
-Saída real (no Windows; o texto do erro de rede muda no Linux):
+Saída real de 2026-12-23 (no Windows; o texto do erro de rede muda no Linux). Ela é do programa daquele dia, que recebia também `Stream__Match__MinimumPlayers=99` e perguntava pelo estado ao vivo. O programa de hoje, pela leitura do código, escreve o mesmo aviso no mesmo ritmo, mas a pergunta que falha é a do **plano**; a execução não foi registrada de novo:
 
 ```
 2026-12-23 23:56:38 info: Microsoft.Hosting.Lifetime[0] Application started. Press Ctrl+C to shut down.
@@ -543,7 +569,7 @@ Saída real (no Windows; o texto do erro de rede muda no Linux):
 O que observar:
 
 1. O endereço do log é `127.0.0.1:9`, e não o `http://hub:8080` que está no JSON: a variável de ambiente venceu o arquivo.
-2. O aviso se repete a cada 5 s, o `PollInterval` **do arquivo**: o que a variável de ambiente não trocou continua valendo.
+2. O aviso se repete a cada 5 s, o `PollInterval` **do arquivo**: o que a variável de ambiente não trocou continua valendo. (Enquanto não há plano nenhum, é nesse intervalo que o programa de hoje repete a leitura do plano.)
 3. O programa não cai. O `HubClient` transforma a falha em aviso, e o laço segue.
 4. Aperte Ctrl+C: o host cancela o `stoppingToken`, o laço sai e o processo termina limpo.
 
@@ -562,7 +588,9 @@ O que segue sai da leitura do código.
 | Situação | O que acontece |
 |---|---|
 | **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo |
-| **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois do tempo configurado (`StopAfter`, 5 min por padrão): uma queda curta do site não encerra a live |
+| **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois da espera de parada do plano (300 s, pelo padrão do site), e o último plano lido continua valendo: uma queda curta do site não encerra a live |
+| **O site está fora do ar quando o programa inicia** | Sem plano, nada começa. O programa repete a leitura do plano a cada `PollInterval` até o site responder |
+| **A chave de transmissão (`Stream:Hub:Key`) está vazia ou errada** | O site responde `401` à leitura do plano; vira aviso e `null`, como qualquer falha. O programa fica rodando sem transmitir. Não há validação de configuração na partida |
 | **`Stream:Hub:Url` não foi definido** | O endereço base fica inválido e o programa não consegue consultar o site: os erros aparecem logo ao iniciar. Não há validação de configuração na partida |
 | **O arquivo de `--SettingsFile` não existe** | `AddJsonFile(..., false)` lança uma exceção e o programa não sobe |
 | **Uma chamada ao YouTube estoura o tempo limite do `HttpClient`** | O tempo esgotado chega como `TaskCanceledException`, que **é** uma `OperationCanceledException`. Desde 2026-12-24 o filtro do `StreamWorker` a trata como qualquer falha: registra e tenta de novo. **Antes**, o filtro a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa (conferido, na época, num programa de teste com o mesmo laço: o host registrava "BackgroundService failed" e o processo saía com erro). A correção tem um teste unitário; com o YouTube de verdade, **não testado** |
@@ -570,6 +598,7 @@ O que segue sai da leitura do código.
 | **O programa é morto com `SIGKILL`** | Nenhum `StopAsync` roda. O jogo e os `ffmpeg` morrem junto, porque o contêiner inteiro para |
 | **O endereço do site muda de IP** | O `HubClient` é criado uma vez e vive enquanto o programa viver, com o mesmo `HttpClient`. A documentação da Microsoft avisa que, nessa situação, uma mudança de DNS pode não ser percebida. Um reinício do contêiner resolve |
 | **Alguém muda uma variável no `.env`** | Nada, até o contêiner ser recriado: a configuração é lida uma vez, na partida |
+| **Alguém muda uma configuração da transmissão no site** | Vale sem reinício: o plano é relido a cada `SettingsInterval` (1 min). O título, a privacidade e o atraso de uma transmissão que já está no ar não mudam; valem para a próxima |
 
 ## Onde isso aparece no projeto
 
@@ -583,7 +612,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 90 testes, com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 114 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 
@@ -609,7 +638,7 @@ O que segue sai da leitura do código.
 - [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md): cada configuração e o seu padrão.
 - [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md): o que acontece dentro de `TickAsync`.
 - [Contêineres e Docker](01-conteineres-e-docker.md): o `tini`, o `SIGTERM` e o `env_file`.
-- [O que foi testado](../05-testes/01-o-que-foi-testado.md): os 90 testes, classe por classe.
+- [O que foi testado](../05-testes/01-o-que-foi-testado.md): os testes, classe por classe.
 
 📚 [Host genérico do .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/generic-host) · [Serviços de trabalho (*worker services*)](https://learn.microsoft.com/pt-br/dotnet/core/extensions/workers) · [Configuração no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration) · [Provedores de configuração (variáveis de ambiente)](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration-providers) · [Injeção de dependência](https://learn.microsoft.com/pt-br/dotnet/core/extensions/dependency-injection) · [`IHttpClientFactory`](https://learn.microsoft.com/pt-br/dotnet/core/extensions/httpclient-factory) · [`TimeProvider`](https://learn.microsoft.com/pt-br/dotnet/standard/datetime/timeprovider-overview) · [`ProcessStartInfo.ArgumentList`](https://learn.microsoft.com/pt-br/dotnet/api/system.diagnostics.processstartinfo.argumentlist) · [Cancelamento em threads gerenciadas](https://learn.microsoft.com/pt-br/dotnet/standard/threading/cancellation-in-managed-threads)
 
@@ -621,10 +650,10 @@ O que segue sai da leitura do código.
    A variável de ambiente. O `Program.cs` acrescenta o arquivo de `--SettingsFile` e, **depois** dele, chama `AddEnvironmentVariables()` de novo. Na configuração do .NET, vale a fonte adicionada por último.
    </details>
 
-2. Como se escreve `Stream:Broadcast:YouTube:Privacy` numa variável de ambiente? E o segundo argumento do jogo?
+2. Como se escreve `Stream:Hub:SettingsInterval` numa variável de ambiente? E o segundo argumento do jogo?
    <details><summary>Resposta</summary>
 
-   `Stream__Broadcast__YouTube__Privacy` (dois sublinhados no lugar de cada `:`). O segundo argumento do jogo é `Stream__Game__Arguments__1`: vetores usam o índice como último pedaço, começando em 0. Atenção: isso troca **só aquela posição** do vetor do JSON.
+   `Stream__Hub__SettingsInterval` (dois sublinhados no lugar de cada `:`). O segundo argumento do jogo é `Stream__Game__Arguments__1`: vetores usam o índice como último pedaço, começando em 0. Atenção: isso troca **só aquela posição** do vetor do JSON.
    </details>
 
 3. Por que o `try/catch` do `StreamWorker` fica dentro do laço, e o que o filtro `when (!stoppingToken.IsCancellationRequested)` deixa de fora? Por que ele não é mais `when (exception is not OperationCanceledException)`?

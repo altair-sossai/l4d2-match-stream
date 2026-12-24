@@ -267,17 +267,19 @@ WantedBy=default.target
 
 | O quê | Onde | O workflow mexe? |
 |---|---|---|
-| Os arquivos `.env` de cada servidor (segredos do YouTube, identificador do servidor) | Na pasta da instalação | **Não.** Nem lê, nem altera, nem copia |
+| Os arquivos `.env` de cada servidor (o endereço do site e a chave de transmissão do servidor) | Na pasta da instalação | **Não.** Nem lê, nem altera, nem copia |
 | O `docker-compose.yml` em uso | Na pasta da instalação | Sim: é substituído pelo do repositório a cada deploy |
 | Os volumes (login da Steam, o jogo) | No Docker da máquina | Não |
 | O runner e o registro dele | `~/actions-runner` | Não |
 | O login no GHCR desta execução | Numa pasta temporária do runner | Criado e apagado na mesma execução |
 
-Os segredos do YouTube **não são** segredos do GitHub. Eles existem em um lugar só, o arquivo `.env` na máquina, com permissão de leitura só para o dono. O único segredo que o workflow usa é o `GITHUB_TOKEN`, que o GitHub cria para cada execução, só com leitura, e que deixa de valer quando ela termina.
+A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar só, o arquivo `.env` na máquina, com permissão de leitura só para o dono (o site guarda apenas o hash dela). As chaves do canal do YouTube nem estão na máquina: desde 2026-12-24 elas ficam no site, criptografadas, e o programa recebe dele só um token de acesso de cerca de uma hora ([Canal do YouTube](03-canal-do-youtube.md)). O único segredo que o workflow usa é o `GITHUB_TOKEN`, que o GitHub cria para cada execução, só com leitura, e que deixa de valer quando ela termina.
 
 > ⚠️ **Atenção: a pasta da instalação.** O script procura a instalação em `~/l4d2-match-stream`, a pasta que a [Primeira configuração](02-primeira-configuracao.md) cria. Se a sua instalação está em outra pasta, **não a renomeie**: diga a pasta ao runner com a variável `STREAM_DIRECTORY`, no ambiente do serviço dele (por exemplo, uma linha `Environment=STREAM_DIRECTORY=%h/<sua-pasta>` na seção `[Service]` da cópia do `github-runner.service` em `~/.config/systemd/user/`), e reinicie o serviço. Isso decorre de como o script lê a variável; **não foi testado**.
 >
 > Por que não renomear: o Docker Compose dá nome aos volumes a partir do **nome da pasta**. Com a pasta renomeada, o Compose procuraria volumes com outro nome, criaria volumes vazios, e o contêiner subiria **sem o login da Steam e sem o jogo** (os volumes antigos continuariam existindo, sem uso).
+
+> ⚠️ **Atenção: o `.env` não acompanha a imagem.** O deploy troca a imagem, mas o `.env` continua como estava. A imagem com a mudança de 2026-12-24 (as configurações da transmissão no site) espera `Stream__Hub__Key` no `.env` e não lê mais `Stream__Hub__ServerPublicId`, `Stream__Match__*`, `Stream__Broadcast__Delay`, `Stream__Broadcast__Title` nem `Stream__Broadcast__YouTube__*`. Um `.env` antigo com a imagem nova não quebra o contêiner, mas o programa fica **sem chave**: o site recusa a leitura do plano de transmissão e nenhuma partida é transmitida. Antes desse deploy (ou logo depois), gere a chave de transmissão no site e acerte o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)). Em 2026-12-24 essa troca na máquina estava **pendente**.
 
 ## Instalar o runner, passo a passo
 
@@ -394,7 +396,7 @@ flowchart TD
     H -- "sim, e recusou" --> OK["Nada roda"]
 ```
 
-O que estaria ao alcance de um código assim: os arquivos `.env` (o refresh token do canal do YouTube), o Docker (e, por ele, a máquina inteira), o volume com o login da Steam e a **rede de casa** em que a máquina está.
+O que estaria ao alcance de um código assim: os arquivos `.env` (a chave de transmissão, com que se pede ao site o acesso ao canal do YouTube), o Docker (e, por ele, a máquina inteira), o volume com o login da Steam e a **rede de casa** em que a máquina está.
 
 As proteções, da mais importante para a menos:
 
@@ -484,8 +486,8 @@ O deploy manual por SSH continua funcionando como sempre ([Pipelines](05-pipelin
 2. A partida acabou há 20 segundos e a fila ainda está saindo. O script recria o contêiner?
    <details><summary>Resposta</summary>Não. O jogo já fechou, mas o <code>ffmpeg</code> do envio ainda está rodando, e o script espera enquanto houver um <code>hl2_linux</code> <strong>ou</strong> um <code>ffmpeg</code> no contêiner. Recriar ali cortaria o fim da partida para o público.</details>
 
-3. Onde ficam os segredos do YouTube, e o que o workflow faz com eles?
-   <details><summary>Resposta</summary>Nos arquivos <code>.env</code>, na pasta da instalação, na máquina. O workflow não os lê, não os altera e não os copia: só substitui o <code>docker-compose.yml</code>, baixa a imagem e recria os contêineres.</details>
+3. Onde ficam os segredos da transmissão, e o que o workflow faz com eles?
+   <details><summary>Resposta</summary>A chave de transmissão de cada servidor fica nos arquivos <code>.env</code>, na pasta da instalação, na máquina. As chaves do canal do YouTube ficam no site, não na máquina. O workflow não lê os <code>.env</code>, não os altera e não os copia: só substitui o <code>docker-compose.yml</code>, baixa a imagem e recria os contêineres.</details>
 
 4. Um desconhecido abre um pull request que acrescenta um workflow com <code>runs-on: [self-hosted, homelab]</code>. O que impede o código dele de rodar na sua máquina?
    <details><summary>Resposta</summary>A regra <code>Require approval for all external contributors</code>: o workflow de um fork não roda até você aprovar. E a proteção de verdade vem depois: ler o pull request e não aprovar o que mexe em workflows ou em scripts de deploy sem motivo. O ambiente <code>homelab</code> não ajuda aqui, porque só protege o job que o declara.</details>

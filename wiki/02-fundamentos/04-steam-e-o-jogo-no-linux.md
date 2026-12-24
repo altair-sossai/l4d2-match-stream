@@ -108,7 +108,7 @@ if [ "$STREAM_STEAM" = "1" ]; then
 fi
 ```
 
-Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, com os segredos do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
+Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, entre elas a chave de transmissão, o segredo com que ele pede ao site o acesso ao canal do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
 
 `-silent` manda a Steam iniciar **sem abrir a janela principal**, só com o ícone na bandeja do sistema. Na tela virtual não existe bandeja ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#xvfb-a-tela-sem-monitor)). Resultado: a Steam está rodando e não há nada para clicar. Foi o **caso 3**.
 

@@ -16,12 +16,12 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 |---|---|---|---|
 | 1 | O isolamento do contêiner foi afrouxado | Segurança (escolha consciente) | **Alto** se algo dentro do contêiner for explorado |
 | 2 | A conta Steam mora no volume | Segurança | Médio: quem lê o volume usa a conta |
-| 3 | Os segredos ficam no `.env`; a Steam e o jogo não os herdam mais | Segurança (corrigido em parte) | Médio para o canal do YouTube |
+| 3 | Os segredos ficam no `.env`; a Steam e o jogo não os herdam mais | Segurança (corrigido em parte; desde 2026-12-24 o segredo do `.env` é a chave de transmissão, não mais as chaves do YouTube) | Médio para o canal do YouTube |
 | 4 | O que ainda tira a conta do servidor | Limite por desenho | Médio: a live fica sem imagem do jogo |
 | 5 | O que não foi testado | Lacuna de teste | **Alto**: inclui tudo o que o programa faz no YouTube |
 | 6 | Dependências frágeis: Steam, runtime, driver | Manutenção | **Alto**, e sem data marcada |
 | 7 | A API do YouTube: limites e repetição de erro | Operação | Médio a alto (cota) |
-| 8 | A detecção depende inteira do site | Ponto único de decisão | Médio |
+| 8 | A detecção depende inteira do site | Ponto único de decisão (desde 2026-12-24, também as configurações e o acesso ao YouTube) | Médio |
 | 9 | A fila não tem limite de tamanho | Robustez | Médio: pode encher o disco |
 | 10 | Tudo o que aparece na tela vai ao ar | Comportamento | Baixo a médio |
 | 11 | Parar o contêiner corta o último minuto | Comportamento (o prazo da parada foi corrigido) | Baixo |
@@ -36,8 +36,11 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | 20 | O placar do título anda atrás do jogo, e o último mapa chega tarde | Limite do desenho | Baixo |
 | 21 | O teste de contêiner não exercita o título com placar | Lacuna de teste | Baixo |
 | 22 | Um runner próprio num repositório público, com deploy automático | Segurança (escolha consciente) | **Alto** se um pull request malicioso for aprovado sem leitura |
-| 23 | O jogo aberto à mão caiu sem os comandos de depois da conexão | Observação de teste (causa não investigada) | Desconhecido: o programa sempre manda os comandos |
+| 23 | Com `STREAM_GPU=0`, o jogo de verdade fica lento demais e cai do servidor | Operação (causa achada em 2026-12-24; a linha ainda precisa sair do `.env` de verdade) | **Alto** se a linha ficar: o jogo sai e volta sem parar |
 | 24 | O que ficou pendente no Google: a política de privacidade e o app não verificado | Operação | Baixo |
+| 25 | A chave de transmissão abre o canal, e o site virou o guardião do refresh token | Segurança (escolha consciente) | Médio para o canal do YouTube |
+| 26 | A ida das configurações para o site está implementada, não publicada | Operação (pendente) | **Alto** enquanto durar: o contêiner novo não transmite sem o site novo |
+| 27 | O painel de boas-vindas apareceu por cima do jogo numa execução | Comportamento (corrigido sem reprodução) | Baixo a médio: o painel vai ao ar |
 
 ---
 
@@ -78,7 +81,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 
 ### 3. Os segredos ficam no `.env`; a Steam e o jogo não os herdam mais
 
-- **Onde:** `deploy/servidor-N.env` (fora do git: `deploy/*.env` está no `.gitignore`). Contém `ClientId`, `ClientSecret` e `RefreshToken` do YouTube e, durante a configuração, `VNC_PASSWORD`.
+- **Onde:** `deploy/servidor-N.env` (fora do git: `deploy/*.env` está no `.gitignore`). Desde 2026-12-24 o segredo dele é a **chave de transmissão** (`Stream__Hub__Key`) e, durante a configuração, `VNC_PASSWORD`. Até então eram o `ClientId`, o `ClientSecret` e o `RefreshToken` do YouTube, que foram para o site (item 25).
 - **Quem enxerga, hoje:**
 
 | Quem | Como | Estado |
@@ -88,11 +91,21 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | O programa | Recebe as variáveis: é ele quem precisa delas | Por desenho |
 | A Steam e o jogo | Até 2026-12-23 herdavam o ambiente inteiro, com o refresh token e a senha da tela remota dentro | **Corrigido em 2026-12-24** |
 
-- **O que mudou:** o [`entrypoint.sh`](../deploy/docker/entrypoint.sh) apaga o `VNC_PASSWORD` do ambiente depois de guardar a senha e inicia a Steam **sem** as variáveis `Stream__*`; o programa inicia o jogo sem elas. Conferido na máquina real: a Steam e o `hl2_linux` com 0 variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa com as 9 dele ([segunda rodada](05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)).
-- **O que sobrou:** o refresh token tem o escopo `https://www.googleapis.com/auth/youtube`, que dá para **gerenciar o canal**, não só criar lives. Ele continua no ambiente do programa, num contêiner com o isolamento afrouxado (item 1), onde também rodam a Steam e o jogo, com o mesmo usuário. Um processo do mesmo usuário pode, em princípio, ler o ambiente de outro (`/proc/<pid>/environ`): tirar a herança fecha o caminho fácil, não todos. Lido do código; nenhuma exploração foi tentada.
-- **A chave de transmissão:** continua indo como argumento do `ffmpeg` do envio, e por isso aparece na lista de processos do contêiner. No **log** ela não aparece mais: o programa a troca por `<hidden>` (0 ocorrências da chave e 42 de `<hidden>` no teste com o destino inalcançável).
+- **O que mudou:** o [`entrypoint.sh`](../deploy/docker/entrypoint.sh) apaga o `VNC_PASSWORD` do ambiente depois de guardar a senha e inicia a Steam **sem** as variáveis `Stream__*`; o programa inicia o jogo sem elas. Conferido na máquina real: a Steam e o `hl2_linux` com 0 variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa com as 9 dele ([segunda rodada](05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)). O `entrypoint.sh` esconde **toda** variável que começa com `Stream__`, então a chave de transmissão é escondida do mesmo jeito; com ela, a medição não foi refeita.
+- **O que a ida das chaves para o site mudou, e o que não mudou:**
+
+| | Antes (até 2026-12-24) | Agora |
+|---|---|---|
+| O que há no `.env` | O *client ID*, o *client secret* e o *refresh token* do canal | A chave de transmissão |
+| O que quem copia o `.env` consegue | Acesso ao canal **sem prazo**, de qualquer lugar | Pedir ao site tokens de acesso de cerca de uma hora, **enquanto a chave valer** |
+| Como cortar | Revogar o acesso na conta Google e refazer o *refresh token* | Gerar outra chave na aba **Chave de transmissão** do servidor, no site: a antiga para de valer |
+| O que o token permite | Gerenciar o canal (escopo `https://www.googleapis.com/auth/youtube`), não só criar lives | **O mesmo.** O token de acesso que o site entrega tem o escopo do *refresh token* |
+
+- **O que sobrou:** a chave de transmissão continua no ambiente do programa, e os tokens de acesso passam pela memória dele, num contêiner com o isolamento afrouxado (item 1), onde também rodam a Steam e o jogo, com o mesmo usuário. Um processo do mesmo usuário pode, em princípio, ler o ambiente de outro (`/proc/<pid>/environ`): tirar a herança fecha o caminho fácil, não todos. Lido do código; nenhuma exploração foi tentada.
+- **A chave de stream** (a do YouTube, que esta wiki chamava de "chave de transmissão" até 2026-12-24): continua indo como argumento do `ffmpeg` do envio, e por isso aparece na lista de processos do contêiner. No **log** ela não aparece mais: o programa a troca por `<hidden>` (0 ocorrências da chave e 42 de `<hidden>` no teste com o destino inalcançável).
 - **A tela remota:** só existe com `VNC_PASSWORD` definida; a senha do VNC tem no máximo 8 caracteres; a conexão não é criptografada (por isso o túnel SSH); a porta só responde em `127.0.0.1`. Enquanto está ligada, quem chega nela **vê a partida em tempo real** e controla a Steam logada.
-- **O que fazer:** remover `VNC_PASSWORD` assim que o login terminar e recriar o contêiner; usar um projeto do Google Cloud e um cliente OAuth só para isto; se houver suspeita, revogar o acesso na conta Google.
+- **O que fazer:** remover `VNC_PASSWORD` assim que o login terminar e recriar o contêiner; usar um projeto do Google Cloud e um cliente OAuth só para isto; se houver suspeita sobre a **máquina**, gerar outra chave de transmissão no site; se a suspeita for sobre o **site** ou sobre o *refresh token*, revogar o acesso na conta Google.
+- **Atenção à transição:** o `.env` da máquina recebeu os três valores do YouTube antes desta mudança. Apagá-los faz parte do que está pendente (item 26); enquanto estiverem lá, vale a coluna "Antes" da tabela.
 - **Na documentação:** nomes de usuário, IPs, senhas e tokens reais nunca aparecem. No lugar deles há `<...>`.
 
 ### 4. O que ainda tira a conta do servidor
@@ -113,7 +126,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | Um **modo de partida sem o plugin na lista** | Ao carregar, o modo descarrega o `l4d2_broadcast_accounts`: somem a native, a imunidade, a volta aos espectadores e o limite de tempo sozinha |
 | O **próprio plugin**, quando a conta fica sozinha (desde a 1.2.0) | De propósito: depois de `l4d2_broadcast_alone_timeout` segundos (600 por padrão, `0` nunca) sem nenhum outro humano no servidor, ele desconecta a conta com `The server has no players`, para o servidor esvaziar e hibernar. Testado num servidor local em 2026-12-24 |
 
-- **A ConVar precisa ficar acima do tempo do programa.** O programa sai sozinho 5 minutos depois de a partida ficar com menos de 6 jogadores. Com `l4d2_broadcast_alone_timeout` abaixo disso, o plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado.
+- **A ConVar precisa ficar acima do tempo do programa.** O programa sai sozinho 5 minutos depois de a partida ficar com menos de 6 jogadores (os padrões de "Segundos antes de a transmissão terminar" e de "Jogadores necessários para transmitir", na aba **Transmissão** do servidor, no site; se o site tiver outro tempo, a conta é com ele). Com `l4d2_broadcast_alone_timeout` abaixo disso, o plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado.
 - **A conta também não fica mais num time.** Desde a 1.2.0, se um comando (`sm_swapto`) ou outro plugin a move, ela volta para os espectadores no frame seguinte. Testado em 2026-12-24 num servidor local; não num servidor de produção nem numa partida real ([Plugin da conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120)).
 
 - **Se acontecer:** o programa nota em até 15 s, espera mais uma conferência e manda `connect` de novo; repete a cada 90 s. Se a conta foi **banida**, ele tenta enquanto a partida durar, e a live mostra o que estiver na tela do jogo.
@@ -122,16 +135,18 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 
 | O quê | O que existe | O que pode surpreender |
 |---|---|---|
-| **A API do YouTube contra o serviço real** | O código e 9 testes unitários das requisições, com respostas inventadas. Desde 2026-12-24, também as credenciais de verdade: o *refresh token* do canal foi obtido e conferido à mão. O programa ainda não fez nenhuma chamada | Qualquer detalhe do contrato: campos, permissões, o início e o fim automáticos da live, o tempo que o YouTube leva para pôr no ar |
+| **A API do YouTube contra o serviço real** | O código e 10 testes unitários das requisições, com respostas inventadas. Desde 2026-12-24, também as credenciais de verdade: o *refresh token* do canal foi obtido e conferido à mão. O programa ainda não fez nenhuma chamada | Qualquer detalhe do contrato: campos, permissões, o início e o fim automáticos da live, o tempo que o YouTube leva para pôr no ar |
+| **O token de acesso pedido ao site, com o Google de verdade** | Testes unitários no programa e no site, com o Google trocado por respostas escritas no teste | O site pode ter os três valores salvos e o Google recusar a troca; só se vê na primeira transmissão |
+| **O contêiner, na máquina, com as configurações no site de verdade** | O programa no Windows leu o plano de um site local com uma chave gerada na tela; e o contêiner da máquina leu o plano de um **site substituto**, com o jogo de verdade e RTMP local: a partida virou transmissão, e desligar a transmissão no plano a encerrou (2026-12-24) | A chave de verdade no `.env` (o substituto não a confere), o site de produção, o token e o YouTube (item 26) |
 | **A mudança de título e descrição no YouTube** | O texto e o momento foram vistos com um site de mentira e um servidor RTMP, onde a mudança é só uma linha no log | O YouTube pode recusar a atualização; a cota gasta numa noite longa |
 | **As partidas lidas do site de verdade** | Testes unitários com JSON escrito à mão; um site de mentira na máquina real | O formato real; mais partidas do que cabem na primeira página (só ela é lida) |
 | **O workflow de deploy** | O runner registrado e online; o script rodado à mão | O gatilho, a regra de branches do ambiente, o login no GHCR: só serão vistos na primeira execução, depois de o workflow chegar à `main`. O deploy não pede aprovação desde 2026-12-24 |
-| **Duas lives ao mesmo tempo** no mesmo canal | Dois serviços no Compose, uma chave por contêiner | Limites do canal; a placa de vídeo desenhando e codificando dois jogos de uma vez |
+| **Duas lives ao mesmo tempo** no mesmo canal | Dois serviços no Compose, uma chave de stream por servidor de jogo | Limites do canal; a placa de vídeo desenhando e codificando dois jogos de uma vez |
 | **Uso por muitas horas** | O teste real durou minutos | Vazamento de memória, disco, o cliente da Steam se atualizando no meio, a sessão da Steam expirando |
 | **Wake on LAN** | Só a ideia de ligar a máquina quando houver jogo | Tudo |
 | **Addons da transmissão** depois do registro como caster | O plugin registra a conta e a reconecta uma vez | Os addons podem não carregar |
 | **`callvote Kick`** contra a conta, isolado | Em 2026-12-24 a votação não começou; o registro não separa o bloqueio do plugin da trava do servidor | Ver o item 4 |
-| **Uma partida real**, com 8 jogadores, do começo ao fim | Os testes reais tiveram um jogador humano e tempos encurtados. Uma troca de mapa (`changelevel`) e uma virada de rodada (`sm_forcestart`) foram vistas em 2026-12-24 | Pausas, a câmera com dois times cheios, 5 minutos de `StopAfter`, uma campanha inteira |
+| **Uma partida real**, com 8 jogadores, do começo ao fim | Os testes reais tiveram um jogador humano e tempos encurtados. Uma troca de mapa (`changelevel`) e uma virada de rodada (`sm_forcestart`) foram vistas em 2026-12-24 | Pausas, a câmera com dois times cheios, os 5 minutos do tempo de terminar, uma campanha inteira |
 | **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até o começo da captura; o envio e o fim da partida, neste nível, são de 2026-12-23 | Ver o item 21 |
 | **`l4d2_broadcast_accounts` 1.2.0 em produção** | Sete testes num servidor local, com a conta real e um segundo cliente, em 2026-12-24 | Uma partida real; a ConVar abaixo dos 5 minutos do programa; qual camada recusa o `jointeam` da própria conta |
 | **A fila sob falha de envio** na máquina real | Testes unitários da fila; o envio foi testado no caminho feliz | Ver o item 9 |
@@ -162,40 +177,48 @@ O que está **preso de propósito**: o VirtualGL (3.1.5, baixado por versão no 
 
 Tudo neste item é leitura do código e do que se aprendeu configurando o canal. Contra o serviço real: **não testado**.
 
-- **Chamadas por partida.** No começo: uma troca do refresh token, uma listagem das chaves, a criação da chave (só na primeira vez), a criação da live e a ligação das duas. No fim: outra troca do token e o encerramento. São **3 ou 4 chamadas** à YouTube Data API no começo e **1** no fim. Desde 2026-12-24 há mais uma a cada mudança de título e descrição, com outra troca do token: no máximo uma a cada 30 s, e só quando o texto muda (o site publicou um resultado, ou a campanha no ar mudou).
+- **Chamadas por partida.** No começo: um pedido de token de acesso ao site (é o site que troca o *refresh token* no Google), uma listagem das chaves de stream, a criação da chave (só na primeira vez), a criação da live e a ligação das duas. No fim: outro pedido de token e o encerramento. São **3 ou 4 chamadas** à YouTube Data API no começo e **1** no fim. Desde 2026-12-24 há mais uma a cada mudança de título e descrição, com outro pedido de token: no máximo uma a cada 30 s, e só quando o texto muda (o site publicou um resultado, ou a campanha no ar mudou).
 - **A cota.** A API tem uma cota diária por projeto, de 10.000 unidades por padrão. Pela tabela oficial de custos, consultada em 2026-12-24, cada método de `liveBroadcasts` e de `liveStreams` usado aqui custa **1 unidade**. Uma partida gasta poucas unidades; a conta está em [RTMP, YouTube e OAuth](02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api). O consumo real **não foi medido**.
 - **Repetição de erro.** Se a criação falha, o programa tenta de novo a cada 15 s **enquanto a partida durar** (ver [E se o YouTube recusa?](01-visao-geral/03-jornada-de-uma-transmissao.md#o-youtube-recusa-criar-a-transmissão)). Um erro permanente (cota esgotada, permissão negada) vira uma chamada falha a cada 15 s por horas. Um título longo demais ou com `<` e `>` era um desses erros permanentes: desde 2026-12-24 o título perde esses caracteres e é cortado em 100.
 - **Resposta que demora.** Uma chamada que estourava o tempo limite derrubava o programa. Corrigido em 2026-12-24: vira uma falha comum, registrada e tentada de novo (risco A, abaixo).
 - **O acesso expira em modo de teste.** Com a tela de consentimento OAuth em modo de teste, o refresh token vale 7 dias. Ela precisa estar "Em produção".
 - **O canal.** A liberação das lives leva até 24 h; a verificação por telefone vale para o canal ativo no navegador; um nome de canal com `|` ou com domínio foi recusado.
 - **Limite do canal.** Até 10 fluxos ativos ao mesmo tempo.
-- **A live nasce pública.** O padrão de `Privacy` é `Public`. Para o primeiro teste real, vale `Stream__Broadcast__YouTube__Privacy=Private` ou `Unlisted`.
+- **A live nasce pública.** O padrão de "Quem pode assistir à transmissão" é **Pública**. Para o primeiro teste real, vale escolher **Privada** ou **Não listada** na aba **Transmissão** do servidor, no site. A escolha vale para a próxima transmissão; a que já está no ar fica como começou.
+- **Cada chamada passa antes pelo site.** O programa não guarda o token de acesso: pede um ao site antes de criar, renomear e encerrar. Com o site fora do ar, nenhuma dessas três coisas acontece (item 8).
 - **Início e fim automáticos.** A live é criada com `enableAutoStart` e `enableAutoStop`. Entre a criação e o primeiro vídeo passa pelo menos 1 minuto (o atraso), e o envio pode ser fechado e reaberto no meio (captura reiniciada). Como o YouTube trata esses dois casos: **não testado**.
 
 ### 8. A detecção depende inteira do site
 
 - **Onde:** [`HubClient`](../src/L4D2MatchStream/Hub/HubClient.cs) e [`MatchDetector`](../src/L4D2MatchStream/Matches/MatchDetector.cs).
-- **Realidade:** o programa só sabe que há partida pelo que o site responde. Uma resposta que falha conta como "sem jogadores".
+- **Realidade:** o programa só sabe que há partida pelo que o site responde. Uma resposta que falha conta como "sem jogadores". Desde 2026-12-24 o site decide mais duas coisas: **como** transmitir (o plano de transmissão: ligada ou não, jogadores, tempos, atraso, título, privacidade) e **se** o programa consegue falar com o YouTube (o token de acesso). São três dependências do mesmo site, e não mais uma.
 
 | Situação | Efeito |
 |---|---|
-| Site fora por menos de `StopAfter` (5 min) | Nenhum |
-| Site fora por mais de `StopAfter`, com a partida rolando | A live é encerrada. Quando o site volta, começa **outra** live |
+| Site fora por menos que o tempo de terminar (5 min por padrão) | Para a detecção, nenhum. Mas, enquanto ele está fora, não há token: uma mudança de título nesse intervalo falha e é tentada de novo |
+| Site fora por mais que o tempo de terminar, com a partida rolando | A captura para e o jogo fecha. Quando o site volta, começa **outra** live |
+| Site fora na hora de **encerrar** a live | O encerramento precisa de um token e falha: o log mostra `The broadcast could not be ended: ...`. A live foi criada para terminar sozinha quando o vídeo para (`enableAutoStop`); se o YouTube faz isso mesmo, **não foi testado** |
+| Site fora na hora de **criar** a live | Sem token, a criação falha e é tentada de novo a cada 15 s, enquanto a partida durar |
 | Site fora só para a leitura das partidas | A live segue com o título e a descrição que tinha |
-| O site informa um atraso | O programa usa esse atraso, dentro de 1 a 15 min. Quem administra o servidor no site decide o atraso da transmissão |
+| Site fora só para a leitura do plano | O programa fica com o **último plano** lido. O que foi mudado no site não chega até ele voltar |
+| O programa inicia (ou reinicia) com o site fora | Não há plano nenhum: **nada começa**, mesmo com uma partida acontecendo. O programa pergunta de novo a cada 10 s |
+| O site recusa a chave de transmissão (`401`) | Igual ao site fora: no início, nada começa; depois, o último plano fica valendo e nenhum token é entregue. O log mostra `The site answered Unauthorized for ...` |
+| A transmissão é desligada no site, com uma partida no ar | A live termina como quando os jogadores saem, depois do tempo de terminar. De propósito |
+| O plano traz o atraso | O programa usa esse atraso, dentro de 1 a 15 min. Quem administra o servidor no site decide o atraso da transmissão, e também o título, a privacidade e quando ela começa e termina |
 | O site informa um endereço que não é `host:porta` | O servidor é tratado como sem endereço: nenhuma transmissão começa (item 19) |
 | O site responde mais de 1 MB | Conta como site fora do ar |
 | Site mostrando dados velhos | O programa acredita neles |
 | Seis humanos no servidor fora de uma partida competitiva | Uma live começa: o programa não confere o modo de jogo |
-| Uma partida com menos de `MinimumPlayers` humanos | Nunca é transmitida |
+| Uma partida com menos humanos que "Jogadores necessários para transmitir" (6 por padrão) | Nunca é transmitida |
 
-- **O que observar:** avisos `The site could not be reached` em sequência; duas lives para a mesma partida.
+- **De onde vem cada linha:** as do plano e do token saíram da leitura do código e dos testes unitários (`NothingStartsWhileTheSiteGivesNoPlan`, `APlanThatCannotBeReadKeepsTheLastOne`, `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir`, `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`). Nenhuma foi provocada com o site e o YouTube de verdade.
+- **O que observar:** avisos `The site could not be reached` ou `The site answered ...` em sequência; duas lives para a mesma partida; uma live que ficou aberta no canal depois de a partida acabar.
 
 ### 9. A fila não tem limite de tamanho
 
 - **Onde:** [`DelayedPublisher`](../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) e a pasta `/var/lib/match-stream/buffer`.
 - **Realidade:** se o envio cai, o programa tenta o mesmo segmento a cada 2 s, para sempre, enquanto a captura continua gravando. (Um segmento que falha por outro motivo, como um arquivo que não pôde ser lido, é deixado de fora desde 2026-12-24; a queda do destino continua sendo tentada sem fim, de propósito, para não perder vídeo.) Em `Live` não há teto nem prazo. Com os valores padrão a fila cresce cerca de **46 MB por minuto**, perto de **2,8 GB por hora**. A pasta fica na camada gravável do contêiner, isto é, no disco onde o Docker guarda os dados.
-- **O prazo só existe no fim:** em `Draining`, a sessão termina depois de `Delay` + 2 min, mesmo com a fila cheia. O que sobrou é apagado no começo da transmissão seguinte.
+- **O prazo só existe no fim:** em `Draining`, a sessão termina depois do atraso + 2 min, mesmo com a fila cheia. O que sobrou é apagado no começo da transmissão seguinte.
 - **Lido do código.** Em 2026-12-24 o destino foi derrubado por pouco tempo na máquina real (o envio reabriu em 2 s, sem perder segmento) e um teste rodou com o destino inalcançável; o crescimento da fila até encher o disco **não** foi provocado.
 - **O que observar:** `The stream stopped taking data and will be opened again` repetido; o espaço em disco da máquina.
 
@@ -221,13 +244,13 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 
 ### 12. O atraso protege do público, não de quem acessa a máquina
 
-- **O que é garantido:** nenhum segmento sai da máquina antes de `Delay` depois de ficar pronto.
+- **O que é garantido:** nenhum segmento sai da máquina antes do atraso depois de ficar pronto.
 - **O que não é:**
   - **A tela remota** mostra o jogo em tempo real (item 3).
   - **A pasta de buffer** tem o último minuto em arquivos que qualquer tocador abre.
   - **O relógio.** A conta `CompletedAt + delay <= now` usa o relógio do contêiner. Um salto do relógio para a frente libera segmentos mais cedo. Lido do código; não observado.
   - **Outros espectadores.** A conta de transmissão é um espectador entre outros. Quem entra no servidor como espectador vê ao vivo, com ou sem este projeto.
-- O atraso que o público sente é **maior** que `Delay`: soma-se o processamento do YouTube, que não foi medido.
+- O atraso que o público sente é **maior** que o atraso configurado no site: soma-se o processamento do YouTube, que não foi medido.
 
 ### 13. A conta logada pode não ser a cadastrada
 
@@ -243,7 +266,7 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 ### 15. Uma falha na ligação com a chave deixa uma live órfã
 
 - **Onde:** [`YouTubeBroadcastService.StartAsync`](../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs).
-- **Realidade:** a live é criada e, em seguida, ligada à chave. Se a criação dá certo e a ligação falha, o erro sobe, o programa tenta tudo de novo em 15 s e cria **outra** live. A primeira fica no canal, sem vídeo.
+- **Realidade:** a live é criada e, em seguida, ligada à chave de stream. Se a criação dá certo e a ligação falha, o erro sobe, o programa tenta tudo de novo em 15 s e cria **outra** live. A primeira fica no canal, sem vídeo.
 - **O que foi corrigido em 2026-12-24:** o caso vizinho, em que a live era criada **e ligada** e depois a captura ou o envio falhavam ao iniciar. Ali, cada tentativa criava outra live; agora a tentativa seguinte reaproveita a que já existe, e uma partida que acaba nesse estado encerra a live em vez de deixá-la aberta.
 - **O que continua aberto:** a falha entre a criação e a ligação, dentro do serviço do YouTube. O diretor não chega a receber a live, então não tem o que reaproveitar.
 - **Lido do código;** nunca observado, porque o programa ainda não chamou a API real.
@@ -319,13 +342,14 @@ As correções de 2026-12-24 trataram do que tinha correção direta (itens 3, 1
 - **A alternativa:** um repositório privado só para o deploy. Não foi implementada.
 - **Detalhes:** [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md#o-risco-um-runner-seu-num-repositório-público).
 
-### 23. O jogo aberto à mão caiu sem os comandos de depois da conexão
+### 23. Com `STREAM_GPU=0`, o jogo de verdade fica lento demais e cai do servidor
 
-- **Onde:** os testes do `l4d2_broadcast_accounts` 1.2.0, em 2026-12-24, com o jogo aberto **à mão** dentro do contêiner, sem o programa.
-- **O que foi observado:** em **3 de 3** execuções em que os comandos que o programa manda depois de conectar (`hidepanel info` e `gameui_hide`) **não** foram enviados, o jogo parou de responder de 65 a 95 s depois de entrar no servidor, e o servidor o derrubou por tempo esgotado (*timed out*). O `game.log` terminava com `malloc(): unaligned tcache chunk detected`. Nas **2** execuções em que os dois comandos foram enviados pela porta do console logo depois de entrar, o jogo ficou (150 s ou mais).
-- **O que isso não é:** uma conclusão. Cinco execuções são pouco, e **a causa não foi investigada**. A mensagem do `malloc` indica memória corrompida dentro do processo do jogo; por que os dois comandos fariam diferença não se sabe.
-- **Por que não apareceu antes:** o programa **sempre** manda esses comandos (`ConnectedCommands`, em [Cliente do jogo](03-codigo/03-cliente-do-jogo.md)), e o teste ponta a ponta feito pelo programa não mostrou a queda.
-- **O que fazer:** em teste manual, mande os dois comandos pelo console logo depois de entrar. Se um dia o jogo cair do servidor pouco mais de um minuto depois de conectar, olhe o fim do `game.log` e confira se os comandos chegaram.
+- **Onde:** o `.env` do contêiner na máquina, e o [`game.sh`](../deploy/docker/game.sh), que só põe o `vglrun` na frente do jogo quando `STREAM_GPU` é `1` (o padrão da imagem).
+- **O que aconteceu, em 2026-12-24:** o `.env` da máquina tinha `STREAM_GPU=0`, sobra da fase de preparação. Com isso o **jogo** era desenhado sem a placa de vídeo: `hl2_linux` a cerca de 245% de processador, lento demais para responder ao próprio console. O jogo parava de responder de 65 a 95 s depois de entrar e o servidor o derrubava por tempo esgotado; com o programa, o log repetia `The game is not on the server. Joining ... again.` a cada 47 s, mais ou menos.
+- **A primeira leitura estava errada.** De manhã, com o jogo aberto à mão, a queda apareceu em 3 de 3 execuções sem os comandos `hidepanel info` e `gameui_hide`, e não apareceu em 2 execuções com eles. Esta página registrou isso como "o jogo cai sem os comandos, causa não investigada". Os comandos não eram a causa: com `STREAM_GPU=1` a mesma execução ficou estável (jogo a cerca de 120% de processador, placa em uso, nenhum aviso em mais de 3 minutos). Por que as duas execuções com os comandos ficaram de pé, e de onde veio a linha `malloc(): unaligned tcache chunk detected` no fim do `game.log`, o registro não explica.
+- **A lição:** cinco execuções pareciam apontar uma causa, e a causa era uma variável de ambiente esquecida. A anotação da manhã já dizia "não é uma conclusão"; a conclusão é esta.
+- **O que fazer (pendente):** no `.env` de verdade, **apagar a linha `STREAM_GPU=0`**. Em modo real ela não pode existir: sem a linha, vale o `1` da imagem. `STREAM_GPU=0` é só para o teste com substitutos, em máquina sem placa ([O que foi testado](05-testes/01-o-que-foi-testado.md)).
+- **Como reconhecer:** `Joining ... again.` repetido com o jogo aberto, o processo `hl2_linux` acima de 200% de processador e a placa parada ([Placa de vídeo no contêiner](02-fundamentos/03-placa-de-video-no-conteiner.md)).
 
 ### 24. O que ficou pendente no Google: a política de privacidade e o app não verificado
 
@@ -333,7 +357,61 @@ As correções de 2026-12-24 trataram do que tinha correção direta (itens 3, 1
 - **A política de privacidade:** o link cadastrado aponta para o [`PRIVACY.md`](../PRIVACY.md) na branch `main`. O arquivo só chega lá no merge; até então o endereço não abre.
 - **O app não verificado:** o console mostra "Seu aplicativo precisa ser verificado" (escopo confidencial e logotipo). Para o canal do próprio dono isso não é necessário: a tela "O Google não verificou este app" aparece uma vez, no consentimento. Um app não verificado serve até 100 contas; aqui é uma.
 - **O acesso dado por engano:** a primeira autorização foi dada com a conta pessoal em vez do canal. O token foi refeito; o acesso da conta pessoal pode ser removido em Apps e serviços de terceiros, na conta Google. Se foi removido, a ficha do projeto não diz.
-- **O arquivo JSON do cliente OAuth:** traz o segredo do cliente e fica fora de qualquer repositório. É mais um lugar onde o segredo mora, além do `.env` (item 3).
+- **O arquivo JSON do cliente OAuth:** traz o segredo do cliente e fica fora de qualquer repositório. É mais um lugar onde o segredo mora, além do site (item 25) e, enquanto a transição não termina, do `.env` da máquina (item 26).
+
+### 25. A chave de transmissão abre o canal, e o site virou o guardião do refresh token
+
+- **Onde:** no programa, [`HubClient`](../src/L4D2MatchStream/Hub/HubClient.cs) e [`YouTubeBroadcastService`](../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs); no site, a aba **Chave de transmissão** de cada servidor de jogo e **Administração > Configurações > Transmissões**. A decisão está em [O projeto](01-visao-geral/01-o-projeto.md#9-as-configurações-e-as-chaves-moram-no-site).
+- **Realidade:** desde 2026-12-24 o *refresh token* do canal não fica mais na máquina que transmite. Ele mora no site, e o programa recebe só tokens de acesso de cerca de uma hora. Isso tira um segredo de longa duração de dentro do contêiner afrouxado (item 1). Não tira o risco: muda de lugar e de forma.
+
+```mermaid
+flowchart LR
+    ENV["Máquina de transmissão<br/>.env: chave de transmissão"] -- "pede o token<br/>(a chave vai junto)" --> SITE["Site<br/>client secret e refresh token<br/>criptografados"]
+    SITE -- "troca o refresh token" --> G["Google"]
+    SITE -- "token de acesso, ~1 h" --> ENV
+    ENV -- "cria, renomeia, encerra" --> YT["YouTube"]
+```
+
+| O segredo | Onde fica | O que quem o tem consegue | Como cortar |
+|---|---|---|---|
+| A **chave de transmissão** | No `.env` da máquina (e no ambiente do programa). No site, só o *hash* | Ler as configurações da transmissão daquele servidor e **pedir tokens de acesso ao canal**, quantas vezes quiser, enquanto a chave valer | **Gerar uma chave de transmissão** de novo na aba do servidor: a antiga para de valer. O programa fica sem plano novo e sem token até o `.env` ter a nova |
+| O **token de acesso** | Na memória do programa, por instantes | Gerenciar o canal por cerca de uma hora | Espera-se vencer; ou revoga-se o acesso na conta Google |
+| O ***refresh token*** e o ***client secret*** | No banco de dados do site, criptografados com a chave de segredos dele | Acesso ao canal sem prazo | Revogar o acesso na conta Google e refazer o token ([Canal do YouTube](04-operacao/03-canal-do-youtube.md)) |
+| A **chave de segredos do site** | Num arquivo fora da pasta de dados do site, e fora do zip de backup | Com um backup do banco, ler os segredos guardados | É assunto da operação do site: guardar uma cópia à parte, e separada dos backups |
+
+- **O que a chave de transmissão não é:** não é a chave do servidor de jogo (a da aba **Chave**, que o `srcds` e os plugins usam). Uma não serve no lugar da outra: há um teste no repositório do site para isso. Uma chave de transmissão só lê o plano do **seu** servidor.
+- **O que ela é, na prática:** uma senha do canal com um intermediário. Quem a copia não leva o *refresh token*, mas consegue tokens com o mesmo escopo enquanto ninguém notar. A diferença para antes é o corte: um clique no site, sem mexer no Google. Lido do código; se o site limita a quantidade de pedidos de token, não foi conferido.
+- **Um canal, vários servidores:** as chaves do YouTube são **do site**, não de um servidor. Toda chave de transmissão, de qualquer servidor de jogo habilitado no site, pede token para o mesmo canal.
+- **O site passou a concentrar:** quem administra o site (ou quem o invade) alcança o canal do YouTube, o que antes exigia a máquina de transmissão. A tela não escreve de volta o *client secret* nem o *refresh token* (um campo vazio mantém o salvo), e os dois são guardados criptografados. O *client ID* não é segredo e é guardado como texto comum.
+- **O que fazer:** tratar `Stream__Hub__Key` como senha (o `.env` com acesso restrito, nunca num repositório, nunca num print); gerar outra chave quando a máquina mudar de mãos ou houver suspeita; guardar a chave de segredos do site como o manual dele manda; manter um cliente OAuth só para isto.
+- **Não testado:** a troca de verdade com o Google; a rotação da chave com o programa rodando (o comportamento esperado vem do código: plano antigo mantido, nenhum token, avisos no log).
+
+### 26. A ida das configurações para o site está implementada, não publicada
+
+- **Onde:** os dois repositórios. No programa, o `.env` de exemplo ([`deploy/server.env.example`](../deploy/server.env.example)) já tem só cinco linhas; no site, as telas e as duas rotas (`GET /api/broadcast/settings` e `POST /api/broadcast/youtube-token`).
+- **Realidade, em 2026-12-24:** o código dos dois lados está escrito e tem testes, mas **não estava no site de produção**. No contêiner da máquina ele rodou uma vez, numa rodada de teste: imagem construída do código de trabalho, jogo de verdade, um site substituto servindo o plano e RTMP local. Ali o plano foi lido, a partida virou transmissão, e desligar a transmissão no plano a encerrou ([O que foi testado](05-testes/01-o-que-foi-testado.md)). Depois a máquina voltou ao modo de espera, com a imagem de antes. Nenhum dos passos abaixo tem registro de ter sido feito.
+
+| # | O que falta | Por que nessa ordem |
+|---|---|---|
+| 1 | Publicar a mudança do site | Sem as rotas novas, o programa novo não recebe o plano e nunca transmite |
+| 2 | No site de produção, digitar o *client ID*, o *client secret* e o *refresh token* em **Administração > Configurações > Transmissões** | Sem eles, o pedido de token responde `409` e nenhuma live é criada |
+| 3 | Na aba **Transmissão** do servidor, conferir os valores e deixar a transmissão **desligada** até a hora do teste | "Transmitir as partidas deste servidor" é o freio que antes era o `MinimumPlayers` alto no `.env` |
+| 4 | Na aba **Chave de transmissão**, gerar a chave e copiá-la na hora | Ela é mostrada uma única vez |
+| 5 | No `.env` da máquina, pôr `Stream__Hub__Key` e **apagar** os três valores do YouTube, as variáveis antigas (o identificador do servidor, as da partida, o atraso e o título) e a linha `STREAM_GPU=0` (item 23) | Os valores antigos não são mais lidos, e os três do YouTube deixados ali são um segredo sem uso (item 3) |
+| 6 | Atualizar a imagem do contêiner e recriá-lo | O contêiner antigo não conhece a chave; o novo não conhece as configurações antigas |
+| 7 | A primeira transmissão de verdade, **Privada** | É o primeiro teste do token e da API do YouTube (item 5) |
+
+- **O risco do meio do caminho:** as duas metades não combinam entre si. Um contêiner novo com o site antigo não transmite; um contêiner antigo com o site novo continua lendo o próprio `.env` e ignora o que for mudado na tela. Enquanto a transição não termina, o que vale na máquina é o que está no `.env` dela.
+- **O passo a passo** está em [Primeira configuração](04-operacao/02-primeira-configuracao.md) e em [Canal do YouTube](04-operacao/03-canal-do-youtube.md).
+
+### 27. O painel de boas-vindas apareceu por cima do jogo numa execução
+
+- **Onde:** `StreamDirector`, na manutenção do estado `Live` ([Diretor da sessão](03-codigo/07-diretor-da-sessao.md)), e os `Stream:Game:ConnectedCommands` (`hidepanel info`, `gameui_hide`, ...).
+- **O que apareceu, em 2026-12-24:** numa execução da rodada de contêiner (a primeira abertura do jogo num contêiner novo), o painel de boas-vindas do servidor (MOTD) estava aberto por cima do jogo cerca de 100 s depois de a transmissão começar. O programa tinha mandado `hidepanel info` ao ir ao ar. Em outra execução o painel nunca apareceu.
+- **O que mudou:** o programa manda os comandos **a cada verificação** (`CheckInterval`) enquanto o jogo está no servidor, e não só na chegada, na volta de um carregamento ou de uma reconexão. O servidor pode abrir o painel depois de o jogo já estar nele; os comandos repetidos o fecham na verificação seguinte.
+- **O que sustenta a correção:** uma execução ruim antes e uma limpa depois (contêiner novo, tela amostrada a cada 5 s por 150 s, sem o painel), mais o teste unitário `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer`.
+- **O limite:** o painel **nunca foi pego abrindo e sendo fechado**. Não houve reprodução. Se ele abre entre duas verificações, fica no ar até a seguinte.
+- **O que observar:** a live com um painel por cima do jogo. É a mesma linha de "A live mostra painel, console ou menu", na tabela do fim desta página.
 
 ---
 
@@ -350,10 +428,10 @@ Em 2026-12-24, **quatro viraram correção**, um foi corrigido pela metade e um 
 | C | Entrar no ar não é atômico | `StreamDirector` | Se a ligação com a chave ou o início da captura falha depois de a transmissão ser criada, cada nova tentativa (a cada 15 s) cria outra transmissão no canal, que fica órfã | ⚠️ **Corrigido pela metade.** Captura ou envio que falham ao iniciar: a tentativa seguinte reaproveita a transmissão, e a partida que acaba nesse estado a encerra (dois testes). A falha **na ligação com a chave**, dentro do serviço do YouTube, continua criando outra transmissão (item 15) | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md#uma-transmissão-por-partida) |
 | D | Jogo aberto mas sem conectar | `StreamDirector` | Com o processo vivo e fora do servidor, o programa só manda `connect` a cada `JoinTimeout`; não reabre o jogo | **Aberto.** O que mudou por perto: um jogo que está só **carregando** um mapa deixou de receber `connect` | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) |
 | E | Parar o contêiner pode não encerrar a transmissão | `StreamDirector`, Compose | O desligamento limpo pode levar cerca de 30 s e o Docker mata o contêiner em 10 s por padrão; o Compose não definia `stop_grace_period` | ✅ **Corrigido.** `stop_grace_period: 45s` no Compose. Medido com destino RTMP: 3,7 s, código de saída 0. Com o YouTube: não medido | [Imagem e scripts](03-codigo/08-imagem-e-scripts.md#o-prazo-da-parada) |
-| F | Configuração não é validada | `Program.cs`, classes de `Settings` | Endereço do site vazio só dá erro quando a partida começa; uma chave com o nome errado é ignorada; `Kind` `Rtmp` sem `RtmpUrl` vira tentativa sem fim | **Aberto.** Dois valores passaram a ser ajustados em vez de aceitos como vêm: o atraso (sempre entre 1 e 15 min) e o título (sem `<` e `>`, até 100 caracteres) | [Inicialização](03-codigo/01-inicializacao-e-configuracao.md) |
-| G | Busca da chave de transmissão | `YouTubeBroadcastService` | Só a primeira página (50 chaves) é lida | **Aberto** | [Transmissões](03-codigo/06-transmissoes-youtube-e-rtmp.md) |
+| F | Configuração não é validada | `Program.cs`, classes de `Settings` | Endereço do site vazio só dá erro quando a partida começa; uma chave com o nome errado é ignorada; `Kind` `Rtmp` sem `RtmpUrl` vira tentativa sem fim | **Aberto.** Dois valores passaram a ser ajustados em vez de aceitos como vêm: o atraso (sempre entre 1 e 15 min) e o título (sem `<` e `>`, até 100 caracteres). Os jogadores, os tempos, o atraso e o molde do título saíram da configuração do programa: quem os valida agora é a tela do site, que recusa um valor fora da faixa | [Inicialização](03-codigo/01-inicializacao-e-configuracao.md) |
+| G | Busca da chave de stream | `YouTubeBroadcastService` | Só a primeira página (50 chaves) é lida | **Aberto** | [Transmissões](03-codigo/06-transmissoes-youtube-e-rtmp.md) |
 | H | Escrita no publicador sem tempo limite | `DelayedPublisher` | Uma conexão RTMP que trava sem fechar não é percebida | **Aberto** | [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) |
-| I | Chave de transmissão e token à vista dentro do contêiner | `DelayedPublisher`, `entrypoint.sh` | A chave vai como argumento do `ffmpeg` (aparece na lista de processos do contêiner), e a Steam e o jogo herdavam as variáveis de ambiente do contêiner, entre elas o *refresh token* | ⚠️ **Corrigido em parte.** A Steam e o jogo não recebem mais as variáveis `Stream__*` nem o `VNC_PASSWORD` (medido: 0 variáveis), e a chave não aparece mais no log (medido: 0 ocorrências). A chave **continua** como argumento do `ffmpeg`, visível na lista de processos do contêiner | [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md), [Imagem e scripts](03-codigo/08-imagem-e-scripts.md) |
+| I | Chave de stream e token à vista dentro do contêiner | `DelayedPublisher`, `entrypoint.sh` | A chave vai como argumento do `ffmpeg` (aparece na lista de processos do contêiner), e a Steam e o jogo herdavam as variáveis de ambiente do contêiner, entre elas o *refresh token* | ⚠️ **Corrigido em parte.** A Steam e o jogo não recebem mais as variáveis `Stream__*` nem o `VNC_PASSWORD` (medido: 0 variáveis), e a chave não aparece mais no log (medido: 0 ocorrências). A chave **continua** como argumento do `ffmpeg`, visível na lista de processos do contêiner. O *refresh token* saiu do contêiner de vez em 2026-12-24 (item 25); no lugar dele, o ambiente do programa tem a chave de transmissão | [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md), [Imagem e scripts](03-codigo/08-imagem-e-scripts.md) |
 | J | Os comandos pós-conexão saem um passo depois da captura | `StreamDirector` | Os primeiros segundos gravados podiam ir ao ar com o painel de boas-vindas do servidor na frente | ✅ **Corrigido.** Os comandos são enviados antes de a transmissão ser criada e de a captura começar, e de novo a cada mapa carregado. Na segunda rodada, o primeiro quadro capturado já era do jogo | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) |
 
 Em resumo: **corrigidos** A, B, E e J; **pela metade ou em parte** C e I; **abertos** D, F, G e H.
@@ -372,37 +450,39 @@ Dois riscos que não estavam nesta lista também foram corrigidos em 2026-12-24,
 
 | Garante | Não garante | Quem cobre a lacuna |
 |---|---|---|
-| Nenhum segmento é enviado antes de `Delay` depois de ficar pronto (regra testada; 63 s medidos) | Que ninguém veja a partida ao vivo por outro caminho: tela remota, pasta de buffer, espectador no servidor | Quem opera: desligar a tela remota; restringir o acesso à máquina |
+| Nenhum segmento é enviado antes do atraso depois de ficar pronto (regra testada; 63 s medidos) | Que ninguém veja a partida ao vivo por outro caminho: tela remota, pasta de buffer, espectador no servidor | Quem opera: desligar a tela remota; restringir o acesso à máquina |
 | A live continua até o último segmento capturado sair (visto no teste) | Que o último minuto saia se o contêiner for parado ou o envio emperrar além do prazo | Quem opera: não parar o contêiner durante uma partida. O deploy por pipeline espera sozinho |
 | A live só começa com o mapa carregado (testes unitários; visto na máquina real) | Que uma tela de carregamento nunca apareça: numa troca de mapa durante a transmissão ela aparece | — |
-| O atraso fica entre 1 e 15 minutos, venha do site ou da configuração (testes unitários; 90 s vistos na máquina real) | Que quem administra o servidor no site escolha um atraso sensato dentro desses limites | Quem administra o site |
+| O atraso fica entre 1 e 15 minutos: o site só aceita de 60 a 900 s, e o programa confere de novo (testes unitários; 90 s vistos na máquina real, quando o atraso ainda vinha pela API pública) | Que quem administra o servidor no site escolha um atraso sensato dentro desses limites | Quem administra o site |
 | O título e a descrição não contam um resultado antes de o vídeo mostrá-lo (testes unitários; visto com um site de mentira) | Que o placar esteja em dia; **que o YouTube aceite a mudança** | O primeiro teste real |
 | A conta não é expulsa por `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` nem pelo `sm_kickspecs` (testado em servidor local) | Proteção contra root, contra o console do servidor e contra a votação nativa num servidor que a deixe ligada | Os donos do servidor: quem tem root sabe o que a conta é; manter `sv_vote_issue_kick_allowed 0` |
 | A conta não entra na fila, não conta como "esperando vaga", não é movida pelos plugins ajustados | Que um plugin novo ou atualizado a ignore também | Quem mantém os servidores: rever cada plugin novo que conta, move ou expulsa jogadores |
 | O jogo é reaberto ou reconectado sozinho se cair; a captura é reiniciada se travar (testes unitários) | Que isso funcione igual na máquina real: só o caminho feliz foi visto lá | Um teste longo, ainda por fazer |
-| Uma partida é detectada com histerese: nem falsos começos, nem cortes por oscilação (testes unitários) | Que seja uma partida competitiva; que o site esteja no ar | O site; a escolha de `MinimumPlayers` |
+| Uma partida é detectada com histerese: nem falsos começos, nem cortes por oscilação (testes unitários) | Que seja uma partida competitiva; que o site esteja no ar | O site; a escolha de "Jogadores necessários para transmitir" |
 | A imagem não leva o jogo, conta, senha nem token | Que os segredos estejam protegidos **dentro** do contêiner em execução | Quem opera: `.env` com acesso restrito; credenciais só para este uso |
-| A Steam e o jogo não recebem os segredos no ambiente, e a chave de transmissão não vai para o log (medido na máquina real) | Que nenhum processo do contêiner consiga chegar a eles por outro caminho; a chave continua na lista de processos | Idem |
+| O *refresh token* e o *client secret* do canal não ficam na máquina que transmite (desenho; testes do site) | Que quem tem a chave de transmissão não consiga um token de acesso ao canal (item 25) | Quem opera: `.env` restrito; gerar outra chave na suspeita |
+| A Steam e o jogo não recebem os segredos no ambiente, e a chave de stream não vai para o log (medido na máquina real) | Que nenhum processo do contêiner consiga chegar a eles por outro caminho; a chave continua na lista de processos | Idem |
 | O endereço que vai para o jogo é sempre um `host:porta` (testes unitários) | Que seja o endereço **certo**: o site decide para onde a conta vai | Quem administra o site |
 | O `.smx` versionado é o resultado do fonte (pipeline) | Que o servidor de jogo esteja com esse `.smx`, e com os plugins na lista do modo de partida | Quem instala no servidor |
-| A criação e o encerramento da live seguem o que a API documenta (testes unitários das requisições) | **Que funcione contra o YouTube real** | O primeiro teste real, com `Privacy=Private` |
+| A criação e o encerramento da live seguem o que a API documenta (testes unitários das requisições) | **Que funcione contra o YouTube real** | O primeiro teste real, com a transmissão **Privada** no site |
 | A tela remota só liga com senha e só responde em `127.0.0.1` | Sigilo do tráfego do VNC; uma senha forte (máximo de 8 caracteres) | O túnel SSH; desligar depois do uso |
 
 ## O que observar em produção
 
 | Sinal | Onde ver | O que provavelmente é |
 |---|---|---|
-| Nenhuma linha `A match started on...` com o servidor cheio | `docker compose logs servidor-1` | O site não responde, `ServerPublicId` errado, ou `MinimumPlayers` acima do que há no servidor (o valor `99` da fase de preparação ficou no `.env`?) |
+| Nenhuma linha `A match started on...` com o servidor cheio | `docker compose logs servidor-1` | O site não responde; a chave de transmissão é recusada (`The site answered Unauthorized for ...api/broadcast/settings`); a transmissão está **desligada** na aba **Transmissão** do servidor (ela nasce desligada, e é o freio da fase de preparação); ou "Jogadores necessários para transmitir" está acima do que há no servidor |
 | `The game did not join the server in time...` a cada 3 min | Log do programa | O jogo não abre ou não conecta: Steam deslogada, runtime ausente, versão do jogo, servidor cheio ou com senha. Ver o `game.log` |
 | `The game is not on the server. Joining ... again.` repetido | Log do programa | A conta está sendo tirada do servidor (item 4) ou o jogo está caindo |
 | `The capture was started.` várias vezes na mesma partida | Log do programa | A captura trava e é reiniciada; cada vez é um corte na live |
 | `The stream stopped taking data...` repetido | Log do programa | O envio não chega ao destino: rede, chave errada, live encerrada do outro lado. A fila está crescendo (item 9) |
-| `The broadcast step failed and will be tried again.` | Log do programa, com a exceção | Em geral o YouTube recusando (item 7); a mensagem traz o código e a resposta |
+| `The broadcast step failed and will be tried again.` | Log do programa, com a exceção | Em geral o YouTube recusando (item 7); a mensagem traz o código e a resposta. Com `The site gave no access to YouTube.`, foi o **site** que não entregou o token: a linha anterior do log (`The site answered ...`) diz se foi `Unauthorized` (a chave), `Conflict` (faltam as chaves do YouTube no site) ou `BadGateway` (o Google recusou) |
 | Processador alto e placa de vídeo parada durante uma partida | `nvidia-smi` e `top` na máquina | O jogo está desenhando por software: `STREAM_GPU`, VirtualGL ou as bibliotecas de 32 bits do driver |
 | Disco enchendo | `df -h` na máquina | A fila (item 9) ou logs |
 | A live no ar, mas parada num jogador ou em câmera livre | O canal | O plugin da câmera não reconhece a conta: conta errada (item 13), plugin fora da lista do modo, ou conta não cadastrada no site |
-| A live mostra painel, console ou menu | O canal | Os comandos de conexão não foram aceitos (`The console of the game did not take the commands`) ou o jogo saiu do servidor |
-| Duas lives para a mesma partida | O canal | O site ficou fora mais de `StopAfter` (item 8), o contêiner reiniciou (item 14) ou a ligação com a chave falhou (item 15) |
+| A live mostra painel, console ou menu | O canal | Os comandos de conexão não foram aceitos (`The console of the game did not take the commands`), o jogo saiu do servidor, ou o servidor abriu o painel depois da chegada (item 27; os comandos repetidos devem fechá-lo na verificação seguinte) |
+| `The game is not on the server. Joining ... again.` a cada 47 s, mais ou menos, com o jogo aberto | Log do programa; `hl2_linux` acima de 200% de processador | `STREAM_GPU=0` no `.env`: o jogo está sendo desenhado sem a placa (item 23) |
+| Duas lives para a mesma partida | O canal | O site ficou fora mais que o tempo de terminar (item 8), o contêiner reiniciou (item 14) ou a ligação com a chave falhou (item 15) |
 | O título da live sem placar, ou com o placar atrasado | O canal; `The title of the broadcast became ...` no log | Normal até o site publicar um mapa e o atraso passar (item 20). Se nunca muda: `The site answered ... for api/v1/matches...` ou `The title and the description of the broadcast could not be changed` |
 | `A part of what was captured could not be sent and was left out.` | Log do programa, com a exceção | Um segmento não pôde ser lido ou enviado por um erro que não é de rede. Uma vez, são 2 s a menos na live; repetido, é disco ou `ffmpeg` |
 | Ouve-se a voz dos jogadores na live | O canal | O chat de voz chega ao espectador e é capturado (item 16) |
@@ -415,18 +495,19 @@ O passo a passo para cada um está no [Runbook](04-operacao/04-runbook.md).
 >
 > ```bash
 > dotnet test --filter "Name=AMatchEndsWhenTheSiteStopsAnsweringForTooLong"       # item 8
+> dotnet test --filter "Name=NothingStartsWhileTheSiteGivesNoPlan"                # item 8: sem plano, nada começa
 > dotnet test --filter "Name=ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace" # item 9: o prazo só existe no fim
 > dotnet test --filter "Name=StoppingClosesTheGameTheCaptureAndTheBroadcast"      # item 11
 > ```
 >
-> Cada um deve terminar com `Passed: 1`. Abra o teste em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests) e leia o que ele afirma: é a especificação do comportamento.
+> Cada um deve terminar com `Passed: 1`. (O segundo não foi rodado para esta página.) Abra o teste em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests) e leia o que ele afirma: é a especificação do comportamento.
 
 ## ✅ Autoavaliação
 
 1. Por que as três opções de `security_opt` existem, e o que continua protegendo a máquina?
    <details><summary>Resposta</summary>Porque a Steam nova precisa criar <i>user namespaces</i>, e o Ubuntu 24.04 mais o perfil padrão do Docker bloqueiam isso. Continuam valendo: o contêiner não é <code>privileged</code>, não tem capacidades extras, roda como o usuário <code>stream</code> e só publica uma porta, em <code>127.0.0.1</code>.</details>
-2. Quem, além do programa, tem o refresh token do YouTube no ambiente?
-   <details><summary>Resposta</summary>Desde 2026-12-24, nenhum outro processo o recebe: a Steam e o jogo são iniciados sem as variáveis <code>Stream__*</code> (medido: 0 em cada um). Antes, os dois herdavam o ambiente inteiro. Fora do contêiner, quem está no grupo <code>docker</code> continua vendo as variáveis pelo <code>docker inspect</code>, e quem lê o <code>.env</code> as lê direto.</details>
+2. Quem tem o refresh token do YouTube no ambiente? E a chave de transmissão?
+   <details><summary>Resposta</summary>O refresh token, ninguém na máquina: desde 2026-12-24 ele mora só no site, criptografado. A chave de transmissão está no ambiente do programa, e só dele: a Steam e o jogo são iniciados sem as variáveis <code>Stream__*</code> (medido com as variáveis de então: 0 em cada um). Fora do contêiner, quem está no grupo <code>docker</code> continua vendo as variáveis pelo <code>docker inspect</code>, e quem lê o <code>.env</code> as lê direto.</details>
 3. Um admin com imunidade 50 tenta <code>sm_kick</code> na conta. E um admin root?
    <details><summary>Resposta</summary>O primeiro recebe "You cannot target this player" (testado). O root consegue: por desenho do SourceMod, root não é barrado por imunidade. O console do servidor também consegue.</details>
 4. O envio para o YouTube cai por uma hora no meio de uma partida. O que acontece com o disco?
@@ -434,12 +515,16 @@ O passo a passo para cada um está no [Runbook](04-operacao/04-runbook.md).
 5. Cite três coisas que podem aparecer na live e não são o jogo em andamento.
    <details><summary>Resposta</summary>Telas de carregamento numa troca de mapa e o menu durante uma reconexão; a tela vazia, uma janela da Steam ou uma caixa de erro se o jogo fechar; e, no som, o chat de voz dos times. O painel de boas-vindas e o console nos primeiros segundos saíram da lista em 2026-12-24: os comandos vão antes de a captura começar.</details>
 6. O que significa, nesta wiki, dizer que a integração com o YouTube "tem testes" mas "não foi testada"?
-   <details><summary>Resposta</summary>Há 9 testes unitários que conferem as requisições que o programa monta, contra respostas inventadas. Nenhuma chamada foi feita ao serviço real. O contrato pode diferir em algum detalhe, e o comportamento do início e do fim automáticos nunca foi visto.</details>
+   <details><summary>Resposta</summary>Há 10 testes unitários que conferem as requisições que o programa monta, contra respostas inventadas. Nenhuma chamada foi feita ao serviço real. O contrato pode diferir em algum detalhe, e o comportamento do início e do fim automáticos nunca foi visto.</details>
 7. A live está no ar, mas a câmera não troca de jogador. Qual é a primeira hipótese?
    <details><summary>Resposta</summary>O plugin da câmera não reconhece a conta: a conta logada no volume não é a cadastrada no site para aquele servidor, o <code>l4d2_broadcast_accounts</code> não está na lista de plugins do modo de partida, ou o campo "Conta de transmissão" está vazio.</details>
 8. Dos dez riscos de A a J, quais continuam abertos?
-   <details><summary>Resposta</summary>D (jogo aberto e sem conectar não é reaberto), F (a configuração não é validada), G (só a primeira página de chaves é lida) e H (escrita no envio sem tempo limite). C ficou pela metade: a falha na ligação com a chave ainda cria outra transmissão. I ficou em parte: a chave ainda aparece na lista de processos do contêiner.</details>
+   <details><summary>Resposta</summary>D (jogo aberto e sem conectar não é reaberto), F (a configuração não é validada), G (só a primeira página de chaves de stream é lida) e H (escrita no envio sem tempo limite). C ficou pela metade: a falha na ligação com a chave ainda cria outra transmissão. I ficou em parte: a chave ainda aparece na lista de processos do contêiner.</details>
 9. Por que um runner próprio num repositório público é um risco, e qual é a proteção que não pode falhar?
    <details><summary>Resposta</summary>Porque ele executa na sua máquina o que um workflow mandar, e um pull request de qualquer pessoa pode trazer um workflow. A regra de aprovação para colaboradores externos garante que nada roda sem um clique seu; a proteção que não pode falhar é ler o pull request antes desse clique.</details>
+10. Alguém copiou o `.env` da máquina de transmissão. O que essa pessoa consegue, e como você corta?
+   <details><summary>Resposta</summary>Com a chave de transmissão, ela consegue ler as configurações da transmissão daquele servidor e pedir ao site tokens de acesso ao canal, de cerca de uma hora cada, enquanto a chave valer. Ela não leva o refresh token. O corte é gerar outra chave na aba <b>Chave de transmissão</b> do servidor, no site, e pôr a nova no <code>.env</code>. Se o <code>.env</code> ainda tinha os três valores antigos do YouTube, é preciso também revogar o acesso na conta Google.</details>
+11. O programa reinicia no meio de uma partida, e o site está fora do ar. O que acontece?
+   <details><summary>Resposta</summary>Nada começa: sem nunca ter lido um plano de transmissão, o programa não sabe nem qual servidor perguntar. Ele pede o plano de novo a cada 10 s; quando o site volta, vale a regra normal, e a partida que ainda estiver acontecendo ganha uma transmissão nova. (Lido do código e dos testes unitários.)</details>
 
 📚 [Docker: opções de segurança do `docker run`](https://docs.docker.com/engine/containers/run/#security-configuration) · [Docker: perfil seccomp padrão](https://docs.docker.com/engine/security/seccomp/) · [Ubuntu 24.04: restrição de user namespaces sem privilégio](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces) · [SourceMod: imunidade de admins](https://wiki.alliedmods.net/Adding_Admins_(SourceMod)#Immunity) · [YouTube Data API: cotas](https://developers.google.com/youtube/v3/getting-started#quota)

@@ -13,7 +13,7 @@ O trabalho ficou dividido em **quatro peças**, guardadas em **três repositóri
 | # | Peça | Repositório | O que é | Linguagem |
 |---|---|---|---|---|
 | 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, o plugin `l4d2_stream_camera` e as pipelines | C# (.NET 11), shell, SourcePawn |
-| 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda a "Conta de transmissão" e o **atraso da transmissão** de cada servidor de jogo e responde às APIs que o projeto usa: o estado ao vivo do servidor (com o atraso), as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
+| 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda, para cada servidor de jogo, a "Conta de transmissão" e **como ele é transmitido** (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso); guarda as **chaves do canal do YouTube**; e responde às APIs que o projeto usa: o plano de transmissão e o acesso ao YouTube (para o programa, com a chave de transmissão), o estado ao vivo do servidor, as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
 | 3 | **Plugins do site** | `l4d2-playstats-hub`, pasta `plugins/` | `l4d2_broadcast_accounts` (novo), `l4d2_shared_queue` 1.2.0 e `l4d2_server_redirect` 1.3.0 | SourcePawn |
 | 4 | **Configuração dos servidores** (ZoneMod) | `l4d2-zone-server` | Carrega os plugins nas listas dos modos de partida; `l4d2_afk_to_spec` 1.2.0 e os ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` | SourcePawn, arquivos `.cfg` |
 
@@ -24,7 +24,7 @@ O que cada uma faz pela transmissão:
 | Programa | Decide quando transmitir, abre o jogo, captura, atrasa, envia, cria e encerra a live | Não há transmissão |
 | Imagem / contêiner | Dá ao programa uma tela, um som, a placa de vídeo, a Steam e o `ffmpeg` | O programa não tem onde abrir o jogo |
 | `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado | A conta entra no servidor e fica parada onde o jogo a puser |
-| Site | Diz ao programa quem está no servidor; diz aos plugins qual é a conta | O programa nunca sabe que há partida; os plugins não reconhecem a conta |
+| Site | Diz ao programa como transmitir (o plano de transmissão), quem está no servidor e lhe entrega o acesso ao YouTube; diz aos plugins qual é a conta | O programa não começa nada: sem plano não há partida, e sem o token não há live. Os plugins não reconhecem a conta |
 | `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade; desde a 1.2.0, a devolve aos espectadores e a desconecta quando fica sozinha no servidor | A câmera não age e a conta é tratada como um espectador comum |
 | Plugins que ignoram a conta | Fila, redirecionamento, AFK, verificações e troca de times pulam a conta | A conta entra em fila, parece "alguém esperando vaga", pode ser movida ou expulsa |
 
@@ -53,12 +53,14 @@ flowchart TB
         SRCDS --- PL
     end
 
-    SITE["Site (L4D2 PlayStats Hub)<br/>campo Conta de transmissão<br/>+ duas APIs"]
+    SITE["Site (L4D2 PlayStats Hub)<br/>configurações da transmissão,<br/>chaves do YouTube, conta de transmissão<br/>+ as APIs"]
+    GOOG["Google (OAuth)"]
     YT["YouTube<br/>API + ingestão de vídeo"]
     PUB["Público"]
     ADM["Pessoa (só na 1ª configuração)<br/>navegador + túnel SSH"]
 
-    W1 -- "HTTPS: estado ao vivo" --> SITE
+    W1 -- "HTTPS: plano de transmissão,<br/>estado ao vivo, token de acesso" --> SITE
+    SITE -- "HTTPS: troca o refresh token" --> GOOG
     W1 -- "protocolo do jogo (UDP)" --> SRCDS
     PL -- "HTTPS: contas de transmissão" --> SITE
     SRCDS -- "HTTPS: quem está jogando" --> SITE
@@ -75,7 +77,7 @@ Cinco lugares, e o que vive em cada um:
 | **Máquina de transmissão** | O sistema operacional, o driver da placa, o Docker. Do projeto, só o *runner* do deploy roda direto nela ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)); todo o resto roda em contêiner | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 | **Contêiner** (um por servidor de jogo) | Tela virtual, som, Steam, o jogo, o programa e os dois `ffmpeg` | [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | **Servidor de jogo** | O servidor dedicado do L4D2 (`srcds`) com SourceMod e os plugins | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md), [Conta de transmissão](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
-| **Site** | Os campos "Conta de transmissão" e atraso da transmissão de cada servidor, as estatísticas das partidas e as APIs | [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
+| **Site** | A conta de transmissão e as configurações da transmissão de cada servidor, as chaves do canal do YouTube (criptografadas), as estatísticas das partidas e as APIs | [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
 | **YouTube** | A live e o vídeo que o público vê | [Canal do YouTube](../04-operacao/03-canal-do-youtube.md) |
 
 > 💡 **Analogia.** Pense numa emissora que cobre jogos em vários estádios. O **site** é a central de escalas ("tem jogo no estádio 1"). O **contêiner** é a unidade móvel estacionada, com câmera, mesa de corte e antena. A **conta de transmissão** é o cinegrafista que entra no estádio. Os **plugins** são a organização do estádio, que dá um crachá ao cinegrafista e avisa os seguranças para não o tirarem de lá. **Onde a analogia deixa de valer:** o cinegrafista não decide para onde aponta a câmera. Quem decide é o estádio (o plugin, no servidor de jogo); a unidade móvel só grava o que aparece.
@@ -188,7 +190,8 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 
 | # | De | Para | Protocolo | O que trafega | No código |
 |---|---|---|---|---|---|
-| 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s | Estado ao vivo: servidor, sobreviventes, infectados, espectadores e, quando definido no site, o atraso da transmissão | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) |
+| 0 | Programa | Site | HTTP(S), `GET /api/broadcast/settings`, com a **chave de transmissão** no cabeçalho `Authorization`. Ao iniciar e a cada 1 min (`SettingsInterval`); a cada 10 s enquanto o site não respondeu nenhuma vez | O **plano de transmissão**: o identificador público do servidor, ligada ou desligada, título, privacidade, jogadores, segundos para começar e para terminar, atraso | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`PlanAsync`) |
+| 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s, sem chave (é a API pública). O `publicId` é o que veio no plano | Estado ao vivo: servidor, sobreviventes, infectados, espectadores. Desde 2026-12-24 **não traz mais o atraso** | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`LiveAsync`) |
 | 1b | Programa | Site | HTTP(S), `GET /api/v1/matches?server={publicId}` a cada 1 min durante a transmissão, e `GET /api/v1/matches/{id}` quando um mapa termina | As partidas do servidor: campanha, placar, times, jogadores e prêmios | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs), [`BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) |
 | 2 | Programa | Jogo | **TCP local**, porta 27999, texto puro (a porta de console, `-netconport`) | `status` e `getpos`, os comandos de limpeza da tela, `connect`, `quit` | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
 | 3 | Jogo | Servidor de jogo | O protocolo de rede do jogo, sobre **UDP**, no endereço que o site informou | A partida: posições, eventos, chat, som | (é o próprio jogo) |
@@ -199,14 +202,18 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 | 8 | `ffmpeg` nº 1 | Disco | Arquivos MPEG-TS | Um `.ts` a cada 2 s | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) |
 | 9 | Programa | `ffmpeg` nº 2 | *Pipe* na entrada padrão (stdin) | Os bytes de cada segmento vencido | [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | 10 | `ffmpeg` nº 2 | YouTube (ou outro servidor RTMP) | **RTMP** (ou RTMPS, com criptografia), sobre TCP | O vídeo, em formato FLV | idem |
-| 11 | Programa | Google | HTTPS (OAuth e YouTube Data API v3) | Troca do refresh token, criação da chave e da live, ligação, mudança de título e descrição, encerramento | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) |
+| 11a | Programa | Site | HTTP(S), `POST /api/broadcast/youtube-token`, com a chave de transmissão. Antes de criar, de renomear e de encerrar cada live | Um **token de acesso** ao canal, que dura cerca de uma hora. `401` se a chave não vale, `409` se o site não tem as chaves do YouTube, `502` se o Google recusou | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`YouTubeTokenAsync`) |
+| 11b | Site | Google | HTTPS (`oauth2.googleapis.com`) | A troca do *refresh token* pelo token de acesso. O *refresh token* e o *client secret* **não saem do site** | `YouTubeTokenClient.cs` (repositório do site) |
+| 11c | Programa | YouTube | HTTPS (YouTube Data API v3), com o token de acesso | Procura ou criação da chave de stream, criação da live, ligação, mudança de título e descrição, encerramento | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) |
 | 12 | `l4d2_broadcast_accounts` | Site | HTTPS, `GET /api/broadcast-accounts`, com o token do servidor de jogo | `{"accounts":[...]}`: os SteamID64 das contas de transmissão daquele servidor | `l4d2_broadcast_accounts.sp` (repositório do site) |
 | 13 | `l4d2_stream_camera` e os outros plugins | `l4d2_broadcast_accounts` | Chamada de **native** (função entre plugins, dentro do mesmo servidor) | `L4D2Broadcast_IsBroadcastAccount(client)` → verdadeiro ou falso | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
 | 14 | Pessoa | Tela remota | Navegador → túnel SSH → porta 6081 da máquina → 6080 do contêiner | A tela do contêiner, para o login na Steam | `entrypoint.sh`, [`docker-compose.yml`](../../deploy/docker-compose.yml) |
 
 Três observações sobre essa tabela:
 
-**O programa nunca fala com o servidor de jogo.** Ele sabe da partida pelo site (linha 1) e "entra" no servidor só por intermédio do jogo (linhas 2 e 3). Também nunca fala com os plugins.
+**O programa nunca fala com o servidor de jogo.** Ele sabe da partida pelo site (linhas 0 e 1) e "entra" no servidor só por intermédio do jogo (linhas 2 e 3). Também nunca fala com os plugins.
+
+**O programa nunca fala com o Google para pedir acesso.** Até 2026-12-24 ele trocava o *refresh token* direto no Google. Agora pede um token de acesso ao site (linha 11a), e é o site que fala com o Google (linha 11b). Só as chamadas à API do YouTube, já com o token, saem da máquina (linha 11c).
 
 **Os plugins nunca falam com o programa.** A câmera é decidida inteira no servidor de jogo. O programa nem sabe quem está sendo mostrado: ele grava a tela, seja o que for.
 
@@ -227,6 +234,10 @@ sequenceDiagram
     G->>S: quem está jogando (periodicamente)
     G->>S: GET /api/broadcast-accounts
     S-->>G: lista com o SteamID64 da conta
+    loop ao iniciar e a cada 1 min
+        P->>S: GET /api/broadcast/settings (chave de transmissão)
+        S-->>P: plano de transmissão
+    end
     loop a cada 10 s
         P->>S: GET /api/v1/servers/{publicId}
         S-->>P: servidor, sobreviventes, infectados
@@ -236,7 +247,10 @@ sequenceDiagram
     G->>J: espectador + jogador a observar
     P->>J: status + getpos (TCP 27999)
     J-->>P: hostname e uma posição real (o mapa carregou)
-    P->>Y: cria a live, com título e descrição (HTTPS)
+    P->>S: POST /api/broadcast/youtube-token (chave de transmissão)
+    Note over S: o site troca o refresh token no Google
+    S-->>P: token de acesso (cerca de 1 hora)
+    P->>Y: cria a live, com título e descrição (HTTPS, com o token)
     Y-->>P: endereço de envio
     Note over P: captura, fila de 1 min
     P->>Y: vídeo atrasado (RTMP)
@@ -248,6 +262,8 @@ sequenceDiagram
     P->>J: quit
     P->>Y: encerra a live (HTTPS)
 ```
+
+O pedido do token (`POST /api/broadcast/youtube-token`) aparece uma vez no desenho, mas se repete: o programa pede um token novo ao site **antes de cada** criação, mudança de título e encerramento.
 
 ## Dentro do programa
 
@@ -286,10 +302,13 @@ flowchart TB
     DP --> SQ
     BS -. "Kind = YouTube" .-> YB
     BS -. "Kind = Rtmp" .-> RB
+    YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 40 dos 90 testes são dele.
-- **O `BroadcastJournal` é a única peça que usa outras duas.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 48 dos 114 testes são dele.
+- **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
+- **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão.
+- **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 - **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **não foi testada contra o serviço real**.
 - **O relógio é injetado** (`TimeProvider`). Nenhuma classe chama `DateTime.Now`; nos testes, o tempo avança por comando.
 
@@ -302,7 +321,12 @@ flowchart LR
     A["Padrões no código<br/>Settings/*.cs"] --> B["/etc/match-stream/appsettings.json<br/>(da imagem: jogo e captura)"]
     B --> C["Variáveis de ambiente<br/>Stream__... (o .env do servidor)"]
     C --> D["StreamSettings<br/>em memória"]
+    E["Site: aba Transmissão<br/>do servidor de jogo"] -- "GET api/broadcast/settings<br/>a cada 1 min" --> F["BroadcastPlan<br/>em memória"]
 ```
+
+São **dois caminhos**, desde 2026-12-24. O de cima é a configuração **do programa** (como abrir o jogo, como capturar, onde está o site, qual chave usar): é lida uma vez, ao iniciar. O de baixo é a configuração **da transmissão** (ligada ou desligada, jogadores, tempos, atraso, título, privacidade): mora no site, e o programa a relê a cada minuto, sem reiniciar.
+
+Sobre o caminho de cima:
 
 Cada camada sobrescreve a anterior. O trecho de [`Program.cs`](../../src/L4D2MatchStream/Program.cs) que faz isso:
 
@@ -320,7 +344,16 @@ if (settingsFile is not null)
 - `AddJsonFile(settingsFile, false)`: o `false` torna o arquivo obrigatório. Se ele não existir, o programa não sobe.
 - `AddEnvironmentVariables()` vem **depois** do arquivo de propósito: na configuração do .NET, a última fonte adicionada ganha. Assim, o `.env` de cada servidor vence o arquivo da imagem.
 
-Na prática: a **imagem** traz o que é igual para todos (como abrir o jogo, como capturar) e o **`.env`** traz o que é de cada servidor (qual servidor, qual chave do YouTube, os segredos). Veja [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md).
+Na prática, cada coisa tem a sua casa:
+
+| Onde | O que traz | Muda como |
+|---|---|---|
+| **Imagem** (`appsettings.json`) | O que é igual para todos: como abrir o jogo, como capturar | Com uma imagem nova |
+| **`.env`** do servidor | O mínimo de cada contêiner: `TZ`, `VNC_PASSWORD`, `Stream__Hub__Url`, `Stream__Hub__Key` (a chave de transmissão, que diz ao site **qual** servidor de jogo é) e `Stream__Broadcast__Kind` | Editando o arquivo e recriando o contêiner |
+| **Site**, aba **Transmissão** do servidor de jogo | Como o servidor é transmitido: ligar e desligar, título, quem pode assistir, jogadores, segundos para começar e para terminar, atraso, conta de transmissão | Num formulário; o programa lê em até um minuto |
+| **Site**, **Administração > Configurações > Transmissões** | As chaves do canal do YouTube: *client ID*, *client secret* e *refresh token* | Num formulário; valem para todos os servidores |
+
+Veja [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md) e [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md).
 
 ## Portas
 
@@ -331,7 +364,7 @@ Na prática: a **imagem** traz o que é igual para todos (como abrir o jogo, com
 | **27999** | Contêiner | TCP, texto puro | O jogo (`-netconport`) | O programa, em `127.0.0.1` | Não (o Compose não a publica) |
 | A do servidor de jogo | Servidor de jogo | UDP | `srcds` | O jogo | É uma conexão de saída; a porta vem no `address` que o site devolve |
 | 443 | Site | HTTPS | O site | O programa; os plugins | Saída |
-| 443 | Google | HTTPS | `oauth2.googleapis.com`, `www.googleapis.com` | O programa | Saída |
+| 443 | Google | HTTPS | `www.googleapis.com` (a API do YouTube) | O programa | Saída. O `oauth2.googleapis.com` quem chama agora é o site |
 | A do endereço de envio | YouTube | RTMP ou RTMPS, sobre TCP | A ingestão do YouTube | O `ffmpeg` nº 2 | Saída; o endereço completo vem da API |
 | 22 | Máquina | SSH | OpenSSH | A pessoa (administração e túnel) | — |
 | 1936 → 1935 | Só no teste de [`tests/container`](../../tests/container/docker-compose.yml) | RTMP | `mediamtx` | `ffplay`, para assistir | Só no computador de desenvolvimento |
@@ -350,7 +383,7 @@ services:
 ```
 
 - `<<: *stream` copia o bloco comum (imagem, `runtime: nvidia`, `shm_size`, `security_opt`).
-- `env_file` é o arquivo de configuração e segredos daquele servidor. Fica fora do git (`deploy/*.env` no `.gitignore`).
+- `env_file` é o arquivo de configuração daquele servidor, com um segredo: a chave de transmissão (e a senha da tela remota, enquanto existir). Fica fora do git (`deploy/*.env` no `.gitignore`).
 - `"127.0.0.1:6081:6080"`: a porta 6080 do contêiner aparece como 6081 na máquina, **só para quem está na própria máquina**. De outro computador da rede, ela não responde. Por isso o acesso é por túnel SSH.
 - `servidor-1-home:/home/stream` é o volume com o login da Steam e o jogo.
 
@@ -379,7 +412,7 @@ services:
 | Caminho | O que é |
 |---|---|
 | `deploy/docker-compose.yml` | Um serviço por servidor de jogo |
-| `deploy/servidor-1.env`, `servidor-2.env` | Configuração e **segredos** de cada servidor (copiados de [`server.env.example`](../../deploy/server.env.example)). Fora do git |
+| `deploy/servidor-1.env`, `servidor-2.env` | O endereço do site e a **chave de transmissão** de cada servidor (copiados de [`server.env.example`](../../deploy/server.env.example)). Fora do git. As chaves do YouTube não ficam mais aqui |
 | `/etc/nvidia-container-runtime/config.toml` | Onde fica `mode = "legacy"`, sem o qual o contêiner não recebe as bibliotecas de 32 bits do driver |
 | Volumes `servidor-1-home`, `servidor-2-home` | Guardados pelo Docker |
 
@@ -397,11 +430,11 @@ services:
 
 | Peça | Sabe | Não sabe |
 |---|---|---|
-| **Programa** | O identificador público do servidor; quantos humanos há nos times; se o jogo está aberto, conectado e com o mapa carregado; quais segmentos existem; o placar das partidas que o site já publicou | Qual é a conta Steam; quem está sendo mostrado; se a partida é de campeonato; o que os plugins fazem |
+| **Programa** | A chave de transmissão e, pelo plano que o site devolve, o identificador público do servidor e como transmiti-lo; um token de acesso ao canal de cada vez; quantos humanos há nos times; se o jogo está aberto, conectado e com o mapa carregado; quais segmentos existem; o placar das partidas que o site já publicou | O *refresh token* e o *client secret* do canal; qual é a conta Steam; quem está sendo mostrado; se a partida é de campeonato; o que os plugins fazem |
 | **Jogo** | O servidor a que está conectado; o que desenhar | Que está sendo gravado; que existe um atraso |
 | **`ffmpeg` nº 1** | A tela `:0` e o som `stream.monitor` | Que existe um jogo: ele grava a tela, com o que estiver nela |
 | **`ffmpeg` nº 2** | Um fluxo de bytes MPEG-TS e um endereço | Que os bytes estão atrasados |
-| **Site** | Quem está em cada servidor; qual é a conta de transmissão e o atraso de cada um; o placar de cada partida | Se há uma transmissão no ar |
+| **Site** | Quem está em cada servidor; qual é a conta de transmissão e como cada um é transmitido; as chaves do canal do YouTube; o placar de cada partida | Se há uma transmissão no ar (ele entrega o plano e os tokens, mas não acompanha o que o programa faz com eles) |
 | **`l4d2_broadcast_accounts`** | Os SteamID64 das contas do **seu** servidor | Se a conta está transmitindo |
 | **`l4d2_stream_camera`** | Qual cliente é a conta; quem está vivo em cada time | Se alguém está gravando; qual é o atraso |
 | **YouTube** | Uma live com um título, uma descrição e um vídeo chegando | Que o vídeo é de um minuto atrás |
@@ -418,8 +451,10 @@ Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada
 | **Cliente da Steam** × **jogo** | A Steam é o programa que guarda o login e baixa o jogo; roda sem a placa. O jogo é outro processo (`hl2_linux`), aberto direto, e usa a placa |
 | **`ffmpeg` nº 1** × **`ffmpeg` nº 2** | O primeiro grava e **codifica** (pesado, usa a placa). O segundo só **reempacota e envia** (leve, `-c copy`). Entre os dois fica a fila |
 | **Porta de console (27999)** × **porta do servidor de jogo** | A primeira é TCP, local, e serve para o programa mandar comandos ao jogo. A segunda é UDP, na internet, e é por onde o jogo joga |
-| **`/api/v1/servers/{publicId}`** × **`/api/broadcast-accounts`** | A primeira é pública e é o programa que chama (há partida?). A segunda exige o token do servidor de jogo e é o plugin que chama (qual é a conta?) |
-| **`servidor-1` no Compose** × **`ServerPublicId`** | O primeiro é o nome do serviço no Docker. O segundo é o identificador do servidor de jogo no site. Podem ser iguais, mas são coisas diferentes |
+| **`/api/v1/servers/{publicId}`** × **`/api/broadcast-accounts`** × **`/api/broadcast/settings`** | A primeira é pública e é o programa que chama (há partida?). A segunda exige a chave do **servidor de jogo** e é o plugin que chama (qual é a conta?). A terceira exige a **chave de transmissão** e é o programa que chama (como transmitir?) |
+| **Chave do servidor de jogo** × **chave de transmissão** | As duas são do site e do mesmo servidor de jogo, com o mesmo formato. A primeira é do `srcds` e dos plugins (aba **Chave**). A segunda é do programa que transmite (aba **Chave de transmissão**). Uma não serve no lugar da outra |
+| **Chave de transmissão** × **chave de stream** | A de transmissão é do site e vai no `.env`. A de stream é do YouTube (para onde o vídeo é enviado) e o programa a recebe da API; o nome dela no canal é o identificador público do servidor |
+| **`servidor-1` no Compose** × **identificador público do servidor** | O primeiro é o nome do serviço no Docker. O segundo é o identificador do servidor de jogo no site: é a primeira metade da chave de transmissão (`<id público>:<segredo>`) e volta no plano. Podem ser iguais, mas são coisas diferentes |
 
 ## ✅ Autoavaliação
 
@@ -435,7 +470,11 @@ Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada
    <details><summary>Resposta</summary>Para ela responder só na própria máquina. Quem está em outro computador precisa de um túnel SSH, ou seja, precisa ter acesso por SSH. E a porta só existe enquanto <code>VNC_PASSWORD</code> está definida.</details>
 6. O contêiner é recriado. O que se perde e o que fica?
    <details><summary>Resposta</summary>Fica o volume <code>/home/stream</code>: a Steam, o login e o jogo. Perde-se o que não está no volume: a fila de segmentos em <code>/var/lib/match-stream/buffer</code>, o <code>game.log</code> e a senha do VNC em <code>/tmp/runtime-stream</code>.</details>
-7. Uma variável <code>Stream__Match__MinimumPlayers=99</code> no <code>.env</code> vence o valor do arquivo JSON da imagem. Por quê?
-   <details><summary>Resposta</summary>Porque <code>Program.cs</code> chama <code>AddEnvironmentVariables()</code> depois de <code>AddJsonFile(...)</code>, e na configuração do .NET a última fonte adicionada ganha. (Esse valor, aliás, é o truque da fase de preparação: com 99, o jogo nunca abre.)</details>
+7. Uma variável <code>Stream__Hub__PollInterval=00:00:05</code> no <code>.env</code> vence o valor do arquivo JSON da imagem. Por quê?
+   <details><summary>Resposta</summary>Porque <code>Program.cs</code> chama <code>AddEnvironmentVariables()</code> depois de <code>AddJsonFile(...)</code>, e na configuração do .NET a última fonte adicionada ganha.</details>
+8. Quero que o servidor só transmita com 8 jogadores. Onde mudo, e preciso reiniciar o contêiner?
+   <details><summary>Resposta</summary>No site, na aba Transmissão do servidor de jogo ("Jogadores necessários para transmitir"). Não precisa reiniciar: o programa relê o plano de transmissão a cada minuto. Até 2026-12-24 isso era uma variável do <code>.env</code> (<code>Stream__Match__MinimumPlayers</code>) e pedia recriar o contêiner. O "freio" da fase de preparação também mudou de lugar: é a transmissão desligada no site.</details>
+9. Quais pedidos o programa faz ao site com a chave de transmissão, e qual faz sem chave?
+   <details><summary>Resposta</summary>Com a chave: <code>GET /api/broadcast/settings</code> (o plano) e <code>POST /api/broadcast/youtube-token</code> (o token de acesso ao canal). Sem chave, pela API pública: o estado ao vivo do servidor e as partidas.</details>
 
 📚 [Docker Compose: referência do arquivo](https://docs.docker.com/reference/compose-file/) · [Configuração no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration) · [Worker Services no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/workers) · [Xvfb (manual)](https://www.x.org/releases/current/doc/man/man1/Xvfb.1.xhtml)

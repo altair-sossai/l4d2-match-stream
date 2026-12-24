@@ -79,12 +79,13 @@ Seis passos, e cada um deles é uma parte da wiki. O passo a passo com horários
 |---|---|---|---|
 | 1 | Um **cliente real do jogo** como espectador | SourceTV | A visão do espectador real é a que a comunidade conhece; o SourceTV do L4D2 é limitado |
 | 2 | **Uma conta Steam por servidor** transmitido | Uma conta para todos | Uma conta não abre o jogo em dois lugares ao mesmo tempo |
-| 3 | **Um canal** do YouTube, uma **chave de transmissão por contêiner** | Um canal por servidor | Um canal aguenta várias lives ao mesmo tempo |
+| 3 | **Um canal** do YouTube, uma **chave de stream por servidor de jogo** | Um canal por servidor | Um canal aguenta várias lives ao mesmo tempo |
 | 4 | **Linux em contêiner**, um por servidor | Um computador (ou uma sessão de desktop) por servidor | Cada transmissão precisa de tela, som, conta e disco só dela |
 | 5 | Atraso como **fila de segmentos em disco** | Um atraso "embutido" em algum buffer | O atraso vira uma regra visível, exata, testável e sem recodificar |
 | 6 | Abrir o jogo **direto**, sem pedir à Steam | Pedir ao cliente da Steam para abrir o jogo | Pela Steam o jogo parava numa janela e desenhava sem a placa de vídeo |
 | 7 | Saber da partida **pelo site**, não pelo servidor de jogo | Um plugin avisando o programa | O site já sabe quem está em cada servidor; o programa só precisa perguntar |
 | 8 | A conta de transmissão tratada **"como se não existisse"** pelos plugins | Tratar como um espectador comum | Um espectador comum entra em fila, conta como "esperando vaga" e pode ser expulso |
+| 9 | As configurações da transmissão e as chaves do YouTube **moram no site**; o site entrega ao programa só um **token de acesso** (2026-12-24) | Tudo no `.env` de cada contêiner | O dono configura pela tela do site, como o resto; e o *refresh token* fica num lugar só |
 
 ### 1. Cliente real × SourceTV
 
@@ -107,12 +108,9 @@ Essa conta tem um nome nesta wiki: **conta de transmissão**. No site, cada serv
 
 Um canal do YouTube aguenta várias transmissões ao mesmo tempo (até 10 fluxos ativos). Então **um canal basta** para todos os servidores.
 
-O que não pode ser compartilhado é a **chave de transmissão** (o "endereço secreto" para onde o vídeo é enviado). Cada contêiner usa a sua, e o nome dela vem de `Stream:Broadcast:YouTube:StreamTitle`. Se dois contêineres usassem o mesmo nome, os dois mandariam vídeo para a mesma chave.
+O que não pode ser compartilhado é a **chave de stream** (o "endereço secreto" do YouTube para onde o vídeo é enviado). Cada servidor de jogo usa a sua, e o nome dela no canal é o **identificador público do servidor de jogo** no site. O programa procura no canal uma chave com esse nome e, se não acha, cria. Como cada contêiner transmite um servidor diferente, dois contêineres nunca mandam vídeo para a mesma chave.
 
-```ini
-# deploy/server.env.example (um arquivo destes por servidor de jogo)
-Stream__Broadcast__YouTube__StreamTitle=servidor-1
-```
+> ⚠️ **Atenção: dois nomes parecidos.** Nesta wiki, **chave de stream** é a do YouTube (o endereço de envio do vídeo). **Chave de transmissão** é outra coisa: a chave com que o programa se apresenta ao **site** (`Stream__Hub__Key`), explicada na [decisão 9](#9-as-configurações-e-as-chaves-moram-no-site). Até 2026-12-24 a wiki chamava a do YouTube de "chave de transmissão", e o nome dela vinha de uma configuração do contêiner (`StreamTitle`), que deixou de existir.
 
 > ⚠️ **Atenção.** Duas lives ao mesmo tempo no mesmo canal: **não testado**. E o programa falando com a API real do YouTube: **não testado**. O código que fala com o YouTube tem testes unitários das requisições, mas nunca falou com o serviço de verdade. O que foi feito de verdade, em 2026-12-24, é a configuração no Google e o *refresh token* do canal ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Veja [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md).
 
@@ -125,7 +123,7 @@ Somando as decisões 1 e 2, cada servidor transmitido precisa de um "computador"
 | Uma tela 1280x720 só dela | Um `Xvfb` (tela virtual) por contêiner |
 | Um som só dela | Um PulseAudio com um dispositivo falso por contêiner |
 | Uma conta Steam e o jogo | Um **volume** por contêiner (`/home/stream`), onde ficam o login e o jogo |
-| Configuração própria | Um arquivo `.env` por contêiner |
+| Configuração própria | Um arquivo `.env` por contêiner, hoje com cinco linhas: o endereço do site e a chave de transmissão do servidor de jogo, mais o fuso, a senha da tela remota e o tipo de destino. O resto mora no site (decisão 9) |
 | A placa de vídeo | Compartilhada entre os contêineres (`runtime: nvidia`) |
 
 A imagem é a mesma para todos, é construída pela pipeline e **não tem o jogo nem conta**: a Steam se baixa e baixa o jogo no volume, com a conta em que uma pessoa entra **uma vez**.
@@ -142,7 +140,7 @@ O que essa forma entrega:
 
 | Propriedade | Como |
 |---|---|
-| **Atraso exato e configurável** | É um número comparado com um relógio. Desde 2026-12-24 ele se define **no site**, por servidor (de 60 a 900 s, na aba de transmissão do servidor); sem valor no site, vale `Stream:Broadcast:Delay`. Em qualquer caso o programa **não aceita menos de 1 minuto** nem mais de 15 |
+| **Atraso exato e configurável** | É um número comparado com um relógio. Desde 2026-12-24 ele se define **no site**, por servidor (de 60 a 900 s, na aba **Transmissão** do servidor de jogo; vazio vale 60), e chega ao programa dentro do plano de transmissão (decisão 9). O programa **não aceita menos de 1 minuto** nem mais de 15, venha o que vier |
 | **Sem recodificar** | O envio usa `-c copy`: o vídeo já comprimido só é reempacotado. O atraso não custa CPU nem placa de vídeo |
 | **Visível** | A fila é uma pasta. Dá para listar os arquivos e ver o atraso acumulado |
 | **Testável** | A regra é a classe [`SegmentQueue`](../../src/L4D2MatchStream/Publishing/SegmentQueue.cs), lógica pura, com 6 testes unitários e relógio falso |
@@ -163,22 +161,29 @@ A solução foi o script [`stream-game`](../../deploy/docker/game.sh): ele entra
 
 O programa não fala com o servidor de jogo para saber se há partida. Ele pergunta ao **site** (o L4D2 PlayStats Hub), que já recebe de cada servidor a lista de quem está jogando: `GET /api/v1/servers/{publicId}`.
 
-Uma partida "existe" quando o servidor está online e a soma de jogadores humanos nos dois times chega a um mínimo **por um tempo**; e só "acaba" depois de ficar abaixo do mínimo **por outro tempo**. Os padrões estão em [`MatchSettings.cs`](../../src/L4D2MatchStream/Settings/MatchSettings.cs):
+Uma partida "existe" quando a transmissão do servidor está **ligada no site**, o servidor está online e a soma de jogadores humanos nos dois times chega a um mínimo **por um tempo**; e só "acaba" depois de ficar abaixo do mínimo **por outro tempo**. Os três números também vêm do site, no **plano de transmissão** (decisão 9). O programa os recebe neste formato ([`BroadcastPlan.cs`](../../src/L4D2MatchStream/Hub/Models/BroadcastPlan.cs), só os campos da detecção):
 
 ```csharp
-public class MatchSettings
+public class BroadcastPlan
 {
-    public int MinimumPlayers { get; init; } = 6;
+    public required bool Enabled { get; init; }
 
-    public TimeSpan StartAfter { get; init; } = TimeSpan.FromSeconds(30);
+    public required int MinimumPlayers { get; init; }
 
-    public TimeSpan StopAfter { get; init; } = TimeSpan.FromMinutes(5);
+    public required int StartAfterSeconds { get; init; }
+
+    public required int StopAfterSeconds { get; init; }
 }
 ```
 
-- `MinimumPlayers = 6`: seis humanos, somando sobreviventes e infectados. Bots e espectadores não contam.
-- `StartAfter = 30 s`: é preciso ficar acima do mínimo por 30 s antes de a transmissão começar.
-- `StopAfter = 5 min`: é preciso ficar abaixo do mínimo por 5 minutos antes de ela terminar.
+| Campo do plano | No site (aba **Transmissão** do servidor de jogo) | Vazio vale | O que é |
+|---|---|---|---|
+| `Enabled` | Transmitir as partidas deste servidor | Desligado | Desligado, nenhuma partida desse servidor é transmitida |
+| `MinimumPlayers` | Jogadores necessários para transmitir | 6 | Humanos, somando sobreviventes e infectados. Bots e espectadores não contam |
+| `StartAfterSeconds` | Segundos antes de a transmissão começar | 30 | É preciso ficar com o mínimo por esse tempo antes de a transmissão começar |
+| `StopAfterSeconds` | Segundos antes de a transmissão terminar | 300 | É preciso ficar abaixo do mínimo por esse tempo (5 minutos) antes de ela terminar |
+
+Até 2026-12-24 esses números eram configurações do programa (`Stream:Match:*`), com os mesmos padrões.
 
 Essa diferença entre o tempo de ligar e o de desligar chama-se **histerese**. Ela evita que a live abra e feche a cada troca de mapa, a cada jogador que cai e volta, ou a cada falha passageira do site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md).
 
@@ -187,6 +192,56 @@ Essa diferença entre o tempo de ligar e o de desligar chama-se **histerese**. E
 Um espectador comum mexe com o servidor: entra na fila de quem quer jogar, conta como "alguém esperando vaga", pode ser puxado para um time, pode ser expulso por um admin ou por uma verificação automática. A conta de transmissão não pode sofrer nada disso, e também não pode atrapalhar os jogadores.
 
 A saída foi um plugin pequeno, o `l4d2_broadcast_accounts`, que responde a uma única pergunta para os outros plugins: **"este cliente é a conta de transmissão?"**. Cada plugin que conta, move ou expulsa jogadores passou a fazer essa pergunta e a pular a conta. Sem o plugin instalado, tudo funciona como antes. Desde a versão 1.2.0 (2026-12-24) ele também age sobre a conta: se alguma coisa a põe num time, ela volta para os espectadores; e, se ela ficar sozinha no servidor por tempo demais, ele a desconecta, para o servidor esvaziar ([Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)). Veja [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md).
+
+### 9. As configurações e as chaves moram no site
+
+Até 2026-12-24, tudo o que dizia **como** um servidor é transmitido ficava no `.env` do contêiner, na máquina: quantos jogadores, quanto tempo esperar, o atraso, o título, a privacidade e os três valores que dão acesso ao canal do YouTube (*client ID*, *client secret* e *refresh token*). Mudar o título pedia entrar na máquina por SSH, editar um arquivo e recriar o contêiner.
+
+Nessa data a decisão foi invertida: **o site é o dono dessas configurações**.
+
+| O quê | Onde fica agora | Quem mexe |
+|---|---|---|
+| Ligar e desligar a transmissão, título, quem pode assistir, jogadores, segundos para começar e para terminar, atraso, conta de transmissão | Aba **Transmissão** do servidor de jogo, na administração do site | Um administrador, pelo navegador |
+| *Client ID*, *client secret* e *refresh token* do canal | **Administração > Configurações > Transmissões**, no site. O *client secret* e o *refresh token* são salvos criptografados | Um administrador, uma vez |
+| A **chave de transmissão** do servidor de jogo | Gerada na aba **Chave de transmissão** do servidor, mostrada uma única vez. Vai no `.env`, em `Stream__Hub__Key` | Um administrador gera; quem cuida da máquina cola |
+| O que sobrou no `.env` | `TZ`, `VNC_PASSWORD`, `Stream__Hub__Url`, `Stream__Hub__Key`, `Stream__Broadcast__Kind` | Quem cuida da máquina |
+
+O programa conversa com o site em dois pedidos novos, os dois com a chave de transmissão:
+
+```mermaid
+sequenceDiagram
+    participant P as Programa (na máquina)
+    participant S as Site
+    participant G as Google
+    participant Y as YouTube
+    P->>S: GET api/broadcast/settings (chave de transmissão)
+    S-->>P: o plano de transmissão (ligada?, título, jogadores, tempos, atraso...)
+    Note over P: repete a cada minuto
+    P->>S: POST api/broadcast/youtube-token (chave de transmissão)
+    S->>G: troca o refresh token (com o client secret)
+    G-->>S: token de acesso, cerca de 1 hora
+    S-->>P: só o token de acesso
+    P->>Y: cria, renomeia ou encerra a transmissão (token de acesso)
+```
+
+**Por quê.** Dois motivos, nesta ordem:
+
+1. **O dono prefere a tela do site e o banco de dados a arquivos `.env`.** Tudo o mais na comunidade já se configura pelo site. Agora o título ou o atraso de um servidor mudam num formulário, e o programa lê a mudança em até um minuto, sem reiniciar nada.
+2. **O *refresh token* fica num lugar só.** Ele equivale à senha do canal para tudo o que a API permite. Antes, morava em cada `.env`, numa máquina que roda a Steam e um jogo de terceiros. Agora fica criptografado no site, e a máquina guarda só uma chave que serve para duas coisas: ler o plano e pedir um token que vence em cerca de uma hora.
+
+> 💡 **Analogia.** O *refresh token* é a chave-mestra do prédio. Antes, cada porteiro tinha uma cópia. Agora ela fica no cofre da administração, e o porteiro recebe um crachá de visitante que vence em uma hora. A analogia deixa de valer num ponto importante: o porteiro pode pedir **outro** crachá quando quiser. Quem tem a chave de transmissão consegue tokens enquanto a chave valer.
+
+**O preço, dito sem enfeite:**
+
+| Custo | O que significa |
+|---|---|
+| A chave de transmissão virou o segredo da máquina | Quem a tiver pode pedir ao site um token de acesso ao canal. Ela vale menos que o *refresh token* (não serve fora do site, e se troca num clique na aba **Chave de transmissão**), mas não é inofensiva |
+| O site passou a ser necessário também para o YouTube | Antes, com o site fora do ar, o programa ainda conseguia falar com o YouTube. Agora, sem o site, não há token: não dá para criar, renomear nem encerrar uma transmissão |
+| Uma transmissão no ar não muda de atraso, de título-molde nem de privacidade | Ela fica com o que valia quando começou. A mudança vale para a próxima |
+
+> ⚠️ **Estado em 2026-12-24.** A mudança está implementada nos dois repositórios, mas **ainda não foi publicada no site de produção nem chegou ao contêiner da máquina**. Foi testada com testes unitários dos dois lados, com as três telas conferidas no navegador num site local, com o programa de verdade, no Windows, lendo o plano de um site local com uma chave gerada, e com uma rodada no contêiner da máquina (imagem construída do código de trabalho, jogo de verdade, um site substituto e RTMP local), em que desligar a transmissão no plano a encerrou e ligar começou outra. Depois dessa rodada a máquina voltou à imagem de antes. O pedido do token contra o Google de verdade **não foi testado**. Os três valores do YouTube, que em 2026-12-24 tinham sido gravados no `.env` da máquina, ainda precisam ser levados para o site. A lista do que falta está em [Pontos de atenção](../06-pontos-de-atencao.md).
+
+O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md); o passo a passo nas telas, em [Primeira configuração](../04-operacao/02-primeira-configuracao.md) e [Canal do YouTube](../04-operacao/03-canal-do-youtube.md).
 
 ## O que o projeto faz
 
@@ -222,15 +277,17 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 
 | Parte | Situação |
 |---|---|
-| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site, estado do jogo, título e descrição | **90 testes unitários** (eram 42 em 2026-12-23) |
+| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição | **114 testes unitários** (eram 42 em 2026-12-23 e 90 antes de as configurações irem para o site) |
+| Configurações da transmissão lidas do site com a chave de transmissão | Testado em 2026-12-24 no Windows, com o programa de verdade e um site local: o plano foi lido com uma chave gerada e relido a cada intervalo, e o estado ao vivo foi pedido com o identificador que veio no plano. No mesmo dia, no contêiner da máquina, o plano foi lido de um site substituto: a partida virou transmissão (RTMP local), e desligar a transmissão no plano a encerrou. **Não testado** contra o site de produção |
+| Acesso ao YouTube pedido ao site (`POST api/broadcast/youtube-token`) | Testes unitários dos dois lados. Contra o Google de verdade: **não testado** |
 | Imagem do contêiner: tela, som, captura, atraso | Testada com um substituto no lugar do jogo ([`tests/container`](../../tests/container)) |
 | Cliente da Steam dentro do contêiner | Testado na máquina real: instala, faz login, guarda o login no volume, baixa o jogo |
 | Jogo dentro do contêiner, desenhando pela placa de vídeo | Testado: 60 quadros por segundo, placa entre 13% e 34% |
 | Codificação pela placa (NVENC) dentro do contêiner | Testada (GTX 1060, driver 580) |
 | **Ponta a ponta** com servidor de jogo de teste e servidor RTMP local | Testado em 2026-12-23: jogo aberto, conta em espectador, câmera no jogador, vídeo 1280x720 com som chegando **63 s** atrasado, fim limpo. Repetido em 2026-12-24 com o código novo: primeiro quadro já dentro do jogo, atraso medido de cerca de **64 s**, troca de mapa sem reconexão, parada em 3,7 s |
 | Título e descrição a partir do jogo no ar | Testado em 2026-12-24 com um site de mentira e destino RTMP: o título mudou no **log**, um atraso depois de as partidas serem lidas. Contra o YouTube: **não testado** |
-| Atraso definido no site | Testado em 2026-12-24 com um site de mentira: 90 s pedidos, `reaches the viewers 00:01:30 late` no log, envio aberto 93 s depois da captura |
-| Segredos fora do alcance da Steam e do jogo; chave de transmissão fora do log | Testado em 2026-12-24 dentro do contêiner |
+| Atraso definido no site | Testado em 2026-12-24 com um site de mentira: 90 s pedidos, `reaches the viewers 00:01:30 late` no log, envio aberto 93 s depois da captura. Foi antes de o atraso passar a vir no plano de transmissão; pelo plano, só testes unitários e a leitura no Windows |
+| Segredos fora do alcance da Steam e do jogo; chave de stream fora do log | Testado em 2026-12-24 dentro do contêiner, com as configurações antigas. A regra não mudou: toda variável `Stream__*` é tirada da Steam e do jogo |
 | Plugin da câmera: espectador, troca de câmera, `!cam` | Testado em servidor local (a versão 1.1.0, em 2026-12-24) |
 | Imunidade da conta contra `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` e `sm_kickspecs` | Testada em servidor local com a conta real |
 | Votação de kick do jogo (`callvote Kick`) contra a conta | Em 2026-12-24 a votação **não começou** |
@@ -249,7 +306,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 > dotnet test
 > ```
 >
-> São 90 testes (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
+> São 114 testes, contados no código (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
 
 ## Confusões comuns
 
@@ -258,7 +315,9 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 | **Ghosting** × **cheat** | Ghosting não altera o jogo: é só olhar a live. Por isso a defesa não é um anti-cheat, é o atraso |
 | **Atraso do projeto** × **latência do YouTube** | O atraso do projeto é a fila de 1 minuto, antes de o vídeo sair da máquina. O YouTube soma a latência dele por cima. O requisito é cumprido só com a primeira parte |
 | **Conta de transmissão** × **caster** | A conta de transmissão é a conta Steam do espectador automático. *Caster* é um papel do servidor (o do comando `!cast`) que o plugin dá a essa conta para ela não ser tirada dos espectadores e poder carregar addons |
-| **Canal** × **chave de transmissão** × **live** | O canal é um só. Cada contêiner tem a sua chave (o endereço de envio, reaproveitado). Cada partida ganha uma live nova (o evento que o público abre) |
+| **Canal** × **chave de stream** × **live** | O canal é um só. Cada servidor de jogo tem a sua chave de stream (o endereço de envio, reaproveitado). Cada partida ganha uma live nova (o evento que o público abre) |
+| **Chave de transmissão** × **chave de stream** | A de transmissão é do **site**: identifica o programa de um servidor de jogo e vai no `.env`. A de stream é do **YouTube**: é para onde o vídeo é enviado, e o programa a recebe da API |
+| ***Refresh token*** × **token de acesso** | O *refresh token* é de longa duração e fica só no site. O token de acesso dura cerca de uma hora e é a única coisa do YouTube que chega à máquina |
 | **Programa** × **contêiner** × **imagem** | O programa é o worker .NET. A imagem é o pacote com o programa e tudo de que ele precisa. O contêiner é uma imagem rodando, um por servidor de jogo |
 | **Site (hub)** × **servidor de jogo** | O site é a aplicação web que sabe quem está jogando. O servidor de jogo é o processo do L4D2 onde a partida acontece. O programa pergunta ao primeiro e entra no segundo |
 
@@ -268,13 +327,18 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
    <details><summary>Resposta</summary>Porque um atraso menor que o combinado é uma falha de justiça da partida, e um maior não é. A garantia está em <code>SegmentQueue.HasDue</code>: um segmento só sai quando <code>CompletedAt + delay &lt;= now</code>. Como <code>CompletedAt</code> é a hora em que o segmento ficou pronto, o conteúdo dele é ainda mais velho.</details>
 2. Por que não usar o SourceTV, que não gasta uma conta Steam?
    <details><summary>Resposta</summary>Porque o SourceTV do L4D2 é limitado e porque a comunidade já conhece a visão do espectador real: o HUD de espectador do ZoneMod e a câmera em primeira e terceira pessoa.</details>
-3. Dois servidores de jogo transmitidos ao mesmo tempo precisam de quantas contas Steam, quantos canais do YouTube e quantas chaves de transmissão?
-   <details><summary>Resposta</summary>Duas contas (uma conta não abre o jogo em dois lugares), um canal (ele aguenta várias lives) e duas chaves (uma por contêiner, com nomes diferentes em <code>StreamTitle</code>). Duas lives simultâneas ainda não foram testadas.</details>
+3. Dois servidores de jogo transmitidos ao mesmo tempo precisam de quantas contas Steam, quantos canais do YouTube, quantas chaves de stream e quantas chaves de transmissão?
+   <details><summary>Resposta</summary>Duas contas (uma conta não abre o jogo em dois lugares), um canal (ele aguenta várias lives), duas chaves de stream (uma por servidor de jogo, com o identificador público dele como nome; o programa a encontra ou cria) e duas chaves de transmissão (uma por servidor, gerada no site e colada no <code>.env</code> do contêiner dele). Duas lives simultâneas ainda não foram testadas.</details>
 4. O servidor está com 6 humanos. Um cai e volta em 40 s. A live é interrompida?
-   <details><summary>Resposta</summary>Não. Para a partida "acabar" é preciso ficar abaixo do mínimo por <code>StopAfter</code> (5 minutos por padrão). É a histerese: ligar exige 30 s, desligar exige 5 min.</details>
+   <details><summary>Resposta</summary>Não. Para a partida "acabar" é preciso ficar abaixo do mínimo pelos "Segundos antes de a transmissão terminar" do site (<code>StopAfterSeconds</code> no plano; 300 por padrão, 5 minutos). É a histerese: ligar exige 30 s, desligar exige 5 min.</details>
+
 5. O que o atraso custa em processamento? E em disco?
    <details><summary>Resposta</summary>Em processamento, quase nada: o envio usa <code>-c copy</code>, sem recodificar. Em disco, cerca de 46 MB por minuto de fila com os valores padrão (6000 + 160 kbit/s).</details>
 6. Cite três coisas que o projeto <b>não</b> faz.
    <details><summary>Resposta</summary>Exemplos: não usa SourceTV; não distingue uma partida competitiva de seis pessoas brincando; não guarda a gravação; não faz o login na Steam sozinho; não torna a conta imune a root e ao console; não avisa quando falha.</details>
+7. Onde fica o <em>refresh token</em> do canal desde 2026-12-24, e o que chega à máquina que transmite?
+   <details><summary>Resposta</summary>Fica no site, criptografado, em Administração &gt; Configurações &gt; Transmissões. A máquina guarda só a chave de transmissão do servidor de jogo. Com ela o programa pede ao site um token de acesso, que o site obtém do Google e que dura cerca de uma hora. O <em>refresh token</em> e o <em>client secret</em> nunca saem do site.</details>
+8. Qual é o preço dessa decisão?
+   <details><summary>Resposta</summary>Quem tiver a chave de transmissão pode pedir ao site o acesso ao canal (por isso ela é segredo, e se troca na aba Chave de transmissão). E o site passou a ser necessário também para falar com o YouTube: sem ele não há token.</details>
 
 📚 [SourceTV (Valve Developer Community)](https://developer.valvesoftware.com/wiki/SourceTV) · [Transmissões ao vivo no YouTube: visão geral da API](https://developers.google.com/youtube/v3/live/getting-started) · [O que é um contêiner (Docker)](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/)
