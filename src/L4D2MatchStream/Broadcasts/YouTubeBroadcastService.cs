@@ -41,12 +41,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var body = new JsonObject
         {
             ["id"] = broadcast.Id,
-            ["snippet"] = new JsonObject
-            {
-                ["title"] = description.Title,
-                ["description"] = description.Text,
-                ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
-            }
+            ["snippet"] = Snippet(description, scheduledAt)
         };
 
         await SendAsync(HttpMethod.Put, AppConsts.YouTubeSnippetUrl, token, body, cancellationToken);
@@ -112,12 +107,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
         var body = new JsonObject
         {
-            ["snippet"] = new JsonObject
-            {
-                ["title"] = description.Title,
-                ["description"] = description.Text,
-                ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
-            },
+            ["snippet"] = Snippet(description, scheduledAt),
             ["status"] = new JsonObject
             {
                 ["privacyStatus"] = status.ToLowerInvariant(),
@@ -136,6 +126,16 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var id = answer["id"] ?? throw new JsonException("YouTube sent a broadcast without its identifier.");
 
         return id.GetValue<string>();
+    }
+
+    private static JsonObject Snippet(BroadcastDescription description, DateTimeOffset scheduledAt)
+    {
+        return new JsonObject
+        {
+            ["title"] = description.Title,
+            ["description"] = description.Text,
+            ["scheduledStartTime"] = scheduledAt.ToString(AppConsts.YouTubeDateFormat, CultureInfo.InvariantCulture)
+        };
     }
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string url, string token, JsonObject? body, CancellationToken cancellationToken)
