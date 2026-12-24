@@ -34,8 +34,10 @@ if [ -f "$video" ]; then
     done
 fi
 
+set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
+
 if [ "$STREAM_GPU" = "1" ]; then
-    exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+    set -- vglrun "$@"
 fi
 
-exec "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+exec "$@" > "$log" 2>&1
