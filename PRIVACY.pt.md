@@ -10,13 +10,13 @@ Com o acesso que o dono de um canal do YouTube dá a ele (o escopo `https://www.
 
 - cria uma transmissão ao vivo no canal quando uma partida começa, e a encerra quando a partida termina;
 - escreve o título e a descrição dessa transmissão;
-- encontra a chave de transmissão do canal com o nome configurado para ela, ou a cria.
+- encontra a chave de stream do canal com o nome do servidor de jogo, ou a cria.
 
 Ele não lê vídeo, comentário, inscrito nem outro dado do canal ou da conta Google.
 
 ## O que o programa guarda
 
-O client ID, o client secret e o refresh token do canal ficam nas configurações do programa, na máquina que o roda. Eles são enviados só ao Google, para pedir o acesso de cada requisição. O programa não tem banco de dados e não guarda dado dos espectadores.
+O client ID, o client secret e o refresh token do canal ficam no site da comunidade ([L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub)), que a própria comunidade roda: um administrador os digita lá, e o client secret e o refresh token são salvos criptografados. O site os envia só ao Google, para pedir um acesso que dura cerca de uma hora, e entrega ao programa só esse acesso. O programa não guarda nenhum deles, não tem banco de dados e não guarda dado dos espectadores.
 
 ## O que o programa publica
 
@@ -24,7 +24,7 @@ O vídeo e o som da partida, como um espectador do servidor de jogo os vê e ouv
 
 ## Como tirar o acesso
 
-Remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections) da conta Google, com o canal escolhido, e apague os três valores das configurações do programa.
+Remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections) da conta Google, com o canal escolhido, e remova os três valores na administração do site da comunidade (Configurações, aba Transmissões).
 
 ## YouTube
 

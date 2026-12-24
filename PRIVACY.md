@@ -10,13 +10,13 @@ With the access the owner of a YouTube channel gives it (the scope `https://www.
 
 - creates a live broadcast on the channel when a match starts, and closes it when the match ends;
 - writes the title and the description of that broadcast;
-- finds the stream key of the channel with the name set for it, or creates it.
+- finds the stream key of the channel named after the game server, or creates it.
 
 It reads no video, comment, subscriber or other data of the channel or of the Google account.
 
 ## What the program keeps
 
-The client ID, the client secret and the refresh token of the channel stay in the settings of the program, on the machine that runs it. They are sent only to Google, to ask for the access of each request. The program has no database and keeps no data of the viewers.
+The client ID, the client secret and the refresh token of the channel stay on the site of the community ([L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub)), which the community itself runs: an administrator types them there, and the client secret and the refresh token are saved encrypted. The site sends them only to Google, to ask for an access that lasts about one hour, and gives the program only that access. The program keeps none of them, has no database and keeps no data of the viewers.
 
 ## What the program publishes
 
@@ -24,7 +24,7 @@ The video and the sound of the match, as a spectator of the game server sees and
 
 ## How to take the access away
 
-Remove the app in [Third-party apps and services](https://myaccount.google.com/connections) of the Google account, with the channel chosen, and delete the three values from the settings of the program.
+Remove the app in [Third-party apps and services](https://myaccount.google.com/connections) of the Google account, with the channel chosen, and remove the three values in the administration of the site of the community (Settings, Broadcasts tab).
 
 ## YouTube
 
