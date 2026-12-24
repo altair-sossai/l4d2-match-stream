@@ -479,7 +479,7 @@ Duas consequências para saber antes de ligar:
 - **Servidor de jogo na mesma rede** (o de testes, por exemplo): o jogo dentro do contêiner deixa de alcançá-lo. Libere o endereço e a porta dele antes da regra que descarta.
 - **DNS no roteador:** um contêiner numa rede criada pelo Compose consulta o DNS da rede de dentro dele. Se o servidor DNS da rede for o roteador, libere a porta 53 dele, ou os contêineres deixam de resolver nomes.
 
-> ⚠️ **Atenção.** Na máquina do projeto esta proteção foi escrita e testada em contêineres de teste em 2026-12-24 (o que passa e o que não passa, entre redes de teste), mas **ainda não foi aplicada na máquina**: depende de um comando com a senha do dono. Com o jogo de verdade ela não foi exercitada.
+> ✅ **Conferido.** Na máquina do projeto esta proteção foi aplicada em 2026-12-24. Antes, foi testada entre redes de teste (o que passa e o que não passa). Depois de aplicada, um contêiner de teste na rede do Compose deixou de alcançar o roteador, outro computador da rede e o SSH da própria máquina, e continuou alcançando a internet e resolvendo nomes. O contêiner do programa voltou sozinho e ficou em espera. **Não foi exercitada com uma partida de verdade**: a primeira transmissão depois dela ainda não aconteceu.
 
 ## Wake on LAN (ideia, não testado)
 
