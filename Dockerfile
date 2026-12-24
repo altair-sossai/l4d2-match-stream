@@ -44,8 +44,9 @@ COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
 ENV DISPLAY=:0 \
     LANG=en_US.UTF-8 \
     PATH=/usr/games:$PATH \
-    SCREEN_WIDTH=1280 \
-    SCREEN_HEIGHT=720 \
+    SCREEN_WIDTH=1920 \
+    SCREEN_HEIGHT=1080 \
+    GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16" \
     STREAM_GPU=1 \
     STREAM_STEAM=1 \
     VGL_DISPLAY=egl \

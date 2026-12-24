@@ -18,6 +18,10 @@ public class HubClientTests
         { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Unlisted", "minimumPlayers": 4, "startAfterSeconds": 45, "stopAfterSeconds": 240, "delayInSeconds": 120 }
         """;
 
+    private const string PlanWithPicture = """
+        { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 4, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60, "videoWidth": 1920, "videoHeight": 1080, "framesPerSecond": 60, "videoBitrateInKbps": 12000 }
+        """;
+
     private const string Live = """
         {
           "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 3 },
@@ -109,6 +113,34 @@ public class HubClientTests
         Assert.AreEqual(HttpMethod.Get, request.Method);
         Assert.AreEqual("https://stats.example.com/api/broadcast/settings", request.Url);
         Assert.AreEqual(Key, request.Authorization);
+    }
+
+    [TestMethod]
+    public async Task ThePictureOfThePlanIsRead()
+    {
+        handler.Answer(HttpStatusCode.OK, PlanWithPicture);
+
+        var plan = await Client().PlanAsync(CancellationToken.None);
+
+        Assert.IsNotNull(plan);
+        Assert.AreEqual(1920, plan.VideoWidth);
+        Assert.AreEqual(1080, plan.VideoHeight);
+        Assert.AreEqual(60, plan.FramesPerSecond);
+        Assert.AreEqual(12000, plan.VideoBitrateInKbps);
+    }
+
+    [TestMethod]
+    public async Task APlanOfASiteThatDoesNotChooseThePictureHasNone()
+    {
+        handler.Answer(HttpStatusCode.OK, Plan);
+
+        var plan = await Client().PlanAsync(CancellationToken.None);
+
+        Assert.IsNotNull(plan);
+        Assert.IsNull(plan.VideoWidth);
+        Assert.IsNull(plan.VideoHeight);
+        Assert.IsNull(plan.FramesPerSecond);
+        Assert.IsNull(plan.VideoBitrateInKbps);
     }
 
     [TestMethod]

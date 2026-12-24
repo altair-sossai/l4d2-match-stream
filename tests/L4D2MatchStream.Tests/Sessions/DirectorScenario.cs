@@ -1,5 +1,6 @@
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Enums;
+using L4D2MatchStream.Capture;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Matches;
 using L4D2MatchStream.Sessions;
@@ -19,6 +20,14 @@ public class DirectorScenario
     public static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(90);
     public static readonly string[] ConnectedCommands = ["gameui_hide", "net_graph 0"];
 
+    public static readonly VideoFormat Video = new()
+    {
+        Width = 1280,
+        Height = 720,
+        FramesPerSecond = 60,
+        BitrateInKbps = 6000
+    };
+
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
 
     public DirectorScenario()
@@ -37,13 +46,18 @@ public class DirectorScenario
             JoinTimeout = JoinTimeout
         };
 
+        var captureSettings = new CaptureSettings
+        {
+            Video = Video
+        };
+
         var detector = new MatchDetector();
         var writer = new BroadcastWriter(hubSettings);
         var journal = new BroadcastJournal(Hub, Broadcasts, writer, hubSettings, Time, NullLogger<BroadcastJournal>.Instance);
 
         Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, (int)Delay.TotalSeconds);
 
-        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, Time, NullLogger<StreamDirector>.Instance);
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, captureSettings, Time, NullLogger<StreamDirector>.Instance);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));

@@ -234,7 +234,7 @@ This repository is public, so the runner must never run the code of a pull reque
 
 ### On the hub
 
-How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast** tab of the game server in the administration. The program reads it with the broadcast key when it starts and once a minute, so a change needs no restart. A broadcast that is already on air keeps the delay, the title and the privacy it started with.
+How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast** tab of the game server in the administration. The program reads it with the broadcast key when it starts and once a minute, so a change needs no restart. A broadcast that is already on air keeps the delay, the title, the privacy and the video it started with.
 
 | Setting | What it is |
 | --- | --- |
@@ -245,6 +245,9 @@ How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast*
 | Seconds to start | Time with enough players before the broadcast starts. |
 | Seconds to stop | Time without enough players before the broadcast ends. |
 | Delay | How late the viewers see the match. The program always keeps it between 1 and 15 minutes. |
+| Video quality | `720p` (1280x720) or `1080p` (1920x1080). The site uses 1080p when nothing is chosen. |
+| Frames per second | `30` or `60`. The site uses 60 when nothing is chosen. |
+| Video bitrate | In kbps. Empty, the site uses 4000 for 720p at 30, 6000 for 720p at 60, 8000 for 1080p at 30 and 12000 for 1080p at 60. |
 | Broadcast account | SteamID64 of the account that broadcasts, which the plugins on the game server read. |
 
 The access to YouTube is set in **Administration > Settings > Broadcasts** (step 3.6 of [Installing](#installing)), and the broadcast key of each game server is generated on its **Broadcast key** tab and goes in `Stream__Hub__Key`.
@@ -260,7 +263,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub about the live state of the server. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Time between two readings of the broadcast settings on the hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Time between two readings of the matches of the server, which the title and the description of the broadcast are written from. |
-| `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}` and `{consolePort}` are replaced. |
+| `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}`, `{consolePort}`, `{width}` and `{height}` are replaced. |
 | `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
 | `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
 | `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server and again at every check while it is there, because the server can open its welcome window later. |
@@ -268,13 +271,14 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |
 | `Stream:Capture:InputArguments` | | `ffmpeg` arguments of the screen and sound inputs. |
-| `Stream:Capture:EncoderArguments` | | `ffmpeg` arguments of the encoders. The interval between key frames must be `SegmentSeconds`. |
+| `Stream:Capture:EncoderArguments` | | `ffmpeg` arguments of the encoders. The interval between key frames must be `SegmentSeconds`. In both lists `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` (kbps) and `{videoBuffer}` (two seconds of the bitrate, in kbps) are replaced by what the site chose. |
+| `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | The video used when the site does not choose it, as a hub older than these settings. |
 | `Stream:Capture:SegmentSeconds` | `2` | Length of each piece. |
 | `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API, with the stream key of the channel that has the public identifier of the game server as its name, which the program finds or creates. `Rtmp` sends to `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 
-The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it) and `STREAM_STEAM` (`0` does not start Steam).
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs.
 
 ## The plugin
 

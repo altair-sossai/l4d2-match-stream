@@ -1,3 +1,4 @@
+using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game;
 using L4D2MatchStream.Game.Enums;
 
@@ -13,13 +14,16 @@ public class FakeGameClient : IGameClient
 
     public List<string> Starts { get; } = [];
 
+    public List<VideoFormat> Videos { get; } = [];
+
     public List<string> Commands { get; } = [];
 
     public int Stops { get; private set; }
 
-    public void Start(string address)
+    public void Start(string address, VideoFormat video)
     {
         Starts.Add(address);
+        Videos.Add(video);
         IsRunning = true;
     }
 

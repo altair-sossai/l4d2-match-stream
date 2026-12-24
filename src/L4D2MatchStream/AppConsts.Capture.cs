@@ -10,6 +10,12 @@ public static partial class AppConsts
     public const string EncoderQuitKey = "q";
     public const int PublishSlices = 8;
     public const string HiddenIngest = "<hidden>";
+    public const string WidthPlaceholder = "{width}";
+    public const string HeightPlaceholder = "{height}";
+    public const string FramesPerSecondPlaceholder = "{framesPerSecond}";
+    public const string VideoBitratePlaceholder = "{videoBitrate}";
+    public const string VideoBufferPlaceholder = "{videoBuffer}";
+    public const int VideoBufferSeconds = 2;
 
     public static readonly string[] FfmpegQuietArguments = ["-hide_banner", "-loglevel", "warning", "-nostats"];
     public static readonly string[] SegmentArguments = ["-f", "segment", "-segment_format", "mpegts", "-segment_format_options", "mpegts_flags=+initial_discontinuity", "-segment_time"];

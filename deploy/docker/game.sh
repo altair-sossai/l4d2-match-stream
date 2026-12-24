@@ -22,6 +22,18 @@ export SteamGameId=550
 
 cd "$game"
 
+# The game only reads these from its video file, never from the command line.
+video="$game/left4dead2/cfg/video.txt"
+
+if [ -f "$video" ]; then
+    for setting in ${GAME_VIDEO_SETTINGS:-}; do
+        name="${setting%%=*}"
+        value="${setting#*=}"
+
+        sed --in-place --regexp-extended "s/^([[:space:]]*\"setting\.$name\"[[:space:]]+)\"[^\"]*\"/\\1\"$value\"/" "$video"
+    done
+fi
+
 if [ "$STREAM_GPU" = "1" ]; then
     exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
 fi

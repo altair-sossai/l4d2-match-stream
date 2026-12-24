@@ -1,3 +1,4 @@
+using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game.Enums;
 
 namespace L4D2MatchStream.Game;
@@ -6,7 +7,7 @@ public interface IGameClient
 {
     bool IsRunning { get; }
 
-    void Start(string address);
+    void Start(string address, VideoFormat video);
 
     Task<GameState> StateAsync(CancellationToken cancellationToken);
 
