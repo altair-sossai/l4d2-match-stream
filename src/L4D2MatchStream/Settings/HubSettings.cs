@@ -6,7 +6,17 @@ public class HubSettings
 
     public string Key { get; init; } = string.Empty;
 
+    public bool AllowHttp { get; init; }
+
     public string Site => Url.TrimEnd(AppConsts.UrlSeparator);
+
+    public bool ProtectsTheKey()
+    {
+        if (!Uri.TryCreate(Site, UriKind.Absolute, out var site))
+            return false;
+
+        return site.Scheme == Uri.UriSchemeHttps || site.IsLoopback || AllowHttp;
+    }
 
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(10);
 

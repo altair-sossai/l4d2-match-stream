@@ -24,6 +24,10 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);
 
+// The broadcast key goes in every request to the site, so the address has to hide it on the way.
+if (!settings.Hub.ProtectsTheKey())
+    throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
+
 builder.Services.AddSingleton(settings.Hub);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
