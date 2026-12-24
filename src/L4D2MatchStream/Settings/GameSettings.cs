@@ -12,6 +12,8 @@ public class GameSettings
 
     public int ConsolePort { get; init; } = 27999;
 
+    public string[] StartCommands { get; init; } = [];
+
     public string[] ConnectedCommands { get; init; } = [];
 
     public TimeSpan StartTimeout { get; init; } = TimeSpan.FromMinutes(3);

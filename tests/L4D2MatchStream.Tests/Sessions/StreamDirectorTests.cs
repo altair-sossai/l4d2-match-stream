@@ -8,6 +8,7 @@ namespace L4D2MatchStream.Tests.Sessions;
 public class StreamDirectorTests
 {
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+    private static readonly string[] StartCommands = ["-score", "mat_setvideomode {width} {height} 0"];
 
     [TestMethod]
     public async Task NothingStartsWithoutAMatch()
@@ -310,6 +311,62 @@ public class StreamDirectorTests
         await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
 
         CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
+    }
+
+    [TestMethod]
+    public async Task TheStartCommandsAreSentBeforeTheConnectedCommandsWithThePictureOfTheBroadcast()
+    {
+        var scenario = new DirectorScenario(StartCommands);
+
+        await scenario.GoLiveAsync();
+
+        string[] expected = ["-score", "mat_setvideomode 1280 720 0", .. DirectorScenario.ConnectedCommands];
+        var first = scenario.Game.Commands.Take(expected.Length).ToArray();
+
+        CollectionAssert.AreEqual(expected, first);
+    }
+
+    [TestMethod]
+    public async Task TheStartCommandsAreSentOnlyOnceWhileTheSameGameIsOpen()
+    {
+        var scenario = new DirectorScenario(StartCommands);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        scenario.Game.IsLoading = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        var sent = scenario.Game.Commands.Count(command => command == "-score");
+
+        Assert.AreEqual(1, sent);
+    }
+
+    [TestMethod]
+    public async Task TheStartCommandsAreSentAgainToAGameThatWasStartedAgain()
+    {
+        var scenario = new DirectorScenario(StartCommands);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsRunning = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.IsEmpty(scenario.Game.Commands);
+
+        scenario.Game.IsConnected = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        string[] expected = ["-score", "mat_setvideomode 1280 720 0", .. DirectorScenario.ConnectedCommands];
+
+        CollectionAssert.AreEqual(expected, scenario.Game.Commands);
     }
 
     [TestMethod]

@@ -90,6 +90,7 @@ A imagem tem o programa, o `ffmpeg`, uma tela virtual, o servidor de som e o ins
 - Um computador com uma placa de vídeo NVIDIA (o codificador usado é o NVENC).
 - Ubuntu Server 24.04, o driver da NVIDIA, o Docker e o [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - As bibliotecas de 32 bits do driver da NVIDIA (`libnvidia-gl-<version>:i386`): o jogo é um programa de 32 bits.
+- Os dispositivos da placa de vídeo nomeados no arquivo do Compose (`devices:`), como em [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Sem eles o contêiner perde a placa de vídeo quando o systemd recarrega as unidades na máquina (`Failed to initialize NVML: Unknown Error`), e o jogo congela até o contêiner ser criado de novo.
 - `mode = "legacy"` em `/etc/nvidia-container-runtime/config.toml`. No modo padrão o contêiner recebe só as bibliotecas de 64 bits do driver, e o jogo não seria desenhado pela placa de vídeo. Pelo mesmo motivo o arquivo do Compose usa `runtime: nvidia`, e não `gpus`.
 - O Ubuntu 24.04 não deixa um programa dentro de um contêiner criar user namespaces, de que a Steam precisa. O arquivo do Compose desliga os perfis de seccomp e de AppArmor do Docker para o contêiner e libera os caminhos de sistema dele (`security_opt`), e a Steam passa a rodar sob o perfil de AppArmor `steam` que o Ubuntu já tem. Nada precisa mudar na máquina.
 - Nada precisa chegar à máquina vindo da internet: o jogo conecta para fora no servidor de jogo e o vídeo sai para o YouTube, então nenhuma porta é redirecionada no roteador. Como o contêiner roda um jogo antigo com esses perfis desligados, mantenha-o longe do resto da sua rede: uma regra de firewall na máquina que descarta o que as redes do Docker enviam para endereços privados (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) deixa ao contêiner a internet e mais nada. Um servidor de jogo na mesma rede precisa então ter o endereço e a porta liberados.
@@ -209,6 +210,16 @@ Na primeira vez, a Steam precisa de uma pessoa: defina `VNC_PASSWORD` (até 8 ca
 
 O programa não pede à Steam para abrir o jogo: ele roda o `stream-game`, um script da imagem que inicia o jogo a partir do volume com as bibliotecas do Steam Linux Runtime 1.0 e, quando `STREAM_GPU` é `1`, pelo VirtualGL. A Steam só precisa estar aberta e com o login feito. Aberto pela Steam, o jogo fica esperando atrás de uma janela sobre shaders e desenha sem a placa de vídeo. A saída do jogo vai para `game.log` em `/tmp/runtime-stream`.
 
+### 5. Desligar os avisos da Steam
+
+A captura pega a tela inteira do contêiner e tudo o que ele toca, e a Steam desenha as janelas e os avisos dela nessa mesma tela. Um pedido de amizade enviado para a conta de transmissão, que qualquer pessoa pode enviar, iria ao ar com o nome e a foto de quem enviou, e com o som. Desligue os avisos uma vez, antes da primeira transmissão. A configuração fica no volume.
+
+Sem transmissão no ar e com a tela remota ligada, como no primeiro login:
+
+1. `docker compose exec servidor-1 steam steam://open/settings` abre as configurações da Steam.
+2. Em **Notifications**, coloque **Show Notification Toasts...** em **Never**. O som dos avisos é desligado junto.
+3. Feche a janela. Uma janela da Steam deixada aberta fica na tela que vai ao ar, e a primeira página das configurações mostra o e-mail da conta.
+
 ## Atualização por pipeline
 
 O workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) atualiza a máquina que roda os contêineres. Ele roda quando o `Build and publish` termina na `main`, ou à mão, num runner do GitHub Actions instalado nessa máquina com o rótulo `homelab`, no ambiente `homelab` do repositório, que só aceita a `main`. Ninguém precisa aprovar.
@@ -266,6 +277,7 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}`, `{consolePort}`, `{width}` e `{height}` são substituídos. |
 | `Stream:Game:ProcessName` | | Nome do processo do jogo, para saber que ele está aberto e para fechá-lo. |
 | `Stream:Game:ConsolePort` | `27999` | Porta do console do jogo (`-netconport`). |
+| `Stream:Game:StartCommands` | | Comandos de console enviados uma vez depois de cada abertura do jogo, quando ele chega ao servidor pela primeira vez. Vão antes de `ConnectedCommands`, e `{width}` e `{height}` são substituídos. |
 | `Stream:Game:ConnectedCommands` | | Comandos de console enviados assim que o jogo está no servidor e de novo a cada verificação enquanto ele está lá, porque o servidor pode abrir a janela de boas-vindas depois. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Tempo que o jogo tem para entrar no servidor na primeira vez. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Tempo entre duas verificações do jogo e da captura. |
@@ -279,6 +291,23 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
 
 O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede.
+
+### Uma HUD para quem assiste
+
+A conta de transmissão é caster no servidor de jogo, então um modo de partida deixa os addons dela carregarem. Uma HUD de casting mostra os dois times e o placar no topo da imagem. A testada aqui é a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), feita por Zeon e publicada na Workshop da Steam por Xbye, com a fonte [Highway Gothic](https://www.dafont.com/highway-gothic.font) de Ash Pikachu. Nenhuma das duas faz parte deste repositório nem da imagem: são trabalho dos seus autores e são instaladas na máquina, no volume do contêiner.
+
+1. Coloque o `.vpk` da HUD em `left4dead2/addons` do jogo, no volume (`/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons`).
+2. Coloque `HWYGNRRW.TTF` (Highway Gothic Narrow) em `/home/stream/.fonts`.
+3. Acrescente ao `.env` do servidor:
+
+```ini
+Stream__Game__StartCommands__0=-score
+Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 0
+Stream__Game__StartCommands__2=mat_setvideomode {width} {height} 1
+Stream__Game__ConnectedCommands__4=+score
+```
+
+Esta HUD é o placar do jogo redesenhado, então só aparece com o placar aberto (`+score`, reenviado a cada verificação), e as fontes dela só ficam certas depois que o modo de vídeo é definido de novo com o placar fechado, que é o que os três comandos de abertura fazem, uma vez a cada vez que o jogo é aberto. Testado com o jogo real no contêiner, em 1920x1080, num servidor ZoneMod com a conta como caster: a HUD apareceu, a fonte ficou certa depois de o modo de vídeo ser definido de novo, e ela continuou aberta e certa numa troca de câmera, numa troca de mapa e ao entrar de novo. Um modo de partida só deixa os addons de um caster carregarem depois que a conta entra de novo, o que o plugin da câmera faz sozinho.
 
 ## O plugin
 

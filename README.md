@@ -90,6 +90,7 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 - A computer with an NVIDIA video card (the encoder used is NVENC).
 - Ubuntu Server 24.04, the NVIDIA driver, Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - The 32-bit libraries of the NVIDIA driver (`libnvidia-gl-<version>:i386`): the game is a 32-bit program.
+- The devices of the video card named in the compose file (`devices:`), as in [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Without them the container loses the video card when systemd reloads its units on the machine (`Failed to initialize NVML: Unknown Error`), and the game freezes until the container is created again.
 - `mode = "legacy"` in `/etc/nvidia-container-runtime/config.toml`. In the default mode the container receives only the 64-bit libraries of the driver, and the game would not be drawn by the video card. For the same reason the Compose file uses `runtime: nvidia`, not `gpus`.
 - Ubuntu 24.04 does not let a program inside a container create user namespaces, which Steam needs. The Compose file turns off the seccomp and AppArmor profiles of Docker for the container and unmasks its system paths (`security_opt`), and Steam then runs under the `steam` AppArmor profile that Ubuntu already has. Nothing has to change on the machine.
 - Nothing has to reach the machine from the internet: the game connects out to the game server and the video goes out to YouTube, so no port is forwarded on the router. Because the container runs an old game with those profiles off, keep it away from the rest of your network: a firewall rule on the machine that drops what the Docker networks send to private addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) leaves the container the internet and nothing else. A game server on the same network then needs its address and port allowed.
@@ -209,6 +210,16 @@ The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in
 
 The program does not ask Steam to open the game: it runs `stream-game`, a script of the image that starts the game from the volume with the libraries of the Steam Linux Runtime 1.0 and, when `STREAM_GPU` is `1`, through VirtualGL. Steam only has to be open and signed in. Opened by Steam, the game waits behind a window about shaders and draws without the video card. The output of the game goes to `game.log` in `/tmp/runtime-stream`.
 
+### 5. Turn off the Steam notifications
+
+The capture takes the whole screen of the container and everything it plays, and Steam draws its windows and its notifications on that same screen. A friend request sent to the broadcast account, which anyone can send, would go on air with the name and the picture of who sent it, and with its sound. Turn the notifications off once, before the first broadcast. The setting stays in the volume.
+
+With no broadcast on air and the remote screen on, as for the first sign-in:
+
+1. `docker compose exec servidor-1 steam steam://open/settings` opens the settings of Steam.
+2. In **Notifications**, set **Show Notification Toasts...** to **Never**. The sound of the notifications goes off with it.
+3. Close the window. A Steam window left open stays on the screen that goes on air, and the first page of the settings shows the e-mail address of the account.
+
 ## Updating by pipeline
 
 The workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) updates the machine that runs the containers. It runs when `Build and publish` finishes on `main`, or by hand, on a GitHub Actions runner installed on that machine with the label `homelab`, in the `homelab` environment of the repository, which only takes `main`. Nobody has to approve it.
@@ -266,6 +277,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}`, `{consolePort}`, `{width}` and `{height}` are replaced. |
 | `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
 | `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
+| `Stream:Game:StartCommands` | | Console commands sent once after each start of the game, when it first arrives on the server. They go before `ConnectedCommands`, and `{width}` and `{height}` are replaced. |
 | `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server and again at every check while it is there, because the server can open its welcome window later. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Time the game has to join the server the first time. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
@@ -279,6 +291,23 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 
 The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs.
+
+### A HUD for the viewers
+
+The broadcast account is a caster on the game server, so a match mode lets its addons load. A casting HUD shows both teams and the score at the top of the picture. The one tested here is [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), made by Zeon and published on the Steam Workshop by Xbye, with the font [Highway Gothic](https://www.dafont.com/highway-gothic.font) by Ash Pikachu. Neither is part of this repository or of the image: they are their authors' work and are installed on the machine, in the volume of the container.
+
+1. Put the `.vpk` of the HUD in `left4dead2/addons` of the game, in the volume (`/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons`).
+2. Put `HWYGNRRW.TTF` (Highway Gothic Narrow) in `/home/stream/.fonts`.
+3. Add to the `.env` of the server:
+
+```ini
+Stream__Game__StartCommands__0=-score
+Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 0
+Stream__Game__StartCommands__2=mat_setvideomode {width} {height} 1
+Stream__Game__ConnectedCommands__4=+score
+```
+
+This HUD is the scoreboard of the game redrawn, so it only shows while the scoreboard is open (`+score`, sent again at every check), and its fonts are only right after the video mode is set again with the scoreboard closed, which the three start commands do, once for each time the game is opened. Tested with the real game in the container, in 1920x1080, on a ZoneMod server with the account as a caster: the HUD showed, the font was right after the video mode was set again, and it stayed open and right through a change of camera, a change of map and joining again. A match mode only lets the addons of a caster load after the account joins again, which the camera plugin does by itself.
 
 ## The plugin
 

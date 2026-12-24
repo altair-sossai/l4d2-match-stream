@@ -37,6 +37,8 @@ public class StreamDirector(
     private DateTimeOffset deadline;
     private string address = string.Empty;
     private VideoFormat video = captureSettings.Video;
+    private string[] startCommands = [];
+    private bool startCommandsPending;
     private TimeSpan delay;
     private GameState gameState;
 
@@ -101,10 +103,13 @@ public class StreamDirector(
 
         // The picture is chosen once for the whole broadcast: the game and the capture have to agree on its size.
         video = plan.VideoOr(captureSettings.Video);
+        startCommands = gameSettings.StartCommands.Select(video.Fill).ToArray();
 
         await game.StopAsync(cancellationToken);
 
         game.Start(address, video);
+
+        startCommandsPending = startCommands.Length > 0;
 
         deadline = now + gameSettings.StartTimeout;
         nextCheck = now + gameSettings.CheckInterval;
@@ -152,6 +157,13 @@ public class StreamDirector(
 
     private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (startCommandsPending)
+        {
+            await game.SendAsync(startCommands, cancellationToken);
+
+            startCommandsPending = false;
+        }
+
         await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
         if (broadcast is null)
@@ -217,6 +229,14 @@ public class StreamDirector(
 
         var state = await game.StateAsync(cancellationToken);
 
+        // A game started again during the broadcast is a new program, which lost what these commands had set.
+        if (state == GameState.Playing && startCommandsPending)
+        {
+            await game.SendAsync(startCommands, cancellationToken);
+
+            startCommandsPending = false;
+        }
+
         // The server can open its welcome window after the game is already on it, so the commands go at every check.
         if (state == GameState.Playing)
             await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
@@ -244,6 +264,8 @@ public class StreamDirector(
         if (!game.IsRunning)
         {
             game.Start(address, video);
+
+            startCommandsPending = startCommands.Length > 0;
 
             return;
         }
