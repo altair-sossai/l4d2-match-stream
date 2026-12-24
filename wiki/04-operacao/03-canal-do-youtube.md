@@ -562,7 +562,7 @@ Depois de tudo configurado, o app e o canal foram revistos no navegador, tela po
 
 | Campo | O que estava lá | Veredito |
 |---|---|---|
-| Nome do app | `l4d2-match-stream`, o nome do repositório | Funciona. Achado (b), abaixo |
+| Nome do app | `L4D2 Match Stream` (era `l4d2-match-stream`, o nome do repositório, até esta revisão) | Achado (b), abaixo, já tratado |
 | E-mail de suporte ao usuário | Preenchido, com o do dono do projeto | Certo |
 | Dados de contato do desenvolvedor | Preenchido, com o do dono do projeto | Certo |
 | Logotipo | Enviado: o quadrado verde com o nome do canal | Certo |
@@ -595,7 +595,7 @@ O console mostra o aviso **"Sua marca precisa ser verificada antes de ser mostra
 | # | Achado | Gravidade | O que fazer |
 |---|---|---|---|
 | a | O link da política de privacidade responde **404** | Baixa: só o dono do canal vê a tela onde ele aparece | Nada à mão. Ele passa a abrir quando `feature/game-in-container` chegar à `main` (passo 4 da [lista do que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)) |
-| b | O nome do app é o nome do repositório, `l4d2-match-stream`. Poderia ser um nome de gente, como "L4D2 Match Stream" | Cosmética | **Sugerido** ao dono do projeto; **não foi alterado** |
+| b | O nome do app era o nome do repositório, `l4d2-match-stream`, e não um nome de gente | Cosmética | **Corrigido** em 2026-12-24: o nome passou a ser "L4D2 Match Stream", salvo na página Branding. Mudar o nome não afeta a autorização já dada nem o refresh token |
 | c | A autorização dada por engano com a conta pessoal continua contando como um dos 2 usuários | Baixa | Opcional: removê-la na página de apps e serviços de terceiros da conta Google pessoal. A ficha não diz se foi removida |
 
 ### O canal

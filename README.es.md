@@ -123,7 +123,7 @@ Después abre **APIs y servicios > Biblioteca**, busca **YouTube Data API v3** y
 
 | Campo | Valor |
 | --- | --- |
-| Nombre de la app | Cualquiera, como `l4d2-match-stream`. Es lo que muestra la pantalla de consentimiento. |
+| Nombre de la app | Cualquiera, como `L4D2 Match Stream`. Es lo que muestra la pantalla de consentimiento. |
 | Correo de asistencia del usuario | Tu correo. |
 | Público | **Externo**. Interno solo existe en Google Workspace. |
 | Información de contacto | Tu correo. Google escribe a él sobre el proyecto. |
