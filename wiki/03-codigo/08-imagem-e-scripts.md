@@ -1,0 +1,688 @@
+# Imagem e scripts
+
+[← Diretor da sessão](07-diretor-da-sessao.md) · [Início](../README.md) · Próximo: [Plugin da câmera →](09-plugin-stream-camera.md)
+
+> Conferida contra o código em 2026-12-23.
+
+> **Em uma frase:** a imagem é um Ubuntu 24.04 com tela virtual, som, `ffmpeg`, Steam e o programa .NET; dois scripts de shell ligam tudo (`stream-entrypoint` sobe o ambiente, `stream-game` abre o jogo) e um arquivo JSON diz ao programa como abrir o jogo e como capturar.
+
+Esta página lê cinco arquivos, na ordem em que eles entram em cena:
+
+| Arquivo | O que é | Onde fica dentro da imagem |
+|---|---|---|
+| [`Dockerfile`](../../Dockerfile) | A receita da imagem | — |
+| [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh) | O que roda quando o contêiner inicia | `/usr/local/bin/stream-entrypoint` |
+| [`deploy/docker/game.sh`](../../deploy/docker/game.sh) | Como o jogo é aberto | `/usr/local/bin/stream-game` |
+| [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) | Configurações que valem para todo contêiner | `/etc/match-stream/appsettings.json` |
+| [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) | Um contêiner por servidor de jogo | fica na máquina, fora da imagem |
+
+Os conceitos (o que é uma imagem, uma camada, um volume) estão em [Contêineres e Docker](../02-fundamentos/01-conteineres-e-docker.md). Aqui o assunto é **este** Dockerfile, linha por linha.
+
+```mermaid
+flowchart TB
+    subgraph build["docker build"]
+        S1["Estágio 1: SDK do .NET<br/>dotnet restore + publish"] -->|"/app"| S2["Estágio 2: Ubuntu 24.04<br/>pacotes + VirtualGL + runtime do .NET"]
+    end
+    S2 --> IMG["Imagem<br/>ghcr.io/altair-sossai/l4d2-match-stream"]
+    IMG -->|"docker compose up"| C["Contêiner"]
+    subgraph run["Dentro do contêiner"]
+        T["tini (PID 1)"] --> E["stream-entrypoint"]
+        E --> X["Xvfb :0"]
+        E --> P["PulseAudio + sink 'stream'"]
+        E -. "só com VNC_PASSWORD" .-> V["x11vnc + websockify"]
+        E --> ST["steam -silent"]
+        E ==>|"exec"| D["dotnet L4D2MatchStream.dll"]
+        D -->|"partida detectada"| G["stream-game → hl2_linux"]
+        D --> F["ffmpeg (captura e envio)"]
+    end
+    C --> T
+```
+
+---
+
+## 1. O `Dockerfile`
+
+> 💡 **Analogia.** `dotnet publish` gera uma pasta com o seu programa. O Dockerfile gera essa pasta **mais** o sistema operacional inteiro, já com tudo instalado: é um "instalador que traz a máquina junto". A analogia deixa de valer num ponto importante: o contêiner **não tem kernel próprio**, usa o do host. É por isso que o driver da NVIDIA é instalado na máquina, e não na imagem ([Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md)).
+
+O arquivo tem **dois estágios**. Cada `FROM` começa uma imagem nova; só a última vira a imagem final.
+
+### Estágio 1: compilar (linhas 1 a 6)
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /source
+COPY src/L4D2MatchStream/L4D2MatchStream.csproj src/L4D2MatchStream/
+RUN dotnet restore src/L4D2MatchStream/L4D2MatchStream.csproj
+COPY src/ src/
+RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --output /app -p:UseAppHost=false
+```
+
+| Linha | O que faz | Por quê |
+|---|---|---|
+| `FROM ...sdk:11.0 AS build` | Parte da imagem oficial com o **SDK** do .NET 11 e dá a ela o nome `build` | O SDK (compilador, NuGet) pesa centenas de MB e só serve para compilar. Com o nome, o estágio 2 copia dele só o resultado |
+| `WORKDIR /source` | Cria a pasta e entra nela (um `cd` que vale para as próximas instruções) | — |
+| `COPY ...csproj ...` + `RUN dotnet restore` | Copia **só** o `.csproj` e baixa os pacotes NuGet | Cache de camadas: o Docker só refaz uma instrução quando algo que ela usa mudou. Mudar um `.cs` não muda o `.csproj`, então o `restore` (lento) vem do cache |
+| `COPY src/ src/` | Copia o código | A partir daqui toda mudança de código invalida o cache |
+| `dotnet publish ... --no-restore --output /app` | Compila em Release para `/app` | `--no-restore` porque a camada anterior já restaurou |
+| `-p:UseAppHost=false` | Não gera o executável nativo `L4D2MatchStream` | O programa é iniciado com `dotnet L4D2MatchStream.dll`; o lançador nativo seria um arquivo a mais sem uso |
+
+O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
+
+### Estágio 2: a imagem que roda (linhas 8 a 53)
+
+```dockerfile
+FROM ubuntu:24.04
+ARG VIRTUALGL_VERSION=3.1.5
+ENV DEBIAN_FRONTEND=noninteractive
+```
+
+| Linha | O que faz |
+|---|---|
+| `FROM ubuntu:24.04` | Começa de novo, de um Ubuntu limpo. Nada do estágio 1 vem junto, a não ser o que for copiado com `COPY --from=build` |
+| `ARG VIRTUALGL_VERSION=3.1.5` | Variável que só existe **durante o build**. Trocar a versão do VirtualGL é `docker build --build-arg VIRTUALGL_VERSION=...` |
+| `ENV DEBIAN_FRONTEND=noninteractive` | Variável que fica **na imagem**. Diz ao `apt` para nunca abrir uma pergunta na tela (num build não há ninguém para responder) |
+
+#### O `RUN` grande (linhas 11 a 32)
+
+É **uma instrução só**, com os comandos ligados por `&&` (o seguinte só roda se o anterior deu certo) e quebrada em linhas com `\`. O motivo é o modo como as camadas funcionam: cada instrução gera uma camada, e um arquivo apagado numa camada posterior continua ocupando espaço na anterior. Baixar, instalar e limpar no mesmo `RUN` é o que impede os `.deb` e as listas do `apt` de ficarem na imagem.
+
+```dockerfile
+RUN dpkg --add-architecture i386 \
+    && apt-get update \
+    && echo steam steam/question select "I AGREE" | debconf-set-selections \
+    && echo steam steam/license note "" | debconf-set-selections \
+    && apt-get install --yes --no-install-recommends \
+        ca-certificates curl dbus-x11 ffmpeg fonts-dejavu-core libicu74 locales mesa-utils novnc pulseaudio \
+        steam-installer tini tzdata websockify x11-xserver-utils x11vnc xvfb xz-utils zenity \
+        libegl1 libegl1:i386 libgl1 libgl1:i386 libgl1-mesa-dri libgl1-mesa-dri:i386 libglx-mesa0 libglx-mesa0:i386 \
+        libglu1-mesa libglu1-mesa:i386 libxtst6 libxtst6:i386 libxv1 libxv1:i386 \
+```
+
+| Trecho | O que faz | Por quê |
+|---|---|---|
+| `dpkg --add-architecture i386` | Autoriza instalar pacotes de **32 bits** (os que terminam em `:i386`) | O Left 4 Dead 2 é um programa de 32 bits |
+| `apt-get update` | Baixa a lista de pacotes | Sem isso o `apt` da imagem base não conhece pacote nenhum |
+| `echo steam steam/question select "I AGREE" \| debconf-set-selections` e a linha de baixo | Grava de antemão a resposta à pergunta de licença do pacote `steam-installer` | O instalador pergunta se você aceita o acordo da Steam; num build a pergunta travaria. Por isso o README diz que usar a imagem é aceitar o Acordo de Assinatura do Steam |
+| `--yes` | Responde "sim" ao "deseja continuar?" | — |
+| `--no-install-recommends` | Instala só as dependências obrigatórias | Imagem menor; o que é necessário está na lista de forma explícita |
+
+O Dockerfile não tem comentários. A tabela abaixo diz o que cada pacote entrega e quem, na imagem, o usa:
+
+| Grupo | Pacotes | Para quê |
+|---|---|---|
+| Base | `ca-certificates`, `curl`, `xz-utils` | Certificados para HTTPS (o programa fala com o site e com o YouTube; a Steam se baixa); `curl` baixa o VirtualGL neste mesmo `RUN`; `xz` descompacta o pacote com que a Steam se instala |
+| Sistema | `locales`, `tzdata`, `tini` | Gerar o locale `en_US.UTF-8`; fuso horário pela variável `TZ` (a data do título da transmissão é a hora local); `tini` é o processo nº 1 do contêiner |
+| .NET | `libicu74` | A biblioteca de internacionalização que o runtime do .NET procura no Linux |
+| Tela | `xvfb`, `x11-xserver-utils`, `mesa-utils`, `fonts-dejavu-core`, `zenity`, `dbus-x11` | `Xvfb` é a tela virtual; utilitários do X (`xrandr`, `xset`...); `mesa-utils` traz o `glxgears`, que faz o papel do jogo no [teste de contêiner](../05-testes/01-o-que-foi-testado.md), e o `glxinfo`, para diagnóstico; fontes; `zenity` desenha os diálogos do instalador da Steam; `dbus-x11` dá à Steam o barramento de sessão que ela procura |
+| Som | `pulseaudio` | O servidor de som e o `pactl`, que o `entrypoint.sh` chama |
+| Tela remota | `x11vnc`, `novnc`, `websockify` | Ver e clicar na tela virtual pelo navegador ([Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md)) |
+| Vídeo | `ffmpeg` | Captura e envio ([Captura](04-captura.md), [Atraso e publicação](05-atraso-e-publicacao.md)) |
+| Steam | `steam-installer` | O instalador da Steam do Ubuntu: põe o comando `steam` em `/usr/games`. Não traz a Steam em si, que é baixada no primeiro uso |
+| OpenGL, 64 e 32 bits | `libegl1`, `libgl1`, `libgl1-mesa-dri`, `libglx-mesa0`, `libglu1-mesa` e os mesmos com `:i386` | As bibliotecas de desenho 3D que o jogo (32 bits) e a Steam (64 bits) carregam. As do Mesa também desenham por software quando não há placa (`STREAM_GPU=0`) |
+| X, 64 e 32 bits | `libxtst6`, `libxv1` e os mesmos com `:i386` | Bibliotecas do X de que o VirtualGL depende |
+
+```dockerfile
+    && curl --fail --silent --show-error --location --output /tmp/virtualgl.deb \
+        "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl_${VIRTUALGL_VERSION}_amd64.deb" \
+    && curl --fail --silent --show-error --location --output /tmp/virtualgl32.deb \
+        "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl32_${VIRTUALGL_VERSION}_amd64.deb" \
+    && apt-get install --yes --no-install-recommends /tmp/virtualgl.deb /tmp/virtualgl32.deb \
+    && rm --force /tmp/virtualgl.deb /tmp/virtualgl32.deb \
+    && rm --recursive --force /var/lib/apt/lists/* \
+```
+
+| Trecho | O que faz | Por quê |
+|---|---|---|
+| `curl --fail` | Sai com erro quando o servidor responde 404 ou 500 | Sem `--fail` o `curl` gravaria a página de erro no `.deb` e o build só quebraria depois, com uma mensagem confusa |
+| `--silent --show-error` | Sem barra de progresso, mas com a mensagem de erro | Log de build legível |
+| `--location` | Segue redirecionamentos | O link de release do GitHub redireciona |
+| Dois downloads | `virtualgl` (64 bits) e `virtualgl32` (32 bits) | O VirtualGL não está nos repositórios do Ubuntu; e o jogo, de 32 bits, só carrega a versão de 32 |
+| `apt-get install ... /tmp/*.deb` | Instala os arquivos locais | Diferente de `dpkg -i`, o `apt` resolve as dependências deles |
+| Os dois `rm` | Apagam os `.deb` e as listas do `apt` | Limpeza na mesma camada |
+
+```dockerfile
+    && locale-gen en_US.UTF-8 \
+    && usermod --login stream --home /home/stream --move-home ubuntu \
+    && groupmod --new-name stream ubuntu \
+    && mkdir --parents /tmp/.X11-unix /var/lib/match-stream/buffer \
+    && chmod 1777 /tmp/.X11-unix \
+    && chown --recursive stream:stream /var/lib/match-stream
+```
+
+| Trecho | O que faz | Por quê |
+|---|---|---|
+| `locale-gen en_US.UTF-8` | Gera o locale que a variável `LANG` vai apontar | Sem ele programas avisam que o locale não existe e caem para ASCII |
+| `usermod ... ubuntu` e `groupmod ...` | **Renomeiam** o usuário `ubuntu`, que a imagem do Ubuntu 24.04 já traz, para `stream`, com a pasta em `/home/stream` | O contêiner não roda como `root`. A Steam, aliás, se recusa a rodar como root |
+| `mkdir ... /tmp/.X11-unix` + `chmod 1777` | Cria a pasta onde o X põe o socket da tela, com permissão de escrita para todos | O `Xvfb` vai rodar como `stream`, que não poderia criar essa pasta com as permissões certas |
+| `mkdir ... /var/lib/match-stream/buffer` + `chown` | Cria a pasta dos segmentos de vídeo e a entrega ao usuário `stream` | É a fila do atraso ([Atraso e publicação](05-atraso-e-publicacao.md)) |
+
+#### O runtime do .NET e o programa (linhas 33 a 39)
+
+```dockerfile
+COPY --from=mcr.microsoft.com/dotnet/runtime:11.0 /usr/share/dotnet /usr/share/dotnet
+RUN ln --symbolic /usr/share/dotnet/dotnet /usr/bin/dotnet
+WORKDIR /app
+COPY --from=build /app .
+COPY deploy/docker/appsettings.json /etc/match-stream/appsettings.json
+COPY --chmod=755 deploy/docker/entrypoint.sh /usr/local/bin/stream-entrypoint
+COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
+```
+
+| Linha | O que faz |
+|---|---|
+| `COPY --from=mcr.microsoft.com/dotnet/runtime:11.0 ...` | `--from` aceita também **outra imagem**, não só um estágio. Aqui ele copia a pasta do runtime do .NET 11 direto da imagem oficial da Microsoft. É mais simples do que configurar o repositório de pacotes da Microsoft dentro do Ubuntu |
+| `ln --symbolic ...` | Cria o atalho `/usr/bin/dotnet`, para o comando `dotnet` estar no `PATH` |
+| `COPY --from=build /app .` | Traz o programa compilado no estágio 1. O SDK fica para trás |
+| `COPY deploy/docker/appsettings.json ...` | As configurações comuns a todo contêiner (seção 4) |
+| `COPY --chmod=755 ...` | Copia os dois scripts já com permissão de execução e **sem a extensão `.sh`**: viram os comandos `stream-entrypoint` e `stream-game` |
+
+#### Variáveis de ambiente (linhas 40 a 49)
+
+```dockerfile
+ENV DISPLAY=:0 \
+    LANG=en_US.UTF-8 \
+    PATH=/usr/games:$PATH \
+    SCREEN_WIDTH=1280 \
+    SCREEN_HEIGHT=720 \
+    STREAM_GPU=1 \
+    STREAM_STEAM=1 \
+    VGL_DISPLAY=egl \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=all
+```
+
+| Variável | Quem lê | O que faz |
+|---|---|---|
+| `DISPLAY=:0` | Todo programa gráfico, e o `entrypoint.sh` | O "endereço" da tela. Steam, jogo e `x11vnc` abrem a tela `:0`, que é a que o `Xvfb` cria |
+| `LANG=en_US.UTF-8` | Todos | Idioma e codificação de texto |
+| `PATH=/usr/games:$PATH` | O shell | O instalador do Ubuntu põe o comando `steam` em `/usr/games`, que não está no `PATH` padrão |
+| `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `entrypoint.sh` | Tamanho da tela virtual |
+| `STREAM_GPU=1` | `game.sh` | `1`: o jogo roda por baixo do `vglrun` (desenha na placa). `0`: desenha por software |
+| `STREAM_STEAM=1` | `entrypoint.sh` | `1`: inicia a Steam. `0`: não inicia (o teste de contêiner usa `0`) |
+| `VGL_DISPLAY=egl` | VirtualGL | Diz ao VirtualGL para desenhar na placa pela interface EGL, que não precisa de um servidor X ligado à placa |
+| `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all` | O runtime `nvidia` do Docker, **no host** | Quais placas e quais partes do driver (desenho, vídeo/NVENC...) entram no contêiner |
+
+> ⚠️ **Atenção.** A resolução está escrita em **três** lugares: `SCREEN_WIDTH`/`SCREEN_HEIGHT` (a tela), `-w 1280 -h 720` (o jogo) e `-video_size 1280x720` (a captura), os dois últimos no `appsettings.json`. Mudar só as variáveis deixa os três desencontrados.
+
+#### As quatro últimas linhas (50 a 53)
+
+```dockerfile
+USER stream
+VOLUME ["/home/stream"]
+EXPOSE 6080
+ENTRYPOINT ["tini", "--", "stream-entrypoint"]
+```
+
+| Linha | O que faz |
+|---|---|
+| `USER stream` | Daqui em diante, e quando o contêiner rodar, o usuário é `stream` |
+| `VOLUME ["/home/stream"]` | Declara que essa pasta guarda dados que **sobrevivem** ao contêiner. É onde a Steam se instala, guarda o login e baixa o jogo |
+| `EXPOSE 6080` | Documenta a porta da tela remota. Não publica nada; quem publica é o `ports` do Compose |
+| `ENTRYPOINT ["tini", "--", "stream-entrypoint"]` | O comando do contêiner. O `tini` é um "init" mínimo: como processo nº 1 ele repassa sinais (o `SIGTERM` do `docker stop`) e recolhe processos órfãos que terminaram. A Steam cria muitos |
+
+### O que a imagem **não** tem
+
+| Não tem | De onde vem |
+|---|---|
+| O jogo | A Steam baixa para o volume `/home/stream`, na [primeira configuração](../04-operacao/02-primeira-configuracao.md) |
+| A Steam em si | O `steam-installer` é só o lançador; a Steam se baixa no primeiro arranque, também para o volume |
+| Conta Steam, senha, token do YouTube | O login é feito uma vez por uma pessoa, pela tela remota; o resto vem do arquivo `.env` |
+| Driver da NVIDIA | Fica no host; o runtime `nvidia` monta as bibliotecas no contêiner quando ele inicia |
+
+Por isso a imagem pode ser pública: não carrega nada que seja de alguém.
+
+---
+
+## 2. O `entrypoint.sh`
+
+> 💡 **Analogia.** É o `Program.Main` do contêiner: a primeira coisa do projeto que roda. A analogia deixa de valer no fim do arquivo: um `Main` chama o resto do programa e continua existindo; este script **se transforma** no programa .NET (o `exec` da última linha) e deixa de existir.
+
+```sh
+#!/bin/sh
+set -eu
+```
+
+| Linha | O que faz |
+|---|---|
+| `#!/bin/sh` | A "shebang": diz ao sistema qual interpretador roda o arquivo. `sh` é o shell básico, sem os extras do `bash` |
+| `set -e` | O script **para** no primeiro comando que falhar. Sem isso o shell segue em frente depois de um erro, como um `On Error Resume Next` |
+| `set -u` | Usar uma variável que não existe vira **erro**, em vez de texto vazio. Pega erro de digitação em nome de variável |
+
+```sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-stream}"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+```
+
+`XDG_RUNTIME_DIR` é a pasta onde programas de desktop guardam sockets e arquivos temporários da sessão. O PulseAudio põe o socket dele lá, e é por ele que o jogo e o `ffmpeg` o encontram. Num desktop quem cria essa pasta é o login; num contêiner não há login.
+
+| Trecho | O que faz |
+|---|---|
+| `${XDG_RUNTIME_DIR:-/tmp/runtime-stream}` | "O valor da variável ou, se ela não existir ou estiver vazia, este padrão". É o `??` do shell, e o jeito de ler uma variável opcional sem esbarrar no `set -u` |
+| `export` | Torna a variável visível para os processos **filhos** (PulseAudio, Steam, o programa e, por ele, o jogo e o `ffmpeg`) |
+| `mkdir -p` | Cria a pasta; não reclama se já existe |
+| `chmod 700` | Só o dono entra. É o que a convenção dessa pasta pede, e programas como o PulseAudio conferem a pasta antes de usá-la |
+
+```sh
+display_number="${DISPLAY#:}"
+rm -f "/tmp/.X${display_number}-lock"
+```
+
+| Trecho | O que faz |
+|---|---|
+| `${DISPLAY#:}` | Remove o `:` do começo: `:0` vira `0` |
+| `rm -f /tmp/.X0-lock` | Apaga a trava que um `Xvfb` anterior deixou. Quando o contêiner **reinicia**, o `/tmp` dele continua lá, com a trava de um processo que não existe mais, e o `Xvfb` novo se recusaria a subir. `-f`: sem erro se o arquivo não existe |
+
+```sh
+Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" -nolisten tcp &
+```
+
+Sobe a tela virtual `:0` com 1280x720 e 24 bits de cor. `-nolisten tcp` faz a tela aceitar conexões só pelo socket local. O `&` no fim manda o comando para **segundo plano**: o script não espera o `Xvfb` terminar (ele nunca termina).
+
+```sh
+attempts=0
+until [ -S "/tmp/.X11-unix/X${display_number}" ]; do
+    attempts=$((attempts + 1))
+    if [ "$attempts" -gt 50 ]; then
+        echo "The screen did not start." >&2
+        exit 1
+    fi
+    sleep 0.2
+done
+```
+
+Como o `Xvfb` foi para segundo plano, o script precisa **esperar a tela ficar pronta** antes de iniciar quem a usa.
+
+| Trecho | O que faz |
+|---|---|
+| `[ -S arquivo ]` | Verdadeiro quando o arquivo existe e é um **socket**. O socket `/tmp/.X11-unix/X0` aparece quando o `Xvfb` está aceitando conexões |
+| `until ...; do ... done` | Repete **até** a condição ser verdadeira (o contrário do `while`) |
+| `$((attempts + 1))` | Conta aritmética |
+| `-gt 50` com `sleep 0.2` | Desiste depois de 50 tentativas de 0,2 s: 10 segundos |
+| `>&2` | Escreve na saída de **erro** |
+| `exit 1` | Encerra com código de falha. O contêiner para, e o `restart: unless-stopped` do Compose o inicia de novo |
+
+```sh
+pulseaudio --daemonize=yes --exit-idle-time=-1
+pactl load-module module-null-sink sink_name=stream > /dev/null
+pactl set-default-sink stream
+```
+
+| Linha | O que faz |
+|---|---|
+| `pulseaudio --daemonize=yes` | Inicia o servidor de som e volta só quando ele está pronto (por isso não precisa de `&` nem de laço de espera) |
+| `--exit-idle-time=-1` | Nunca encerra por falta de uso. O padrão é desligar depois de um tempo sem ninguém tocando som |
+| `pactl load-module module-null-sink sink_name=stream` | Cria uma "caixa de som" chamada `stream` que não toca em lugar nenhum. Toda saída de som tem um **monitor**, uma entrada que ouve o que ela toca: aqui, `stream.monitor`, que é de onde o `ffmpeg` grava |
+| `> /dev/null` | Joga fora o que o comando imprime (o número do módulo) |
+| `pactl set-default-sink stream` | Faz dela a saída padrão: o jogo toca nela sem configurar nada |
+
+```sh
+if [ -n "${VNC_PASSWORD:-}" ]; then
+    x11vnc -storepasswd "$VNC_PASSWORD" "$XDG_RUNTIME_DIR/vnc.pass" > /dev/null
+    x11vnc -display "$DISPLAY" -rfbauth "$XDG_RUNTIME_DIR/vnc.pass" -rfbport 5900 -localhost -forever -shared -quiet -bg
+    websockify --web /usr/share/novnc 6080 localhost:5900 > /dev/null 2>&1 &
+fi
+```
+
+A tela remota só existe quando `VNC_PASSWORD` tem valor (`-n` = "texto não vazio"; o `:-` evita o erro do `set -u` quando a variável nem foi definida).
+
+| Trecho | O que faz |
+|---|---|
+| `x11vnc -storepasswd` | Grava a senha, embaralhada, num arquivo. O protocolo VNC só usa os 8 primeiros caracteres |
+| `-rfbauth arquivo` | Exige essa senha |
+| `-rfbport 5900 -localhost` | Escuta na porta 5900, **só para conexões de dentro do contêiner** |
+| `-forever -shared` | Não encerra quando o primeiro visitante sai; aceita mais de um ao mesmo tempo |
+| `-bg` | Vai para segundo plano sozinho, depois de pronto |
+| `websockify --web /usr/share/novnc 6080 localhost:5900` | Serve a página do noVNC na porta 6080 e traduz o WebSocket do navegador para a porta 5900 |
+| `> /dev/null 2>&1` | Descarta a saída normal **e** a de erro (`2>&1` = "a saída 2, de erro, vai para onde a 1 está indo") |
+
+```sh
+if [ "$STREAM_STEAM" = "1" ]; then
+    steam -silent > /dev/null 2>&1 &
+fi
+```
+
+Inicia a Steam em segundo plano, sem janela (`-silent`) e **sem VirtualGL**. O cliente novo da Steam, de 64 bits, morre por baixo do `vglrun` (era a "tela preta depois do login"); só o jogo usa a placa. Como a Steam nasce escondida, as janelas dela são abertas por endereço: `steam steam://open/main`. A história completa está em [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md).
+
+```sh
+exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"
+```
+
+| Trecho | O que faz |
+|---|---|
+| `exec` | **Substitui** o shell pelo `dotnet`, no mesmo processo. Sem `exec` o shell ficaria no meio do caminho (`tini → sh → dotnet`) e o `SIGTERM` do `docker stop` pararia nele. Com `exec` o sinal chega ao programa, que encerra a sessão com calma: para a captura, fecha o jogo, encerra a transmissão |
+| `--SettingsFile=...` | Aponta o arquivo de configurações da imagem ([Inicialização e configuração](01-inicializacao-e-configuracao.md)) |
+| `"$@"` | Repassa ao programa os argumentos que o contêiner recebeu, um por um e com as aspas preservadas |
+
+Quando o `dotnet` termina, o `tini` termina e o contêiner para. Os processos em segundo plano não são vigiados por ninguém: se o `Xvfb` ou a Steam morrerem, o contêiner continua de pé (veja "E se...?").
+
+---
+
+## 3. O `game.sh` (`stream-game`)
+
+O programa não pede à Steam para abrir o jogo. Ele roda este script, que abre o jogo **direto** da pasta onde a Steam o instalou. Os dois motivos estão na ficha de problemas: aberto pela Steam, o jogo parava atrás de uma janela "Processing Vulkan shaders" à espera de um clique, e desenhava por software (processador a ~270%, placa a 0%). Aberto direto: placa entre 13% e 34%, ~880 MiB de memória de vídeo, 60 quadros por segundo.
+
+```sh
+#!/bin/sh
+set -eu
+
+steam_root="${STEAM_ROOT:-$HOME/.steam/debian-installation}"
+game="$steam_root/steamapps/common/Left 4 Dead 2"
+runtime="$steam_root/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh"
+```
+
+| Linha | O que é |
+|---|---|
+| `steam_root` | Onde o instalador do Ubuntu põe a Steam: `~/.steam/debian-installation`, dentro do volume. `STEAM_ROOT` permite apontar outra pasta |
+| `game` | A pasta do jogo. O nome tem espaços; por isso toda variável aparece **entre aspas** daqui em diante |
+| `runtime` | O `run.sh` do **Steam Linux Runtime 1.0 (scout)**: um script que roda um programa com um conjunto de bibliotecas antigas de 32 bits (libpng12, libgcrypt11, gtk2, libopenal...) que o Ubuntu 24.04 não tem mais e de que o jogo precisa. Ele é instalado pela Steam junto com o jogo |
+
+> ⚠️ **Atenção.** Existe outro `run.sh`, em `ubuntu12_32/steam-runtime`, na pasta da própria Steam. Ele virou um stub, um script que não faz mais esse trabalho. O runtime verdadeiro é o de `steamapps/common/SteamLinuxRuntime`. Sem ele o jogo para com "Unable to load module engine.so".
+
+```sh
+if [ ! -x "$game/hl2.sh" ]; then
+    echo "The game is not installed in $game." >&2
+    exit 1
+fi
+
+if [ ! -x "$runtime" ]; then
+    echo "The Steam Linux Runtime 1.0 is not installed in $steam_root/steamapps/common." >&2
+    exit 1
+fi
+```
+
+`[ ! -x arquivo ]` é "o arquivo **não** existe ou não é executável". As duas conferências trocam um erro obscuro por uma frase que diz o que falta. É o que acontece num contêiner novo, antes de alguém instalar o jogo.
+
+```sh
+log="${XDG_RUNTIME_DIR:-/tmp}/game.log"
+
+export SteamAppId=550
+export SteamGameId=550
+
+cd "$game"
+```
+
+| Linha | O que faz |
+|---|---|
+| `log=...` | A saída do jogo vai para `game.log` na pasta de runtime: `/tmp/runtime-stream/game.log`, porque o script herda o `XDG_RUNTIME_DIR` exportado pelo entrypoint |
+| `SteamAppId=550`, `SteamGameId=550` | 550 é o número do Left 4 Dead 2 na Steam. Com essas variáveis o jogo se apresenta à Steam que já está aberta como "sou o app 550", sem ter sido aberto por ela. A Steam continua necessária: é ela que diz que a conta tem o jogo |
+| `cd "$game"` | O `hl2.sh` espera ser chamado de dentro da pasta do jogo |
+
+```sh
+if [ "$STREAM_GPU" = "1" ]; then
+    exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+fi
+
+exec "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+```
+
+Leia o comando de dentro para fora:
+
+```mermaid
+flowchart LR
+    A["vglrun<br/>(desvia o desenho 3D para a placa)"] --> B["run.sh<br/>(bibliotecas antigas de 32 bits)"] --> C["hl2.sh<br/>(lançador do jogo)"] --> D["hl2_linux<br/>(o jogo)"]
+```
+
+| Trecho | O que faz |
+|---|---|
+| `vglrun` | Só com `STREAM_GPU=1`. Carrega o VirtualGL dentro do jogo ([Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md)) |
+| `-game left4dead2` | Qual jogo do motor Source carregar |
+| `-steam` | Usar a Steam para autenticar |
+| `"$@"` | Os argumentos que vieram do `appsettings.json` (seção 4) |
+| `> "$log" 2>&1` | Saída normal e de erro para o `game.log`. O `>` **zera** o arquivo: cada abertura do jogo começa um log novo |
+| `exec` | O script vira o jogo. Depois de um `exec` nada mais do arquivo roda; por isso o primeiro `if` não precisa de `else` |
+
+O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`ProcessName`) que o programa sabe se o jogo está aberto ([Cliente do jogo](03-cliente-do-jogo.md)).
+
+---
+
+## 4. O `appsettings.json` da imagem
+
+```json
+{
+  "Stream": {
+    "Game": {
+      "Executable": "stream-game",
+      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "1280", "-h", "720", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+connect", "{address}" ],
+      "ProcessName": "hl2_linux",
+      "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
+    },
+    "Capture": {
+      "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "60", "-video_size", "1280x720", "-draw_mouse", "0", "-i", ":0" ],
+      "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p4", "-g", "120", "-forced-idr", "1", "-b:v", "6000k", "-maxrate", "6000k", "-bufsize", "12000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+      "Directory": "/var/lib/match-stream/buffer"
+    }
+  }
+}
+```
+
+O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código. Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
+
+### `Game:Arguments`
+
+No motor Source, o que começa com `-` é **opção de inicialização** e o que começa com `+` é **comando de console** executado logo que o jogo abre.
+
+| Argumento | O que faz | Por quê |
+|---|---|---|
+| `-novid` | Pula os vídeos de abertura | O jogo chega mais rápido ao servidor |
+| `-console` | Liga o console | Os comandos enviados pelo programa são comandos de console |
+| `-netconport {consolePort}` | Abre o console numa porta TCP local | É como o programa conversa com o jogo: `status`, comandos, `quit`. `{consolePort}` vira `27999` (padrão de `Game:ConsolePort`) |
+| `-windowed -noborder` | Janela sem borda | No `Xvfb` não há gerenciador de janelas; uma janela sem borda do tamanho da tela é uma tela cheia |
+| `-w 1280 -h 720` | Tamanho da janela | Igual ao da tela virtual e ao da captura |
+| `+rate 100000`, `+cl_cmdrate 100`, `+cl_updaterate 100` | Banda e taxas de envio e de recebimento de atualizações | Taxas de rede altas, no lugar dos padrões do cliente; a de atualização entra na conta do lerp, logo abaixo |
+| `+cl_interp_ratio 2`, `+cl_interp 0.033` | Interpolação ("lerp") | Com o padrão do cliente o lerp é de 100 ms, e o ZoneMod avisava "movido para espectador por lerp". Pela fórmula do motor, lerp = maior entre `cl_interp` e `cl_interp_ratio / cl_updaterate` = maior entre 0,033 e 2/100 = **33 ms** |
+| `+connect {address}` | Entra no servidor | `{address}` é o endereço que o site informou |
+
+### `Game:ConnectedCommands`
+
+Enviados pela porta de console na primeira verificação em que o jogo aparece **dentro do servidor**, e de novo depois de cada reconexão.
+
+| Comando | O que faz |
+|---|---|
+| `hidepanel info` | Fecha o painel de boas-vindas (MOTD), que cobria a imagem |
+| `gameui_hide` | Esconde o console e os menus |
+| `net_graph 0` | Desliga o gráfico de rede |
+| `cl_showpos 0` | Desliga o texto de posição no canto |
+
+### `Capture:InputArguments`
+
+São as **entradas** do `ffmpeg`. Cada `-i` é uma entrada, e as opções antes dele valem para ela.
+
+| Argumento | Entrada | O que faz |
+|---|---|---|
+| `-thread_queue_size 1024` | som | Fila maior entre a leitura da entrada e o resto do `ffmpeg` |
+| `-f pulse -i stream.monitor` | som | Grava do PulseAudio, do monitor da saída `stream` |
+| `-thread_queue_size 1024` | vídeo | A mesma fila, para a tela |
+| `-f x11grab` | vídeo | Captura uma tela do X |
+| `-framerate 60` | vídeo | 60 quadros por segundo |
+| `-video_size 1280x720` | vídeo | O retângulo capturado |
+| `-draw_mouse 0` | vídeo | Sem o ponteiro do mouse |
+| `-i :0` | vídeo | A tela `:0` |
+
+> ⚠️ **Atenção.** A **ordem** importa: o som vem **antes** do vídeo. Com o vídeo primeiro, o `ffmpeg` duplicava e descartava cerca de 20% dos quadros assim que o som entrava. Com o som primeiro e `-thread_queue_size 1024` nas duas entradas: zero quadros duplicados, 60 quadros por segundo. Detalhes em [FFmpeg: captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md).
+
+### `Capture:EncoderArguments`
+
+| Argumento | O que faz |
+|---|---|
+| `-c:v h264_nvenc` | Codifica o vídeo em H.264 **na placa** (NVENC), sem gastar processador |
+| `-preset p4` | Equilíbrio entre velocidade e qualidade (a escala vai de `p1`, mais rápido, a `p7`, melhor) |
+| `-g 120` | Um quadro-chave a cada 120 quadros: 2 s a 60 quadros por segundo. Tem que ser igual a `SegmentSeconds` (padrão 2), porque cada segmento começa num quadro-chave |
+| `-forced-idr 1` | Faz os quadros-chave forçados serem do tipo IDR, em que um vídeo pode ser cortado e retomado |
+| `-b:v 6000k -maxrate 6000k -bufsize 12000k` | 6 Mbit/s de vídeo, com teto em 6 Mbit/s e 2 s de folga |
+| `-pix_fmt yuv420p` | O formato de cor que os players e o YouTube esperam |
+| `-c:a aac -b:a 160k -ar 48000` | Som em AAC, 160 kbit/s, 48 kHz |
+
+O programa monta a linha de comando final somando o que é fixo no código (as duas primeiras e as três últimas linhas abaixo) ao que está no JSON:
+
+```text
+ffmpeg -hide_banner -loglevel warning -nostats
+       <InputArguments>
+       <EncoderArguments>
+       -force_key_frames expr:gte(t,n_forced*2)
+       -f segment -segment_format mpegts -segment_format_options mpegts_flags=+initial_discontinuity -segment_time 2
+       /var/lib/match-stream/buffer/0001-%06d.ts
+```
+
+`Directory` é a pasta dos segmentos. Ela **não** é um volume: fica na camada de escrita do contêiner. Um minuto de vídeo a 6 Mbit/s dá perto de 46 MB, e a pasta é esvaziada no começo de cada transmissão.
+
+---
+
+## 5. O Compose de produção
+
+```yaml
+x-stream: &stream
+  image: ghcr.io/altair-sossai/l4d2-match-stream:latest
+  restart: unless-stopped
+  shm_size: 1gb
+  runtime: nvidia
+  security_opt:
+    - seccomp:unconfined
+    - apparmor:unconfined
+    - systempaths=unconfined
+
+services:
+  servidor-1:
+    <<: *stream
+    env_file: servidor-1.env
+    ports:
+      - "127.0.0.1:6081:6080"
+    volumes:
+      - servidor-1-home:/home/stream
+
+  servidor-2:
+    <<: *stream
+    env_file: servidor-2.env
+    ports:
+      - "127.0.0.1:6082:6080"
+    volumes:
+      - servidor-2-home:/home/stream
+
+volumes:
+  servidor-1-home:
+  servidor-2-home:
+```
+
+| Trecho | O que faz | Por quê |
+|---|---|---|
+| `x-stream: &stream` | Um bloco que o Compose ignora (todo nome que começa com `x-`) e que o YAML guarda com o apelido `stream` | Evita repetir as mesmas seis linhas em cada serviço |
+| `<<: *stream` | Cola o bloco dentro do serviço | É uma "classe base" de YAML |
+| `image: ...:latest` | A imagem publicada pela [pipeline](../04-operacao/05-pipelines.md) | — |
+| `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando |
+| `shm_size: 1gb` | Tamanho da memória compartilhada (`/dev/shm`) | O padrão do Docker é 64 MB; a interface da Steam é um navegador embutido, que usa bem mais |
+| `runtime: nvidia` | Usa o runtime da NVIDIA no lugar do padrão | Com `mode = "legacy"` na máquina, é ele que entrega ao contêiner as bibliotecas do driver, inclusive as de **32 bits**. No modo padrão o contêiner só recebia as de 64, e o jogo é de 32 ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)) |
+| `seccomp:unconfined`, `apparmor:unconfined`, `systempaths=unconfined` | Desligam três proteções do Docker **para este contêiner** | A Steam nova roda dentro de um contêiner próprio e precisa criar *user namespaces*; com as proteções ligadas ela para em "Steam now requires user namespaces to be enabled". Sem o perfil do Docker por cima, o comando `/usr/games/steam` cai no perfil de AppArmor `steam` que o próprio Ubuntu traz, e que libera isso. Nada muda no host |
+| `env_file: servidor-1.env` | Lê as variáveis de um arquivo | Segredos ficam fora do Compose e fora do git (`deploy/*.env` está no `.gitignore`) |
+| `"127.0.0.1:6081:6080"` | Publica a porta 6080 do contêiner na 6081 da máquina, **só no endereço local** | A tela remota nunca fica aberta para a rede; chega-se a ela por túnel SSH |
+| `servidor-1-home:/home/stream` | Um volume com nome, por serviço | Cada contêiner tem a sua Steam, o seu login e a sua cópia do jogo |
+
+> ⚠️ **Atenção.** As três opções de `security_opt` afrouxam o isolamento do contêiner. É o preço para a Steam rodar sem mexer na configuração do host. Por isso a conta Steam é só de transmissão, e a tela remota fica só em `127.0.0.1`. Veja [Pontos de atenção](../06-pontos-de-atencao.md).
+
+### O arquivo `.env` de cada servidor
+
+O modelo é [`deploy/server.env.example`](../../deploy/server.env.example):
+
+```text
+TZ=America/Sao_Paulo
+VNC_PASSWORD=
+
+Stream__Hub__Url=https://l4d2.com.br
+Stream__Hub__ServerPublicId=servidor-1
+
+Stream__Broadcast__Kind=YouTube
+Stream__Broadcast__Delay=00:01:00
+Stream__Broadcast__Title={server} - {campaign} - {date}
+Stream__Broadcast__YouTube__ClientId=
+Stream__Broadcast__YouTube__ClientSecret=
+Stream__Broadcast__YouTube__RefreshToken=
+Stream__Broadcast__YouTube__StreamTitle=servidor-1
+Stream__Broadcast__YouTube__Privacy=Public
+```
+
+Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`.
+
+---
+
+## E se...?
+
+| Pergunta | Resposta |
+|---|---|
+| ...o contêiner iniciar sem placa (sem `runtime: nvidia`)? | Ele sobe. Com `STREAM_GPU=0` o jogo desenharia por software. Mas a captura da imagem usa `h264_nvenc`, que precisa da placa: sem ela o `ffmpeg` falha, e o programa tenta de novo a cada verificação |
+| ...o jogo ainda não estiver instalado no volume? | O `stream-game` sai com "The game is not installed in ...". O programa não vê o processo `hl2_linux`, espera `StartTimeout` (3 min) e tenta de novo. Para preparar um contêiner sem esse ciclo, use `Stream__Match__MinimumPlayers=99` ([Runbook](../04-operacao/04-runbook.md)) |
+| ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
+| ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
+| ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
+| ...eu quiser ver o que o jogo imprimiu? | `docker compose exec servidor-1 cat /tmp/runtime-stream/game.log` |
+| ...eu rodar `stream-game` à mão com `docker compose exec`? | Funciona, mas esse shell não tem o `XDG_RUNTIME_DIR` do entrypoint: o log vai para `/tmp/game.log` e o jogo não acha o servidor de som. Passe `-e XDG_RUNTIME_DIR=/tmp/runtime-stream` |
+
+## 🧪 Experimente
+
+Em qualquer máquina com Docker, na raiz do repositório (não precisa de placa de vídeo):
+
+1. Construa a imagem e veja as camadas, uma por instrução:
+
+   ```bash
+   docker build -t l4d2-match-stream:local .
+   docker history l4d2-match-stream:local
+   ```
+
+2. Entre na imagem **sem** rodar o entrypoint e confira usuário, variáveis e comandos:
+
+   ```bash
+   docker run --rm --entrypoint sh l4d2-match-stream:local -c 'id; echo "$DISPLAY $VGL_DISPLAY"; for c in steam vglrun ffmpeg dotnet stream-game; do command -v "$c"; done'
+   ```
+
+   Esperado: usuário `stream`, `:0 egl`, e `steam` em `/usr/games`.
+
+3. Veja o que o `stream-game` responde quando não há jogo:
+
+   ```bash
+   docker run --rm --entrypoint stream-game l4d2-match-stream:local
+   ```
+
+   Esperado: `The game is not installed in /home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2.`
+
+Na máquina de transmissão, com um contêiner rodando, na pasta `deploy`:
+
+4. A árvore de processos que o entrypoint montou:
+
+   ```bash
+   docker compose top servidor-1
+   ```
+
+5. A saída de som `stream` (note a variável que o `exec` não herda):
+
+   ```bash
+   docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 pactl list short sinks
+   ```
+
+6. O arquivo do Compose depois de os blocos `<<: *stream` serem colados:
+
+   ```bash
+   docker compose config
+   ```
+
+   Cuidado ao copiar essa saída para alguém: ela inclui os valores dos arquivos `.env`, com os segredos.
+
+## ✅ Autoavaliação
+
+1. Por que o `.csproj` é copiado e restaurado **antes** do resto do código?
+   <details><summary>Resposta</summary>Por causa do cache de camadas. O Docker só refaz uma instrução quando algo que ela usa mudou. Uma mudança num <code>.cs</code> não altera o <code>.csproj</code>, então a camada do <code>dotnet restore</code> vem do cache e só o <code>publish</code> roda de novo.</details>
+
+2. O SDK do .NET está na imagem final? Como você conferiria?
+   <details><summary>Resposta</summary>Não. O estágio 2 começa de <code>ubuntu:24.04</code> e copia só <code>/app</code> do estágio <code>build</code> e a pasta do <strong>runtime</strong> da imagem <code>dotnet/runtime:11.0</code>. Para conferir: <code>docker run --rm --entrypoint dotnet l4d2-match-stream:local --list-sdks</code> não lista nenhum.</details>
+
+3. O que quebraria se a última linha do `entrypoint.sh` não tivesse `exec`?
+   <details><summary>Resposta</summary>O programa rodaria, mas como filho do shell. O <code>SIGTERM</code> do <code>docker stop</code> chegaria ao shell, não ao <code>dotnet</code>: o programa não encerraria a sessão com calma (parar a captura, fechar o jogo, encerrar a transmissão) e seria morto à força quando o prazo do Docker acabasse.</details>
+
+4. Por que o script espera o socket `/tmp/.X11-unix/X0` em vez de dar um `sleep 2` depois do `Xvfb`?
+   <details><summary>Resposta</summary>Porque o socket aparece exatamente quando a tela está aceitando conexões. Um tempo fixo seria longo demais numa máquina rápida e curto demais numa lenta. O laço espera o necessário e desiste, com erro, depois de 10 s.</details>
+
+5. Por que o som vem antes do vídeo em `InputArguments`?
+   <details><summary>Resposta</summary>Foi o que resolveu um problema medido: com o vídeo primeiro, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros quando o som entrava. Com o som primeiro e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados e 60 quadros por segundo.</details>
+
+6. `-g 120` e `SegmentSeconds = 2` precisam combinar. Se você mudasse a captura para 30 quadros por segundo, qual seria o `-g`?
+   <details><summary>Resposta</summary>60. O intervalo entre quadros-chave, em segundos, tem que ser igual à duração do segmento: 2 s × 30 quadros por segundo = 60 quadros. (As configurações do teste de contêiner, que captura a 30, usam exatamente <code>-g 60</code>.)</details>
+
+7. Onde ficam o login da Steam e o jogo, e o que acontece com eles num `docker compose pull` seguido de `up -d`?
+   <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>

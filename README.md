@@ -54,6 +54,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | `plugins` | The SourceMod plugin `l4d2_stream_camera`, its translations and sample settings. |
 | `deploy` | Container entry point, settings of the image and the Docker Compose file. |
 | `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
+| `wiki` | In-depth documentation, in Portuguese: how each part works, the technologies behind it, how to operate it and what was tested. Start at [`wiki/README.md`](wiki/README.md). |
 
 ## What you need
 

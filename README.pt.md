@@ -54,6 +54,7 @@ Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois co
 | `plugins` | O plugin SourceMod `l4d2_stream_camera`, as traduções dele e configurações de exemplo. |
 | `deploy` | Ponto de entrada do contêiner, configurações da imagem e o arquivo do Docker Compose. |
 | `.github/workflows` | As pipelines: build e testes, a imagem do contêiner e a verificação do plugin compilado. |
+| `wiki` | Documentação aprofundada, em português: como cada parte funciona, as tecnologias por trás, como operar e o que foi testado. Comece por [`wiki/README.md`](wiki/README.md). |
 
 ## Do que você precisa
 

@@ -1,0 +1,470 @@
+# Runbook
+
+[← Canal do YouTube](03-canal-do-youtube.md) · [Início](../README.md) · Próximo: [Pipelines →](05-pipelines.md)
+
+> Conferida contra o código em 2026-12-23.
+
+> **Em uma frase:** o guia do "aconteceu X, o que eu olho?": os comandos do dia a dia, o que cada linha do log quer dizer, uma tabela de sintomas e a história de cada problema já encontrado, com a correção que entrou no código.
+
+Referências no repositório: [`src/L4D2MatchStream/Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) (as reações automáticas), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh), [`deploy/docker/game.sh`](../../deploy/docker/game.sh), [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) e [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml).
+
+⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose (`~/match-stream`, se você seguiu a [Primeira configuração](02-primeira-configuracao.md)). As saídas mostradas são ilustrativas, com `<...>` no lugar de valores reais. As medições citadas (placa, CPU, tempos) são as do teste na máquina real em 2026-12-23. O que **não** foi testado está dito como não testado: a API real do YouTube, duas transmissões ao mesmo tempo, Wake on LAN e o uso por muitas horas seguidas.
+
+### Mapa do runbook
+
+```mermaid
+flowchart TD
+    S["Algo está errado"] --> T{"Onde a sessão parou?"}
+    T -- "há partida, e o log não diz nada" --> A1["A partida não é detectada"]
+    T -- "o jogo não abre" --> A2["Steam, instalação<br/>ou bibliotecas"]
+    T -- "o jogo abre e não entra no servidor" --> A3["O jogo não conecta"]
+    T -- "entrou, e a transmissão não aparece" --> A4["A transmissão não inicia"]
+    T -- "está no ar, com imagem ruim" --> A5{"O que se vê?"}
+    A5 -- "um painel por cima" --> A51["MOTD e menus"]
+    A5 -- "aos trancos" --> A52["Captura ou placa"]
+    A5 -- "congelada ou caindo" --> A53["Captura travada"]
+    T -- "a conta saiu do servidor" --> A6["Conta expulsa"]
+    T -- "disco enchendo" --> A7["O buffer"]
+```
+
+> 💡 **Analogia.** Um runbook é o checklist do piloto: numa emergência ninguém raciocina bem, então as perguntas já estão escritas na ordem certa. A analogia deixa de valer num ponto bom: aqui ninguém se machuca se você parar, respirar e ler o log com calma. O pior caso é uma partida sem transmissão.
+
+## Antes de tudo: três regras
+
+1. **Olhe antes de mexer.** A ordem é sempre: o log do programa, depois a tela, depois o console do jogo. Reiniciar "para ver se resolve" apaga a evidência.
+2. **Parar ou recriar o contêiner durante uma partida corta a transmissão.** Ao receber o sinal de parada, o programa para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão, **sem** esperar a fila esvaziar: o último minuto capturado não chega ao público. `docker compose up -d` depois de mudar o `.env` também recria. Prefira operar fora de partidas.
+3. **Nunca use `docker compose down -v`.** O `-v` apaga os volumes, e o volume guarda o login da Steam e o jogo. `down` sem `-v` é seguro.
+
+## O que o programa já resolve sozinho
+
+Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`StreamDirector`](../03-codigo/07-diretor-da-sessao.md) e nos serviços que ele comanda.
+
+| Falha | Reação automática | Ritmo |
+|---|---|---|
+| O site não responde, ou responde com erro | Trata como "sem partida". Uma transmissão no ar só é encerrada se isso durar o `StopAfter` | Pergunta a cada 10 s; `StopAfter` padrão de 5 min |
+| O jogo não entra no servidor na primeira vez | Fecha o jogo e começa de novo | `StartTimeout`: 3 min |
+| O jogo sai do servidor durante a transmissão | Manda `connect <endereço>` pelo console; se o jogo fechou, abre de novo | Primeira tentativa depois de 15 s; as seguintes a cada 90 s (`JoinTimeout`) |
+| A captura morreu, ou ficou 15 s sem gravar um segmento novo | Para e reinicia o `ffmpeg` da captura | Conferido a cada 15 s (`CheckInterval`) |
+| O envio parou de aceitar dados | Fecha e reabre o `ffmpeg` do envio, e reenvia o segmento | A cada 2 s |
+| Um passo lançou uma exceção | Registra `The broadcast step failed and will be tried again.` e segue | Próximo ciclo |
+
+## Onde olhar
+
+| Quero saber... | Comando | Observação |
+|---|---|---|
+| O contêiner está de pé? | `docker compose ps` | Estado `running` |
+| O que o programa fez? | `docker compose logs --tail 100 servidor-1` | Com `-f`, acompanha ao vivo |
+| O que o jogo disse? | `docker compose exec servidor-1 tail -n 50 /tmp/runtime-stream/game.log` | Reescrito a cada abertura do jogo |
+| O que está na tela? | O retrato da tela (abaixo) | Sem ligar a tela remota |
+| O jogo está no servidor? | `status` pelo console do jogo (abaixo) | É a mesma pergunta que o programa faz |
+| A placa está sendo usada? | `nvidia-smi`, no host | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
+| Quanto há na fila do atraso? | `docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer` | Perto de 46 MB com um minuto de atraso |
+| O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê |
+| Que configuração o contêiner recebeu? | `docker compose exec servidor-1 env \| grep Stream__` | Mostra segredos: não cole a saída em lugar nenhum |
+
+## Comandos de rotina
+
+### Subir, parar e ver o estado
+
+```bash
+docker compose up -d servidor-1
+docker compose stop servidor-1
+docker compose ps
+```
+
+`up -d` cria o contêiner se ele não existe, recria se a configuração ou a imagem mudou, e só inicia se ele estava parado. `stop` para sem apagar nada. Como a política é `restart: unless-stopped`, um contêiner que **você** parou continua parado depois de reiniciar a máquina; um que estava rodando volta sozinho no boot, e a Steam entra sozinha com a sessão do volume.
+
+### Ler os logs
+
+```bash
+docker compose logs --tail 100 servidor-1
+docker compose logs -f servidor-1
+docker compose logs --since 30m servidor-1 | grep -i "warn\|fail"
+```
+
+O terceiro mostra só os avisos e as falhas da última meia hora.
+
+### Ver a tela sem ligar o VNC
+
+O mesmo `ffmpeg` que captura a partida tira um retrato da tela virtual:
+
+```bash
+docker compose exec servidor-1 ffmpeg -loglevel error -f x11grab -video_size 1280x720 -i :0 -frames:v 1 -y /tmp/tela.png
+docker compose cp servidor-1:/tmp/tela.png tela.png
+```
+
+`-f x11grab -i :0` lê a tela virtual `:0`; `-frames:v 1` grava um quadro só; `-y` sobrescreve o arquivo anterior. O segundo comando copia a imagem do contêiner para a pasta atual da máquina. Para abri-la, traga-a para o seu computador:
+
+```powershell
+scp <usuario>@<ip-da-maquina>:match-stream/tela.png .
+```
+
+É o jeito mais rápido de responder "o que está na tela agora?" sem pôr senha no `.env` nem recriar o contêiner.
+
+### Falar com o console do jogo
+
+O jogo é aberto com `-netconport 27999`: uma porta TCP local, de texto puro, que aceita comandos de console e devolve a saída. O programa usa essa porta para perguntar `status`, enviar os comandos de depois da conexão e mandar `quit`. A imagem não traz uma ferramenta pronta para isso; o comando abaixo usa um recurso do `bash` (`/dev/tcp`) para fazer à mão o que o `GameClient` faz:
+
+```bash
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "status" >&3; timeout 2 cat <&3'
+```
+
+| Parte | O que faz |
+|---|---|
+| `exec 3<>/dev/tcp/127.0.0.1/27999` | Abre uma conexão TCP com a porta do console |
+| `echo "status" >&3` | Envia o comando, com a quebra de linha |
+| `timeout 2 cat <&3` | Lê a resposta por 2 segundos (o mesmo tempo que o programa espera) |
+
+**Como ler a resposta.** Se a saída tiver uma linha `hostname:`, o jogo está num servidor: é exatamente esse texto que o programa procura. `Connection refused` significa que o jogo não está aberto. Troque `status` por outro comando para agir: `hidepanel info`, `gameui_hide`, `connect <endereço>`.
+
+### Atualizar a imagem
+
+```bash
+docker compose pull servidor-1
+docker compose up -d servidor-1
+docker image prune -f
+```
+
+O `pull` baixa a `latest` nova, se houver; o `up -d` recria o contêiner com ela; o `prune` apaga as imagens antigas que ficaram sem uso. O login e o jogo ficam, porque moram no volume. Faça fora de partidas. O caminho de uma mudança até a imagem está em [Pipelines](05-pipelines.md).
+
+**Como conferir** qual código está rodando:
+
+```bash
+docker image inspect ghcr.io/altair-sossai/l4d2-match-stream:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+```
+
+A resposta é o commit de que a imagem foi construída.
+
+## As linhas do log
+
+O programa escreve uma linha por acontecimento, em inglês, com data e hora no fuso do `TZ`. Uma sessão saudável, com os horários do teste ponta a ponta de 2026-12-23:
+
+```text
+2026-12-23 23:11:51 info: L4D2MatchStream.Game.GameClient[0] The game was started to join <endereço>.
+2026-12-23 23:11:51 info: L4D2MatchStream.Sessions.StreamDirector[0] A match started on <servidor>. Joining <endereço>.
+2026-12-23 23:12:08 info: L4D2MatchStream.Capture.CaptureEncoder[0] The capture was started.
+2026-12-23 23:12:08 info: L4D2MatchStream.Sessions.StreamDirector[0] The broadcast "<título>" started. It reaches the viewers 00:01:00 late.
+2026-12-23 23:13:11 info: L4D2MatchStream.Publishing.DelayedPublisher[0] The stream was opened.
+```
+
+O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos depois da captura: o minuto de atraso, mais o tempo de fechar o primeiro segmento.
+
+| Linha | Quem escreve | O que significa |
+|---|---|---|
+| `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado |
+| `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo do `StartAfter` |
+| `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos |
+| `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | A transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido) |
+| `The stream was opened.` | `DelayedPublisher` | O `ffmpeg` do envio abriu. Aparece cerca de um minuto depois da captura, e de novo a cada reinício da captura |
+| `The capture was stopped.` | `CaptureEncoder` | A captura parou: fim da partida, ou reinício por travamento |
+| `The game was closed.` | `GameClient` | O jogo recebeu `quit` (e foi encerrado à força se não saiu em 10 s) |
+| `The match ended. The broadcast goes on until what was captured is sent.` | `StreamDirector` | Fim da partida. A fila ainda tem cerca de um minuto para enviar |
+| `The broadcast ended.` | `StreamDirector` | A fila esvaziou e a transmissão foi encerrada |
+| `The site could not be reached: ...` | `HubClient` | Falha de rede até o site |
+| `The site took too long to answer.` | `HubClient` | O site não respondeu em 10 s |
+| `The site answered <Status> for the server ...` | `HubClient` | O site respondeu com erro. `NotFound` é identificador errado |
+| `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
+| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem `hostname:` no `status` |
+| `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
+| `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
+| `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
+| `The broadcast step failed and will be tried again.` | `StreamWorker` | Uma exceção num passo. A causa vem logo abaixo; com YouTube, é `YouTube answered <código>: ...` |
+| `The broadcast could not be ended: ...` | `StreamDirector` | O pedido de encerramento falhou |
+
+As mensagens de erro do próprio `ffmpeg` e as do `stream-game` (`The game is not installed in ...`, `The Steam Linux Runtime 1.0 is not installed in ...`) aparecem no mesmo log, sem data na frente.
+
+## Checklist rápido de saúde
+
+- [ ] `docker compose ps`: `servidor-1` está `running`.
+- [ ] `docker compose logs --since 1h servidor-1`: nenhum aviso repetido.
+- [ ] `curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>`, na máquina: `200`.
+- [ ] `nvidia-smi`, no host: a placa aparece.
+- [ ] O retrato da tela não mostra uma janela de login da Steam.
+- [ ] `df -h /var/lib/docker`: há espaço livre.
+- [ ] `VNC_PASSWORD` está vazio no `.env`.
+
+## Sintomas e causas
+
+| Sintoma | Causa provável | Como confirmar | O que fazer |
+|---|---|---|---|
+| Há partida no servidor e o log não diz nada | O freio `MinimumPlayers=99` ficou no `.env` | `docker compose exec servidor-1 env \| grep MinimumPlayers` | Apagar a linha e rodar `up -d servidor-1` |
+| Idem | Menos humanos nos times que o mínimo (6 por padrão), ou ainda não passaram os 30 s do `StartAfter` | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected` | Esperar, ou ajustar `MinimumPlayers` |
+| Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
+| `The site could not be reached` ou `took too long to answer`, repetidos | **Site fora do ar** ou a máquina sem internet | O `curl` do site, na máquina | Veja [O site fora do ar](#o-site-fora-do-ar) |
+| `The site answered NotFound for the server ...` | `ServerPublicId` errado | O `curl` responde `404` | Corrigir o `.env` |
+| `The game is not installed in ...` | **O jogo não abre**: não foi instalado no volume | O teste da etapa 9 da [Primeira configuração](02-primeira-configuracao.md) | Veja [O jogo não abre](#o-jogo-não-abre) |
+| `The Steam Linux Runtime 1.0 is not installed in ...` | O runtime não veio com o jogo, ou a instalação não terminou | Idem | [Caso 6](#caso-6-unable-to-load-module-engineso) |
+| A Steam mostra `Steam now requires user namespaces to be enabled` | Faltam as opções `security_opt` no Compose | `docker inspect --format '{{.HostConfig.SecurityOpt}}' <contêiner>` | [Caso 1](#caso-1-steam-now-requires-user-namespaces-to-be-enabled) |
+| A janela da Steam fica preta depois do login | A Steam foi iniciada por baixo do VirtualGL (imagem antiga) | `grep -c vglrun /usr/local/bin/stream-entrypoint`, dentro do contêiner | [Caso 2](#caso-2-tela-preta-depois-do-login) |
+| A Steam "sumiu": nenhuma janela na tela | Ela inicia escondida | O retrato da tela mostra só o fundo | [Caso 3](#caso-3-a-steam-inicia-escondida) |
+| O jogo é iniciado e morre em seguida, quando aberto pela Steam | `/etc/machine-id` vazio dentro do contêiner da Steam | `game.log` | [Caso 4](#caso-4-o-jogo-abortava-ao-abrir-pela-steam) |
+| Uma janela "Processing Vulkan shaders" fica parada na tela | O jogo foi aberto pela Steam, e não pelo `stream-game` | `docker compose exec servidor-1 env \| grep Stream__Game__Executable` | [Caso 5](#caso-5-processing-vulkan-shaders-e-o-jogo-desenhando-na-cpu) |
+| `game.log` diz `Unable to load module engine.so` | O jogo foi aberto fora do Steam Linux Runtime 1.0 | `game.log` | [Caso 6](#caso-6-unable-to-load-module-engineso) |
+| `The game did not join the server in time ...` a cada 3 minutos | **O jogo não conecta**: a Steam sem login, o servidor inalcançável ou cheio, ou a conta barrada | O retrato da tela; `status` pelo console; `game.log` | Veja [O jogo não conecta](#o-jogo-não-conecta) |
+| `The broadcast step failed ...` com `YouTube answered ...` a cada 15 s | **A transmissão não inicia**: credenciais, API ou liberação do canal | A linha traz a resposta do Google | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
+| A captura começou e nada chega ao destino no primeiro minuto | Nada: é o atraso | `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.` | Esperar |
+| `The stream stopped taking data and will be opened again` repetido | O destino recusa o vídeo: endereço RTMP errado, rede, ou o YouTube rejeitando a chave | `du -sh` do buffer cresce | Veja [O disco do buffer](#o-disco-do-buffer) |
+| A imagem tem um painel de boas-vindas por cima | O MOTD do servidor não foi fechado | O retrato da tela | [Caso 8](#caso-8-o-painel-de-boas-vindas-cobrindo-a-imagem) |
+| A imagem anda aos trancos, com som | A ordem das entradas do `ffmpeg` foi trocada por uma configuração sua | `env \| grep Stream__Capture` | [Caso 7](#caso-7-quadros-repetidos-e-perdidos-na-captura) |
+| A imagem anda aos trancos, CPU alta, `GPU-Util` em 0% | **A placa não é usada** pelo jogo | `nvidia-smi` e `docker stats` | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
+| `The capture was stopped.` e `The capture was started.` se alternando a cada 15 s | **Captura travada**: o `ffmpeg` morre ou não grava | As linhas de erro do `ffmpeg` no log | Veja [A captura travada](#a-captura-travada) |
+| O chat do servidor avisa que a conta foi movida para espectador por *lerp* | O jogo abriu com as configurações de rede padrão | Os argumentos em `Stream__Game__Arguments` | [Caso 10](#caso-10-o-aviso-de-lerp) |
+| `The game is not on the server. Joining ... again.` | **A conta foi expulsa** ou caiu | O console e o log do servidor de jogo | Veja [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
+| A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
+| A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
+| A transmissão continua cerca de um minuto depois que o jogo fechou | Nada: é a fila esvaziando | `The match ended. ...` seguido de `The broadcast ended.` | Esperar |
+| O disco da máquina enche | O buffer acumulando, ou imagens antigas do Docker | `du -sh` do buffer; `docker system df` | Veja [O disco do buffer](#o-disco-do-buffer) |
+| A Steam pede login de novo | A sessão gravada no volume deixou de valer | O retrato da tela mostra a janela de login | Veja [A Steam pede login de novo](#a-steam-pede-login-de-novo) |
+| O YouTube recusa o nome do canal, ou a opção de transmitir não aparece | Regras do YouTube | A tela do YouTube | [Caso 11](#caso-11-o-youtube-nome-verificação-e-24-horas) |
+
+## As histórias: os casos que já aconteceram
+
+Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do commit `f84e29b`, o primeiro com a imagem e os arquivos de deploy.
+
+### Caso 1: "Steam now requires user namespaces to be enabled"
+
+- **Sintoma.** A Steam baixava, tentava iniciar e parava com essa mensagem.
+- **Investigação.** A Steam atual não roda direto no sistema: ela se põe dentro de um contêiner próprio (*pressure-vessel*, sobre o *bubblewrap*), e para isso precisa criar *user namespaces*. Duas travas impediam: o Ubuntu 24.04 restringe a criação por programas comuns (`kernel.apparmor_restrict_unprivileged_userns=1`), e o perfil padrão do Docker bloqueia a chamada `mount`. O Compose da época desligava só o seccomp, e não bastou.
+- **Causa.** Um contêiner (o da Steam) tentando nascer dentro de outro (o do Docker), com as duas travas fechadas.
+- **Correção.** Sem tocar no host. O Compose ganhou `apparmor:unconfined` e `systempaths=unconfined`, ao lado do `seccomp:unconfined`. Sem o perfil do Docker por cima, o executável `/usr/games/steam` cai no perfil AppArmor `steam` que o próprio Ubuntu traz, e esse perfil libera `userns`.
+- **Preço.** As três opções afrouxam o isolamento do contêiner. Está registrado em [Pontos de atenção](../06-pontos-de-atencao.md), e é uma das razões de a conta Steam ser só de transmissão.
+
+### Caso 2: tela preta depois do login
+
+- **Sintoma.** O login na Steam dava certo e a janela ficava preta.
+- **Investigação.** O `entrypoint.sh` da época iniciava a Steam por baixo do `vglrun` quando `STREAM_GPU=1`, para ela também usar a placa. O cliente novo da Steam (64 bits, `steamrt64`) morria com `VirtualGL extensions not found on X display`.
+- **Causa.** O cliente da Steam não funciona por baixo do VirtualGL.
+- **Correção.** O [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) inicia sempre `steam -silent`, sem VirtualGL. Só o jogo usa a placa. Por isso `STREAM_GPU` hoje só afeta o jogo.
+
+### Caso 3: a Steam inicia escondida
+
+- **Sintoma.** Depois do login, nenhuma janela. Parecia travada.
+- **Causa.** O `-silent` inicia a Steam minimizada na bandeja do sistema, e a tela virtual (Xvfb) não tem bandeja. Não havia onde clicar.
+- **Correção.** Nada no código: é procedimento. As janelas são abertas por URL, `steam steam://open/main` e `steam steam://install/550`, pelo `docker compose exec`.
+
+### Caso 4: o jogo abortava ao abrir pela Steam
+
+- **Sintoma.** Pedir o jogo à Steam (`-applaunch 550`) iniciava o jogo, que abortava.
+- **Investigação.** O jogo, aberto pela Steam, roda dentro do contêiner dela. Lá dentro o `/etc/machine-id` estava vazio, e a biblioteca `libdbus` aborta o processo quando não consegue ler esse identificador.
+- **Causa.** `/etc/machine-id` vazio no contêiner da Steam.
+- **Correção.** Nenhuma dedicada: o problema deixou de importar quando o jogo passou a ser aberto direto (caso 5), fora do contêiner da Steam.
+
+### Caso 5: "Processing Vulkan shaders" e o jogo desenhando na CPU
+
+- **Sintoma.** A cada abertura pela Steam aparecia a janela "Processing Vulkan shaders", esperando um clique que ninguém daria. E, quando o jogo abria, a imagem vinha aos trancos.
+- **Investigação.** A medição mostrou o tamanho do segundo problema: CPU perto de 270% e placa em 0%. O jogo estava desenhando por software.
+- **Causa.** Aberto pela Steam, o jogo fica atrás das janelas dela e roda no ambiente dela. Como a Steam roda sem VirtualGL (caso 2), o jogo que ela abre também fica sem a placa.
+- **Correção.** O programa deixou de pedir o jogo à Steam. O `appsettings.json` da imagem trocou `"Executable": "steam"` com `-applaunch 550` por `"Executable": "stream-game"`, o script [`deploy/docker/game.sh`](../../deploy/docker/game.sh): ele entra na pasta do jogo no volume, define `SteamAppId=550` e roda `hl2.sh -game left4dead2 -steam` por baixo do `vglrun`. A Steam só precisa estar aberta e com o login feito.
+- **Medido depois.** Placa entre 13% e 34%, cerca de 880 MiB de memória de vídeo, jogo a 60 quadros por segundo.
+
+### Caso 6: "Unable to load module engine.so"
+
+- **Sintoma.** Abrindo o `hl2.sh` direto no Ubuntu 24.04, o jogo parava com `Unable to load module engine.so`.
+- **Investigação.** O `engine.so` existia. O que faltava eram as bibliotecas de que ele depende: `libopenal`, `libpng12`, `libgcrypt11` e outras, versões antigas de 32 bits que o Ubuntu 24.04 não tem mais. O caminho óbvio, o `run.sh` em `ubuntu12_32/steam-runtime`, virou um arquivo de fachada nas versões novas da Steam.
+- **Causa.** Um jogo antigo de 32 bits num sistema novo, sem o conjunto de bibliotecas com que ele foi feito.
+- **Correção.** O runtime verdadeiro é o **Steam Linux Runtime 1.0 (scout)**, que a Steam instala junto com o jogo em `steamapps/common/SteamLinuxRuntime/steam-runtime`. O `stream-game` roda o jogo dentro do `run.sh` de lá, e se recusa a começar se o jogo ou o runtime não estiverem instalados.
+
+### Caso 7: quadros repetidos e perdidos na captura
+
+- **Sintoma.** Sem som, a captura era lisa. Com o som ligado, a imagem engasgava.
+- **Investigação.** Com a entrada de vídeo (`x11grab`) antes da de áudio (`pulse`), o `ffmpeg` duplicava e descartava perto de 20% dos quadros. Trocando a ordem, o problema sumia.
+- **Causa.** A ordem das entradas na linha de comando do `ffmpeg`. O que ficou registrado é o efeito medido, e não o mecanismo interno do `ffmpeg` que o explica.
+- **Correção.** No `InputArguments` do [`appsettings.json`](../../deploy/docker/appsettings.json), o **áudio vem antes do vídeo**, e cada entrada ganhou `-thread_queue_size 1024`. Resultado: 0 quadros duplicados, 60 quadros por segundo.
+
+> 🧪 **Experimente.** Meça você mesmo, por 20 segundos, sem gravar nada (`-f null -` descarta a saída):
+>
+> ```bash
+> docker compose exec servidor-1 ffmpeg -hide_banner -thread_queue_size 1024 -f pulse -i stream.monitor -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0 -t 20 -c:v h264_nvenc -f null -
+> ```
+>
+> A última linha de progresso mostra `frame=` perto de 1200 e `fps=` perto de 60. Os campos `dup=` e `drop=` só aparecem quando houve quadros repetidos ou perdidos. Depois inverta as duas entradas (o bloco do `x11grab` antes do bloco do `pulse`) e compare.
+
+### Caso 8: o painel de boas-vindas cobrindo a imagem
+
+- **Sintoma.** A transmissão mostrava o painel de boas-vindas do servidor (o MOTD) por cima do jogo, esperando alguém fechar.
+- **Causa.** Todo cliente que entra recebe esse painel. Um jogador clica em "ok"; o espectador automático não clica em nada.
+- **Correção.** `hidepanel info` entrou no começo dos `ConnectedCommands`, a lista de comandos que o programa envia pelo console assim que o jogo entra no servidor. Os outros três da lista são `gameui_hide` (esconde o console e os menus), `net_graph 0` e `cl_showpos 0`.
+
+### Caso 9: "All players idle"
+
+- **Sintoma.** Num servidor de teste sem modo de partida, a conta entrava e era expulsa com "All players idle".
+- **Causa.** Fora de um modo de partida, o jogo expulsa os clientes quando só há espectadores humanos. No ZoneMod isso não acontece.
+- **Correção.** Nada no código. É conhecimento de operação: teste sempre com um modo de partida carregado. Em produção a conta só entra quando há jogadores nos times.
+
+### Caso 10: o aviso de lerp
+
+- **Sintoma.** O ZoneMod avisava no chat que a conta tinha sido "movida para espectador por lerp".
+- **Investigação.** *Lerp* é o tempo de interpolação do cliente: quanto ele atrasa a imagem para suavizar o movimento dos outros jogadores. O ZoneMod impõe um limite. Um cliente recém-instalado usa as configurações de rede padrão, com lerp de 100 ms.
+- **Causa.** A conta entrava com o lerp padrão, acima do que o modo aceita.
+- **Correção.** Os argumentos do jogo ganharam `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033`: o lerp passa a ser de 33 ms.
+
+### Caso 11: o YouTube: nome, verificação e 24 horas
+
+- **Sintomas.** O nome do canal foi recusado; a verificação por telefone parecia não ter efeito; a opção de transmitir não liberava na hora.
+- **Causas.** O YouTube recusou o nome com `|` ou com um domínio; a verificação vale para o canal que está ativo no navegador; a liberação de transmissões ao vivo leva até 24 horas.
+- **Correção.** Nada no código. O procedimento certo está em [Canal do YouTube](03-canal-do-youtube.md).
+
+## Os outros casos
+
+### O site fora do ar
+
+O programa pergunta ao site a cada 10 segundos. Sem resposta, ele trata como "sem partida":
+
+- **sem transmissão no ar**, nada começa, e o log repete um aviso do `HubClient` a cada 10 segundos;
+- **com transmissão no ar**, ela **continua**. Só é encerrada se o site ficar fora por mais que o `StopAfter` (5 minutos por padrão). Uma queda curta do site não derruba a transmissão.
+
+**Como confirmar**, na máquina e de dentro do contêiner (a imagem tem `curl`):
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>
+docker compose exec servidor-1 curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>
+```
+
+`200` nos dois: o site está bem, e o problema é outro. `000`: a máquina não chega ao site. **O que fazer:** nada na máquina. Quando o site volta, o programa volta sozinho.
+
+### O jogo não abre
+
+O log mostra `The game was started to join ...` e o jogo não aparece. Para saber se o processo existe, sem depender de ferramentas dentro do contêiner:
+
+```bash
+docker compose top servidor-1 | grep hl2_linux
+```
+
+`docker compose top` lista os processos do contêiner vistos pelo host. `hl2_linux` é o nome do processo do jogo, o mesmo que o programa procura para saber se o jogo está aberto. Sem resposta, o jogo não está rodando. Três perguntas, nesta ordem:
+
+| Pergunta | Onde olhar | Se for isso |
+|---|---|---|
+| O `stream-game` se recusou a começar? | No log, `The game is not installed in ...` ou `The Steam Linux Runtime 1.0 is not installed in ...` | Instalar o jogo: etapas 8 e 9 da [Primeira configuração](02-primeira-configuracao.md) |
+| O jogo começou e morreu? | `game.log` | `Unable to load module engine.so` é o [caso 6](#caso-6-unable-to-load-module-engineso) |
+| A Steam está aberta e com o login feito? | O retrato da tela | O jogo é aberto com `-steam` e depende dela: veja [A Steam pede login de novo](#a-steam-pede-login-de-novo) |
+
+Enquanto o jogo não entra, o programa repete o ciclo a cada 3 minutos: fecha o que houver e, se a partida continua ativa, chama o `stream-game` outra vez.
+
+### O jogo não conecta
+
+O log repete `The game did not join the server in time and will be started again.` a cada 3 minutos. O programa considera o jogo "conectado" quando a resposta do `status` tem `hostname:`.
+
+| Hipótese | Como confirmar |
+|---|---|
+| A Steam não está com o login feito | O retrato da tela mostra a janela de login |
+| O jogo abriu e parou numa mensagem de erro de conexão | O retrato da tela; `game.log` |
+| O endereço que o site informa não é alcançável da rede da máquina | No `curl` do site, veja `"address"`; pelo console do jogo, tente `connect <endereço>` e leia a resposta |
+| O servidor reserva as vagas (jogo de campeonato com "só os participantes entram") e a conta não está cadastrada no site | O campo **Conta de transmissão** na página do servidor |
+| O console do jogo não responde | O comando do console devolve `Connection refused` com o jogo aberto |
+
+### A transmissão não inicia
+
+Há três situações diferentes com a mesma cara:
+
+1. **Não há partida para o programa.** O log não diz nada. Volte às primeiras linhas da tabela de sintomas.
+2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` a cada 15 segundos. Com `Kind=YouTube`, a causa vem na linha seguinte (`YouTube answered ...`) e a tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) a traduz. Lembre que a API real do YouTube **não foi testada**.
+3. **Tudo certo, e é só o atraso.** `The capture was started.` já apareceu e `The stream was opened.` ainda não. Espere um minuto.
+
+### A captura travada
+
+O programa confere a captura a cada 15 segundos. Ela é dada como travada quando o `ffmpeg` saiu, ou quando ficou 15 segundos sem aparecer um segmento novo na pasta do buffer. A reação é parar e iniciar o `ffmpeg` de novo. Se a causa persiste, o log vira uma alternância de `The capture was stopped.` e `The capture was started.`
+
+| Hipótese | Como confirmar | O que fazer |
+|---|---|---|
+| O `ffmpeg` não abre o codificador da placa (`h264_nvenc`) | As linhas de erro do `ffmpeg` no log; `docker compose exec servidor-1 nvidia-smi` falha | Refazer a conferência da etapa 10 de [Preparar a máquina](01-preparar-a-maquina.md) |
+| A tela virtual ou o servidor de som não estão de pé | O retrato da tela falha; `docker compose exec servidor-1 pactl info` falha | `docker compose up -d --force-recreate servidor-1`, fora de partida |
+| O disco está cheio | `df -h /var/lib/docker` | [O disco do buffer](#o-disco-do-buffer) |
+
+Cada reinício da captura abre uma numeração nova de arquivos (`0001-000000.ts`, depois `0002-000000.ts`), e o envio abre um `ffmpeg` novo para cada numeração. Para o público, é um soluço na imagem.
+
+### O disco do buffer
+
+O atraso é uma fila de arquivos em disco, em `/var/lib/match-stream/buffer`, dentro do contêiner. A conta, pelos valores do `appsettings.json`:
+
+- vídeo a 6000 kbit/s mais som a 160 kbit/s dão perto de **46 MB por minuto**;
+- com um minuto de atraso e segmentos de 2 segundos, a fila saudável tem cerca de 30 arquivos e **fica nesse tamanho**: cada segmento enviado é apagado.
+
+O buffer só cresce quando a captura grava e o envio não consegue enviar. Nesse caso o log repete `The stream stopped taking data and will be opened again`, e o disco perde perto de 2,8 GB por hora.
+
+```bash
+docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer
+docker compose exec servidor-1 sh -c 'ls /var/lib/match-stream/buffer | wc -l'
+df -h /var/lib/docker
+docker system df
+```
+
+**O que fazer.** Descubra por que o envio falha (endereço RTMP, rede, YouTube). O buffer se limpa sozinho de duas formas: toda transmissão nova começa apagando a pasta, e a pasta mora na camada do contêiner, não num volume, então recriar o contêiner (`docker compose up -d --force-recreate servidor-1`) a zera. Se o que ocupa o disco são imagens antigas, `docker image prune -f`.
+
+No fim de uma partida, o programa dá à fila o tempo do atraso mais 2 minutos para esvaziar. Se o envio não terminar nesse prazo, ele encerra a transmissão mesmo assim, e os arquivos que sobraram ficam até a próxima transmissão.
+
+### A conta foi expulsa do servidor
+
+O log mostra `The game is not on the server. Joining ... again.` O programa volta sozinho (`connect` pelo console, e a cada 90 segundos enquanto não entrar). O que interessa é **por que** ela saiu. A conta foi feita para ser tratada "como se não existisse":
+
+| Quem tentaria tirá-la | O que a protege | Estado |
+|---|---|---|
+| `sm_kick` e `sm_ban` de um admin | A imunidade 101 que o `l4d2_broadcast_accounts` 1.1.0 dá à conta (o site dá no máximo 100), com `sm_immunity_mode 1` | Testado: `You cannot target this player` |
+| `sm_votekick` e `sm_voteban` | A mesma imunidade | Recusam o alvo |
+| `sm_kickspecs` do `caster_system` | Ele pula admins e casters | Testado: a conta continuou |
+| `callvote Kick` do próprio jogo | Um bloqueio no plugin | Carregado, mas **não observado em jogo**: nesses servidores a votação nativa de kick já é desligada (`sv_vote_issue_kick_allowed 0`) |
+| O `confoglcompmod`, que confere os cvars de cada cliente | Desde 2026-12-23 ele não confere os da conta | Era o único kick automático que a atingia |
+| Um jogo de campeonato reservado aos participantes | O site libera a conta junto com a equipe do campeonato | — |
+| Um admin root, ou o console do servidor | Nada: é assim por desenho do SourceMod | — |
+| "All players idle", fora de um modo de partida | Nada | [Caso 9](#caso-9-all-players-idle) |
+
+**Como confirmar**, no servidor de jogo: `sm_who` deve mostrar a conta como `Broadcast account`, sem permissões (`none`). Se não mostra, o `l4d2_broadcast_accounts` não está carregado no modo, ou o site não tem a conta cadastrada. Os detalhes estão em [Plugin broadcast accounts e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md).
+
+### A Steam pede login de novo
+
+**Não observado até agora.** Se acontecer, o sinal é o jogo não conectar (a cada 3 minutos) e o retrato da tela mostrar a janela de login. O caminho de volta é o da [Primeira configuração](02-primeira-configuracao.md), das etapas 6 e 7: pôr `VNC_PASSWORD`, `up -d`, túnel, login digitado por uma pessoa com **Remember me** marcado, tirar a senha. Confira antes se o volume é o mesmo de sempre (`docker volume ls`): uma pasta do Compose renomeada cria um volume novo e vazio, que também pede login.
+
+### A placa não é usada: como medir
+
+Com uma partida no ar, rode **no host**:
+
+```bash
+nvidia-smi
+docker stats --no-stream
+```
+
+| O que olhar | Com a placa em uso | Jogo desenhando por software |
+|---|---|---|
+| `GPU-Util` no `nvidia-smi` | Entre 13% e 34% (medido) | 0% (medido) |
+| `Memory-Usage` no `nvidia-smi` | Cerca de 880 MiB (medido) | Não registrado |
+| Processos listados no `nvidia-smi` | O processo do jogo (`hl2_linux`) deve aparecer | O jogo não aparece |
+| `CPU %` do contêiner no `docker stats` | Não registrado; bem abaixo do outro caso | Perto de 270% (medido) |
+
+Para acompanhar segundo a segundo, `nvidia-smi dmon -s u` mostra o uso da placa (`sm`) e do codificador (`enc`).
+
+Se o jogo não usa a placa, confira nesta ordem:
+
+1. `STREAM_GPU` não está em `0` no `.env` (`0` faz o jogo desenhar sem a placa, de propósito).
+2. O `mode = "legacy"` e as bibliotecas `:i386` do host ([Preparar a máquina](01-preparar-a-maquina.md), etapas 7, 9 e 10).
+3. O jogo foi aberto pelo `stream-game`, e não pela Steam ([Caso 5](#caso-5-processing-vulkan-shaders-e-o-jogo-desenhando-na-cpu)).
+
+## Depois do incidente
+
+- Anote a data, o sintoma, a causa e o que resolveu. Se a causa for nova, ela ganha uma linha na tabela e uma história nesta página.
+- Se a causa foi um comportamento do código, registre em [Pontos de atenção](../06-pontos-de-atencao.md).
+- Se algo marcado como "não testado" foi exercitado pela primeira vez, atualize [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+
+## ✅ Autoavaliação
+
+1. O log repete `The game did not join the server in time and will be started again.` Quais são os três lugares em que você olha, e em que ordem?
+   <details><summary>Resposta</summary>O log do programa (o que ele tentou), depois o retrato da tela com o <code>ffmpeg -f x11grab ... -frames:v 1</code> (janela de login da Steam? mensagem de erro do jogo?), depois o console do jogo pela porta 27999 (<code>status</code>) e o <code>game.log</code>. Reiniciar antes de olhar apaga a evidência.</details>
+
+2. O site saiu do ar por dois minutos no meio de uma partida transmitida. O que acontece com a transmissão?
+   <details><summary>Resposta</summary>Nada. Sem resposta do site, o detector vê "sem partida", mas só muda de estado depois do <code>StopAfter</code> (5 minutos por padrão). A transmissão continua, e o log mostra avisos do <code>HubClient</code> a cada 10 segundos.</details>
+
+3. Por que `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.`?
+   <details><summary>Resposta</summary>Porque o envio só abre quando o primeiro segmento completa a idade do atraso. No teste de 2026-12-23 foram 63 segundos: o minuto de atraso mais o tempo de fechar o primeiro segmento. Não é defeito.</details>
+
+4. O buffer tem 46 MB numa hora e 3 GB na seguinte. O que mudou?
+   <details><summary>Resposta</summary>O envio parou de conseguir enviar. A fila saudável fica em cerca de um minuto de vídeo (perto de 46 MB), porque cada segmento enviado é apagado. Se cresce, a captura segue gravando e o destino recusa os dados: o log deve estar repetindo <code>The stream stopped taking data and will be opened again</code>.</details>
+
+5. A imagem está aos trancos. Como você distingue "captura ruim" de "jogo desenhando por software"?
+   <details><summary>Resposta</summary>Pelo <code>nvidia-smi</code> do host e pelo <code>docker stats</code>. Desenho por software: <code>GPU-Util</code> em 0%, o jogo fora da lista de processos da placa e CPU perto de 270%. Com a placa em uso (13% a 34%, cerca de 880 MiB) e a imagem ainda ruim, o suspeito é a captura: a ordem das entradas do <code>ffmpeg</code> (caso 7).</details>
+
+6. Por que `docker compose restart servidor-1` no meio de uma partida é uma decisão cara?
+   <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, espera o <code>StartAfter</code>, abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
+
+7. A conta de transmissão foi tirada do servidor por um admin. O que deveria ter impedido, e quem ainda consegue?
+   <details><summary>Resposta</summary>A imunidade 101 que o <code>l4d2_broadcast_accounts</code> 1.1.0 dá à conta: com <code>sm_immunity_mode 1</code>, <code>sm_kick</code> e <code>sm_ban</code> respondem <code>You cannot target this player</code>. Um admin root e o console do servidor ainda conseguem, por desenho do SourceMod. Se um admin comum conseguiu, confira com <code>sm_who</code> se a conta aparece como <code>Broadcast account</code>.</details>
+
+8. Dos onze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
+   <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>) e 10 (argumentos de rede). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>

@@ -1,0 +1,253 @@
+# Wiki — L4D2 Match Stream
+
+Bem-vindo à wiki do **L4D2 Match Stream**, o projeto que transmite no YouTube, sozinho e de dentro do jogo, as partidas competitivas dos servidores de Left 4 Dead 2 da comunidade — com **pelo menos um minuto de atraso**, para a live não servir de espião para o outro time.
+
+Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (38 arquivos `.cs`, cerca de 1.500 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
+
+> Conferida contra o código em 2026-12-23.
+
+> ⚠️ **Atenção.** O projeto é **experimental**. Ele ainda não transmitiu uma partida real para o YouTube. O que foi testado e o que **não foi testado** está dito em cada página e reunido em [O que foi testado](05-testes/01-o-que-foi-testado.md) e em [Pontos de atenção](06-pontos-de-atencao.md).
+
+---
+
+## Por onde começar
+
+1. [O projeto](01-visao-geral/01-o-projeto.md): o problema, as decisões e os porquês.
+2. [Arquitetura](01-visao-geral/02-arquitetura.md): as peças, onde cada uma roda e quem fala com quem.
+3. [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md): uma partida do começo ao fim, com os horários do teste real.
+4. [Contêineres e Docker](02-fundamentos/01-conteineres-e-docker.md), se você nunca usou Docker.
+5. [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md), o coração do projeto: a fila de segmentos que segura o vídeo por um minuto.
+
+Para estudar a fundo, siga o **[Plano de estudo](07-plano-de-estudo.md)** (8 etapas). Para tirar uma dúvida de vocabulário, use o **[Glossário](01-visao-geral/04-glossario.md)**.
+
+### Trilhas por objetivo
+
+| Se você quer... | Leia nesta ordem |
+|---|---|
+| **Entender o sistema** em 30 minutos | [O projeto](01-visao-geral/01-o-projeto.md) → [Arquitetura](01-visao-geral/02-arquitetura.md) → [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md) |
+| **Aprender as tecnologias** que você não conhece | As oito páginas de [Fundamentos](#2-fundamentos), na ordem; cada uma é independente |
+| **Mexer no programa .NET** | [Um worker em .NET](02-fundamentos/08-dotnet-worker.md) → [O código, parte por parte](03-codigo/README.md) → [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) → as páginas 01 a 06 de [O código](#3-o-código-parte-por-parte) |
+| **Entender o atraso** de um minuto | [ffmpeg, captura e segmentos](02-fundamentos/05-ffmpeg-captura-e-segmentos.md) → [Captura](03-codigo/04-captura.md) → [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) |
+| **Mexer nos plugins** do servidor de jogo | [SourceMod e SourcePawn](02-fundamentos/07-sourcemod-e-sourcepawn.md) → [Plugin da câmera](03-codigo/09-plugin-stream-camera.md) → [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) → [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
+| **Montar a máquina** do zero | [Preparar a máquina](04-operacao/01-preparar-a-maquina.md) → [Primeira configuração](04-operacao/02-primeira-configuracao.md) → [Canal do YouTube](04-operacao/03-canal-do-youtube.md) |
+| **Operar** ou descobrir por que a live não entrou | [Runbook](04-operacao/04-runbook.md) → [Pontos de atenção](06-pontos-de-atencao.md) → [A jornada, seções "E se...?"](01-visao-geral/03-jornada-de-uma-transmissao.md#e-se) |
+| **Saber até onde dá para confiar** | [O que foi testado](05-testes/01-o-que-foi-testado.md) → [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) → [Pontos de atenção](06-pontos-de-atencao.md) |
+
+---
+
+## Como as seções se ligam
+
+```mermaid
+flowchart TB
+    VG["1 · Visão geral<br/>o quê e por quê"]
+    FU["2 · Fundamentos<br/>as tecnologias, uma por página"]
+    CO["3 · O código<br/>cada parte do programa, da imagem e dos plugins"]
+    OP["4 · Operação<br/>montar, configurar, manter"]
+    TE["5 · Testes<br/>o que foi provado e como"]
+    PA["6 · Pontos de atenção<br/>riscos e limites"]
+    PE["7 · Plano de estudo<br/>a ordem para aprender tudo"]
+
+    VG --> FU
+    VG --> CO
+    FU --> CO
+    CO --> OP
+    CO --> TE
+    OP --> PA
+    TE --> PA
+    PE -. "organiza a leitura de" .-> VG
+    PE -.-> FU
+    PE -.-> CO
+    PE -.-> OP
+    PE -.-> TE
+    PE -.-> PA
+```
+
+A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem falar do projeto mais que o necessário. **O código** mostra como o projeto usa cada tecnologia, com os trechos reais. **Operação** e **testes** são o lado prático. **Pontos de atenção** junta o que pode dar errado. O **plano de estudo** costura tudo numa ordem.
+
+---
+
+## Mapa da wiki
+
+### 1. Visão geral
+
+| Página | Conteúdo |
+|---|---|
+| [O projeto](01-visao-geral/01-o-projeto.md) | O problema (transmitir sem operador, o atraso anti-ghosting), as decisões e os porquês, o que o projeto faz e não faz, o estado atual |
+| [Arquitetura](01-visao-geral/02-arquitetura.md) | As peças e as fronteiras: repositórios, o que roda onde, os processos dentro do contêiner, protocolos, portas e arquivos |
+| [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md) | Uma partida acompanhada passo a passo, com os horários do teste real, os estados da sessão e as seções "E se...?" |
+| [Glossário](01-visao-geral/04-glossario.md) | Os termos de Linux, Docker, vídeo, Steam, SourceMod e do projeto, cada um apontando para a página que o explica |
+
+### 2. Fundamentos
+
+| Página | Assunto |
+|---|---|
+| [Contêineres e Docker](02-fundamentos/01-conteineres-e-docker.md) | Imagem, contêiner, volume, Compose; seccomp, AppArmor e user namespaces, que a Steam obrigou a entender |
+| [Tela virtual, som e tela remota](02-fundamentos/02-tela-virtual-som-e-tela-remota.md) | Xvfb (uma tela sem monitor), PulseAudio (um som sem caixa) e VNC/noVNC (ver a tela pelo navegador) |
+| [Placa de vídeo no contêiner](02-fundamentos/03-placa-de-video-no-conteiner.md) | Driver NVIDIA, NVIDIA Container Toolkit e o modo `legacy`, VirtualGL e NVENC |
+| [Steam e o jogo no Linux](02-fundamentos/04-steam-e-o-jogo-no-linux.md) | O cliente da Steam, pressure-vessel, o Steam Linux Runtime 1.0 e por que um jogo de 32 bits dá trabalho |
+| [ffmpeg, captura e segmentos](02-fundamentos/05-ffmpeg-captura-e-segmentos.md) | Entradas, codificadores, H.264, AAC, quadro-chave, MPEG-TS e o corte em segmentos |
+| [RTMP, YouTube e OAuth](02-fundamentos/06-rtmp-youtube-e-oauth.md) | Como um vídeo chega ao YouTube, chave de transmissão × transmissão, a YouTube Data API v3 e o refresh token |
+| [SourceMod e SourcePawn](02-fundamentos/07-sourcemod-e-sourcepawn.md) | Plugins do servidor de jogo: forwards, timers, ConVars, natives, admins e imunidade |
+| [Um worker em .NET](02-fundamentos/08-dotnet-worker.md) | Host genérico, `BackgroundService`, configuração por JSON e variáveis de ambiente, `TimeProvider`, processos filhos |
+
+### 3. O código, parte por parte
+
+| Página | Trecho |
+|---|---|
+| [Índice do código](03-codigo/README.md) | Mapa das pastas e das classes, e a ordem de leitura |
+| [Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md) | `Program.cs`, as classes de `Settings`, de onde vem cada valor |
+| [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md) | `HubClient` e `MatchDetector`: perguntar ao site e decidir, com histerese, se há uma partida |
+| [Cliente do jogo](03-codigo/03-cliente-do-jogo.md) | `GameClient`: abrir o jogo, falar com ele pela porta de console, fechá-lo |
+| [Captura](03-codigo/04-captura.md) | `CaptureEncoder` e `SegmentDirectory`: o `ffmpeg` que grava tela e som em segmentos |
+| [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) | `SegmentQueue` e `DelayedPublisher`: a fila que segura cada segmento e o `ffmpeg` que envia |
+| [Transmissões: YouTube e RTMP](03-codigo/06-transmissoes-youtube-e-rtmp.md) | `IBroadcastService`, `YouTubeBroadcastService` e `RtmpBroadcastService` |
+| [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) | `StreamWorker` e `StreamDirector`: a máquina de estados que rege tudo |
+| [Imagem e scripts](03-codigo/08-imagem-e-scripts.md) | `Dockerfile`, `entrypoint.sh`, `game.sh` (`stream-game`) e o Compose |
+| [Plugin da câmera](03-codigo/09-plugin-stream-camera.md) | `l4d2_stream_camera`: espectador, escolha do jogador, `!cam`, registro como caster |
+| [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) | `l4d2_broadcast_accounts`: ler a conta do site, a native, a imunidade 101 e o bloqueio do `callvote Kick` |
+| [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) | Fila, redirecionamento, AFK, confogl, troca de times e spechud: a conta "como se não existisse" |
+
+### 4. Operação
+
+| Página | Assunto |
+|---|---|
+| [Preparar a máquina](04-operacao/01-preparar-a-maquina.md) | Ubuntu Server, driver NVIDIA, Docker, NVIDIA Container Toolkit, acesso por SSH |
+| [Primeira configuração](04-operacao/02-primeira-configuracao.md) | O `.env` de cada servidor, a tela remota, o login na Steam e a instalação do jogo |
+| [Canal do YouTube](04-operacao/03-canal-do-youtube.md) | Ativar as lives, o projeto no Google Cloud, o cliente OAuth e o refresh token |
+| [Runbook](04-operacao/04-runbook.md) | Problemas conhecidos, como diagnosticar e o que fazer |
+| [Pipelines](04-operacao/05-pipelines.md) | GitHub Actions: build e testes, a imagem no GHCR e a conferência do `.smx` |
+
+### 5. Testes
+
+| Página | Assunto |
+|---|---|
+| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 42 testes unitários, os testes manuais e a lista do que não foi testado |
+| [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) | O teste de 2026-12-23 na máquina real: montagem, medidas e resultado |
+
+### 6. [Pontos de atenção](06-pontos-de-atencao.md)
+
+Riscos e limites ditos sem enfeite: o isolamento afrouxado do contêiner, a conta Steam e os segredos, o que ainda consegue tirar a conta do servidor, dependências frágeis e o que observar em produção.
+
+### 7. [Plano de estudo](07-plano-de-estudo.md)
+
+Oito etapas, cada uma com objetivo, leitura, prática e teste de compreensão.
+
+---
+
+## Convenções desta wiki
+
+- **Público:** quem programa bem em C#/.NET e está vendo o resto pela primeira vez. Tratamos você por "você", com frases curtas.
+- **Topo de cada página:** título, linha de navegação (anterior · início · próximo), a marca `> Conferida contra o código em <data>.` e um resumo `> **Em uma frase:** ...`.
+- **Código:** os trechos são **cópias do repositório**, com link relativo para o arquivo. Quando um trecho foi encurtado, aparece `// ...`.
+- **Valores fictícios** (endereços, nomes de servidor, identificadores) são marcados com "(fictício)". Segredos, IPs, nomes de usuário, logins e senhas **nunca** aparecem: no lugar deles há `<...>`.
+- **"Não testado"** quer dizer exatamente isso: o código existe, mas ninguém viu funcionar contra a coisa real. A wiki não promete o que não foi visto.
+- **Siglas** vêm com o significado na primeira vez em cada página. Termos-chave ficam em **negrito**.
+- **Diagramas** são Mermaid; rótulos com caracteres especiais vão entre aspas, para o GitHub renderizar.
+
+Blocos usados nas páginas:
+
+| Bloco | Para quê |
+|---|---|
+| 💡 **Analogia.** | Liga um conceito novo a algo conhecido, e diz onde a comparação deixa de valer |
+| ⚠️ **Atenção.** | Uma armadilha, um limite ou algo fácil de entender errado |
+| 🧪 **Experimente.** | Um comando que roda de verdade, para ver o comportamento com os próprios olhos |
+| 📚 | Links para a documentação oficial |
+| **E se...?** | O que acontece quando algo sai do caminho feliz |
+| **Confusões comuns** | Pares de termos parecidos, com a diferença numa linha |
+| ✅ **Autoavaliação** | Perguntas no fim da página, com a resposta escondida num `<details>` |
+
+---
+
+## Comandos essenciais
+
+No computador de desenvolvimento, na raiz do repositório:
+
+```bash
+dotnet build                 # compila o programa e os testes
+dotnet test                  # roda os 42 testes unitários (menos de 1 s depois de compilado)
+bash plugins/build.sh --check   # confere que o .smx versionado é o resultado do .sp (precisa do spcomp 1.12.0.7260)
+```
+
+Para ver o programa trabalhar sem o jogo, sem o site e sem o YouTube (um substituto no lugar de cada um):
+
+```bash
+cd tests/container
+docker compose up --build
+```
+
+Na máquina de transmissão, na pasta `deploy`:
+
+```bash
+docker compose up -d servidor-1          # sobe (ou recria) o contêiner de um servidor de jogo
+docker compose ps                        # quais contêineres estão de pé
+docker compose logs -f servidor-1        # o log do programa, ao vivo
+docker compose exec servidor-1 tail -n 50 /tmp/runtime-stream/game.log   # a saída do jogo
+docker compose stop servidor-1           # para o contêiner (o login da Steam e o jogo ficam no volume)
+```
+
+> ⚠️ **Atenção.** `docker compose down -v` apaga os **volumes**, e com eles o login da Steam e os gigabytes do jogo. Para parar, use `stop` ou `down` sem `-v`.
+
+O que cada linha do log quer dizer está em [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md#o-que-aparece-no-log) e no [Runbook](04-operacao/04-runbook.md).
+
+---
+
+## Como manter esta wiki em dia
+
+A wiki só vale enquanto bate com o código. A regra é simples: **mudou o código, muda a página no mesmo commit**, e a marca "Conferida contra o código em" do topo da página recebe a data nova.
+
+| Se você mudar... | Reveja |
+|---|---|
+| `Sessions/StreamDirector.cs` ou `SessionState.cs` | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) e [A jornada](01-visao-geral/03-jornada-de-uma-transmissao.md) (passos, diagrama de estados, "E se...?") |
+| `Matches/MatchDetector.cs`, `Hub/*` | [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md) |
+| `Game/GameClient.cs`, os argumentos do jogo em `deploy/docker/appsettings.json` | [Cliente do jogo](03-codigo/03-cliente-do-jogo.md) |
+| `Capture/*`, `Publishing/*`, os argumentos do `ffmpeg` | [Captura](03-codigo/04-captura.md), [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) |
+| `Broadcasts/*` | [Transmissões](03-codigo/06-transmissoes-youtube-e-rtmp.md), [Canal do YouTube](04-operacao/03-canal-do-youtube.md) |
+| `Dockerfile`, `deploy/**` | [Imagem e scripts](03-codigo/08-imagem-e-scripts.md), [Arquitetura](01-visao-geral/02-arquitetura.md) (processos, portas, arquivos), [Primeira configuração](04-operacao/02-primeira-configuracao.md) |
+| Um padrão em `Settings/*.cs` | [Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md), os "Números que aparecem na wiki" do [Glossário](01-visao-geral/04-glossario.md#números-que-aparecem-na-wiki) e os [Dados rápidos](#dados-rápidos-do-projeto) |
+| Um plugin (`.sp`) | A página dele em [O código](#3-o-código-parte-por-parte) e a versão nos [Dados rápidos](#dados-rápidos-do-projeto) |
+| `.github/workflows/*` | [Pipelines](04-operacao/05-pipelines.md) |
+| Algo passou a ser testado (YouTube real, duas lives...) | [O que foi testado](05-testes/01-o-que-foi-testado.md), [Pontos de atenção](06-pontos-de-atencao.md) e o "Estado atual" de [O projeto](01-visao-geral/01-o-projeto.md#estado-atual) |
+
+Outras regras:
+
+- Um termo novo entra no [Glossário](01-visao-geral/04-glossario.md), em ordem alfabética, apontando para a página que o explica.
+- Um problema novo encontrado em operação vira uma linha do [Runbook](04-operacao/04-runbook.md); se for um risco permanente, vira um item de [Pontos de atenção](06-pontos-de-atencao.md).
+- Os arquivos são UTF-8 com fim de linha LF, e os nomes não têm acento.
+- Mudança só na documentação não dispara a pipeline da imagem (`paths-ignore: ['**.md', ...]` em [`build.yml`](../.github/workflows/build.yml)).
+
+---
+
+## Dados rápidos do projeto
+
+| Item | Valor |
+|---|---|
+| Objetivo | Transmitir no YouTube, sem operador, as partidas competitivas (versus, ZoneMod) de servidores de Left 4 Dead 2 |
+| Requisito duro | A imagem chega ao público com **pelo menos 1 minuto** de atraso (`Stream:Broadcast:Delay`, padrão `00:01:00`) |
+| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 38 arquivos `.cs`, cerca de 1.500 linhas |
+| Testes | **42** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests) |
+| Imagem | `ghcr.io/altair-sossai/l4d2-match-stream` (Ubuntu 24.04; tags `latest`, `sha-<commit>`, `<versão>`). **Não tem o jogo nem conta** |
+| Como roda | Um contêiner por servidor de jogo, cada um com a sua conta Steam, o seu volume e a sua chave de transmissão |
+| Vídeo | 1280x720 a 60 quadros por segundo, H.264 pela placa (`h264_nvenc`, 6000 kbit/s) + AAC 48 kHz (160 kbit/s) |
+| Atraso | Fila de segmentos MPEG-TS de 2 s em disco; publicados por um segundo `ffmpeg` sem recodificar (`-c copy`) |
+| Detecção de partida | `GET /api/v1/servers/{publicId}` no site a cada 10 s; 6 jogadores humanos por 30 s liga, 5 min abaixo disso desliga |
+| Ritmo do programa | Um passo (*tick*) por segundo; jogo e captura conferidos a cada 15 s |
+| Jogo | Aberto direto pelo script `stream-game` (Steam Linux Runtime 1.0 + VirtualGL), controlado pela porta de console `27999` |
+| Plugin deste repositório | `l4d2_stream_camera` 1.0.0 (413 linhas), compilado com `spcomp64` 1.12.0.7260 |
+| Plugins vizinhos | `l4d2_broadcast_accounts` 1.1.0, `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site); `l4d2_afk_to_spec` 1.2.0 e ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` (servidor) |
+| Máquina usada | Notebook com placa NVIDIA GTX 1060 (6 GB), Ubuntu Server 24.04, driver NVIDIA 580, NVIDIA Container Toolkit 1.20 em modo `legacy` |
+| Pipelines | GitHub Actions: **Build and publish** (testes + imagem) e **Plugins** (confere o `.smx`) |
+| Licenças | Programa: MIT. Plugin: GPL-3.0 |
+| Testado de ponta a ponta | Em 2026-12-23, contra um servidor de jogo de teste e um servidor RTMP local: imagem chegou 63 s atrasada |
+| Não testado | API real do YouTube, duas lives ao mesmo tempo, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
+
+## Os repositórios envolvidos
+
+| Repositório | Papel | Onde entra nesta wiki |
+|---|---|---|
+| `l4d2-match-stream` (este) | O programa, a imagem do contêiner, o Compose, o plugin da câmera e as pipelines | Todas as páginas |
+| `l4d2-playstats-hub` | O site: guarda a **conta de transmissão** de cada servidor de jogo e responde o estado ao vivo; traz também os plugins `l4d2_broadcast_accounts`, `l4d2_shared_queue` e `l4d2_server_redirect` | [Hub e detecção](03-codigo/02-hub-e-deteccao-de-partida.md), [Conta de transmissão](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md), [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
+| `l4d2-zone-server` | A configuração dos servidores de jogo (ZoneMod): carrega os plugins nas listas dos modos de partida e traz os plugins ajustados para ignorar a conta | [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) |
+
+Como essas peças se encaixam está em [Arquitetura](01-visao-geral/02-arquitetura.md).
+
+📚 [Docker](https://docs.docker.com/) · [ffmpeg](https://ffmpeg.org/documentation.html) · [SourceMod](https://wiki.alliedmods.net/Category:SourceMod_Documentation) · [.NET: Worker Services](https://learn.microsoft.com/pt-br/dotnet/core/extensions/workers) · [YouTube Live Streaming API](https://developers.google.com/youtube/v3/live/getting-started) · [Mermaid](https://mermaid.js.org/intro/)
