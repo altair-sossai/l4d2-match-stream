@@ -13,11 +13,11 @@ public class StreamWorkerTests
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(1);
 
     [TestMethod]
-    public async Task ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain()
+    public async Task ABroadcastThatYouTubeRefusesToCreateIsTriedAgain()
     {
         var scenario = new DirectorScenario();
 
-        scenario.Broadcasts.TimesOut = true;
+        scenario.Broadcasts.FailsToStart = true;
         scenario.MatchStarts();
 
         await scenario.RunAsync(Second);

@@ -228,6 +228,26 @@ public class YouTubeBroadcastServiceTests
         Assert.Contains("not enabled for live streaming", exception.Message);
     }
 
+    [TestMethod]
+    public async Task AnAnswerThatTakesTooLongFailsAsARefusedOne()
+    {
+        handler.TimesOut = true;
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        Assert.Contains("too long", exception.Message);
+    }
+
+    [TestMethod]
+    public async Task AnAnswerThatCannotBeReadFailsAsARefusedOne()
+    {
+        handler.Answer(HttpStatusCode.OK, "<html>");
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        Assert.Contains("could not be read", exception.Message);
+    }
+
     private YouTubeBroadcastService Service()
     {
         var http = new HttpClient(handler);

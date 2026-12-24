@@ -166,9 +166,5 @@ public class BroadcastJournal(
         {
             logger.LogWarning("The title and the description of the broadcast could not be changed: {Message}", exception.Message);
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The title and the description of the broadcast could not be changed: the answer took too long.");
-        }
     }
 }

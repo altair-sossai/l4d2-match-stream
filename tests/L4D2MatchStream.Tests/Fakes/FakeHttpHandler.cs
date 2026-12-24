@@ -9,6 +9,8 @@ public class FakeHttpHandler : HttpMessageHandler
 
     public List<SentRequest> Requests { get; } = [];
 
+    public bool TimesOut { get; set; }
+
     public void Answer(HttpStatusCode status, string json)
     {
         var response = new HttpResponseMessage(status)
@@ -35,6 +37,9 @@ public class FakeHttpHandler : HttpMessageHandler
         };
 
         Requests.Add(sent);
+
+        if (TimesOut)
+            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         if (answers.Count == 0)
             throw new HttpRequestException("No connection.");

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace L4D2MatchStream.Broadcasts.Models;
@@ -18,7 +17,7 @@ public class YouTubeStream
         var name = ingestion?["streamName"];
 
         if (item["id"] is null || item["snippet"]?["title"] is null || address is null || name is null)
-            throw new JsonException("YouTube sent a stream without its address.");
+            throw new HttpRequestException("YouTube sent a stream without its address.");
 
         return new YouTubeStream
         {

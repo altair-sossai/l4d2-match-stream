@@ -42,7 +42,7 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>();
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
