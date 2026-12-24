@@ -31,11 +31,7 @@ if [ -n "${VNC_PASSWORD:-}" ]; then
 fi
 
 if [ "$STREAM_STEAM" = "1" ]; then
-    if [ "$STREAM_GPU" = "1" ]; then
-        vglrun steam -silent > /dev/null 2>&1 &
-    else
-        steam -silent > /dev/null 2>&1 &
-    fi
+    steam -silent > /dev/null 2>&1 &
 fi
 
 exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"

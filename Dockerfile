@@ -36,6 +36,7 @@ WORKDIR /app
 COPY --from=build /app .
 COPY deploy/docker/appsettings.json /etc/match-stream/appsettings.json
 COPY --chmod=755 deploy/docker/entrypoint.sh /usr/local/bin/stream-entrypoint
+COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
 ENV DISPLAY=:0 \
     LANG=en_US.UTF-8 \
     PATH=/usr/games:$PATH \

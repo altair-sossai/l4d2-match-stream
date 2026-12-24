@@ -114,7 +114,9 @@ cp server.env.example servidor-1.env
 docker compose up -d servidor-1
 ```
 
-The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in the `.env` file, open an SSH tunnel to port 6081 of the machine and open `http://localhost:6081/vnc.html`. Accept the Steam installer, wait for the download, sign in to Steam with the broadcast account, keep "Remember me" marked, install Left 4 Dead 2 and open the game once to choose the video options. The sign-in and the game stay in the volume of the container. Afterwards, remove `VNC_PASSWORD`.
+The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in the `.env` file, open an SSH tunnel to port 6081 of the machine and open `http://localhost:6081/vnc.html`. Accept the Steam installer, wait for the download, sign in to Steam with the broadcast account and keep "Remember me" marked. Steam starts hidden: `docker compose exec servidor-1 steam steam://open/main` shows its window and `docker compose exec servidor-1 steam steam://install/550` opens the installation of Left 4 Dead 2. Steam installs the Steam Linux Runtime 1.0 together with the game, and the container needs both. The sign-in and the game stay in the volume of the container. Afterwards, remove `VNC_PASSWORD`.
+
+The program does not ask Steam to open the game: it runs `stream-game`, a script of the image that starts the game from the volume with the libraries of the Steam Linux Runtime 1.0 and, when `STREAM_GPU` is `1`, through VirtualGL. Steam only has to be open and signed in. Opened by Steam, the game waits behind a window about shaders and draws without the video card. The output of the game goes to `game.log` in `/tmp/runtime-stream`.
 
 ## Settings
 
@@ -147,7 +149,7 @@ Every setting can be given as an environment variable, with `__` between the lev
 | `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` or `Private`. |
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 
-The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` renders without the video card) and `STREAM_STEAM` (`0` does not start Steam).
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it) and `STREAM_STEAM` (`0` does not start Steam).
 
 ## The plugin
 
