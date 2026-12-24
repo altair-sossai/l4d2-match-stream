@@ -32,7 +32,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
-    client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
+    client.BaseAddress = new Uri(settings.Hub.Site + AppConsts.UrlSeparator);
     client.Timeout = settings.Hub.Timeout;
     client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });

@@ -38,7 +38,7 @@ public class BroadcastWriter(HubSettings hubSettings)
 
     private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<MatchDetails> matches)
     {
-        var site = hubSettings.Url.TrimEnd(AppConsts.UrlSeparator);
+        var site = hubSettings.Site;
         var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + plan.Server;
         var blocks = matches.Select(match => Block(match, site)).ToList();
         var lines = matches.Select(match => Line(match, site)).ToList();

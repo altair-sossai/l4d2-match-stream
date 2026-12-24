@@ -6,6 +6,8 @@ public class HubSettings
 
     public string Key { get; init; } = string.Empty;
 
+    public string Site => Url.TrimEnd(AppConsts.UrlSeparator);
+
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(10);
 
     public TimeSpan SettingsInterval { get; init; } = TimeSpan.FromMinutes(1);
