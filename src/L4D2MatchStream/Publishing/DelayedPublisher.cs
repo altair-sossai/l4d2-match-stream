@@ -6,12 +6,11 @@ namespace L4D2MatchStream.Publishing;
 
 public class DelayedPublisher(
     CaptureSettings capture,
-    BroadcastSettings broadcast,
     SegmentDirectory directory,
     TimeProvider time,
     ILogger<DelayedPublisher> logger) : IStreamPublisher
 {
-    private SegmentQueue queue = new(broadcast.Delay);
+    private SegmentQueue queue = new(TimeSpan.Zero);
     private CancellationTokenSource? stopping;
     private Task? publishing;
     private Process? process;
@@ -22,14 +21,14 @@ public class DelayedPublisher(
 
     public bool IsDrained => drained;
 
-    public void Start(string url)
+    public void Start(string url, TimeSpan delay)
     {
         directory.Clear();
 
         ingestUrl = url;
         finished = false;
         drained = false;
-        queue = new SegmentQueue(broadcast.Delay);
+        queue = new SegmentQueue(delay);
         stopping = new CancellationTokenSource();
 
         var token = stopping.Token;
@@ -62,10 +61,24 @@ public class DelayedPublisher(
         try
         {
             while (!drained)
-                await StepAsync(cancellationToken);
+                await TryStepAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private async Task TryStepAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await StepAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "A part of what was captured could not be sent and was left out.");
+
+            await Task.Delay(AppConsts.PublisherRetryInterval, time, cancellationToken);
         }
     }
 
@@ -154,18 +167,34 @@ public class DelayedPublisher(
         {
             FileName = capture.FfmpegPath,
             UseShellExecute = false,
-            RedirectStandardInput = true
+            RedirectStandardInput = true,
+            RedirectStandardError = true
         };
 
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
 
         process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
+        process.ErrorDataReceived += LogWithoutIngest;
+        process.BeginErrorReadLine();
         run = segmentRun;
 
         logger.LogInformation("The stream was opened.");
 
         return process.StandardInput.BaseStream;
+    }
+
+    private void LogWithoutIngest(object sender, DataReceivedEventArgs line)
+    {
+        if (string.IsNullOrEmpty(line.Data))
+            return;
+
+        var keyStart = ingestUrl.LastIndexOf(AppConsts.IngestSeparator, StringComparison.Ordinal) + 1;
+        var key = ingestUrl[keyStart..];
+        var withoutUrl = ingestUrl.Length == 0 ? line.Data : line.Data.Replace(ingestUrl, AppConsts.HiddenIngest);
+        var text = key.Length == 0 ? withoutUrl : withoutUrl.Replace(key, AppConsts.HiddenIngest);
+
+        logger.LogWarning("The stream said: {Line}", text);
     }
 
     private async Task CloseAsync(CancellationToken cancellationToken)
@@ -175,7 +204,13 @@ public class DelayedPublisher(
 
         if (!process.HasExited)
         {
-            process.StandardInput.Close();
+            try
+            {
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+            }
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             waiting.CancelAfter(AppConsts.FfmpegExitTimeout);

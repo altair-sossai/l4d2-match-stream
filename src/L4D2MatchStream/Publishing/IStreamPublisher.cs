@@ -4,7 +4,7 @@ public interface IStreamPublisher
 {
     bool IsDrained { get; }
 
-    void Start(string ingestUrl);
+    void Start(string ingestUrl, TimeSpan delay);
 
     void Complete();
 

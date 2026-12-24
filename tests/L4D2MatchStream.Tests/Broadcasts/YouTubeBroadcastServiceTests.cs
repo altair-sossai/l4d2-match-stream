@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
-using L4D2MatchStream.Settings;
+using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 
@@ -12,14 +12,13 @@ namespace L4D2MatchStream.Tests.Broadcasts;
 [TestClass]
 public class YouTubeBroadcastServiceTests
 {
-    private const string Token = """{ "access_token": "token-1", "expires_in": 3599 }""";
     private const string NoStreams = """{ "items": [] }""";
     private const string Bound = """{ "id": "broadcast-1" }""";
 
     private const string Stream = """
         {
           "id": "stream-1",
-          "snippet": { "title": "l4d2-match-stream" },
+          "snippet": { "title": "competitive-1" },
           "cdn": { "ingestionInfo": { "streamName": "key-1", "ingestionAddress": "rtmp://a.rtmp.youtube.com/live2", "rtmpsIngestionAddress": "rtmps://a.rtmps.youtube.com/live2" } }
         }
         """;
@@ -27,66 +26,74 @@ public class YouTubeBroadcastServiceTests
     private const string OtherStream = """
         {
           "id": "stream-0",
-          "snippet": { "title": "Another stream" },
+          "snippet": { "title": "competitive-2" },
           "cdn": { "ingestionInfo": { "streamName": "key-0", "ingestionAddress": "rtmp://a.rtmp.youtube.com/live2" } }
         }
         """;
 
+    private static readonly BroadcastPlan Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60);
+
     private static readonly BroadcastDescription Description = new()
     {
-        Title = "Competitive 1 - Dark Carnival - 2026-12-23 20:00"
+        Title = "Dark Carnival 812 x 640 | Competitive 1",
+        Text = "Competitive 1\nhttps://stats.example.com/servers/competitive-1"
     };
 
     private readonly FakeHttpHandler handler = new();
 
-    [TestMethod]
-    public async Task TheBroadcastUsesTheStreamOfTheChannelWithTheConfiguredTitle()
+    private readonly FakeHubClient hub = new()
     {
-        handler.Answer(HttpStatusCode.OK, Token);
+        Token = new YouTubeToken
+        {
+            AccessToken = "token-1"
+        }
+    };
+
+    [TestMethod]
+    public async Task TheBroadcastUsesTheStreamOfTheChannelNamedAfterTheServer()
+    {
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{OtherStream}}, {{Stream}} ] }""");
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
 
-        var broadcast = await Service().StartAsync(Description, CancellationToken.None);
+        var broadcast = await Service().StartAsync(Plan, Description, CancellationToken.None);
 
         Assert.AreEqual("broadcast-1", broadcast.Id);
         Assert.AreEqual("rtmps://a.rtmps.youtube.com/live2/key-1", broadcast.IngestUrl);
-        Assert.HasCount(4, handler.Requests);
-        Assert.Contains("liveBroadcasts/bind", handler.Requests[3].Url);
-        Assert.Contains("id=broadcast-1", handler.Requests[3].Url);
-        Assert.Contains("streamId=stream-1", handler.Requests[3].Url);
+        Assert.HasCount(3, handler.Requests);
+        Assert.Contains("liveBroadcasts/bind", handler.Requests[2].Url);
+        Assert.Contains("id=broadcast-1", handler.Requests[2].Url);
+        Assert.Contains("streamId=stream-1", handler.Requests[2].Url);
     }
 
     [TestMethod]
-    public async Task AStreamIsCreatedWhenTheChannelHasNone()
+    public async Task AStreamNamedAfterTheServerIsCreatedWhenTheChannelHasNone()
     {
-        handler.Answer(HttpStatusCode.OK, Token);
-        handler.Answer(HttpStatusCode.OK, NoStreams);
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{OtherStream}} ] }""");
         handler.Answer(HttpStatusCode.OK, Stream);
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
 
-        var broadcast = await Service().StartAsync(Description, CancellationToken.None);
+        var broadcast = await Service().StartAsync(Plan, Description, CancellationToken.None);
 
-        var created = JsonNode.Parse(handler.Requests[2].Body)!;
+        var created = JsonNode.Parse(handler.Requests[1].Body)!;
 
-        Assert.AreEqual(HttpMethod.Post, handler.Requests[2].Method);
-        Assert.AreEqual("l4d2-match-stream", created["snippet"]!["title"]!.GetValue<string>());
+        Assert.AreEqual(HttpMethod.Post, handler.Requests[1].Method);
+        Assert.AreEqual(Plans.Server, created["snippet"]!["title"]!.GetValue<string>());
         Assert.IsTrue(created["contentDetails"]!["isReusable"]!.GetValue<bool>());
         Assert.AreEqual("rtmps://a.rtmps.youtube.com/live2/key-1", broadcast.IngestUrl);
     }
 
     [TestMethod]
-    public async Task TheBroadcastStartsAndStopsByItselfWithNormalLatency()
+    public async Task TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan()
     {
-        handler.Answer(HttpStatusCode.OK, Token);
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
 
-        await Service().StartAsync(Description, CancellationToken.None);
+        await Service().StartAsync(Plan, Description, CancellationToken.None);
 
-        var created = JsonNode.Parse(handler.Requests[2].Body)!;
+        var created = JsonNode.Parse(handler.Requests[1].Body)!;
 
         Assert.AreEqual(Description.Title, created["snippet"]!["title"]!.GetValue<string>());
         Assert.AreEqual("2026-12-23T20:00:00.0000000+00:00", created["snippet"]!["scheduledStartTime"]!.GetValue<string>());
@@ -97,26 +104,101 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
-    public async Task EveryCallCarriesTheAccessTokenOfTheRefreshToken()
+    public async Task EveryCallCarriesTheAccessTokenOfTheSite()
     {
-        handler.Answer(HttpStatusCode.OK, Token);
+        handler.Answer(HttpStatusCode.OK, NoStreams);
+        handler.Answer(HttpStatusCode.OK, Stream);
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        await Service().StartAsync(Plan, Description, CancellationToken.None);
+
+        Assert.AreEqual(1, hub.TokenReads);
+        Assert.HasCount(4, handler.Requests);
+        Assert.IsTrue(handler.Requests.All(request => request.Authorization == "Bearer token-1"));
+        Assert.IsTrue(handler.Requests.All(request => request.Url.StartsWith("https://www.googleapis.com/youtube/v3/")));
+    }
+
+    [TestMethod]
+    public async Task WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube()
+    {
+        hub.Token = null;
+
+        var broadcast = new Broadcast
+        {
+            Id = "broadcast-1",
+            ScheduledAt = new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero),
+            IngestUrl = "rtmps://a.rtmps.youtube.com/live2/key-1"
+        };
+
+        var starting = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().UpdateAsync(broadcast, Description, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().EndAsync(broadcast, CancellationToken.None));
+
+        Assert.AreEqual("The site gave no access to YouTube.", starting.Message);
+        Assert.IsEmpty(handler.Requests);
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastIsCreatedWithItsTitleAndItsDescription()
+    {
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
 
-        await Service().StartAsync(Description, CancellationToken.None);
+        await Service().StartAsync(Plan, Description, CancellationToken.None);
 
-        Assert.Contains("refresh_token=refresh-1", handler.Requests[0].Body);
-        Assert.Contains("client_id=client-1", handler.Requests[0].Body);
-        Assert.IsNull(handler.Requests[0].Authorization);
-        Assert.AreEqual("Bearer token-1", handler.Requests[1].Authorization);
-        Assert.AreEqual("Bearer token-1", handler.Requests[3].Authorization);
+        var snippet = JsonNode.Parse(handler.Requests[1].Body)?["snippet"];
+
+        Assert.AreEqual(Description.Title, snippet?["title"]?.GetValue<string>());
+        Assert.AreEqual(Description.Text, snippet?["description"]?.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task TheTitleAndTheDescriptionAreChangedOnTheBroadcastThatIsOnAir()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        var service = Service();
+        var broadcast = await service.StartAsync(Plan, Description, CancellationToken.None);
+
+        await service.UpdateAsync(broadcast, Description, CancellationToken.None);
+
+        var update = handler.Requests[3];
+        var body = JsonNode.Parse(update.Body);
+        var snippet = body?["snippet"];
+
+        Assert.AreEqual(2, hub.TokenReads);
+        Assert.AreEqual(HttpMethod.Put, update.Method);
+        Assert.Contains("liveBroadcasts?part=id,snippet", update.Url);
+        Assert.AreEqual("Bearer token-1", update.Authorization);
+        Assert.AreEqual("broadcast-1", body?["id"]?.GetValue<string>());
+        Assert.AreEqual(Description.Title, snippet?["title"]?.GetValue<string>());
+        Assert.AreEqual(Description.Text, snippet?["description"]?.GetValue<string>());
+        Assert.AreEqual("2026-12-23T20:00:00.0000000+00:00", snippet?["scheduledStartTime"]?.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatIsNotOfYouTubeIsNotChanged()
+    {
+        var broadcast = new Broadcast
+        {
+            IngestUrl = "rtmp://ingest.example/live/key"
+        };
+
+        await Service().UpdateAsync(broadcast, Description, CancellationToken.None);
+
+        Assert.AreEqual(0, hub.TokenReads);
+        Assert.IsEmpty(handler.Requests);
     }
 
     [TestMethod]
     public async Task EndingCompletesTheBroadcast()
     {
-        handler.Answer(HttpStatusCode.OK, Token);
         handler.Answer(HttpStatusCode.OK, Bound);
 
         var broadcast = new Broadcast
@@ -127,9 +209,12 @@ public class YouTubeBroadcastServiceTests
 
         await Service().EndAsync(broadcast, CancellationToken.None);
 
-        Assert.Contains("liveBroadcasts/transition", handler.Requests[1].Url);
-        Assert.Contains("broadcastStatus=complete", handler.Requests[1].Url);
-        Assert.Contains("id=broadcast-1", handler.Requests[1].Url);
+        var request = handler.Requests.Single();
+
+        Assert.AreEqual("Bearer token-1", request.Authorization);
+        Assert.Contains("liveBroadcasts/transition", request.Url);
+        Assert.Contains("broadcastStatus=complete", request.Url);
+        Assert.Contains("id=broadcast-1", request.Url);
     }
 
     [TestMethod]
@@ -137,7 +222,7 @@ public class YouTubeBroadcastServiceTests
     {
         handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The user is not enabled for live streaming." } }""");
 
-        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Description, CancellationToken.None));
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
 
         Assert.Contains("403", exception.Message);
         Assert.Contains("not enabled for live streaming", exception.Message);
@@ -145,21 +230,9 @@ public class YouTubeBroadcastServiceTests
 
     private YouTubeBroadcastService Service()
     {
-        var settings = new BroadcastSettings
-        {
-            Kind = BroadcastKind.YouTube,
-            YouTube = new YouTubeSettings
-            {
-                ClientId = "client-1",
-                ClientSecret = "secret-1",
-                RefreshToken = "refresh-1",
-                Privacy = BroadcastPrivacy.Unlisted
-            }
-        };
-
         var http = new HttpClient(handler);
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));
 
-        return new YouTubeBroadcastService(http, settings, time);
+        return new YouTubeBroadcastService(http, hub, time);
     }
 }

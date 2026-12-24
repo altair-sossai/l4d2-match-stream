@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Settings;
 
 namespace L4D2MatchStream.Game;
@@ -31,6 +32,13 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
             UseShellExecute = false
         };
 
+        var settingsVariables = start.Environment.Keys
+            .Where(name => name.StartsWith(AppConsts.SettingsVariablePrefix, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var name in settingsVariables)
+            start.Environment.Remove(name);
+
         var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
 
         foreach (var argument in settings.Arguments)
@@ -46,17 +54,22 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
         logger.LogInformation("The game was started to join {Address}.", address);
     }
 
-    public async Task<bool> IsConnectedAsync(CancellationToken cancellationToken)
+    public async Task<GameState> StateAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var output = await ConsoleAsync([AppConsts.StatusCommand], AppConsts.ConsoleStatusListen, cancellationToken);
+            var output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand], AppConsts.ConsoleStatusListen, cancellationToken);
 
-            return output.Contains(AppConsts.ConnectedMarker);
+            if (!output.Contains(AppConsts.ConnectedMarker))
+                return GameState.Offline;
+
+            var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);
+
+            return spawned ? GameState.Playing : GameState.Loading;
         }
         catch (SocketException)
         {
-            return false;
+            return GameState.Offline;
         }
     }
 

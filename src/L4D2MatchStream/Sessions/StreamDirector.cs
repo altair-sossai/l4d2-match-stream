@@ -1,8 +1,8 @@
-using System.Globalization;
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game;
+using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Matches;
@@ -19,21 +19,24 @@ public class StreamDirector(
     ICaptureEncoder encoder,
     IStreamPublisher publisher,
     IBroadcastService broadcasts,
+    BroadcastJournal journal,
     HubSettings hubSettings,
     GameSettings gameSettings,
-    BroadcastSettings broadcastSettings,
     TimeProvider time,
     ILogger<StreamDirector> logger)
 {
+    private BroadcastPlan? plan;
     private ServerLive? live;
     private ServerSummary? server;
     private Broadcast? broadcast;
+    private DateTimeOffset nextPlan;
     private DateTimeOffset nextPoll;
     private DateTimeOffset nextCheck;
     private DateTimeOffset nextJoin;
     private DateTimeOffset deadline;
     private string address = string.Empty;
-    private bool joined;
+    private TimeSpan delay;
+    private GameState gameState;
 
     public SessionState State { get; private set; }
 
@@ -41,10 +44,18 @@ public class StreamDirector(
     {
         var now = time.GetUtcNow();
 
+        if (now >= nextPlan)
+        {
+            plan = await hub.PlanAsync(cancellationToken) ?? plan;
+
+            // Until the site answers once, it is asked again as often as the live state, not once in each step.
+            nextPlan = now + (plan is null ? hubSettings.PollInterval : hubSettings.SettingsInterval);
+        }
+
         if (now >= nextPoll)
         {
-            live = await hub.LiveAsync(cancellationToken);
-            detector.Observe(live, now);
+            live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+            detector.Observe(plan, live, now);
             nextPoll = now + hubSettings.PollInterval;
         }
 
@@ -80,7 +91,7 @@ public class StreamDirector(
 
     private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!detector.IsActive || live?.Server.Address is null)
+        if (!detector.IsActive || live is null || !live.Server.HasAddress())
             return;
 
         server = live.Server;
@@ -102,6 +113,8 @@ public class StreamDirector(
         if (!detector.IsActive)
         {
             await game.StopAsync(cancellationToken);
+            await publisher.StopAsync(cancellationToken);
+            await EndBroadcastAsync(cancellationToken);
 
             State = SessionState.Idle;
 
@@ -113,9 +126,9 @@ public class StreamDirector(
 
         nextCheck = now + gameSettings.CheckInterval;
 
-        if (await game.IsConnectedAsync(cancellationToken))
+        if (server is not null && plan is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
         {
-            await GoLiveAsync(now, cancellationToken);
+            await GoLiveAsync(server, plan, now, cancellationToken);
 
             return;
         }
@@ -126,28 +139,46 @@ public class StreamDirector(
         logger.LogWarning("The game did not join the server in time and will be started again.");
 
         await game.StopAsync(cancellationToken);
+        await publisher.StopAsync(cancellationToken);
+        await EndBroadcastAsync(cancellationToken);
 
         State = SessionState.Idle;
     }
 
-    private async Task GoLiveAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var description = new BroadcastDescription
+        await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
+
+        if (broadcast is null)
         {
-            Title = Title()
-        };
+            delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
 
-        broadcast = await broadcasts.StartAsync(description, cancellationToken);
+            var description = journal.Open(playing, current, delay);
 
-        publisher.Start(broadcast.IngestUrl);
+            try
+            {
+                broadcast = await broadcasts.StartAsync(current, description, cancellationToken);
+            }
+            catch
+            {
+                // Every attempt spends requests of the daily quota of YouTube, so a refused start waits before the next one.
+                nextCheck = now + AppConsts.BroadcastRetryInterval;
+
+                throw;
+            }
+
+            logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
+        }
+
+        await publisher.StopAsync(cancellationToken);
+
+        publisher.Start(broadcast.IngestUrl, delay);
         encoder.Start();
 
-        joined = false;
+        gameState = GameState.Playing;
         nextCheck = now;
         nextJoin = now;
         State = SessionState.Live;
-
-        logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, broadcastSettings.Delay);
     }
 
     private async Task LiveAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -159,7 +190,7 @@ public class StreamDirector(
 
             publisher.Complete();
 
-            deadline = now + broadcastSettings.Delay + AppConsts.DrainGrace;
+            deadline = now + delay + AppConsts.DrainGrace;
             State = SessionState.Draining;
 
             logger.LogInformation("The match ended. The broadcast goes on until what was captured is sent.");
@@ -179,22 +210,26 @@ public class StreamDirector(
             encoder.Start();
         }
 
-        var connected = await game.IsConnectedAsync(cancellationToken);
+        var state = await game.StateAsync(cancellationToken);
 
-        if (connected && !joined)
+        // The server can open its welcome window after the game is already on it, so the commands go at every check.
+        if (state == GameState.Playing)
             await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
-        if (!connected && joined && game.IsRunning)
+        if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)
             nextJoin = now + gameSettings.CheckInterval;
 
-        if (!connected && now >= nextJoin)
+        if (state == GameState.Offline && now >= nextJoin)
         {
             await RejoinAsync(cancellationToken);
 
             nextJoin = now + gameSettings.JoinTimeout;
         }
 
-        joined = connected;
+        gameState = state;
+
+        if (broadcast is not null)
+            await journal.FollowAsync(broadcast, live, cancellationToken);
     }
 
     private async Task RejoinAsync(CancellationToken cancellationToken)
@@ -214,7 +249,12 @@ public class StreamDirector(
     private async Task DrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!publisher.IsDrained && now < deadline)
+        {
+            if (broadcast is not null)
+                await journal.FollowAsync(broadcast, null, cancellationToken);
+
             return;
+        }
 
         await publisher.StopAsync(cancellationToken);
         await EndBroadcastAsync(cancellationToken);
@@ -229,6 +269,8 @@ public class StreamDirector(
         if (broadcast is null)
             return;
 
+        await journal.CloseAsync(broadcast, cancellationToken);
+
         try
         {
             await broadcasts.EndAsync(broadcast, cancellationToken);
@@ -237,17 +279,11 @@ public class StreamDirector(
         {
             logger.LogWarning("The broadcast could not be ended: {Message}", exception.Message);
         }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The broadcast could not be ended: the answer took too long.");
+        }
 
         broadcast = null;
-    }
-
-    private string Title()
-    {
-        var localNow = time.GetLocalNow();
-        var date = localNow.ToString(AppConsts.TitleDateFormat, CultureInfo.InvariantCulture);
-        var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server?.Name);
-        var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server?.Campaign);
-
-        return withCampaign.Replace(AppConsts.DatePlaceholder, date);
     }
 }

@@ -1,0 +1,419 @@
+# Pipelines
+
+[← Runbook](04-runbook.md) · [Início](../README.md) · Próximo: [Deploy por pipeline →](06-deploy-por-pipeline.md)
+
+> Conferida contra o código em 2026-12-24.
+
+> **Em uma frase:** três workflows do GitHub Actions cuidam do repositório: um compila o programa, roda os testes e publica a imagem do contêiner; outro recompila o plugin e reprova o commit se o `.smx` versionado não for, byte a byte, o resultado do fonte; e o terceiro, novo, leva a imagem publicada para a máquina. Esta página trata dos dois primeiros; o terceiro tem a sua: [Deploy por pipeline](06-deploy-por-pipeline.md).
+
+Referências no repositório: [`.github/workflows/build.yml`](../../.github/workflows/build.yml), [`.github/workflows/plugins.yml`](../../.github/workflows/plugins.yml), [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml), [`plugins/build.sh`](../../plugins/build.sh), [`plugins/build.ps1`](../../plugins/build.ps1), [`Dockerfile`](../../Dockerfile), [`.dockerignore`](../../.dockerignore) e [`tests/container`](../../tests/container).
+
+### Os conceitos, do zero
+
+| Termo | O que é | Aqui |
+|---|---|---|
+| **GitHub Actions** | O serviço do GitHub que roda tarefas automáticas quando algo acontece no repositório | Onde os três workflows rodam |
+| **Workflow** | Um arquivo YAML em `.github/workflows` que descreve quando rodar e o que fazer | `build.yml`, `plugins.yml` e `deploy.yml` |
+| **Gatilho** (`on`) | O acontecimento que dispara o workflow | Um push, um pull request, uma tag, um clique |
+| **Job** | Um grupo de passos que roda numa máquina limpa | `test`, `image` e `check` |
+| **Runner** | A máquina que roda um job. Normalmente é uma máquina virtual que o GitHub empresta | `ubuntu-latest`, descartada no fim. O workflow de deploy é a exceção: roda num runner instalado na própria máquina de transmissão |
+| **Action** | Um passo pronto, feito por terceiros, usado com `uses:` | `actions/checkout`, `docker/build-push-action` |
+| **Registry** | Um servidor que guarda imagens de contêiner | O GHCR (GitHub Container Registry), e opcionalmente o Docker Hub |
+| **Tag de imagem** | O rótulo depois dos dois pontos no nome de uma imagem | `latest`, `sha-<commit>`, `<versão>` |
+| **`GITHUB_TOKEN`** | Uma credencial temporária que o GitHub cria para cada execução | Com ela o workflow publica no GHCR, sem senha guardada |
+| **Variável e segredo** | Valores guardados nas configurações do repositório. A variável é legível; o segredo nunca é mostrado | `DOCKERHUB_USERNAME` (variável) e `DOCKERHUB_TOKEN` (segredo) |
+| **Artefato** | Um arquivo que um workflow deixa para download | A pasta do plugin compilado |
+| **Build reproduzível** | Uma compilação que, com os mesmos fontes e o mesmo compilador, dá sempre os mesmos bytes | O que permite conferir o `.smx` byte a byte |
+
+## Visão geral
+
+```mermaid
+flowchart LR
+    subgraph Dev["Seu computador"]
+        C["git push"]
+    end
+    subgraph GH["GitHub Actions"]
+        direction TB
+        B1["Build and publish<br/>job test: compila e testa"]
+        B2["job image: constrói a imagem"]
+        P["Plugins<br/>job check: recompila e compara o .smx"]
+        B1 --> B2
+    end
+    subgraph Reg["Registry"]
+        G["GHCR<br/>ghcr.io/altair-sossai/l4d2-match-stream"]
+        H["Docker Hub<br/>(opcional)"]
+    end
+    subgraph M["A máquina"]
+        D["Deploy to the homelab<br/>(runner na máquina)<br/>docker compose pull e up -d"]
+    end
+    C -- "programa, Dockerfile, deploy" --> B1
+    C -- "pasta plugins" --> P
+    B2 -- "só na main e em tags v*" --> G
+    B2 -. "se configurado" .-> H
+    B2 -. "build da main terminou:<br/>o deploy começa sozinho" .-> D
+    G -- "a máquina busca a imagem" --> D
+```
+
+| Workflow | Arquivo | Dispara com | O que faz |
+|---|---|---|---|
+| **Build and publish** | `build.yml` | Pull requests, commits na `main`, tags `v*` e execução manual; ignora mudanças só em `.md` ou em `plugins/` | Compila o programa, roda os testes e constrói a imagem. Na `main` e em tags, publica a imagem |
+| **Plugins** | `plugins.yml` | Mudanças em `plugins/` (ou no próprio workflow), em qualquer branch e em pull requests | Compila o plugin com o SourceMod 1.12.0.7260 e falha se o `.smx` versionado não bater com o fonte |
+| **Deploy to the homelab** | `deploy.yml` | O fim de um `Build and publish` verde, disparado por push na `main`; ou execução manual | Sem pedir aprovação (desde 2026-12-24), baixa a imagem na máquina e recria cada servidor, esperando o que está no ar terminar. Veja [Deploy por pipeline](06-deploy-por-pipeline.md) |
+
+> 💡 **Analogia.** Os workflows são a inspeção na saída da fábrica: nada vai para a prateleira (o registry) sem passar pelos testes, e a peça que veio na caixa (o `.smx`) é conferida contra o projeto (o `.sp`). A analogia deixa de valer num ponto importante: a fábrica **não entrega** na sua casa. A imagem fica na prateleira até a máquina ir buscar. Desde 2026-12-24 há um funcionário **da casa** que vai buscar sozinho, quando você autoriza: o terceiro workflow.
+
+## Build and publish (`build.yml`)
+
+### O que dispara
+
+```yaml
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'plugins/**']
+  pull_request:
+    paths-ignore: ['**.md', 'plugins/**']
+  workflow_dispatch:
+```
+
+| Acontecimento | Roda? | Publica a imagem? |
+|---|---|---|
+| Pull request que mexe no programa, no `Dockerfile` ou em `deploy/` | Sim | Não. Constrói só para provar que a imagem ainda se constrói |
+| Commit na `main` | Sim | Sim |
+| Tag `v*` (por exemplo `v1.2.0`) | Sim | Sim |
+| Commit que só muda arquivos `.md` (esta wiki, o README) | Não | — |
+| Commit que só muda `plugins/` | Não (é assunto do outro workflow) | — |
+| Commit em outro branch, sem pull request | Não | — |
+| Execução manual (**Run workflow**, na aba Actions) | Sim | Sim |
+
+O `paths-ignore` só pula a execução quando **todos** os arquivos do commit caem nos padrões ignorados. Um commit que muda o README e o programa roda normalmente.
+
+### Permissões e concorrência
+
+```yaml
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+- **`permissions`.** O `GITHUB_TOKEN` nasce só com leitura do código. O job `image` pede, só para si, `packages: write`, que é o que deixa publicar no GHCR. É o menor privilégio possível.
+- **`concurrency`.** Duas execuções do mesmo workflow no mesmo branch não rodam juntas: a mais nova cancela a mais velha. Dois pushes seguidos na `main` resultam em uma imagem, a do segundo.
+
+### Job `test`
+
+| Passo | O que faz | Se falhar |
+|---|---|---|
+| `actions/checkout@v4` | Baixa o código do commit para o runner | — |
+| `actions/setup-dotnet@v4`, com `11.0.x` | Instala o SDK do .NET 11 | — |
+| `dotnet restore` | Baixa os pacotes NuGet | Pacote indisponível |
+| `dotnet build --no-restore --configuration Release` | Compila o programa e os testes | Erro de compilação |
+| `dotnet test --no-build --configuration Release` | Roda os testes unitários (90 hoje: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição) | Um teste vermelho |
+
+O que esses testes cobrem, e o que não cobrem, está em [O que foi testado](../05-testes/01-o-que-foi-testado.md). Eles não abrem o jogo, não capturam tela e não falam com o YouTube.
+
+### Job `image`
+
+`needs: test` faz o job esperar o `test` e **não rodar** se ele falhar. Uma imagem nunca é publicada com teste vermelho.
+
+| Passo | Condição | O que faz |
+|---|---|---|
+| `actions/checkout@v4` | Sempre | Baixa o código |
+| `docker/setup-buildx-action@v3` | Sempre | Prepara o Buildx, o construtor de imagens do Docker que aceita cache externo |
+| `docker/login-action@v3` no `ghcr.io` | Fora de pull request | Entra no GHCR como quem disparou a execução, com o `GITHUB_TOKEN` |
+| `docker/login-action@v3` no Docker Hub | Fora de pull request **e** com a variável `DOCKERHUB_USERNAME` preenchida | Entra no Docker Hub com o segredo `DOCKERHUB_TOKEN` |
+| `docker/metadata-action@v5` | Sempre | Calcula os nomes e as tags da imagem (abaixo) e os rótulos, entre eles o commit de origem |
+| `docker/build-push-action@v6` | Sempre constrói; só **envia** fora de pull request | Constrói a imagem a partir do `Dockerfile` da raiz e a envia com as tags calculadas. Usa o cache do GitHub Actions (`type=gha`) para não refazer as camadas que não mudaram |
+
+O que o `Dockerfile` faz, camada por camada, está em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md). Em resumo: uma etapa compila o programa com o SDK do .NET, e a imagem final é um Ubuntu 24.04 com o runtime do .NET, o `ffmpeg`, a tela virtual, o som, o instalador da Steam e o VirtualGL. O jogo e a conta **não** estão na imagem.
+
+### As tags
+
+```yaml
+tags: |
+  type=raw,value=latest,enable={{is_default_branch}}
+  type=semver,pattern={{version}}
+  type=sha,format=short
+```
+
+| Regra | Tag gerada | Quando |
+|---|---|---|
+| `type=raw,value=latest,enable={{is_default_branch}}` | `latest` | Em commits no branch padrão (`main`) |
+| `type=semver,pattern={{version}}` | `1.2.0`, a partir da tag `v1.2.0` | Só em pushes de tag |
+| `type=sha,format=short` | `sha-<7 primeiros caracteres do commit>`, como `sha-0a1b2c3` (fictício) | Sempre |
+
+O que isso dá, na prática:
+
+| Você faz | Tags publicadas no GHCR |
+|---|---|
+| Commit na `main` | `latest` e `sha-<commit>` |
+| Tag `v1.2.0` | `1.2.0` e `sha-<commit>` |
+| Execução manual num branch que não é a `main` | Só `sha-<commit>` |
+
+Para que serve cada uma:
+
+- **`latest`** é o que o [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) pede. "A última da `main` que passou nos testes."
+- **`sha-<commit>`** é imutável: aponta sempre para o mesmo código. É a tag para **voltar atrás** (fixe-a no `image:` do Compose) e para saber exatamente o que está rodando.
+- **`<versão>`** marca uma versão publicada.
+
+> ⚠️ **Atenção.** Nenhuma tag `v*` foi publicada neste repositório até 2026-12-23, então o caminho das versões **não foi exercitado**. Um detalhe a conferir no primeiro uso: pela configuração padrão da `docker/metadata-action` (`flavor: latest=auto`), uma tag de versão também pode receber o rótulo `latest`. Depois de publicar a primeira `v*`, veja no GHCR para onde a `latest` aponta, sobretudo se a tag foi criada num commit que não é o último da `main`.
+
+> 🧪 **Experimente.** A terceira linha da tabela é um jeito de testar um branch na máquina sem tocar na `latest`: rode o workflow à mão nesse branch, espere a imagem `sha-<commit>` aparecer no GHCR e aponte o `image:` de uma cópia do Compose para ela. Isso decorre do arquivo do workflow; ainda não foi usado neste projeto.
+
+### Docker Hub, opcional
+
+A imagem **sempre** vai para o GHCR. Ela vai também para o Docker Hub, como `<usuario-do-docker-hub>/l4d2-match-stream`, quando o repositório tem as duas configurações:
+
+| Configuração | Tipo | Valor |
+|---|---|---|
+| `DOCKERHUB_USERNAME` | Variável do repositório | O usuário do Docker Hub |
+| `DOCKERHUB_TOKEN` | Segredo do repositório | Um token de acesso dessa conta, com permissão de escrita |
+
+Sem a variável, o passo de login no Docker Hub é pulado e a segunda imagem nem entra na lista (`enable=${{ vars.DOCKERHUB_USERNAME != '' }}`). Não há nada a desligar.
+
+## Plugins (`plugins.yml`)
+
+### Por que conferir o `.smx`
+
+O servidor de jogo não lê o fonte (`.sp`); ele carrega o plugin **compilado** (`.smx`). O repositório versiona os dois. Isso cria um risco clássico: alguém muda o `.sp`, esquece de recompilar, e o `.smx` do commit continua com o comportamento antigo. O servidor rodaria um código que não corresponde ao que está escrito, sem nenhum aviso.
+
+O workflow fecha essa porta: recompila o fonte e exige que o resultado seja **idêntico, byte a byte**, ao `.smx` versionado.
+
+### O que dispara
+
+```yaml
+on:
+  push:
+    paths: ['plugins/**', '.github/workflows/plugins.yml']
+  pull_request:
+    paths: ['plugins/**', '.github/workflows/plugins.yml']
+```
+
+Qualquer push, em qualquer branch, e qualquer pull request que mexa na pasta `plugins/` ou no próprio workflow.
+
+### Os passos do job `check`
+
+| Passo | O que faz |
+|---|---|
+| `actions/checkout@v4` | Baixa o código |
+| **Download SourceMod** | Baixa o pacote `sourcemod-1.12.0-git7260-linux.tar.gz` das versões oficiais do SourceMod no GitHub, confere o **SHA-256** do arquivo contra o valor fixado no workflow, extrai só a pasta `addons/sourcemod/scripting` (o compilador e os *includes*) e grava o caminho do `spcomp64` na variável `SPCOMP` |
+| **Check that the committed plugin matches its source** | Roda `bash plugins/build.sh --check` |
+| `actions/upload-artifact@v4` | Guarda a pasta `plugins/left4dead2` como o artefato `l4d2-match-stream-plugin`, para download na página da execução |
+
+A conferência do SHA-256 garante que o compilador é exatamente o esperado: um arquivo trocado ou corrompido no caminho para o runner faz o passo falhar antes de compilar qualquer coisa.
+
+### O que o `build.sh --check` faz
+
+```mermaid
+flowchart TD
+    A["Acha o spcomp<br/>(SPCOMP, PATH ou plugins/.sourcemod)"] --> B{"A versão é<br/>1.12.0.7260?"}
+    B -- "não" --> X1["Falha: o .smx sairia diferente"]
+    B -- "sim" --> C["Copia os .sp, os includes do projeto<br/>e os do SourceMod para uma pasta temporária"]
+    C --> D["Passada 1: --syntax-only -E<br/>qualquer aviso vira erro"]
+    D -- "erro ou aviso" --> X2["FAILED"]
+    D -- "ok" --> E["Passada 2: compila para out/<br/>-z0, data e hora fixas"]
+    E --> F{"cmp: o .smx novo é igual<br/>ao versionado?"}
+    F -- "não" --> X3["OUTDATED"]
+    F -- "sim" --> G{"Todo .smx versionado<br/>tem fonte e está na pasta certa?"}
+    G -- "não" --> X4["ORPHAN ou MISPLACED"]
+    G -- "sim" --> OK["All 1 committed plugins<br/>match their sources."]
+```
+
+As mensagens de reprovação:
+
+| Mensagem | O que quer dizer | O que fazer |
+|---|---|---|
+| `spcomp is version '...', but the committed plugins are built with 1.12.0.7260.` | O compilador não é o esperado | Usar o SourceMod 1.12.0.7260 |
+| `FAILED: <plugin> has errors or warnings` | O fonte não compila limpo | Corrigir o `.sp`. Avisos também reprovam |
+| `MISSING: ... is not committed.` | Há um `.sp` sem o `.smx` correspondente | Compilar e versionar o `.smx` |
+| `OUTDATED: ... is not the result of compiling the committed source.` | O `.smx` versionado não bate com o fonte | Recompilar com o compilador certo e versionar |
+| `ORPHAN: ... has no source in scripting/.` | Há um `.smx` sem fonte | Apagar o `.smx`, ou versionar o `.sp` |
+| `MISPLACED: ... belongs in ...` | O `.smx` está na pasta errada (`plugins/` ou `plugins/optional/`) | Mover o arquivo |
+
+### Como a compilação fica reproduzível
+
+Comparar bytes só funciona se compilar duas vezes der o mesmo arquivo. Por padrão não dá: o compilador grava a data e a hora dentro do `.smx`. O script tira cada fonte de variação:
+
+| Fonte de variação | O que o script faz |
+|---|---|
+| A versão do compilador | Exige a **1.12.0.7260**, lida da primeira linha que o `spcomp` imprime |
+| A data e a hora embutidas | Define `__DATE__="reproducible"` e `__TIME__="build"` na linha de comando, no lugar da data e da hora reais |
+| A compressão do arquivo | `-z0` grava sem compressão, para o resultado não depender da biblioteca de compressão de cada sistema |
+| Os caminhos dos arquivos | Compila numa pasta temporária, com os *includes* em caminhos relativos (`include/` e `sourcemod/`) |
+
+A compilação tem **duas passadas**. A primeira (`--syntax-only -E`) não gera arquivo: só verifica, tratando qualquer aviso como erro. A segunda gera o `.smx`, com `-w201`, que desliga o aviso 201 (redefinição de constante): é o aviso que as definições fixas de `__DATE__` e `__TIME__` provocam, e sem desligá-lo a segunda passada sujaria a saída.
+
+### Por que o compilador **Linux** 1.12.0.7260
+
+O workflow roda num runner Linux, então o `.smx` de referência é sempre o que o `spcomp64` **do pacote Linux** gera. O compilador do Windows, da mesma versão, costuma gerar os mesmos bytes, mas nem sempre: no repositório do site, que usa esta mesma conferência, alguns plugins saíram com 1 ou 2 bytes de diferença quando compilados no Windows. Um byte basta para o `OUTDATED`.
+
+A regra que ficou: **o `.smx` que vai para o commit é o compilado pelo `spcomp64` do Linux**, na versão 1.12.0.7260. Num computador com Windows, isso se faz pelo WSL. O número da versão não é arbitrário: é a versão do SourceMod fixada no workflow, com o SHA-256 do pacote.
+
+Para compilar e conferir no seu computador, com o caminho do compilador na variável `SPCOMP`:
+
+```bash
+SPCOMP=<pasta-do-sourcemod>/addons/sourcemod/scripting/spcomp64 bash plugins/build.sh
+SPCOMP=<pasta-do-sourcemod>/addons/sourcemod/scripting/spcomp64 bash plugins/build.sh --check
+```
+
+O primeiro compila e grava o `.smx` em `plugins/left4dead2/addons/sourcemod/plugins`. O segundo é exatamente o que o workflow roda: a resposta esperada é `All 1 committed plugins match their sources.` Sem `SPCOMP`, o script procura o compilador no `PATH` e em `plugins/.sourcemod`, uma pasta ignorada pelo git onde você pode descompactar o SourceMod. No Windows existe o equivalente [`plugins/build.ps1`](../../plugins/build.ps1) (com `-Check`), útil para compilar durante o desenvolvimento; para o commit, vale a regra acima.
+
+Os fundamentos do SourceMod e do `spcomp` estão em [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md).
+
+## Como uma mudança chega à máquina
+
+Há dois caminhos, e os dois continuam valendo:
+
+| Caminho | Quem faz | Quando usar |
+|---|---|---|
+| **Pela pipeline** | O workflow `Deploy to the homelab`, num runner instalado na máquina. Começa sozinho quando o build da `main` fica verde e espera a transmissão terminar antes de recriar um servidor | O dia a dia. Explicado em [Deploy por pipeline](06-deploy-por-pipeline.md) |
+| **À mão, por SSH** | Você, com `docker compose pull` e `up -d` | Enquanto o runner não estiver instalado, numa emergência, ou para instalar uma imagem que não é a `latest` |
+
+O workflow de deploy é de 2026-12-24 e **ainda não rodou**: ele só dispara depois de chegar à `main`. O script que ele chama foi rodado à mão na máquina, e funcionou. O resto desta seção descreve o caminho manual, que é também o que o script automatiza.
+
+```mermaid
+sequenceDiagram
+    actor D as Você
+    participant R as Repositório (main)
+    participant A as GitHub Actions
+    participant G as GHCR
+    participant M as A máquina
+    D->>R: git push (ou merge do pull request)
+    R->>A: dispara Build and publish
+    A->>A: job test
+    A->>A: job image
+    A->>G: envia as tags latest e sha do commit
+    Note over G,M: a máquina continua com a imagem antiga
+    D->>M: docker compose pull servidor-1
+    M->>G: baixa a latest nova
+    D->>M: docker compose up -d servidor-1
+    Note over M: o contêiner é recriado com a imagem nova.<br/>O login da Steam e o jogo ficam no volume
+```
+
+O caminho depende do que mudou:
+
+| O que mudou | Workflow | Como chega ao destino |
+|---|---|---|
+| O programa (`src/`), o `Dockerfile` ou os arquivos de `deploy/docker/` (entrada do contêiner, `stream-game`, `appsettings.json` da imagem) | Build and publish | Imagem nova no GHCR; na máquina, `docker compose pull` e `docker compose up -d` |
+| `deploy/docker-compose.yml` | Build and publish roda, mas o arquivo **não está na imagem** | O deploy por pipeline copia o arquivo para a pasta da instalação. À mão: copiar o arquivo e rodar `up -d` |
+| `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma variável nova precisa ser acrescentada à mão em cada `.env`. Foi o caso em 2026-12-24: `Stream__Hub__Key` entrou e as variáveis da partida, do título, do atraso e do YouTube saíram, porque passaram para o site |
+| O plugin (`plugins/`) | Plugins | Copiar `plugins/left4dead2` para o servidor de jogo (o artefato do workflow traz a mesma pasta) |
+| Só documentação (`.md`) | Nenhum | — |
+
+**Na máquina**, fora de partidas:
+
+```bash
+docker compose pull servidor-1
+docker compose up -d servidor-1
+docker image inspect ghcr.io/altair-sossai/l4d2-match-stream:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+```
+
+O terceiro comando imprime o commit de que a imagem foi construída. Compare com o commit da `main`: é a prova de que a máquina está com o código que você pensa.
+
+**Para voltar atrás**, troque `:latest` por `:sha-<commit-anterior>` no `image:` do Compose da máquina e rode `up -d`.
+
+> ⚠️ **Atenção.** A `latest` só tem o que já chegou à `main` e passou no workflow. Código que existe só no seu computador não está em imagem nenhuma. Foi por isso que o teste ponta a ponta de 2026-12-23 usou uma imagem construída localmente, do código daquele momento.
+
+Se o `pull` responder `denied` ou `unauthorized`, o pacote da imagem no GHCR não está público para aquela máquina. Há dois caminhos: tornar o pacote público nas configurações dele, no GitHub, ou entrar no registry a partir da máquina (`docker login ghcr.io`) com um token que tenha permissão de leitura de pacotes. A visibilidade atual do pacote não foi conferida ao escrever esta página.
+
+## Construir a imagem localmente, antes de publicar
+
+### O programa
+
+```bash
+dotnet build
+dotnet test
+```
+
+São os mesmos passos do job `test`. Se passam aqui, passam lá.
+
+### A imagem
+
+Na raiz do repositório:
+
+```bash
+docker build -t l4d2-match-stream:dev .
+```
+
+`-t` dá um nome local à imagem; o `.` é o contexto, a pasta enviada ao construtor. O [`.dockerignore`](../../.dockerignore) tira do contexto o que a imagem não usa (`bin`, `obj`, `.git`, `plugins`, `tests`, os `.md`), o que deixa a construção mais rápida e evita refazer camadas à toa.
+
+### Testar a imagem sem o jogo
+
+A pasta [`tests/container`](../../tests/container) sobe a imagem com três substitutos, para testar tela, som, captura e atraso num computador sem placa NVIDIA e sem conta Steam:
+
+| No lugar de... | Entra... |
+|---|---|
+| O jogo | Uma janela de teste (`glxgears`) aberta por um script que também imita a porta de console |
+| O site | Um servidor de arquivos (`busybox`) que entrega um JSON fixo no caminho da API |
+| O YouTube | Um servidor RTMP local (`mediamtx`) |
+
+```bash
+cd tests/container
+docker compose up --build
+```
+
+Em outro terminal, assista ao que chega ao servidor RTMP, e depois "encerre a partida" trocando o JSON:
+
+```bash
+ffplay rtmp://localhost:1936/live/servidor-test
+cp fixtures/empty.json hub/api/v1/servers/servidor-test
+```
+
+A imagem traz escrito o horário em que foi capturada: compare com o relógio para ver o minuto de atraso. Esse ambiente usa `STREAM_STEAM=0` e `STREAM_GPU=0`, e o codificador por software (`libx264`) no lugar do NVENC.
+
+### Testar a imagem na máquina de verdade
+
+Para testar com o jogo, a placa e um servidor de jogo, a imagem local precisa estar na máquina. Construa lá (com o repositório clonado na máquina) ou leve a imagem pronta:
+
+```bash
+docker save -o match-stream-dev.tar l4d2-match-stream:dev
+scp match-stream-dev.tar <usuario>@<ip-da-maquina>:
+ssh <usuario>@<ip-da-maquina> "docker load -i match-stream-dev.tar && rm match-stream-dev.tar"
+```
+
+`docker save` grava a imagem num arquivo, o `scp` o leva para a máquina e o `docker load` o transforma em imagem de novo. Depois, numa **cópia** do Compose da máquina, troque a linha `image:` por `l4d2-match-stream:dev` e suba o serviço. Terminado o teste, volte para a `latest`.
+
+O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP local ao lado do jogo real, está em [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md).
+
+## E se...?
+
+| Sintoma | Causa provável | Como confirmar | O que fazer |
+|---|---|---|---|
+| Fiz um commit e nenhum workflow rodou | O commit só tem `.md`, ou é num branch sem pull request | A aba Actions não mostra execução para o commit | Nada: é o esperado |
+| O job `image` aparece como pulado | O job `test` falhou | O `test` está vermelho na mesma execução | Corrigir o teste. A imagem antiga continua valendo |
+| A execução foi cancelada sozinha | Outro push no mesmo branch chegou antes de ela terminar | A execução seguinte está rodando | Nada: vale a mais nova |
+| Plugins vermelho com `OUTDATED` | O `.smx` versionado não é o resultado do `.sp`, ou foi compilado no Windows | Rodar `plugins/build.sh --check` com o `spcomp64` do Linux | Recompilar no Linux (WSL) e versionar o `.smx` |
+| Plugins vermelho no passo de download | O pacote do SourceMod mudou ou não baixou (SHA-256 diferente) | A mensagem do `sha256sum --check` no log | Rodar de novo; se persistir, conferir o pacote na página de versões do SourceMod |
+| A `main` está verde e a máquina continua com o comportamento antigo | O deploy está esperando uma transmissão acabar, ou o runner está offline; ou o runner não está instalado e ninguém fez o `pull` | A aba Actions (execução `Deploy to the homelab`); o commit do rótulo `org.opencontainers.image.revision` na máquina | Esperar a transmissão; ligar o runner; ou `docker compose pull` e `docker compose up -d`, fora de partida |
+| Mudei o `docker-compose.yml` no repositório e nada mudou na máquina | O arquivo não faz parte da imagem; ele só chega com um deploy | Comparar o arquivo da máquina com o do repositório | Rodar o deploy; ou copiar o arquivo e rodar `up -d` |
+| `docker compose pull` responde `denied` | O pacote não é público, ou a máquina não está logada no GHCR | A página do pacote no GitHub | Tornar o pacote público, ou `docker login ghcr.io` |
+| A imagem nova quebrou a transmissão | Uma mudança com defeito chegou à `latest` | O log do contêiner | Fixar `:sha-<commit-anterior>` no Compose e rodar `up -d` |
+
+## ✅ Autoavaliação
+
+1. Você corrigiu um erro de digitação nesta wiki e fez push na `main`. Quais workflows rodam?
+   <details><summary>Resposta</summary>Nenhum. O <code>build.yml</code> ignora commits que só mudam <code>**.md</code>, e o <code>plugins.yml</code> só dispara com mudanças em <code>plugins/</code>. A imagem <code>latest</code> continua sendo a do último commit de código.</details>
+
+2. Um pull request mexe no `Dockerfile`. A imagem é construída? É publicada?
+   <details><summary>Resposta</summary>É construída, para provar que o <code>Dockerfile</code> ainda funciona, mas não é publicada: os passos de login e o envio têm a condição <code>github.event_name != 'pull_request'</code>.</details>
+
+3. Por que o job `image` declara `needs: test`?
+   <details><summary>Resposta</summary>Para que a imagem só seja construída e publicada depois que os testes passam. Com o <code>test</code> vermelho, o <code>image</code> é pulado e a <code>latest</code> antiga continua no registry.</details>
+
+4. Qual é a diferença de uso entre `latest` e `sha-<commit>`?
+   <details><summary>Resposta</summary><code>latest</code> se move a cada commit na <code>main</code>: é o que o Compose pede no dia a dia. <code>sha-&lt;commit&gt;</code> nunca muda: serve para saber exatamente o que está rodando e para voltar atrás, fixando-a no <code>image:</code> do Compose.</details>
+
+5. Por que comparar o `.smx` byte a byte, em vez de só conferir que o `.sp` compila?
+   <details><summary>Resposta</summary>Porque o servidor de jogo roda o <code>.smx</code>, não o <code>.sp</code>. Um fonte que compila não garante que o binário versionado é o dele: alguém pode ter mudado o <code>.sp</code> e esquecido de recompilar. Só a comparação de bytes prova que os dois andam juntos.</details>
+
+6. O que o script faz para que duas compilações do mesmo fonte deem o mesmo arquivo?
+   <details><summary>Resposta</summary>Exige a versão 1.12.0.7260 do compilador, fixa a data e a hora embutidas (<code>__DATE__</code> e <code>__TIME__</code>), grava sem compressão (<code>-z0</code>) e compila numa pasta temporária com caminhos relativos.</details>
+
+7. Você compilou o plugin no Windows, com a versão certa, e o workflow respondeu `OUTDATED`. Por quê?
+   <details><summary>Resposta</summary>Porque a referência é o que o <code>spcomp64</code> do Linux gera, e o compilador do Windows às vezes difere em 1 ou 2 bytes. O <code>.smx</code> do commit deve ser o compilado pelo compilador Linux 1.12.0.7260 (no Windows, pelo WSL).</details>
+
+8. A `main` está verde há uma hora e a máquina ainda roda o código antigo. Algo quebrou?
+   <details><summary>Resposta</summary>Provavelmente não. O deploy não é imediato: o workflow <code>Deploy to the homelab</code> começa sozinho, mas espera a transmissão de cada servidor terminar, porque recriar o contêiner corta a transmissão. Olhe a execução na aba Actions. Sem o runner instalado, a imagem fica no GHCR até alguém rodar <code>docker compose pull servidor-1</code> e <code>docker compose up -d servidor-1</code> na máquina.</details>

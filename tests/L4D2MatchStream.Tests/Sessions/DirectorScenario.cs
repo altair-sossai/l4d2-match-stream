@@ -1,3 +1,5 @@
+using L4D2MatchStream.Broadcasts;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Hub.Enums;
 using L4D2MatchStream.Matches;
 using L4D2MatchStream.Sessions;
@@ -11,6 +13,7 @@ namespace L4D2MatchStream.Tests.Sessions;
 public class DirectorScenario
 {
     public static readonly TimeSpan Delay = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan SettingsInterval = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(90);
@@ -22,14 +25,8 @@ public class DirectorScenario
     {
         var hubSettings = new HubSettings
         {
-            PollInterval = Tick
-        };
-
-        var matchSettings = new MatchSettings
-        {
-            MinimumPlayers = 6,
-            StartAfter = TimeSpan.Zero,
-            StopAfter = TimeSpan.Zero
+            PollInterval = Tick,
+            SettingsInterval = SettingsInterval
         };
 
         var gameSettings = new GameSettings
@@ -40,14 +37,13 @@ public class DirectorScenario
             JoinTimeout = JoinTimeout
         };
 
-        var broadcastSettings = new BroadcastSettings
-        {
-            Delay = Delay
-        };
+        var detector = new MatchDetector();
+        var writer = new BroadcastWriter(hubSettings);
+        var journal = new BroadcastJournal(Hub, Broadcasts, writer, hubSettings, Time, NullLogger<BroadcastJournal>.Instance);
 
-        var detector = new MatchDetector(matchSettings);
+        Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, (int)Delay.TotalSeconds);
 
-        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, hubSettings, gameSettings, broadcastSettings, Time, NullLogger<StreamDirector>.Instance);
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, Time, NullLogger<StreamDirector>.Instance);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));

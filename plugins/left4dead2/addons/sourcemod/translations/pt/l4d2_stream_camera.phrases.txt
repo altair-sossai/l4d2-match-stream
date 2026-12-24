@@ -18,7 +18,7 @@
     }
     "NotFound"
     {
-        "pt"    "{olive}{1}{default} não é um jogador que a transmissão possa mostrar agora."
+        "pt"    "{olive}{1}{default} não é um jogador que está em um time."
     }
     "Wait"
     {

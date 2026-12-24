@@ -1,0 +1,488 @@
+# Captura
+
+[← Cliente do jogo](03-cliente-do-jogo.md) · [Início](../README.md) · Próximo: [Atraso e publicação →](05-atraso-e-publicacao.md)
+
+Arquivos: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
+
+> Conferida contra o código em 2026-12-24.
+
+> **Em uma frase:** o `CaptureEncoder` inicia **um** `ffmpeg` que grava a tela virtual e o som, comprime na placa de vídeo e corta o resultado em arquivos de 2 segundos numa pasta; o `SegmentDirectory` dá nome a esses arquivos e sabe listá-los em ordem.
+
+## Para que serve
+
+A captura é a metade "de entrada" do caminho do vídeo. Ela não sabe nada de YouTube, de atraso nem de partida. Seu contrato com o resto do programa é só este: **enquanto estiver ligada, aparece um arquivo `.ts` novo na pasta de buffer a cada 2 segundos.**
+
+```mermaid
+flowchart LR
+    T["Tela virtual :0<br/>(o jogo)"] --> F
+    S["Som<br/>(stream.monitor)"] --> F
+    F["ffmpeg da captura<br/>H.264 na placa + AAC"] --> D[("pasta de buffer<br/>0001-000000.ts<br/>0001-000001.ts<br/>0001-000002.ts ...")]
+    D -.-> P["DelayedPublisher<br/>(próxima página)"]
+```
+
+Este código C# é fino: ele **monta uma linha de comando**, inicia o processo, vigia se continua produzindo e o encerra. Quem faz o trabalho pesado é o `ffmpeg`. Os conceitos de tela virtual, PulseAudio, NVENC e MPEG-TS estão em [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) e [ffmpeg: captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md). Aqui o foco é o que o programa faz com eles.
+
+> 💡 **Analogia.** A captura é uma câmera de segurança que grava em **fitas de 2 segundos**. Quando uma fita enche, a câmera a deixa na prateleira e começa outra, sem parar de filmar. A analogia deixa de valer num ponto: a câmera não escolhe o instante do corte. Um corte só pode acontecer num **quadro-chave**, e por isso o programa obriga a existir um quadro-chave exatamente a cada 2 segundos.
+
+## A interface
+
+```csharp
+public interface ICaptureEncoder
+{
+    bool IsCapturing();
+    void Start();
+    Task StopAsync(CancellationToken cancellationToken);
+}
+```
+
+| Membro | Quem chama (no `StreamDirector`) | Quando |
+|---|---|---|
+| `Start()` | `GoLiveAsync` | O jogo terminou de carregar o mapa: começa a transmissão |
+| `IsCapturing()` | `LiveAsync` | A cada `CheckInterval` (15 s), para detectar captura morta ou travada |
+| `StopAsync` + `Start()` | `LiveAsync` | `IsCapturing()` devolveu `false`: reinicia |
+| `StopAsync` | `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) | |
+
+## `SegmentDirectory`: a pasta e os nomes
+
+Arquivo: [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs)
+
+```csharp
+public class SegmentDirectory(CaptureSettings settings)
+{
+    private int run;
+
+    public void Clear()
+    {
+        Directory.CreateDirectory(settings.Directory);
+
+        foreach (var file in Files())
+            File.Delete(file);
+    }
+
+    public string NextPattern()
+    {
+        run++;
+
+        var name = run.ToString(AppConsts.RunFormat) + AppConsts.SegmentNumberPattern;
+
+        return Path.Combine(settings.Directory, name);
+    }
+
+    public IReadOnlyList<string> Files()
+    {
+        var files = Directory.GetFiles(settings.Directory, AppConsts.SegmentSearchPattern);
+
+        Array.Sort(files, StringComparer.Ordinal);
+
+        return files;
+    }
+
+    public string Newest()
+    {
+        var files = Files();
+
+        if (files.Count == 0)
+            return string.Empty;
+
+        return files[^1];
+    }
+}
+```
+
+| Método | O que faz | Quem chama |
+|---|---|---|
+| `Clear()` | Cria a pasta se não existir e apaga todo `*.ts` | `DelayedPublisher.Start`, no começo de cada transmissão |
+| `NextPattern()` | Soma 1 ao número da execução e devolve o **molde** do nome dos arquivos | `CaptureEncoder.Start`, cada vez que um `ffmpeg` de captura é iniciado |
+| `Files()` | Lista os `*.ts`, em ordem | `DelayedPublisher`, a cada varredura; `Newest()` |
+| `Newest()` | O último da lista, ou vazio | `CaptureEncoder.IsCapturing` |
+
+### Os nomes dos segmentos
+
+Três constantes definem o formato:
+
+```csharp
+public const string RunFormat = "D4";                  // execução com 4 dígitos
+public const int RunDigits = 4;
+public const string SegmentNumberPattern = "-%06d.ts"; // número do segmento com 6 dígitos
+public const string SegmentSearchPattern = "*.ts";
+```
+
+Um nome tem duas partes:
+
+```text
+0001-000042.ts
+└┬─┘ └──┬─┘
+ │      └── número do segmento: quem preenche é o ffmpeg (o %06d do molde), começando em 000000
+ └── número da execução ("run"): quem preenche é o programa, +1 a cada ffmpeg de captura iniciado
+```
+
+`NextPattern()` devolve, por exemplo, `/var/lib/match-stream/buffer/0001-%06d.ts`. O `%06d` **não** é trocado pelo programa: vai assim para o `ffmpeg`, que o substitui pelo número de cada segmento.
+
+Por que dois números?
+
+| Parte | Para quê |
+|---|---|
+| **Segmento** (`000042`) | Ordem dentro de uma mesma captura |
+| **Execução** (`0001`) | Se a captura morrer e for reiniciada no meio da transmissão, o `ffmpeg` novo recomeça a numeração em `000000`. Sem o prefixo, ele escreveria por cima dos arquivos que ainda esperam o atraso. Com o prefixo, os novos são `0002-000000.ts`, `0002-000001.ts`... |
+
+E por que zeros à esquerda? Porque `Files()` ordena por **texto** (`StringComparer.Ordinal`). Com largura fixa, a ordem do texto é a ordem do tempo: `0001-000009` < `0001-000010` < `0002-000000`. Sem os zeros, `10` viria antes de `9`.
+
+O número da execução tem um terceiro uso, na próxima página: quando ele muda de um segmento para o seguinte, o publicador fecha o seu `ffmpeg` e abre outro. O método `Segment.Run()` lê os 4 primeiros caracteres do nome (`RunDigits`).
+
+> ⚠️ **Atenção.** O contador `run` vive na memória e nunca volta a zero enquanto o processo vive. Ele não é limpo entre transmissões, e não precisa: `Clear()` apaga os arquivos antigos no começo de cada uma.
+
+## A linha de comando do `ffmpeg`, peça a peça
+
+Arquivo: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs), método `Start`:
+
+```csharp
+public void Start()
+{
+    process?.Dispose();
+
+    var seconds = settings.SegmentSeconds.ToString(CultureInfo.InvariantCulture);
+    var keyFrames = string.Format(CultureInfo.InvariantCulture, AppConsts.KeyFrameExpression, seconds);
+
+    string[] arguments =
+    [
+        .. AppConsts.FfmpegQuietArguments,     // (1)
+        .. settings.InputArguments,            // (2)
+        .. settings.EncoderArguments,          // (3)
+        "-force_key_frames",                   // (4)
+        keyFrames,
+        .. AppConsts.SegmentArguments,         // (5)
+        seconds,
+        directory.NextPattern()                // (6)
+    ];
+
+    var start = new ProcessStartInfo
+    {
+        FileName = settings.FfmpegPath,
+        UseShellExecute = false,
+        RedirectStandardInput = true           // (7)
+    };
+
+    foreach (var argument in arguments)
+        start.ArgumentList.Add(argument);
+
+    process = Process.Start(start);
+    progressedAt = time.GetUtcNow();           // (8)
+    lastSegment = string.Empty;
+
+    logger.LogInformation("The capture was started.");
+}
+```
+
+Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)) e na primeira execução, o comando que roda é este (quebrado em linhas para leitura):
+
+```text
+ffmpeg
+  -hide_banner -loglevel warning -nostats                                        (1) fixo
+  -thread_queue_size 1024 -f pulse -i stream.monitor                             (2) configuração: som
+  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720
+      -draw_mouse 0 -i :0                                                        (2) configuração: tela
+  -c:v h264_nvenc -preset p4 -g 120 -forced-idr 1
+      -b:v 6000k -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p                 (3) configuração: vídeo
+  -c:a aac -b:a 160k -ar 48000                                                   (3) configuração: som
+  -force_key_frames expr:gte(t,n_forced*2)                                       (4) programa
+  -f segment -segment_format mpegts
+      -segment_format_options mpegts_flags=+initial_discontinuity
+      -segment_time 2                                                            (5) fixo + SegmentSeconds
+  /var/lib/match-stream/buffer/0001-%06d.ts                                      (6) SegmentDirectory
+```
+
+Metade da linha vem da **configuração** (o que depende da máquina: de onde capturar, com que codificador) e metade do **programa** (o que o resto do código pressupõe: segmentos MPEG-TS de duração fixa, com aquele nome).
+
+### (1) Silêncio: `AppConsts.FfmpegQuietArguments`
+
+| Argumento | Efeito |
+|---|---|
+| `-hide_banner` | Não imprime o cabeçalho de versão e bibliotecas |
+| `-loglevel warning` | Só avisos e erros |
+| `-nostats` | Sem a linha de progresso que se atualiza várias vezes por segundo |
+
+O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a mesma saída do programa, isto é, para o log do contêiner. Com esses três argumentos, só aparece ali o que merece atenção.
+
+### (2) As entradas: `Stream:Capture:InputArguments`
+
+| Argumento | Efeito |
+|---|---|
+| `-f pulse -i stream.monitor` | Entrada de **som**: o monitor do dispositivo de saída virtual `stream` do PulseAudio, onde o jogo toca |
+| `-f x11grab -i :0` | Entrada de **vídeo**: a tela virtual `:0` |
+| `-framerate 60` | 60 quadros por segundo |
+| `-video_size 1280x720` | O tamanho da área capturada (a tela inteira) |
+| `-draw_mouse 0` | Não desenha o ponteiro do mouse |
+| `-thread_queue_size 1024` (em cada entrada) | Aumenta a fila de pacotes entre a leitura da entrada e o resto do `ffmpeg` |
+
+> ⚠️ **Atenção: a ordem das entradas foi aprendida do jeito difícil.** Com o vídeo declarado **antes** do som, o `ffmpeg` duplicava e descartava cerca de 20% dos quadros assim que o som entrava. Com o **som antes do vídeo** e `-thread_queue_size 1024` nas duas entradas: zero quadros duplicados, 60 quadros por segundo. Não troque a ordem. O caso está contado em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+
+### (3) Os codificadores: `Stream:Capture:EncoderArguments`
+
+| Argumento | Efeito |
+|---|---|
+| `-c:v h264_nvenc` | Vídeo em H.264, comprimido **pela placa de vídeo** (NVENC) |
+| `-preset p4` | O ponto do meio na escala do NVENC entre velocidade e qualidade |
+| `-g 120` | No máximo 120 quadros entre dois quadros-chave. A 60 quadros por segundo, **2 segundos** |
+| `-forced-idr 1` | Quando um quadro-chave é forçado, ele sai como IDR: um quadro a partir do qual dá para começar a decodificar sem nada do que veio antes |
+| `-b:v 6000k -maxrate 6000k -bufsize 12000k` | Taxa de vídeo de 6 Mbit/s, com teto de 6 Mbit/s |
+| `-pix_fmt yuv420p` | O formato de cor que os reprodutores esperam |
+| `-c:a aac -b:a 160k -ar 48000` | Som em AAC, 160 kbit/s, 48 kHz |
+
+### (4) Quadro-chave a cada segmento: `-force_key_frames`
+
+```csharp
+public const string KeyFrameExpression = "expr:gte(t,n_forced*{0})";
+```
+
+Com `SegmentSeconds = 2`, o argumento fica `expr:gte(t,n_forced*2)`. É uma expressão que o `ffmpeg` avalia para **cada quadro**:
+
+| Símbolo | Significado |
+|---|---|
+| `t` | O instante do quadro, em segundos |
+| `n_forced` | Quantos quadros-chave já foram forçados |
+| `gte(a,b)` | "a é maior ou igual a b" |
+
+Leitura: "force um quadro-chave quando o tempo alcançar `n_forced × 2`". No início `n_forced = 0`, então força em `t = 0`. Depois `n_forced = 1`: força em `t ≥ 2`. Depois em `t ≥ 4`, `6`, `8`... O resultado é um quadro-chave **exatamente** a cada 2 segundos.
+
+### (5) Cortar em arquivos: `AppConsts.SegmentArguments`
+
+```csharp
+public static readonly string[] SegmentArguments =
+    ["-f", "segment", "-segment_format", "mpegts", "-segment_format_options", "mpegts_flags=+initial_discontinuity", "-segment_time"];
+```
+
+| Argumento | Efeito |
+|---|---|
+| `-f segment` | Em vez de um arquivo só, escreve uma **sequência** de arquivos |
+| `-segment_format mpegts` | Cada arquivo é um MPEG-TS: um formato feito para ser transmitido em pedaços, que podem ser colados um atrás do outro e lidos de um fluxo |
+| `-segment_format_options mpegts_flags=+initial_discontinuity` | Marca o começo de cada arquivo como uma descontinuidade, para o leitor não estranhar a emenda entre um arquivo e o seguinte |
+| `-segment_time 2` | Duração-alvo de cada arquivo. O `2` é o `seconds` que o código acrescenta logo depois da lista fixa |
+
+### Por que quadro-chave e segmento precisam andar juntos
+
+O segmentador só pode cortar **num quadro-chave**: cada arquivo tem que começar com um quadro que se decodifica sozinho. Então `-segment_time 2` é um pedido ("corte perto dos 2 s"), e quem decide onde o corte é possível são os quadros-chave.
+
+| Quadros-chave | `-segment_time` | Resultado |
+|---|---|---|
+| A cada 2 s | 2 | Arquivos de 2 s. É o que o programa pressupõe |
+| A cada 5 s | 2 | Arquivos de **5 s** (veja o 🧪 abaixo) |
+
+O programa pressupõe arquivos de `SegmentSeconds` em dois lugares: no ritmo de envio do publicador e na precisão do atraso ([Atraso e publicação](05-atraso-e-publicacao.md)). Por isso existem **duas** garantias sobrepostas: o `-g 120` da configuração e o `-force_key_frames` do programa. E é por isso que o README avisa: o intervalo entre quadros-chave em `EncoderArguments` precisa ser igual a `SegmentSeconds`.
+
+### (7) e (8) O que o programa guarda
+
+| Trecho | Para quê |
+|---|---|
+| `RedirectStandardInput = true` | O programa fica com a ponta de escrita da entrada padrão do `ffmpeg`. É por ela que a captura é parada |
+| `progressedAt = time.GetUtcNow()` | Marca "a captura progrediu agora", para a detecção de travamento começar a contar daqui |
+| `lastSegment = string.Empty` | Ainda não viu nenhum arquivo desta execução |
+| `process?.Dispose()` (no início) | Solta o objeto de um processo anterior, se ainda houver um. Não mata nada: quem para é o `StopAsync` |
+
+## Captura travada: `IsCapturing`
+
+Um processo pode estar **vivo e parado**: a entrada de vídeo sumiu, o codificador travou. Olhar só "o processo existe?" não basta.
+
+```csharp
+public bool IsCapturing()
+{
+    if (process is not { HasExited: false })      // (1)
+        return false;
+
+    var now = time.GetUtcNow();
+    var newest = directory.Newest();              // (2)
+
+    if (newest != lastSegment)                    // (3)
+    {
+        lastSegment = newest;
+        progressedAt = now;
+    }
+
+    return now - progressedAt < AppConsts.CaptureStallTimeout;   // (4)
+}
+```
+
+| # | Trecho | O que faz |
+|---|---|---|
+| 1 | `process is not { HasExited: false }` | Sem processo, ou processo terminado: não está capturando |
+| 2 | `directory.Newest()` | O nome do arquivo mais novo da pasta |
+| 3 | `if (newest != lastSegment)` | O arquivo mais novo **mudou** desde a última olhada: houve progresso. Anota o nome e a hora |
+| 4 | `now - progressedAt < 15 s` | Capturando = o último progresso foi há menos de 15 segundos (`CaptureStallTimeout`) |
+
+A ideia: uma captura saudável cria um arquivo novo a cada 2 s. Se o arquivo mais novo é o mesmo há 15 s, algo parou.
+
+O método **tem memória** (`lastSegment`, `progressedAt`) e só é chamado pelo diretor a cada `CheckInterval` (15 s). Na prática ele responde à pergunta: "o arquivo mais novo é o mesmo da verificação anterior?".
+
+| Situação | Processo | Arquivo mais novo desde a última verificação | `IsCapturing()` | O diretor faz |
+|---|---|---|---|---|
+| Captura saudável | Vivo | Mudou | `true` | Nada |
+| Acabou de iniciar, ainda sem arquivo (menos de 15 s) | Vivo | Vazio, como antes | `true` | Nada |
+| Iniciou e nunca produziu arquivo (15 s ou mais) | Vivo | Vazio, como antes | `false` | Para e inicia de novo |
+| Travou no meio | Vivo | O mesmo | `false` | Para e inicia de novo |
+| O `ffmpeg` morreu | Terminado | — | `false` | Para e inicia de novo |
+
+Reiniciar significa `StopAsync` + `Start`: um `ffmpeg` novo, com o número de execução seguinte (`0002-...`). Os arquivos da execução anterior continuam na fila, esperando o atraso; nada do que já foi capturado se perde.
+
+## Parar a captura: a tecla `q`
+
+```csharp
+public async Task StopAsync(CancellationToken cancellationToken)
+{
+    if (process is null)
+        return;
+
+    if (!process.HasExited)
+    {
+        await process.StandardInput.WriteAsync(AppConsts.EncoderQuitKey);     // (1) "q"
+        await process.StandardInput.FlushAsync(cancellationToken);
+
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        waiting.CancelAfter(AppConsts.FfmpegExitTimeout);                     // (2) 10 s
+
+        try
+        {
+            await process.WaitForExitAsync(waiting.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            process.Kill(true);                                               // (3)
+        }
+    }
+
+    process.Dispose();
+    process = null;
+
+    logger.LogInformation("The capture was stopped.");
+}
+```
+
+| # | Trecho | O que faz | Detalhe que importa |
+|---|---|---|---|
+| 1 | Escreve `q` na entrada padrão | É a tecla com que se encerra o `ffmpeg` quando ele roda num terminal | O `ffmpeg` **termina o arquivo em andamento do jeito certo** e sai. O último segmento fica completo e utilizável |
+| 2 | Espera até 10 s | `FfmpegExitTimeout` | O mesmo padrão de "cancelamento com dois motivos" do [cliente do jogo](03-cliente-do-jogo.md) |
+| 3 | `Kill(true)` | Se não saiu em 10 s, mata | Aqui o último arquivo pode ficar cortado |
+
+É o mesmo desenho do fechamento do jogo: **pedir primeiro, matar depois**. O pedido importa por um motivo concreto: o último segmento contém os segundos finais da partida, e eles ainda vão ao ar um minuto depois.
+
+Uma tecla tem outra vantagem sobre um sinal do sistema operacional: funciona igual no Linux e no Windows. A captura foi testada nos dois (o desenvolvimento foi no Windows; a produção é no contêiner Linux).
+
+## Quanto disco isso usa
+
+Uma conta, não uma medição: 6.000 kbit/s de vídeo + 160 kbit/s de som ≈ 770 kB por segundo. Um segmento de 2 s tem cerca de **1,5 MB**. Com o atraso de 1 minuto, ficam na pasta uns 30 segmentos: cerca de **46 MB**, estáveis durante toda a transmissão. A pasta só cresce além disso se o envio parar (página seguinte).
+
+Na imagem, a pasta é `/var/lib/match-stream/buffer`, dentro do próprio contêiner (não é um volume). Ela é esvaziada no começo de cada transmissão.
+
+## 🧪 Experimente
+
+Os experimentos usam o `ffmpeg` instalado no seu computador. No lugar da tela e do som entram uma imagem de teste e um tom; no lugar do NVENC, o `libx264` (para rodar sem placa NVIDIA). O resto da linha é **idêntico** ao que o programa monta.
+
+**1. Gere 10 segundos em segmentos de 2 s.** Numa pasta vazia (Bash):
+
+```bash
+mkdir -p buffer
+ffmpeg -hide_banner -loglevel warning -nostats \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000" \
+  -f lavfi -i "testsrc=size=1280x720:rate=60" -t 10 \
+  -c:v libx264 -preset veryfast -g 120 -b:v 6000k -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p \
+  -c:a aac -b:a 160k -ar 48000 \
+  -force_key_frames "expr:gte(t,n_forced*2)" \
+  -f segment -segment_format mpegts -segment_format_options mpegts_flags=+initial_discontinuity -segment_time 2 \
+  "buffer/0001-%06d.ts"
+
+for f in buffer/*.ts; do echo "$f $(ffprobe -v error -show_entries format=start_time,duration -of csv=p=0 "$f")"; done
+```
+
+Saída real (2026-12-23, ffmpeg 8.1.2): cinco arquivos, e para cada um o instante inicial e a duração.
+
+```text
+buffer/0001-000000.ts 1.412000,2.021333
+buffer/0001-000001.ts 3.417333,2.016000
+buffer/0001-000002.ts 5.401333,2.032000
+buffer/0001-000003.ts 7.406667,2.026666
+buffer/0001-000004.ts 9.412000,2.021333
+```
+
+Cada arquivo dura 2 s e começa 2 s depois do anterior. (O primeiro não começa em zero porque o MPEG-TS acrescenta um deslocamento inicial.) Os arquivos têm cerca de 480 kB, bem menos que a conta acima: a imagem de teste é muito mais fácil de comprimir do que um jogo.
+
+**2. Quebre a regra do quadro-chave.** Apague a linha do `-force_key_frames`, troque `-g 120` por `-g 300` (um quadro-chave a cada 5 s) e escreva em outra pasta. Saída real:
+
+```text
+b2/0001-000000.ts 1.412000,5.021333
+b2/0001-000001.ts 6.404000,5.029333
+```
+
+Pediu-se `-segment_time 2` e saíram dois arquivos de **5 segundos**. O segmentador esperou o quadro-chave.
+
+**3. Veja os segmentos de verdade no teste do contêiner.** Com Docker:
+
+```bash
+cd tests/container
+docker compose up --build -d
+docker compose exec stream ls -l /var/lib/match-stream/buffer
+```
+
+Repita o `ls` algumas vezes: os números crescem e, depois do primeiro minuto, os mais antigos somem (foram enviados). O roteiro é o do README; não foi repetido nesta data. Esse teste usa um [arquivo de configuração próprio](../../tests/container/appsettings.json), com `libx264` a 30 quadros por segundo e a hora da captura escrita na imagem. Encerre com `docker compose down`.
+
+Desde 2026-12-24 a captura só começa quando o jogo responde ao `getpos` com uma posição; o jogo de mentira desse teste responde. Na execução daquele dia, com o programa de hoje, o log chegou a `The capture was started.` 15 s depois de o "jogo" ser aberto; a pasta de buffer não foi listada nessa execução ([O que foi testado](../05-testes/01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos)).
+
+## Por que foi feito assim
+
+| Decisão (visível no código ou na ficha do projeto) | O que ela traz |
+|---|---|
+| **Um** `ffmpeg` para tela + som + compressão + corte | Um processo só para vigiar. Som e imagem saem sincronizados do mesmo lugar |
+| Compressão **na placa de vídeo** (`h264_nvenc`) | A CPU fica para o jogo. A placa é a mesma que desenha o jogo |
+| Segmentos **MPEG-TS** de duração fixa, começando em quadro-chave | Cada arquivo se decodifica sozinho e pode ser colado no seguinte sem recodificar. É o que permite o atraso "sem recodificar" da próxima página |
+| Entradas e codificadores **na configuração**; segmentação **no código** | Trocar de codificador ou de tela não exige recompilar. Já o formato dos segmentos é um contrato com o publicador: mexer nele por configuração quebraria o programa |
+| Execução no nome do arquivo | Reiniciar a captura não sobrescreve o que ainda está na fila |
+| Detectar travamento por "arquivo novo apareceu?" | Mede o que interessa (está saindo vídeo?), e não um sintoma (o processo existe?) |
+| Parar com `q` | O último segmento é fechado corretamente; funciona igual em Linux e Windows |
+
+A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem das entradas: **vídeo antes do som** foi abandonado por duplicar e perder quadros.
+
+## Perguntas "e se...?"
+
+| E se... | Resposta |
+|---|---|
+| O `ffmpeg` não existir no caminho configurado? | `Process.Start` lança uma exceção dentro do `GoLiveAsync`, depois de a transmissão já ter sido criada e de o publicador ter sido iniciado. O diretor continua em `Starting` e tenta tudo de novo na verificação seguinte. Na imagem o `ffmpeg` está instalado; o caso não foi testado |
+| A placa de vídeo não aceitar o NVENC? | O `ffmpeg` termina com erro logo depois de iniciar. `IsCapturing()` devolve `false` na verificação seguinte e o diretor reinicia, a cada 15 s, indefinidamente. O erro do `ffmpeg` aparece no log do contêiner |
+| A tela virtual ou o som não existirem? | Igual ao caso acima: o `ffmpeg` sai com erro e é reiniciado a cada verificação |
+| A captura reiniciada (execução 2) também não produzir nada? | Na primeira verificação depois do reinício, o arquivo mais novo da pasta é o último da execução 1, que é diferente de "vazio": conta como progresso. Só na verificação seguinte o travamento é percebido. A detecção leva duas verificações em vez de uma (leitura do código, não testado) |
+| Eu mudar `SegmentSeconds` para 4 sem mexer no `-g`? | O `-force_key_frames` passa a forçar a cada 4 s, mas o `-g 120` continua criando um quadro-chave a cada 2 s. O `-segment_time 4` corta de 4 em 4 s. Funciona, com quadros-chave sobrando. O caso ruim é o inverso: quadros-chave **mais espaçados** que o segmento |
+| O disco encher? | O `ffmpeg` falha ao escrever e sai; o diretor o reinicia e ele falha de novo. Nada no programa mede espaço livre |
+| A transmissão durar muitas horas? | Uma execução comporta 1.000.000 de segmentos com 6 dígitos: cerca de 23 dias a 2 s cada. O uso contínuo por muitas horas **não foi testado** |
+| Alguém apagar arquivos da pasta durante a transmissão? | Os segundos apagados nunca vão ao ar. Se o apagado for o arquivo que o publicador está prestes a ler, a leitura falha (próxima página) |
+| O programa parar com a captura ligada? | O diretor chama `StopAsync`: tecla `q`, espera de até 10 s, e mata se preciso |
+
+## Testes do módulo
+
+`CaptureEncoder` e `SegmentDirectory` **não têm teste unitário**: um inicia processos, o outro mexe em arquivos. O que existe:
+
+| Onde | O que exercita |
+|---|---|
+| [`Fakes/FakeCaptureEncoder.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeCaptureEncoder.cs) | **Substitui** a captura nos testes do diretor. Tem um interruptor `Capturing` e conta os `Start` |
+| `StreamDirectorTests.ACaptureThatStoppedIsStartedAgain` | Com o dublê: se `IsCapturing()` devolve `false`, o diretor inicia a captura de novo (`Starts` passa de 1 para 2) |
+| `StreamDirectorTests.TheBroadcastStartsWhenTheGameJoinsTheServer` | A captura só é iniciada quando o jogo entra no servidor (`Encoder.Starts == 1`) |
+| `SegmentQueueTests.TheRunOfASegmentIsTheStartOfItsName` | O único teste que toca no **formato do nome**: de `0007-000012.ts`, a execução é `0007` |
+| Teste do contêiner ([`tests/container/`](../../tests/container/)) | A captura de verdade, com `libx264`, tela e som virtuais (rodado em 2026-12-23; em 2026-12-24, com o programa de hoje, até o começo da captura) |
+| Teste ponta a ponta | A captura de verdade com o jogo e o NVENC: H.264 1280x720 + AAC 48 kHz com o som do jogo ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
+| Desenvolvimento no Windows | "Capture, delay of one minute, end of the match, game or capture that stops: Tested on Windows against a local RTMP server" (README) |
+
+```bash
+dotnet test --filter "Name=ACaptureThatStoppedIsStartedAgain|Name=TheRunOfASegmentIsTheStartOfItsName"
+```
+
+O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade.
+
+## ✅ Autoavaliação
+
+1. De onde vem cada metade do nome `0003-000117.ts`?
+   <details><summary>Resposta</summary><code>0003</code> é a execução: o programa soma 1 a cada <code>ffmpeg</code> de captura iniciado (<code>SegmentDirectory.NextPattern</code>). <code>000117</code> é o número do segmento, preenchido pelo próprio <code>ffmpeg</code> no lugar do <code>%06d</code>.</details>
+2. Por que os números têm zeros à esquerda?
+   <details><summary>Resposta</summary>Porque a lista de arquivos é ordenada como texto (<code>StringComparer.Ordinal</code>). Com largura fixa, a ordem do texto coincide com a ordem do tempo.</details>
+3. A imagem tem `-g 120` e o programa acrescenta `-force_key_frames expr:gte(t,n_forced*2)`. O que cada um garante?
+   <details><summary>Resposta</summary><code>-g 120</code> limita a distância entre quadros-chave a 120 quadros (2 s a 60 quadros por segundo). <code>-force_key_frames</code> força um quadro-chave nos instantes exatos 0, 2, 4, 6... Juntos garantem que o segmentador possa cortar a cada 2 s.</details>
+4. O processo do `ffmpeg` está vivo, mas `IsCapturing()` devolve `false`. O que aconteceu?
+   <details><summary>Resposta</summary>O arquivo mais novo da pasta é o mesmo há 15 s ou mais (<code>CaptureStallTimeout</code>): a captura está viva, mas parou de produzir. O diretor a para e inicia outra.</details>
+5. Por que a captura é parada com a tecla `q`, e não matando o processo?
+   <details><summary>Resposta</summary>Com <code>q</code> o <code>ffmpeg</code> fecha corretamente o segmento em andamento, que contém os últimos segundos da partida e ainda vai ao ar. Matar o processo pode deixar esse arquivo cortado. O <code>Kill</code> só vem se o <code>ffmpeg</code> não sair em 10 s.</details>
+6. Qual é o efeito de declarar a tela antes do som em `InputArguments`?
+   <details><summary>Resposta</summary>Foi o problema encontrado no projeto: cerca de 20% dos quadros duplicados ou descartados quando o som entrava. A ordem que funciona é som antes da tela, com <code>-thread_queue_size 1024</code> em cada entrada.</details>

@@ -1,5 +1,6 @@
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
+using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Tests.Fakes;
 
@@ -7,15 +8,32 @@ public class FakeBroadcastService : IBroadcastService
 {
     public const string IngestUrl = "rtmp://ingest.example/live/key";
 
+    public List<BroadcastPlan> Started { get; } = [];
+
     public List<string> Titles { get; } = [];
+
+    public List<BroadcastDescription> Updates { get; } = [];
 
     public int Ended { get; private set; }
 
+    public bool FailsToStart { get; set; }
+
+    public bool FailsToUpdate { get; set; }
+
     public bool FailsToEnd { get; set; }
 
-    public Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
+    public bool TimesOut { get; set; }
+
+    public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
+        Started.Add(plan);
         Titles.Add(description.Title);
+
+        if (TimesOut)
+            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
+
+        if (FailsToStart)
+            throw new HttpRequestException("YouTube answered 403.");
 
         var broadcast = new Broadcast
         {
@@ -26,10 +44,23 @@ public class FakeBroadcastService : IBroadcastService
         return Task.FromResult(broadcast);
     }
 
+    public Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken)
+    {
+        if (FailsToUpdate)
+            throw new HttpRequestException("YouTube answered 403.");
+
+        Updates.Add(description);
+
+        return Task.CompletedTask;
+    }
+
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
         if (FailsToEnd)
             throw new HttpRequestException("YouTube answered 403.");
+
+        if (TimesOut)
+            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         Ended++;
 

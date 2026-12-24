@@ -32,7 +32,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.0.0",
+    version     = "1.1.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -223,17 +223,22 @@ bool HasChance(ConVar chance)
     return GetRandomInt(1, PERCENT) <= chance.IntValue;
 }
 
-bool IsWatchable(int client)
+bool IsOnATeam(int client)
 {
-    if (client <= 0 || client > MaxClients || !IsClientInGame(client) || !IsPlayerAlive(client))
+    if (client <= 0 || client > MaxClients || !IsClientInGame(client))
         return false;
 
     int team = GetClientTeam(client);
 
-    if (team == TEAM_SURVIVOR)
-        return true;
+    return team == TEAM_SURVIVOR || team == TEAM_INFECTED;
+}
 
-    return team == TEAM_INFECTED && GetEntProp(client, Prop_Send, GHOST_PROPERTY) == 0;
+bool IsWatchable(int client)
+{
+    if (!IsOnATeam(client) || !IsPlayerAlive(client))
+        return false;
+
+    return GetClientTeam(client) == TEAM_SURVIVOR || GetEntProp(client, Prop_Send, GHOST_PROPERTY) == 0;
 }
 
 int RandomTarget(int current)
@@ -285,14 +290,14 @@ int RequestedTarget(float now)
 
     int target = GetClientOfUserId(g_iRequestedUserId);
 
-    if (now >= g_fRequestUntil || !IsWatchable(target))
+    if (now >= g_fRequestUntil || !IsOnATeam(target))
     {
         g_iRequestedUserId = 0;
 
         return 0;
     }
 
-    return target;
+    return IsWatchable(target) ? target : 0;
 }
 
 Action Camera_Command(int client, int args)
@@ -328,6 +333,13 @@ Action Camera_Command(int client, int args)
 
     if (StrEqual(argument, AUTOMATIC_ARGUMENT, false))
     {
+        if (g_iRequestedUserId == 0)
+        {
+            CReplyToCommand(client, "%t %t", "Tag", "Automatic", requester);
+
+            return Plugin_Handled;
+        }
+
         g_iRequestedUserId = 0;
 
         CPrintToChatAll("%t %t", "Tag", "Automatic", requester);
@@ -344,7 +356,7 @@ Action Camera_Command(int client, int args)
         return Plugin_Handled;
     }
 
-    int target = FindWatchable(argument);
+    int target = FindPlayer(argument);
     if (target <= 0)
     {
         CReplyToCommand(client, "%t %t", "Tag", "NotFound", argument);
@@ -364,7 +376,7 @@ Action Camera_Command(int client, int args)
     return Plugin_Handled;
 }
 
-int FindWatchable(const char[] argument)
+int FindPlayer(const char[] argument)
 {
     int character = CharacterOf(argument);
 
@@ -372,7 +384,7 @@ int FindWatchable(const char[] argument)
     {
         for (int client = 1; client <= MaxClients; client++)
         {
-            if (IsWatchable(client) && GetClientTeam(client) == TEAM_SURVIVOR && IsCharacter(client, character))
+            if (IsOnATeam(client) && GetClientTeam(client) == TEAM_SURVIVOR && IsCharacter(client, character))
                 return client;
         }
     }
@@ -381,7 +393,7 @@ int FindWatchable(const char[] argument)
 
     for (int client = 1; client <= MaxClients; client++)
     {
-        if (!IsWatchable(client))
+        if (!IsOnATeam(client))
             continue;
 
         GetClientName(client, name, sizeof(name));

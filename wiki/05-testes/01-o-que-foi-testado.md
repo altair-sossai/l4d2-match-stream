@@ -1,0 +1,567 @@
+# O que foi testado
+
+[← Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) · [Início](../README.md) · Próximo: [Teste ponta a ponta →](02-teste-ponta-a-ponta.md)
+
+> Conferida contra o código em 2026-12-24.
+
+> **Em uma frase:** o projeto foi testado em quatro níveis, do mais barato ao mais real (testes unitários, contêiner com substitutos, servidor de jogo local, máquina real), e esta página diz o que cada nível prova, o resultado de cada parte e, com a mesma clareza, o que **ainda não foi testado**.
+
+Um projeto como este não cabe num `dotnet test`. O programa depende de um jogo, de uma placa de vídeo, da Steam, de um site e do YouTube. A saída foi testar em camadas: em cada nível, uma parte a mais deixa de ser de mentira.
+
+```mermaid
+flowchart TB
+    N1["1. Testes unitários<br/>115 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
+    N2["2. Contêiner com substitutos<br/>a imagem de verdade; jogo, site e YouTube de mentira<br/>qualquer máquina com Docker"]
+    N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
+    N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
+    N1 --> N2 --> N3 --> N4
+    N4 -.-> X["Ainda não testado:<br/>YouTube de verdade, duas lives, muitas horas,<br/>o workflow de deploy"]
+```
+
+O que é de verdade em cada nível:
+
+| Peça | 1. Unitários | 2. Contêiner com substitutos | 3. Servidor de jogo local | 4. Máquina real |
+|---|---|---|---|---|
+| Regras do programa (.NET) | De verdade, classe a classe | De verdade, inteiro | — | De verdade, inteiro |
+| Site | Objeto falso | Arquivos JSON servidos por HTTP | — | Arquivo JSON servido por HTTP |
+| Jogo | Objeto falso | Uma janela de engrenagens | Jogo de verdade | Jogo de verdade |
+| Tela, som, `ffmpeg` | Objeto falso | De verdade (codificando no processador) | — | De verdade (codificando na placa) |
+| Destino do vídeo | Objeto falso | Servidor RTMP local | — | Servidor RTMP local |
+| Steam e placa de vídeo | — | Desligadas | — | De verdade |
+| Plugins SourceMod | — | — | De verdade | De verdade |
+| YouTube | Só as requisições, conferidas | — | — | — |
+
+A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o YouTube de verdade**. Fora desses níveis, em 2026-12-24, a configuração do Google foi feita à mão e o *refresh token* do canal foi conferido lendo o canal pela API ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); isso prova as credenciais, não o programa.
+
+**As execuções registradas dos níveis 2 e 4 são de antes de as configurações irem para o site.** Em 2026-12-23 e na manhã de 2026-12-24 os jogadores, os tempos e o atraso eram configurações do programa. Com o **plano de transmissão** lido do site e o **token de acesso** pedido ao site, o que foi testado e o que não foi está em [A mudança das configurações para o site](#a-mudança-das-configurações-para-o-site-2026-12-24).
+
+> 💡 **Analogia.** É como testar um carro: primeiro cada peça na bancada, depois o motor num cavalete, depois o carro numa pista fechada. A analogia deixa de valer no fim: a "estrada de verdade" (uma live pública no YouTube, numa noite inteira de jogos) ainda não foi percorrida.
+
+---
+
+## Nível 1: testes unitários
+
+Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **115 testes** em 10 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site e 114 antes da pausa depois de uma criação recusada). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
+
+> 📌 **De onde vem o 115.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). O registro da última mudança conta 115 testes; esta página não guarda a saída dessa execução, e ninguém os rodou de novo para escrevê-la.
+
+| Classe | Testes | O que cobre |
+|---|---|---|
+| `MatchDetectorTests` | 12 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano |
+| `StreamDirectorTests` | 49 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 40 métodos; o mais novo (2026-12-24) prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 7 endereços que não são `host:porta` e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que demora a encerrar. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
+| `SegmentQueueTests` | 6 | A regra do atraso: o arquivo mais novo ainda está sendo escrito, um segmento é segurado pelo atraso inteiro, o atraso conta de quando o segmento ficou completo, um arquivo só é aceito uma vez |
+| `DelayedPublisherTests` | 1 | Um segmento que não pode ser enviado é deixado de fora e o publicador segue. O teste usa um `ffmpeg` que não existe |
+| `HubClientTests` | 16 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). São 14 métodos |
+| `GameClientTests` | 4 | Os três estados do jogo, contra um console de mentira (um socket TCP local): sem console e fora de um servidor é `Offline`; no servidor e sem posição é `Loading`; com posição é `Playing` |
+| `BroadcastWriterTests` | 8 | O **texto** do título e da descrição: o título segue o molde do plano, campanha e servidor enquanto nenhum mapa terminou, o placar do jogo que está no ar, o placar do jogo anterior fora do título, quem jogou, o MVP e o endereço das estatísticas, o jogo sem prêmios, as partidas mais antigas virando uma linha, e o que o YouTube recusa (`<` e `>`) |
+| `BroadcastJournalTests` | 8 | **Quando** o título muda: as partidas lidas são as do servidor do plano, o placar chega tão atrasado quanto o vídeo, nada é lido nem enviado de novo sem mudança, um jogo que acabou antes da transmissão fica de fora, uma mudança recusada é enviada de novo, o site fora do ar não apaga o que já foi lido, e o fim envia o que se sabe sem esperar |
+| `YouTubeBroadcastServiceTests` | 10 | As **requisições** ao YouTube: usar a chave de stream do canal que tem o nome do servidor, criar uma com esse nome quando não há, a privacidade do plano, o token de acesso **do site** em cada chamada, não pedir nada ao YouTube quando o site não dá o acesso, criar a transmissão com título e descrição, mudar os dois na transmissão que está no ar, não mudar uma transmissão que não é do YouTube, encerrar, dizer o que o YouTube respondeu num erro |
+| `StreamWorkerTests` | 1 | Uma transmissão que o YouTube demora demais para criar é tentada de novo, em vez de derrubar o programa |
+
+A conta: 12 + 49 + 6 + 1 + 16 + 4 + 8 + 8 + 10 + 1 = **115**.
+
+Os nomes dos testes são frases. Alguns, de `StreamDirectorTests`:
+
+```text
+NothingStartsWithoutAMatch
+TheBroadcastWaitsForTheGameToJoinTheServer
+TheBroadcastWaitsForTheGameToFinishLoadingTheMap
+TheConnectedCommandsAreSentBeforeTheCaptureStarts
+AGameThatLoadsAnotherMapIsNotToldToJoinAgain
+ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast
+TheBroadcastGoesOnAfterTheMatchUntilEverythingCapturedWasSent
+ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne
+NothingStartsWhileTheSiteGivesNoPlan
+APlanThatCannotBeReadKeepsTheLastOne
+ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir
+```
+
+### Como um teste do diretor funciona
+
+O diretor conversa com cinco coisas de fora: o site, o jogo, a captura, o publicador e o serviço de transmissão. Cada uma é uma interface, e os testes entregam **objetos falsos** que só anotam o que foi pedido (pasta `Fakes`). O relógio também é falso: o `FakeTimeProvider` só anda quando o teste manda.
+
+```csharp
+[TestMethod]
+public async Task TheBroadcastWaitsForTheGameToJoinTheServer()
+{
+    var scenario = new DirectorScenario();
+
+    scenario.MatchStarts();
+
+    await scenario.RunAsync(TimeSpan.FromMinutes(1));
+
+    Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+    Assert.IsEmpty(scenario.Broadcasts.Titles);
+    Assert.AreEqual(0, scenario.Encoder.Starts);
+}
+```
+
+| Linha | O que faz |
+|---|---|
+| `new DirectorScenario()` | Monta um diretor com os cinco objetos falsos e o relógio falso. O site falso já nasce com um plano de transmissão: ligada, 6 jogadores, esperas de 0 s, atraso de 1 min |
+| `scenario.MatchStarts()` | O site falso passa a dizer que há 8 jogadores humanos |
+| `scenario.RunAsync(TimeSpan.FromMinutes(1))` | Chama o diretor 60 vezes, avançando o relógio 1 s a cada vez. **Um minuto de transmissão roda em milissegundos** |
+| Os três `Assert` | O jogo falso nunca "entrou no servidor", então o diretor continua esperando: nenhuma transmissão criada, nenhuma captura iniciada |
+
+**Os planos falsos.** O arquivo [`Fakes/Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs) fabrica os planos dos testes:
+
+| Fábrica | Para quê | O que fixa |
+|---|---|---|
+| `Plans.Of(title, privacy, delayInSeconds)` | Testes do diretor, do texto e do YouTube | Transmissão ligada, 6 jogadores, esperas de 0 s. O teste escolhe o molde do título, a privacidade e o atraso |
+| `Plans.Detecting(enabled, minimumPlayers, startAfterSeconds, stopAfterSeconds)` | Testes do detector | Molde padrão, pública, atraso de 60 s. O teste escolhe se está ligada, os jogadores e as esperas |
+
+O servidor de todos eles é `competitive-1` (`Plans.Server`). O [`FakeHubClient`](../../tests/L4D2MatchStream.Tests/Fakes/FakeHubClient.cs) entrega o plano e o token que o teste puser nele, conta quantas vezes cada um foi pedido (`PlanReads`, `TokenReads`) e anota **sobre qual servidor** cada pergunta foi feita (`LiveAsked`, `MatchesAsked`). É assim que um teste afirma "o servidor perguntado é o do plano".
+
+### Como rodar
+
+```bash
+dotnet test
+```
+
+Só uma classe:
+
+```bash
+dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
+```
+
+Como a pipeline roda:
+
+```bash
+dotnet restore
+dotnet build --no-restore --configuration Release
+dotnet test --no-build --configuration Release
+```
+
+### O que eles **não** provam
+
+| Não provam | Por quê |
+|---|---|
+| Que o `ffmpeg` captura e envia | `CaptureEncoder` e `DelayedPublisher` iniciam processos de verdade; nos testes do diretor são trocados por objetos falsos. O único teste do `DelayedPublisher` exercita justamente o `ffmpeg` que **não** inicia |
+| Que o jogo de verdade responde como o teste supõe | Nos testes do diretor, `GameClient` é trocado por um objeto falso. Os `GameClientTests` usam um console de mentira, com respostas escritas no próprio teste. Que o jogo real responde assim foi visto na máquina real ([segunda rodada](02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)) |
+| Que o YouTube aceita as requisições | O teste confere o que foi **enviado** a um manipulador HTTP falso, com respostas escritas no próprio teste. Vale também para a mudança de título e descrição |
+| Que o site responde as partidas no formato esperado | Os `HubClientTests` leem JSON escrito no próprio teste. O site de verdade não participou |
+| Que o site entrega o plano e o token de acesso | Nos testes do programa, as respostas também são do próprio teste. O lado do site tem testes no repositório dele (`BroadcastProgramTests`), e a leitura do plano foi vista com o programa de verdade contra um site local. O pedido do token contra o Google, não ([adiante](#a-mudança-das-configurações-para-o-site-2026-12-24)) |
+| O limite de tamanho da resposta do site (1 MB) | Não há teste para ele; é configuração do cliente HTTP |
+| Os scripts, a imagem e os plugins | Não são código .NET |
+
+---
+
+## Nível 2: contêiner com substitutos
+
+Pasta: [`tests/container`](../../tests/container/). É um teste **manual**: a pipeline constrói a imagem, mas não roda este teste.
+
+A ideia: rodar **a imagem de verdade**, com o entrypoint, a tela virtual, o som e o `ffmpeg` de verdade, trocando só o que exige conta, placa ou internet.
+
+**Rodado de novo em 2026-12-24, com o programa de hoje.** Desde essa data o programa só vai ao ar quando o `getpos` dá uma posição ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta)), e o jogo de mentira passou a responder também a essa pergunta. Na execução, o "jogo" foi iniciado e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.`, seguido de `The capture was started.` A execução foi parada aí: o fluxo RTMP **não foi conferido** nessa data. O envio com atraso e o fim da partida, neste nível, são resultados de 2026-12-23.
+
+> ⚠️ **Atenção: a montagem mudou depois dessa execução.** Em 2026-12-24, mais tarde, os jogadores, as esperas e o atraso saíram do `appsettings.json` do teste e foram para um **plano de transmissão de mentira**, que o site de mentira passou a servir. As seções abaixo descrevem os arquivos **como estão hoje**; com eles, este nível **ainda não foi rodado**.
+
+> ⚠️ **Atenção.** O site de mentira só tem o plano e o arquivo de `api/v1/servers/...`: ele **não serve as partidas**. Neste nível o título nunca ganha placar (fica `Dark Carnival | Container test`), e a descrição nunca ganha os jogos. Essa parte foi vista na máquina real, com outro site de mentira ([Teste ponta a ponta](02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)).
+
+| De verdade na produção | Substituto no teste |
+|---|---|
+| O site (L4D2 PlayStats Hub) | Um servidor HTTP mínimo que entrega dois arquivos JSON: o plano de transmissão e o estado ao vivo |
+| O Left 4 Dead 2 | Uma janela de engrenagens girando, mais um script que finge a porta de console |
+| O YouTube | Um servidor RTMP local |
+| A placa (NVENC, VirtualGL) | Codificação no processador (`libx264`) |
+
+### Os três serviços do Compose
+
+```yaml
+services:
+  rtmp:
+    image: bluenviron/mediamtx:latest
+    ports:
+      - "127.0.0.1:1936:1935"
+
+  hub:
+    image: busybox:latest
+    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    volumes:
+      - ./hub:/www:ro
+
+  stream:
+    build: ../..
+    image: l4d2-match-stream:test
+    depends_on:
+      - rtmp
+      - hub
+    environment:
+      STREAM_STEAM: "0"
+      STREAM_GPU: "0"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./appsettings.json:/etc/match-stream/appsettings.json:ro
+      - ./stand-in-game.py:/opt/stand-in/game.py:ro
+```
+
+| Serviço | O que é | Detalhes |
+|---|---|---|
+| `rtmp` | O MediaMTX, um servidor de mídia que aceita RTMP | Faz o papel do YouTube. A porta 1935 do contêiner sai na **1936** da máquina, para você assistir de fora do contêiner. Desde 2026-12-24 ela é publicada só em `127.0.0.1`: esse servidor não pede senha, e antes ficava aberto em todas as interfaces de rede da máquina do teste |
+| `hub` | O `httpd` do BusyBox, um servidor HTTP de poucas linhas | Serve a pasta `./hub`. Dentro dela existe o arquivo `api/v1/servers/servidor-test`, **sem extensão**: o caminho do arquivo é igual ao caminho da API de verdade, então o programa não percebe a diferença. `:ro` = somente leitura |
+| `stream` | A imagem deste repositório, construída na hora (`build: ../..`) | `STREAM_STEAM=0` não inicia a Steam; `STREAM_GPU=0` não usa o VirtualGL. Dois arquivos são montados **por cima** dos da imagem: as configurações e o jogo de mentira |
+
+Dentro da rede do Compose cada serviço é alcançado pelo nome: por isso as configurações do teste apontam para `http://hub:8080` e `rtmp://rtmp:1935/...`.
+
+### O site de mentira
+
+O site de mentira responde às duas perguntas do programa, cada uma com um arquivo.
+
+**A primeira, o plano de transmissão**, é o arquivo [`hub/api/broadcast/settings`](../../tests/container/hub/api/broadcast/settings):
+
+```json
+{ "server": "servidor-test", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 4, "startAfterSeconds": 5, "stopAfterSeconds": 20, "delayInSeconds": 60 }
+```
+
+O servidor de arquivos **não confere chave nenhuma**: a chave de transmissão do teste (`servidor-test:container-test`, no `appsettings.json`) é um texto qualquer no formato certo. Também não existe o caminho `api/broadcast/youtube-token`: com `Kind = Rtmp`, o programa nunca pede o token.
+
+**A segunda, quem está jogando.** Dois arquivos em `fixtures/` dizem "há partida" e "não há partida". O `playing.json`:
+
+```json
+{
+  "server": { "publicId": "servidor-test", "name": "Container test", "address": "127.0.0.1:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 4 },
+  "survivors": [
+    { "name": "One", "isBot": false, "isAdmin": false },
+    { "name": "Two", "isBot": false, "isAdmin": false },
+    { "name": "Three", "isBot": false, "isAdmin": false },
+    { "name": "Four", "isBot": false, "isAdmin": false }
+  ],
+  "infected": [],
+  "spectators": []
+}
+```
+
+O arquivo que o `hub` serve, `hub/api/v1/servers/servidor-test`, começa como uma cópia do `playing.json`. "Encerrar a partida" é copiar o `empty.json` por cima dele: o programa lê o arquivo de novo a cada 5 s.
+
+### O jogo de mentira
+
+[`stand-in-game.py`](../../tests/container/stand-in-game.py), inteiro:
+
+```python
+import socket
+import subprocess
+import sys
+
+port = int(sys.argv[1])
+gears = subprocess.Popen(["glxgears", "-geometry", "1280x720"])
+
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("127.0.0.1", port))
+server.listen()
+
+while True:
+    connection, _ = server.accept()
+
+    with connection:
+        commands = connection.recv(4096).decode()
+
+        if "quit" in commands:
+            break
+
+        if "status" in commands:
+            connection.sendall(b"hostname: stand-in\n")
+
+        if "getpos" in commands:
+            connection.sendall(b"setpos 100.000000 200.000000 300.000000;setang 0.000000 90.000000 0.000000\n")
+
+gears.terminate()
+```
+
+| Trecho | O que imita |
+|---|---|
+| `glxgears -geometry 1280x720` | A **imagem** do jogo: uma janela do tamanho da tela, com algo se mexendo para a captura ter o que gravar |
+| O socket em `127.0.0.1:<porta>` | A **porta de console** do jogo (`-netconport`) |
+| Responder `hostname: stand-in` ao `status` | É o que o programa procura para concluir "o jogo está num servidor": a palavra `hostname:`. Até 2026-12-23 isso bastava para ir ao ar |
+| Responder `setpos 100.000000 200.000000 300.000000;setang ...` ao `getpos` | A outra metade, desde 2026-12-24: uma linha `setpos` com uma posição **diferente de zero** é o que diz "o mapa terminou de carregar". Sem ela o programa ficaria em "carregando" e nunca iria ao ar. Os números são fixos e não significam nada; só não podem ser zero |
+| Sair no `quit` e fechar as engrenagens | O jogo fechando |
+
+As configurações do teste ligam os pontos: `Executable` é `python3`, os argumentos são o script e `{consolePort}`, e `ProcessName` é `glxgears`, o processo que o programa procura para saber se "o jogo" está aberto.
+
+### O que as configurações do teste mudam
+
+| O quê | Em produção | No teste | Por quê |
+|---|---|---|---|
+| Codificador | `h264_nvenc` (placa) | `libx264 -preset veryfast` (processador) | Roda em qualquer máquina |
+| Quadros por segundo | 60, `-g 120` | 30, `-g 60 -keyint_min 60 -sc_threshold 0` | Mais leve; o quadro-chave continua a cada 2 s |
+| Filtro de vídeo | — | `drawtext` com `captured %{localtime...}` | **Escreve no vídeo a hora em que cada quadro foi capturado.** Comparar com o relógio da parede mostra o atraso |
+| Chave de transmissão | A gerada no site, no `.env` | `servidor-test:container-test`, no `appsettings.json` | Ninguém a confere |
+| Jogadores mínimos | 4 (no site; eram 6 até 2026-12-24) | 4 (no plano de mentira) | O `playing.json` tem 4 |
+| Esperas | 30 s para começar, 5 min para acabar (no site) | 5 s e 20 s (no plano de mentira) | Para o teste não demorar |
+| Destino | YouTube | `Rtmp`, `rtmp://rtmp:1935/live/servidor-test` | — |
+| Atraso | 60 s (no site) | 60 s (no plano de mentira) | Igual: é o que se quer medir |
+
+As três primeiras linhas, a chave e o destino ficam no `appsettings.json` do teste. Os jogadores, as esperas e o atraso **não são mais configuração do programa**: para mudá-los, edite o arquivo do plano (o programa o lê de novo a cada minuto).
+
+> 📌 **Nota.** Neste arquivo a entrada de **som** vem antes da de **vídeo**, as duas com `-thread_queue_size 1024`, como nas configurações da imagem ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)). Foi com o jogo de verdade e o som dele que a ordem inversa se mostrou um problema. As engrenagens não fazem som.
+
+### Como rodar
+
+```bash
+cd tests/container
+docker compose up --build
+```
+
+Em outro terminal, assista (precisa do `ffplay`, que vem com o `ffmpeg`):
+
+```bash
+ffplay rtmp://localhost:1936/live/servidor-test
+```
+
+A imagem só aparece cerca de um minuto depois de a captura começar: é o atraso funcionando. Para encerrar a "partida" e ver a transmissão continuar até a fila esvaziar:
+
+```bash
+cp fixtures/empty.json hub/api/v1/servers/servidor-test
+```
+
+Ao terminar, devolva o arquivo ao estado do repositório e derrube tudo:
+
+```bash
+cp fixtures/playing.json hub/api/v1/servers/servidor-test
+docker compose down
+```
+
+### O que este nível prova, e o que não prova
+
+| Prova | Não prova |
+|---|---|
+| A imagem constrói e inicia: tela virtual, servidor de som | A Steam e o login |
+| O programa lê o site por HTTP e detecta a partida | O jogo de verdade abrindo e entrando num servidor |
+| — | A chave de transmissão sendo conferida e o token de acesso: o site de mentira aceita qualquer chave e não tem o caminho do token |
+| O programa abre "o jogo" e fala com ele pela porta de console | A placa: NVENC e VirtualGL |
+| O `ffmpeg` captura tela e som dentro do contêiner e corta em segmentos | Os plugins |
+| O atraso de um minuto e o envio por RTMP | O YouTube |
+| O fim da partida: a transmissão segue até a fila esvaziar | — |
+
+Tudo o que a coluna "Prova" lista foi visto com o programa de 2026-12-23. Com o de hoje, a execução de 2026-12-24 foi até o começo da captura: a imagem, a leitura do site, a detecção da partida, "o jogo" aberto e respondendo às duas perguntas, a transmissão criada e a captura iniciada. O envio com atraso e o fim da partida não foram repetidos neste nível nessa data; com o programa de hoje, foram vistos na máquina real (nível 4).
+
+Uma coisa este nível não prova nem de um jeito nem de outro: o jogo de mentira responde uma posição desde a primeira pergunta, então a **espera pelo carregamento do mapa** não é exercitada aqui. Ela tem testes unitários e foi vista com o jogo de verdade.
+
+---
+
+## Nível 3: servidor de jogo local
+
+Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline garante é só que o `.smx` do repositório é o resultado de compilar o `.sp` do repositório ([Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)). O comportamento foi conferido **em jogo**, num servidor de Left 4 Dead 2 local.
+
+| O que | Como | Resultado |
+|---|---|---|
+| Câmera: manter nos espectadores, trocar de jogador, `!cam` | Servidor local com bots | Funcionou |
+| Câmera 1.1.0: `!cam auto`, pedido de um jogador morto, nome desconhecido | Servidor local, em 2026-12-24 | `!cam auto` sem pedido em vigor não foi mostrado aos outros clientes; o pedido de um sobrevivente morto foi aceito; um nome desconhecido recebeu "is not a player on a team" |
+| Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** |
+| Imunidade: a entrada de admin | `sm_who` com a conta real conectada | Mostra `Broadcast account`, acesso `none` |
+| Imunidade: `sm_kick` e `sm_ban` | Admin com as flags de kick e ban e imunidade 50 | "You cannot target this player" |
+| Imunidade: `sm_votekick` e `sm_voteban` | Em 2026-12-24, admin com os direitos de kick, ban e votação e imunidade 50 | "You cannot target this player" |
+| Imunidade: `sm_kickspecs` | Rodado por um admin | A conta continuou no servidor |
+| Imunidade: `callvote Kick` | Em 2026-12-24, com o plugin carregado | A votação de kick do jogo **não começou**. O registro não diz se quem a segurou foi o bloqueio do plugin ou o `sv_vote_issue_kick_allowed 0` desses servidores |
+| Conta conectada numa virada de rodada e numa troca de mapa | Em 2026-12-24: `sm_forcestart` e `changelevel` | A conta continuou conectada como espectadora, sem reconectar, com a câmera nos jogadores |
+
+Os detalhes de cada caso de imunidade estão em [Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#o-que-acontece-em-cada-caso).
+
+**Em 2026-12-24, o `l4d2_broadcast_accounts` 1.2.0.** Com a conta de transmissão real entrando a partir do contêiner e um segundo cliente real como jogador:
+
+| O que se queria ver | Como | Resultado |
+|---|---|---|
+| Sempre espectadora: movida por um plugin | Um plugin moveu a conta para os infectados | Voltou para os espectadores no mesmo instante (time 3 → 1) |
+| Sempre espectadora: movida por um admin | O `sm_swapto` do ZoneMod a moveu para os sobreviventes | Voltou 20 ms depois |
+| Sempre espectadora: a própria conta pede um time | O jogo dela mandou `jointeam 3` e `jointeam 2` | Ficou nos espectadores, e o servidor não registrou troca nenhuma: o plugin não precisou agir. **Qual camada recusou não foi determinado** |
+| Sozinha no servidor: com um jogador presente | `l4d2_broadcast_alone_timeout 20`, um jogador no servidor, 50 s | A conta ficou |
+| Sozinha no servidor: o jogador sai | O mesmo limite | Desconectada 19 s depois, com `The server has no players`; a linha foi para o log; o servidor hibernou |
+| Sozinha no servidor: limite em `0` | ZoneMod carregado, 150 s sozinha | A conta ficou |
+| Sozinha no servidor: baixar o limite depois | Em seguida, o limite foi para 20 | Desconectada na hora: já estava sozinha havia mais tempo |
+
+O porquê de cada resultado está em [Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120).
+
+> ⚠️ **Observação sobre o método (não é uma conclusão).** Nesses testes o jogo foi aberto **à mão** dentro do contêiner, sem o programa. Em **3 de 3** execuções em que os comandos que o programa manda depois de conectar (`hidepanel info` e `gameui_hide`) **não** foram enviados, o jogo parou de responder de 65 a 95 s depois de entrar e o servidor o derrubou por tempo esgotado (*timed out*); o `game.log` terminava com `malloc(): unaligned tcache chunk detected`. Nas **2** execuções em que os dois comandos foram enviados pela porta do console logo depois de entrar, o jogo ficou (150 s ou mais). O programa sempre os envia ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md)), e o teste ponta a ponta feito pelo programa não mostrou esse problema. **A causa não foi investigada**, e cinco execuções são pouco para afirmar que os comandos são a causa.
+>
+> **Correção, no mesmo dia: a causa era outra.** O `.env` da máquina tinha `STREAM_GPU=0`, sobra da fase de preparação. Com isso o **jogo** era desenhado sem a placa de vídeo (`hl2_linux` a cerca de 245% de processador) e ficava lento demais para responder ao próprio console. Na rodada da tarde, com o programa, o sintoma foi a linha `The game is not on the server. Joining ... again.` a cada 47 s, mais ou menos. Com `STREAM_GPU=1`, o padrão da imagem, a mesma execução ficou estável: jogo a cerca de 120% de processador, placa em uso, nenhum aviso em mais de 3 minutos. Os dois comandos não eram a causa. Por que as duas execuções da manhã com os comandos ficaram de pé, e de onde veio a mensagem do `malloc`, o registro não explica.
+
+## Nível 4: a máquina real
+
+O notebook de transmissão (Ubuntu Server 24.04, GTX 1060, driver 580), com o contêiner de verdade:
+
+| O que | Resultado |
+|---|---|
+| Cliente da Steam dentro do contêiner | Instala, faz login, guarda o login no volume e baixa o jogo. A Steam em si desenha sem a placa |
+| NVENC dentro do contêiner | Funcionou |
+| Jogo desenhado pela placa (VirtualGL) | Placa entre 13% e 34% de uso, cerca de 880 MiB de memória de vídeo, jogo a 60 quadros por segundo. Antes da correção (jogo aberto pela Steam): processador a ~270%, placa a 0% |
+| A sessão inteira, da detecção ao fim | O [teste ponta a ponta](02-teste-ponta-a-ponta.md) de 2026-12-23 |
+| O que mudou em 2026-12-24: esperar o mapa, o atraso do site, título e descrição, segredos fora do jogo, a chave fora do log, a parada do contêiner, a queda do destino | A [segunda rodada](02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24), em 2026-12-24 |
+| O runner do deploy e o script `deploy/update.sh` | Runner 2.339.1 registrado e online; o script, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada. **O workflow em si não rodou** ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)) |
+
+O caminho até esses resultados passou por vários problemas (user namespaces, tela preta, bibliotecas de 32 bits...). Cada um está contado em [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md) e em [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md).
+
+Antes da máquina existir, duas partes foram conferidas no Windows, segundo o README do repositório: o jogo controlado pela porta de console, e a captura com o atraso de um minuto contra um servidor RTMP local.
+
+---
+
+## A mudança das configurações para o site (2026-12-24)
+
+No fim de 2026-12-24 as configurações da transmissão e as chaves do YouTube saíram do `.env` do programa e foram para o site ([O projeto](../01-visao-geral/01-o-projeto.md#9-as-configurações-e-as-chaves-moram-no-site)). É uma mudança que atravessa os dois repositórios, e ela foi testada **por partes**, não de ponta a ponta:
+
+```mermaid
+flowchart LR
+    A["Telas do site<br/>(navegador, site local)"] --> B["Site entrega o plano<br/>(testes do site + programa no Windows)"]
+    B --> C["Programa usa o plano<br/>(testes unitários)"]
+    B --> D["Site troca o refresh token<br/>(testes do site, Google falso)"]
+    D --> E["YouTube de verdade<br/>(não testado)"]
+    C --> F["Contêiner na máquina, site substituto, RTMP local<br/>(rodada de 2026-12-24)"]
+```
+
+| Parte | Como foi vista | O que ficou de fora |
+|---|---|---|
+| As telas: aba **Transmissão**, aba **Chave de transmissão**, **Configurações > Transmissões** | No navegador, num site local, em tela de computador e a 390 px | — |
+| O site entrega o plano e o token | Testes do repositório do site (`BroadcastProgramTests`, 12 métodos): os padrões de um servidor que não definiu nada, o que o administrador salvou, valores fora dos limites recusados, só a chave de transmissão de um servidor habilitado lê o plano (a chave do servidor de jogo não serve), o site pede o acesso ao Google com as chaves salvas e entrega **só** o token, sem chaves o site nem pergunta ao Google, Google que recusa ou não responde | O Google é um manipulador HTTP falso |
+| O programa lê o plano | Testes unitários (`HubClientTests`); o programa de verdade, no Windows, contra um site local com uma chave gerada na tela (resposta `200`, lido de novo a cada intervalo, estado ao vivo pedido com o identificador que veio no plano); e, no contêiner da máquina, de um site substituto (abaixo) | O site de produção. No contêiner o site era um substituto, que não confere a chave |
+| O programa usa o plano | Testes unitários (`MatchDetectorTests`, `StreamDirectorTests`, `BroadcastWriterTests`, `BroadcastJournalTests`, `YouTubeBroadcastServiceTests`) e a rodada de contêiner abaixo, com o jogo de verdade | O YouTube: a rodada enviou para um servidor RTMP local |
+| O programa pede o token | Testes unitários: pedido com a chave; `401`, `409` e `502` viram "sem acesso"; sem acesso, nada é pedido ao YouTube | O site de verdade respondendo o token; o Google |
+
+Tudo o que a tabela diz que foi rodado vem do registro da mudança; nada foi rodado de novo para esta página. Os testes do repositório do site, rodados inteiros depois da mudança: **1910 passaram, 0 falharam, 2 foram pulados**.
+
+### A rodada de contêiner com o plano (2026-12-24)
+
+Ainda em 2026-12-24 a mudança foi vista **no contêiner da máquina**, construído a partir do código de trabalho (não da imagem publicada):
+
+| Peça | O que era |
+|---|---|
+| O jogo | De verdade, com uma conta de transmissão |
+| O servidor de jogo | Local, de teste, em ZoneMod |
+| O site | Um **substituto**: um arquivo fixo em `api/broadcast/settings` e arquivos de estado ao vivo trocados à mão |
+| O destino | RTMP, para um MediaMTX local |
+| O plano | 1 jogador no mínimo, 5 s para começar, 20 s para terminar, 60 s de atraso |
+
+| O que se queria ver | Resultado |
+|---|---|
+| O programa lê o plano e detecta a partida | Partida detectada cerca de 6 s depois de o arquivo de estado mudar |
+| O jogo entra | Aberto e no servidor em cerca de 47 s |
+| A transmissão começa | `Dark Carnival \| Local test` |
+| O atraso | O fluxo abriu de 62 a 63 s depois de a captura começar |
+| O título segue o placar | Virou `Dark Carnival 812 x 640 \| Local test` um minuto depois de o placar aparecer |
+| O vídeo | 1280x720, H.264 e AAC, conferido com `ffprobe` e com um quadro extraído |
+| **Desligar a transmissão no site** (`enabled: false` no plano) | O plano foi relido dentro do intervalo de 10 s usado no teste; a captura parou cerca de 25 s depois; o jogo fechou; a transmissão terminou cerca de 65 s mais tarde (a fila do atraso esvaziando) |
+| **Ligar de novo** | Uma transmissão nova começou cerca de 56 s depois |
+| Encerrar a partida pelo arquivo de estado | O mesmo fim |
+
+Três limites dessa rodada, para ler os números do jeito certo:
+
+- **A conta não ficou nos espectadores.** O servidor de jogo local dessa rodada não tinha o `l4d2_broadcast_accounts`, então a conta de transmissão pegou um lugar de sobrevivente. O plugin foi testado na manhã do mesmo dia, em outra montagem ([acima](#nível-3-servidor-de-jogo-local)).
+- **O site era um substituto.** Ele serve arquivos: não confere a chave de transmissão e não entrega token. A chave de verdade só foi vista no Windows, contra um site local.
+- **Nada foi para o YouTube.** O acesso ao canal pelo site continua não testado contra o Google.
+
+Depois da rodada, a máquina voltou ao modo de espera, com a imagem de antes. Nada foi publicado nem mesclado.
+
+**Dois achados da rodada.** O primeiro é a correção da causa da queda do jogo, na [observação acima](#nível-3-servidor-de-jogo-local): era `STREAM_GPU=0` no `.env` da máquina. O segundo virou correção no programa:
+
+| | |
+|---|---|
+| O que apareceu | Numa execução (a primeira abertura do jogo num contêiner novo), o painel de boas-vindas do servidor (MOTD) estava aberto **por cima do jogo** cerca de 100 s depois de a transmissão começar, embora o programa tivesse mandado `hidepanel info` ao ir ao ar. Em outra execução ele nunca apareceu |
+| O que mudou | O programa passou a mandar os `Stream:Game:ConnectedCommands` **a cada verificação** (`CheckInterval`) enquanto o jogo está no servidor, e não só na chegada ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
+| O teste | `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` tomou o lugar do teste que dizia "uma vez só". O total continuou 114 nessa troca (hoje são 115, com o teste da pausa) |
+| Depois da correção | Uma execução em contêiner novo, com a tela amostrada a cada 5 s por 150 s, nunca mostrou o painel |
+| O limite, dito com honestidade | O painel nunca foi pego **abrindo e sendo fechado**. A correção se apoia em uma execução ruim antes e uma limpa depois, não numa reprodução |
+
+> ⚠️ **Atenção.** A mudança está **implementada e não publicada**: em 2026-12-24 ela não estava no site de produção, e o contêiner da máquina voltou à imagem de antes depois da rodada. O que falta fazer está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+
+---
+
+## A tabela completa
+
+| Parte | Como foi testada | Resultado |
+|---|---|---|
+| Detecção de partida | 12 testes unitários | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa |
+| Estados da sessão (diretor) | 48 testes unitários, com objetos falsos e relógio falso | Passam |
+| Fila do atraso | 6 testes unitários | Passam |
+| Publicador que sobrevive a um segmento com erro | 1 teste unitário | Passa |
+| Leitura do site: plano de transmissão, token de acesso, servidor, partidas | 16 testes unitários | Passam |
+| Estado do jogo (fora, carregando, jogando) | 4 testes unitários, contra um console de mentira | Passam |
+| Texto do título e da descrição | 8 testes unitários | Passam |
+| Quando o título e a descrição mudam | 8 testes unitários | Passam |
+| Requisições ao YouTube | 10 testes unitários, contra um manipulador HTTP falso | Passam. Provam o que o programa **envia**, não o que o YouTube responde |
+| O programa não para quando o YouTube demora | 1 teste unitário | Passa |
+| Jogo controlado pela porta de console | No Windows | Funcionou |
+| Captura, atraso de um minuto, fim da partida, jogo ou captura que para | No Windows, contra um servidor RTMP local | Funcionou |
+| Imagem do contêiner: tela, som, captura, atraso | Contêiner com substitutos (`tests/container`) | Funcionou com o programa de 2026-12-23. Em 2026-12-24, com o programa de hoje, foi até o começo da captura: `The broadcast "Dark Carnival \| Container test" started.` e `The capture was started.` 15 s depois de o jogo de mentira ser aberto. O fluxo RTMP não foi conferido nessa execução |
+| Cliente da Steam no contêiner | Máquina real | Instala, faz login, guarda o login, baixa o jogo |
+| NVENC no contêiner | Máquina real, GTX 1060, driver 580 | Funcionou |
+| Desenho pela placa (VirtualGL) | Máquina real, com o jogo | Placa a 13–34%, ~880 MiB, 60 quadros por segundo |
+| O jogo no contêiner, ponta a ponta | Máquina real + site de mentira + RTMP local + servidor de jogo de teste em ZoneMod com um jogador humano | Vídeo 63 s atrasado, H.264 1280x720 + AAC 48 kHz com o som do jogo, câmera no jogador; no fim, captura parada em 25 s, cerca de 64 s de transmissão até a fila esvaziar, pasta de segmentos vazia |
+| Esperar o mapa carregar antes de ir ao ar | Máquina real, 2026-12-24 | O primeiro quadro capturado já era do jogo. `hostname:` aos 14 s; posição de verdade aos 33 s |
+| Segunda rodada: vídeo, som, atraso e placa | Máquina real, 2026-12-24, RTMP local | H.264 1280x720 a 60 quadros por segundo + AAC 48 kHz; volume médio −37,0 dB, máximo −24,8 dB; atraso ≈ 64 s com atraso pedido de 1 min; placa a 9 %, codificador a 9 %, 885 MiB |
+| Segredos fora da Steam e do jogo | Máquina real, 2026-12-24 | A Steam e o `hl2_linux` com 0 variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa com as 9 dele |
+| A chave fora do log | Máquina real, 2026-12-24, endereço RTMP inalcançável e chave de mentira | A chave apareceu 0 vezes no log do contêiner; `<hidden>`, 42 vezes |
+| Destino que cai no meio da transmissão | Máquina real, 2026-12-24: o servidor RTMP reiniciado | O envio reabriu 2 s depois, sem segmento deixado de fora (depois da correção que este teste motivou) |
+| Parada do contêiner no meio da transmissão | Máquina real, 2026-12-24: `docker compose stop` | 3,7 s; captura parada, jogo fechado, código de saída 0 |
+| Fim da partida | Máquina real, 2026-12-24, tempo de terminar de 20 s (então a configuração `StopAfter` do programa) | Captura parada 24 s depois de o servidor esvaziar; transmissão encerrada 64 s depois |
+| Atraso vindo do site | Máquina real, 2026-12-24, site de mentira respondendo 90 s **na API pública**, como era então (`broadcast.delayInSeconds`). Hoje o atraso vem no plano de transmissão; esse caminho não foi rodado na máquina | Log: "reaches the viewers 00:01:30 late"; envio aberto 93 s depois da captura |
+| Título com o placar | Máquina real, 2026-12-24, site de mentira e RTMP local | O título virou "Dark Carnival 812 x 640 \| Local test" 2 min 34 s depois de ir ao ar (1 min até ler as partidas + 90 s de atraso). Com RTMP, a mudança só aparece no log |
+| Virada de rodada e troca de mapa | Máquina real, 2026-12-24: `sm_forcestart` e `changelevel` | A conta continuou conectada como espectadora, sem reconectar, com a câmera nos jogadores |
+| Plugin da câmera: espectador, troca, `!cam` | Servidor de jogo local com bots | Funcionou |
+| Plugin da câmera 1.1.0: `!cam auto`, jogador morto, nome desconhecido | Em jogo, 2026-12-24 | `!cam auto` sem pedido em vigor não é mostrado aos outros; o pedido de um sobrevivente morto é aceito; nome desconhecido: "is not a player on a team" |
+| Plugin da câmera: caster e reconexão | Servidor local em ZoneMod, conta real vinda do contêiner | Funcionou |
+| Imunidade: `sm_who`, `sm_kick`, `sm_ban`, `sm_kickspecs` por admin | Servidor local, conta real | Entrada `Broadcast account` / `none`; "You cannot target this player"; a conta continuou |
+| Imunidade: `sm_votekick`, `sm_voteban` e a votação de kick do jogo | Em jogo, 2026-12-24, admin com imunidade 50 e os direitos de kick, ban e votação | "You cannot target this player" nos dois comandos; a votação de kick do jogo não começou |
+| A conta volta para os espectadores (`l4d2_broadcast_accounts` 1.2.0) | Servidor local, conta real, 2026-12-24: movida por um plugin e pelo `sm_swapto` | Voltou no mesmo instante e em 20 ms. O `jointeam` do próprio jogo dela não chegou a trocar o time |
+| A conta sozinha é desconectada (`l4d2_broadcast_alone_timeout`) | Servidor local, conta real e um segundo cliente, 2026-12-24 | Com jogador: ficou. Sem jogador, limite 20: saiu em 19 s, com `The server has no players`. Limite `0`: ficou 150 s |
+| `spechud` 3.10.0: a conta não roda `sm_spectate` quando a rodada começa | Servidor local com ZoneMod, 2026-12-24, um jogador real registrado como conta de transmissão num site de teste, olhando as trocas de time no log do servidor. Com controle: o mesmo passo com a versão 3.9.2 | Versão nova: a rodada começou e a conta não trocou de time. Versão antiga: a conta foi para os infectados e voltou no mesmo segundo |
+| `l4d2_fix_team_shuffle` 1.1.0: a conta não roda `sm_spectate` ao entrar depois da troca de mapa | Mesmo servidor, 2026-12-24, três trocas de mapa com a conta conectada. Com controle: uma troca com a versão 1.0.1 | Versão nova (duas trocas): a conta entrou direto nos espectadores e não foi movida. Versão antiga: um segundo depois de entrar, foi para os infectados e voltou |
+| `confoglcompmod` 2.7.0: a conta não é expulsa pelas configurações do cliente | Mesmo servidor, 2026-12-24, com `cl_lagcompensation 0` no cliente (o servidor exige 1). Com controle: o mesmo cliente sem estar registrado como conta | Como conta: ficou 60 s no servidor com o valor proibido. Como espectador comum: expulso em 2 s, com `Illegal Client Value for cl_lagcompensation` |
+| Site: campo da conta, API, página ao vivo, acesso em campeonato | Testes automatizados do repositório do site (`BroadcastAccountTests`, 8 métodos, e um teste em `ChampionshipServerRulesTests`) | Existem no repositório do site; não foram rodados para esta página |
+| Site: aba **Transmissão**, chave de transmissão, plano entregue ao programa, token de acesso, chaves do YouTube guardadas | Testes automatizados do repositório do site (`BroadcastProgramTests`, 12 métodos), com o Google trocado por um manipulador HTTP falso | Passam, pelo registro da mudança; não foram rodados para esta página |
+| As três telas do site (aba **Transmissão**, aba **Chave de transmissão**, **Configurações > Transmissões**) | Navegador, num site local, em tela de computador e a 390 px de largura, 2026-12-24 | Conferidas, pelo registro da mudança |
+| O programa lendo o plano de um site de verdade | Programa no Windows contra um site local, com uma chave gerada na tela, 2026-12-24 | Resposta `200`, plano lido de novo a cada intervalo, estado ao vivo pedido com o identificador que veio no plano |
+| `.smx` igual ao fonte | Pipeline **Plugins** (`build.sh --check`) | Roda a cada mudança em `plugins/` |
+| Build, testes unitários e construção da imagem | Pipeline **Build and publish** | Roda em pull requests, na `main` e em tags |
+| Deploy: runner e script | Máquina real, 2026-12-24 | Runner 2.339.1 registrado e online; `deploy/update.sh`, à mão, esperou duas vezes por uma transmissão (simulada) e recriou o servidor com a imagem publicada |
+
+## O que não foi testado
+
+Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
+
+| Parte | Situação | O risco |
+|---|---|---|
+| **API do YouTube contra o serviço real** | Não testado pelo programa. Só o formato das requisições, em testes unitários. As credenciais foram obtidas e conferidas à mão em 2026-12-24 (a troca do código pelo token e a leitura do canal) | Criar a live, ligar a chave de stream e encerrar podem falhar por um detalhe que só o serviço de verdade mostra |
+| **O token de acesso pedido ao site, com o Google de verdade** | Não testado. No programa e no site, só testes unitários com respostas escritas no teste | O site pode guardar os três valores e, ainda assim, o Google recusar a troca; só aparece na primeira transmissão |
+| **O contêiner, na máquina, com as configurações no site** | Não testado. O contêiner que está na máquina é de antes da mudança | A chave de transmissão no `.env`, o plano lido de dentro do contêiner e a volta completa até o YouTube nunca rodaram juntos |
+| **O contêiner com substitutos, com o plano de mentira** | Não rodado desde que o plano foi para `hub/api/broadcast/settings` | Um erro no arquivo do plano ou no `appsettings.json` do teste só aparece ao rodar |
+| **Mudança de título e descrição no YouTube** | Não testado contra o serviço real. O texto e o momento foram vistos com um site de mentira e RTMP local, onde a mudança só aparece no log | O YouTube pode recusar a atualização (um campo obrigatório, um caractere, a cota), e a live ficaria com o título inicial |
+| **As partidas lidas do site de verdade** | Não testado. O teste usou um site de mentira | O formato real das partidas pode diferir do que o teste escreveu |
+| **O workflow de deploy** (`Deploy to the homelab`) | Não rodou: ele só existe para o GitHub depois de chegar à `main`. O runner e o script foram testados à parte | O gatilho, a regra de branches do ambiente e o login no GHCR só serão vistos na primeira execução. Desde 2026-12-24 o deploy não pede aprovação |
+| **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até `The capture was started.`; o fluxo RTMP não foi conferido nessa execução | O envio e o fim da partida com o programa de hoje só foram vistos na máquina real. E o site de mentira deste nível não serve as partidas: o título com placar não é exercitado aqui |
+| **Duas transmissões ao mesmo tempo num canal** | Não testado | O desenho (uma chave de stream por servidor de jogo) segue a regra do YouTube, mas nunca rodou |
+| **Uso por muitas horas** | Não testado. Os testes registrados duraram minutos | Vazamento de memória, disco, Steam pedindo login, o jogo travando |
+| **Wake on LAN** (ligar a máquina só quando houver jogo) | Não testado; é só uma ideia | — |
+| **Addons da conta depois do registro como caster** | Não testado | A reconexão acontece; se os addons carregam, ninguém viu |
+| **Bloqueio do `callvote Kick`**, isolado | Em 2026-12-24 a votação não começou, mas o registro não separa o bloqueio do plugin do `sv_vote_issue_kick_allowed 0` | Só importa num servidor com a votação de kick do jogo ligada |
+| A votação do `!kickspecs` | Não observada em jogo; a conclusão vem da leitura do código | — |
+| **`l4d2_broadcast_accounts` 1.2.0 em produção** | Não testado: os testes foram num servidor local, sem uma partida real | A conta desconectada no meio de uma noite de jogos, ou a ConVar abaixo dos 5 minutos do programa (a conta sai e volta) |
+| **O painel de boas-vindas por cima do jogo** | Visto uma vez, cerca de 100 s depois de ir ao ar, num contêiner novo. Desde então o programa manda os comandos a cada verificação; uma execução depois disso ficou limpa | Não foi reproduzido: ninguém viu o painel abrir e ser fechado |
+| **O acesso ao YouTube pelo site, contra o Google** | Não testado. O site foi testado com um Google de mentira; o contêiner, com um site substituto e RTMP local | A troca do *refresh token* de verdade e a primeira live criada pelo programa |
+| `sm_immunity_mode` 2 e 3 | Não testados; pela regra do SourceMod também protegem | — |
+| Plugins que ignoram a conta: a fila (`l4d2_shared_queue`) e o aviso de outro servidor (`l4d2_server_redirect`) | A ficha do projeto não registra um teste em jogo para estas duas mudanças. As outras quatro (AFK, Confogl, troca de times, `spechud`) estão na tabela acima | As mudanças são pequenas e seguem o mesmo padrão, mas "pequena" não é "testada" |
+| `l4d2_fix_team_shuffle` 1.1.0: a conta que herda o lugar de um jogador que saiu | Não testado: precisa de um segundo jogador real que saia antes da troca de mapa. Só o caminho de quem entra foi visto em jogo | A conta ser mandada para o time desse jogador; o `l4d2_broadcast_accounts` 1.2.0 a devolveria aos espectadores no quadro seguinte |
+| A conta posta nos sobreviventes pelo próprio jogo na troca de mapa | Visto uma vez em 2026-12-24, na troca de mapa seguinte a uma rodada em que o `spechud` antigo tinha movido a conta: ela entrou nos sobreviventes e voltou aos espectadores no mesmo segundo. Não se repetiu nas trocas com os plugins novos | Com uma vaga livre nos sobreviventes, a conta ocupar o lugar por um instante |
+
+## ✅ Autoavaliação
+
+1. Os testes unitários do YouTube passam. O que isso garante, e o que não garante?
+   <details><summary>Resposta</summary>Garante que o programa monta e envia as requisições esperadas (procurar ou criar a chave de stream, criar a transmissão, ligar as duas, encerrar, mandar o token de acesso que o site entregou). Não garante que o YouTube de verdade as aceita: as respostas do teste foram escritas por quem escreveu o teste. O programa ainda não chamou a API real; o que foi feito de verdade, à mão, em 2026-12-24, é obter e conferir as credenciais.</details>
+
+2. Como um teste do diretor "espera" um minuto sem demorar um minuto?
+   <details><summary>Resposta</summary>O diretor recebe um <code>TimeProvider</code>. Nos testes ele é um <code>FakeTimeProvider</code>, que só anda quando o teste chama <code>Advance</code>. O cenário chama o diretor uma vez por "segundo" e avança o relógio falso; 60 voltas do laço são um minuto para o diretor e milissegundos para você.</details>
+
+3. No teste de contêiner, como o programa conclui que "o jogo entrou no servidor"?
+   <details><summary>Resposta</summary>Ele manda <code>status</code> pela porta de console e procura <code>hostname:</code> na resposta. O jogo de mentira responde <code>hostname: stand-in</code>. E sabe que "o jogo" está aberto porque existe um processo chamado <code>glxgears</code>, o <code>ProcessName</code> das configurações do teste. Mas desde 2026-12-24 "entrou no servidor" não basta: o programa também manda <code>getpos</code> e espera uma posição diferente de zero. O jogo de mentira responde <code>setpos 100.000000 200.000000 300.000000;setang ...</code>, e o programa conclui que o mapa carregou. Na execução de 2026-12-24, a transmissão e a captura começaram 15 s depois de o jogo de mentira ser aberto.</details>
+
+4. Por que o arquivo do site de mentira não tem extensão `.json`?
+   <details><summary>Resposta</summary>Porque o programa pede <code>api/v1/servers/servidor-test</code>, sem extensão, como na API de verdade. O servidor HTTP entrega o arquivo que tem exatamente esse caminho. O programa lê o corpo como JSON de qualquer jeito.</details>
+
+5. O teste de contêiner passa numa máquina sem placa de vídeo. Isso prova que a transmissão funciona?
+   <details><summary>Resposta</summary>Prova a imagem, a tela, o som, a captura, o atraso e o envio. Não prova a Steam, o jogo, o NVENC nem o VirtualGL, que no teste estão desligados ou trocados (<code>STREAM_STEAM=0</code>, <code>STREAM_GPU=0</code>, <code>libx264</code>). Essas partes só foram provadas na máquina real.</details>
+
+6. Cite três coisas que ainda não foram testadas.
+   <details><summary>Resposta</summary>Entre outras: a API do YouTube contra o serviço real, incluída a mudança de título e descrição; duas transmissões simultâneas no mesmo canal; o workflow de deploy; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster.</details>
+
+7. Os testes unitários passaram de 42 para 90 (e depois para 114 e 115). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
+   <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio) e <code>StreamWorkerTests</code> (o YouTube que demora não derruba o programa).</details>
+
+8. A leitura do plano de transmissão foi testada de três jeitos. Quais, e o que nenhum deles cobre?
+   <details><summary>Resposta</summary>Nos testes unitários do programa (<code>HubClientTests</code>, com JSON escrito no teste), nos testes do site (<code>BroadcastProgramTests</code>, do lado de quem responde) e com o programa de verdade, no Windows, lendo um site local com uma chave gerada na tela. Nenhum cobre o contêiner na máquina, o site de produção, nem o outro pedido feito com a mesma chave: o token de acesso, que depende do Google de verdade.</details>

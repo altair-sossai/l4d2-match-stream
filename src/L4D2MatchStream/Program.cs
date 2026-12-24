@@ -25,7 +25,6 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 section.Bind(settings);
 
 builder.Services.AddSingleton(settings.Hub);
-builder.Services.AddSingleton(settings.Match);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
@@ -35,6 +34,7 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
     client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
     client.Timeout = settings.Hub.Timeout;
+    client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
@@ -47,6 +47,8 @@ builder.Services.AddSingleton<SegmentDirectory>();
 builder.Services.AddSingleton<IGameClient, GameClient>();
 builder.Services.AddSingleton<ICaptureEncoder, CaptureEncoder>();
 builder.Services.AddSingleton<IStreamPublisher, DelayedPublisher>();
+builder.Services.AddSingleton<BroadcastWriter>();
+builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
 

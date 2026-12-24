@@ -1,3 +1,4 @@
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Sessions.Enums;
 using L4D2MatchStream.Tests.Fakes;
 
@@ -36,6 +37,38 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    [DataRow("203.0.113.10:27015;quit")]
+    [DataRow("203.0.113.10:27015\nquit")]
+    [DataRow("203.0.113.10:27015\n")]
+    [DataRow("203.0.113.10:27015 +quit")]
+    [DataRow("203.0.113.10:27015\"")]
+    [DataRow("203.0.113.10")]
+    [DataRow("")]
+    public async Task AnAddressThatIsNotAHostAndAPortNeverReachesTheGame(string address)
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Live = Servers.LiveOf(Servers.Name, address);
+
+        await scenario.RunAsync(TimeSpan.FromMinutes(1));
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsEmpty(scenario.Game.Starts);
+    }
+
+    [TestMethod]
+    public async Task AnAddressWithAHostNameStartsTheGame()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Live = Servers.LiveOf(Servers.Name, "play.example.com:27015");
+
+        await scenario.RunAsync(Second);
+
+        CollectionAssert.AreEqual(new[] { "play.example.com:27015" }, scenario.Game.Starts);
+    }
+
+    [TestMethod]
     public async Task TheBroadcastWaitsForTheGameToJoinTheServer()
     {
         var scenario = new DirectorScenario();
@@ -47,6 +80,26 @@ public class StreamDirectorTests
         Assert.AreEqual(SessionState.Starting, scenario.Director.State);
         Assert.IsEmpty(scenario.Broadcasts.Titles);
         Assert.AreEqual(0, scenario.Encoder.Starts);
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastWaitsForTheGameToFinishLoadingTheMap()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Game.IsLoading = true;
+
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+        Assert.IsEmpty(scenario.Broadcasts.Titles);
+        Assert.IsEmpty(scenario.Game.Commands);
+
+        scenario.Game.IsLoading = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
     }
 
     [TestMethod]
@@ -62,7 +115,7 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
-    public async Task TheTitleHasTheServerTheCampaignAndTheDate()
+    public async Task TheTitleHasTheCampaignAndTheServer()
     {
         var scenario = new DirectorScenario();
 
@@ -70,16 +123,203 @@ public class StreamDirectorTests
 
         var title = scenario.Broadcasts.Titles.Single();
 
-        Assert.StartsWith(Servers.Name + " - " + Servers.Campaign + " - 2026-12-23 ", title);
+        Assert.AreEqual(Servers.Campaign + " | " + Servers.Name, title);
     }
 
     [TestMethod]
-    public async Task TheConnectedCommandsAreSentOnceTheGameIsOnTheServer()
+    public async Task TheTitleFollowsTheTemplateOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of("{server} - {campaign}", BroadcastPrivacy.Public, 60);
+
+        await scenario.GoLiveAsync();
+
+        var title = scenario.Broadcasts.Titles.Single();
+
+        Assert.AreEqual(Servers.Name + " - " + Servers.Campaign, title);
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60);
+
+        await scenario.GoLiveAsync();
+
+        var started = scenario.Broadcasts.Started.Single();
+
+        Assert.AreEqual(BroadcastPrivacy.Unlisted, started.Privacy);
+        Assert.AreEqual(Plans.Server, started.Server);
+    }
+
+    [TestMethod]
+    [DataRow(60, 60)]
+    [DataRow(300, 300)]
+    [DataRow(5, 60)]
+    [DataRow(100000, 900)]
+    public async Task TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits(int asked, int expected)
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, asked);
+
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(TimeSpan.FromSeconds(expected), scenario.Publisher.Delay);
+    }
+
+    [TestMethod]
+    public async Task NothingStartsWhileTheSiteGivesNoPlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = null;
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(TimeSpan.FromMinutes(1));
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsEmpty(scenario.Game.Starts);
+        Assert.IsEmpty(scenario.Hub.LiveAsked);
+    }
+
+    [TestMethod]
+    public async Task APlanThatArrivesLaterStartsTheMatchThatIsOn()
+    {
+        var scenario = new DirectorScenario();
+        var plan = scenario.Hub.Plan;
+
+        scenario.Hub.Plan = null;
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(Second + Second + Second);
+
+        scenario.Hub.Plan = plan;
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual(4, scenario.Hub.PlanReads);
+        Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task ThePlanIsAskedAgainOnlyAfterItsInterval()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval);
+
+        Assert.AreEqual(1, scenario.Hub.PlanReads);
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual(2, scenario.Hub.PlanReads);
+    }
+
+    [TestMethod]
+    public async Task TheServerAskedAboutIsTheOneOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.RunAsync(Second + Second);
+
+        CollectionAssert.AreEqual(new[] { Plans.Server, Plans.Server }, scenario.Hub.LiveAsked);
+    }
+
+    [TestMethod]
+    public async Task APlanThatCannotBeReadKeepsTheLastOne()
     {
         var scenario = new DirectorScenario();
 
         await scenario.GoLiveAsync();
-        await scenario.RunAsync(TimeSpan.FromMinutes(2));
+
+        scenario.Hub.Plan = null;
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval + DirectorScenario.SettingsInterval);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Hub.Plan = Plans.Detecting(false, 6, 0, 0);
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval + Second);
+
+        Assert.AreEqual(SessionState.Draining, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Hub.Matches.Add(Games.Of(7, Servers.Campaign, 812, 640, scenario.Time.GetUtcNow()));
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second);
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual("Dark Carnival 812 x 640 | Competitive 1", scenario.Broadcasts.Updates.Single().Title);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task TheTitleFitsWhatYouTubeTakes()
+    {
+        var scenario = new DirectorScenario();
+        var name = "<b>" + new string((char)65, 200) + "</b>";
+
+        scenario.Hub.Live = Servers.LiveOf(name, Servers.Address);
+
+        await scenario.RunAsync(Second);
+
+        scenario.Game.IsConnected = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        var title = scenario.Broadcasts.Titles.Single();
+
+        Assert.AreEqual(100, title.Length);
+        Assert.DoesNotContain("<", title);
+        Assert.DoesNotContain(">", title);
+    }
+
+    [TestMethod]
+    public async Task TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
+    }
+
+    [TestMethod]
+    public async Task TheConnectedCommandsAreSentBeforeTheCaptureStarts()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
 
         CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
     }
@@ -128,6 +368,41 @@ public class StreamDirectorTests
         await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
 
         Assert.IsEmpty(scenario.Game.Commands);
+    }
+
+    [TestMethod]
+    public async Task AGameThatLoadsAnotherMapIsNotToldToJoinAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(DirectorScenario.JoinTimeout + DirectorScenario.JoinTimeout);
+
+        Assert.IsEmpty(scenario.Game.Commands);
+        Assert.HasCount(1, scenario.Game.Starts);
+    }
+
+    [TestMethod]
+    public async Task TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        scenario.Game.IsLoading = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
     }
 
     [TestMethod]
@@ -269,6 +544,79 @@ public class StreamDirectorTests
         await scenario.RunAsync(Second + Second + Second);
 
         Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.GoLiveAsync();
+
+        scenario.Broadcasts.TimesOut = true;
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second + Second);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(scenario.GoLiveAsync);
+        await scenario.RunAsync(AppConsts.BroadcastRetryInterval - DirectorScenario.CheckInterval);
+
+        var attemptsDuringThePause = scenario.Broadcasts.Titles.Count;
+
+        scenario.Broadcasts.FailsToStart = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(1, attemptsDuringThePause);
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(2, scenario.Broadcasts.Titles);
+    }
+
+    [TestMethod]
+    public async Task ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
+
+        scenario.Encoder.FailsToStart = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+    }
+
+    [TestMethod]
+    public async Task AMatchThatEndsAfterTheCaptureFailedToStartEndsTheBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+        Assert.IsTrue(scenario.Publisher.IsStopped);
     }
 
     [TestMethod]

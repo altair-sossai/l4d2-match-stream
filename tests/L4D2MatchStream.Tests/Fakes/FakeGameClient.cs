@@ -1,4 +1,5 @@
 using L4D2MatchStream.Game;
+using L4D2MatchStream.Game.Enums;
 
 namespace L4D2MatchStream.Tests.Fakes;
 
@@ -7,6 +8,8 @@ public class FakeGameClient : IGameClient
     public bool IsRunning { get; set; }
 
     public bool IsConnected { get; set; }
+
+    public bool IsLoading { get; set; }
 
     public List<string> Starts { get; } = [];
 
@@ -20,9 +23,14 @@ public class FakeGameClient : IGameClient
         IsRunning = true;
     }
 
-    public Task<bool> IsConnectedAsync(CancellationToken cancellationToken)
+    public Task<GameState> StateAsync(CancellationToken cancellationToken)
     {
-        return Task.FromResult(IsRunning && IsConnected);
+        if (!IsRunning || !IsConnected)
+            return Task.FromResult(GameState.Offline);
+
+        var state = IsLoading ? GameState.Loading : GameState.Playing;
+
+        return Task.FromResult(state);
     }
 
     public Task SendAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken)

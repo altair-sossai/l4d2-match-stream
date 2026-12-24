@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using L4D2MatchStream.Hub.Models;
@@ -15,18 +16,61 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
         }
     };
 
-    public async Task<ServerLive?> LiveAsync(CancellationToken cancellationToken)
+    public async Task<BroadcastPlan?> PlanAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, AppConsts.BroadcastPlanPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        return await SendAsync<BroadcastPlan>(request, cancellationToken);
+    }
+
+    public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, AppConsts.YouTubeTokenPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        return await SendAsync<YouTubeToken>(request, cancellationToken);
+    }
+
+    public async Task<ServerLive?> LiveAsync(string server, CancellationToken cancellationToken)
+    {
+        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + server, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MatchSummary>?> MatchesAsync(string server, CancellationToken cancellationToken)
+    {
+        var escaped = Uri.EscapeDataString(server);
+        var page = await GetAsync<MatchPage>(AppConsts.MatchesPath + AppConsts.MatchesOfServerQuery + escaped, cancellationToken);
+
+        return page?.Items;
+    }
+
+    public async Task<MatchDetails?> MatchAsync(int id, CancellationToken cancellationToken)
+    {
+        var number = id.ToString(CultureInfo.InvariantCulture);
+
+        return await GetAsync<MatchDetails>(AppConsts.MatchesPath + AppConsts.UrlSeparator + number, cancellationToken);
+    }
+
+    private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+
+        return await SendAsync<T>(request, cancellationToken);
+    }
+
+    private async Task<T?> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken) where T : class
     {
         try
         {
-            using var response = await http.GetAsync(AppConsts.ServerLivePath + settings.ServerPublicId, cancellationToken);
+            using var response = await http.SendAsync(request, cancellationToken);
 
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (response.IsSuccessStatusCode)
-                return JsonSerializer.Deserialize<ServerLive>(text, Options);
+                return JsonSerializer.Deserialize<T>(text, Options);
 
-            logger.LogWarning("The site answered {Status} for the server {Server}.", response.StatusCode, settings.ServerPublicId);
+            logger.LogWarning("The site answered {Status} for {Url}.", response.StatusCode, request.RequestUri);
         }
         catch (HttpRequestException exception)
         {

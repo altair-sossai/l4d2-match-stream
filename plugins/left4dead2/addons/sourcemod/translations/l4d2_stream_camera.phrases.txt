@@ -19,7 +19,7 @@
     "NotFound"
     {
         "#format"    "{1:s}"
-        "en"         "{olive}{1}{default} is not a player the stream can show now."
+        "en"         "{olive}{1}{default} is not a player on a team."
     }
     "Wait"
     {

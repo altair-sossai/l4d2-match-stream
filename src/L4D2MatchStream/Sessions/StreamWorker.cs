@@ -10,7 +10,7 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
             {
                 await director.TickAsync(stoppingToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(exception, "The broadcast step failed and will be tried again.");
             }

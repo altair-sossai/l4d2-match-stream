@@ -17,6 +17,7 @@ Broadcasts the matches of a Left 4 Dead 2 server to YouTube from inside the game
 - [What you need](#what-you-need)
 - [The container image](#the-container-image)
 - [Installing](#installing)
+- [Updating by pipeline](#updating-by-pipeline)
 - [Settings](#settings)
 - [The plugin](#the-plugin)
 - [Development](#development)
@@ -35,14 +36,14 @@ L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(dela
                               game server + l4d2_stream_camera plugin
 ```
 
-1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) for the live state of one game server (`GET /api/v1/servers/{publicId}`).
-2. When the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
+1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), with the broadcast key of one game server, how that server is broadcast (`GET /api/broadcast/settings`), and then for the live state of the server (`GET /api/v1/servers/{publicId}`).
+2. When the broadcast is turned on and the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
 3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person. Players can ask for a player with `!cam`. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
 4. `ffmpeg` captures the screen and the sound into short pieces on disk.
-5. Each piece waits for the delay (one minute by default) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
+5. Each piece waits for the delay set on the hub (one minute at least) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
 6. When the match ends, the game is closed.
 
-One container broadcasts one game server. Two servers need two containers and two Steam accounts. They can share one YouTube channel: YouTube allows several broadcasts at the same time on a channel (10 at most, and 3 for each stream key), so each container creates its own broadcast and uses its own stream key, named by `Stream:Broadcast:YouTube:StreamTitle`. Give each container a different value, or both would send their video with the same key. Two broadcasts at the same time on one channel were not tested yet.
+One container broadcasts one game server. Two servers need two containers and two Steam accounts. They can share one YouTube channel: YouTube allows several broadcasts at the same time on a channel (10 at most, and 3 for each stream key), so each container creates its own broadcast and uses its own stream key, named after the public identifier of its game server. Two broadcasts at the same time on one channel were not tested yet.
 
 ## What is in this repository
 
@@ -54,6 +55,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | `plugins` | The SourceMod plugin `l4d2_stream_camera`, its translations and sample settings. |
 | `deploy` | Container entry point, settings of the image and the Docker Compose file. |
 | `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
+| `wiki` | In-depth documentation, in Portuguese: how each part works, the technologies behind it, how to operate it and what was tested. Start at [`wiki/README.md`](wiki/README.md). |
 
 ## What you need
 
@@ -63,7 +65,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | A YouTube channel with live streaming turned on | One channel is enough for all the servers. |
 | A Google Cloud project with **YouTube Data API v3** and an OAuth client | The program creates and closes the broadcasts through it. |
 | A Linux machine with an NVIDIA video card that stays on while there are matches | It runs one container for each game server. |
-| [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) with the live server module, and SourceMod on the game servers | The program learns from the hub when a match is on, and the plugins run on the game server. |
+| [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub) with the live server module, and SourceMod on the game servers | The program learns from the hub how each server is broadcast and when a match is on, and receives from it the access to YouTube. The plugins run on the game server. |
 
 ## The container image
 
@@ -88,22 +90,103 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 - A computer with an NVIDIA video card (the encoder used is NVENC).
 - Ubuntu Server 24.04, the NVIDIA driver, Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - The 32-bit libraries of the NVIDIA driver (`libnvidia-gl-<version>:i386`): the game is a 32-bit program.
+- `mode = "legacy"` in `/etc/nvidia-container-runtime/config.toml`. In the default mode the container receives only the 64-bit libraries of the driver, and the game would not be drawn by the video card. For the same reason the Compose file uses `runtime: nvidia`, not `gpus`.
+- Ubuntu 24.04 does not let a program inside a container create user namespaces, which Steam needs. The Compose file turns off the seccomp and AppArmor profiles of Docker for the container and unmasks its system paths (`security_opt`), and Steam then runs under the `steam` AppArmor profile that Ubuntu already has. Nothing has to change on the machine.
+- Nothing has to reach the machine from the internet: the game connects out to the game server and the video goes out to YouTube, so no port is forwarded on the router. Because the container runs an old game with those profiles off, keep it away from the rest of your network: a firewall rule on the machine that drops what the Docker networks send to private addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) leaves the container the internet and nothing else. A game server on the same network then needs its address and port allowed.
 
 ### 2. The plugin, on each game server
 
 1. Copy the content of `plugins/left4dead2` over the `left4dead2` folder of the game server.
 2. Add `exec stream_camera.cfg` at the end of `cfg/server.cfg`.
-3. On L4D2 PlayStats Hub, open the game server in the administration and fill **Broadcast account** with the SteamID64 of the account that broadcasts. The game server needs the `l4d2_broadcast_accounts` plugin of the hub, which reads it.
+3. On L4D2 PlayStats Hub, open the game server in the administration and, on the **Broadcast** tab, fill **Broadcast account** with the SteamID64 of the account that broadcasts. The game server needs the `l4d2_broadcast_accounts` plugin of the hub, which reads it.
 4. Match modes unload every plugin that is not in their list. Add `sm plugins load optional/l4d2_broadcast_accounts.smx` and `sm plugins load l4d2_stream_camera.smx` to the plugin list of each match mode that is broadcast (`cfg/cfgogl/<mode>/shared_plugins.cfg` or `confogl_plugins.cfg`), or the camera stops when the match mode loads.
 
 ### 3. YouTube
 
-1. The channel needs live streaming turned on (YouTube takes up to 24 hours to allow the first one).
-2. In the Google Cloud console, create a project and enable **YouTube Data API v3**.
-3. Configure the OAuth consent screen and publish it (**In production**). In test mode the access expires after 7 days.
-4. Create an OAuth client and get a refresh token for the channel with the scope `https://www.googleapis.com/auth/youtube`.
+The program creates and closes the broadcasts through the YouTube Data API v3, in the name of the channel. For that it needs three values: the **client ID** and the **client secret** of an OAuth client of a Google Cloud project, and a **refresh token** of the channel. They are created once, typed on the hub (step 3.6) and serve every game server that is broadcast to the channel.
+
+**It costs nothing.** The project needs no billing account (do not link one), the YouTube Data API v3 has no paid plan, and the OAuth screens are free. Each project has 10,000 quota units a day and each request of the program costs 1; when the quota of a day ends, the API refuses the requests until midnight in the Pacific time zone, and nothing is charged. A broadcast that YouTube or the site refuses to start is tried again one minute later, not at every check, so a refusal that lasts does not spend the quota of the day.
+
+**3.1 The channel.** It needs live streaming turned on, which asks for a verified phone number, and YouTube takes up to 24 hours to allow the first broadcast.
+
+**3.2 The project.** In the [Google Cloud console](https://console.cloud.google.com), signed in with the Google account that owns the channel, create a project:
+
+| Field | Value |
+| --- | --- |
+| Project name | Any, such as `l4d2-match-stream`. The project ID is fixed when the project is created. |
+| Organization | None. |
+| Billing account | None. |
+
+Then open **APIs & Services > Library**, find **YouTube Data API v3** and press **Enable**.
+
+**3.3 The consent screen.** Open **Google Auth Platform** and press **Get started**:
+
+| Field | Value |
+| --- | --- |
+| App name | Any, such as `L4D2 Match Stream`. It is what the consent screen shows. |
+| User support email | Your email. |
+| Audience | **External**. Internal only exists in Google Workspace. |
+| Contact information | Your email. Google writes to it about the project. |
+| Google API Services: User Data Policy | Accept it. |
+
+On **Branding**, fill the rest. On 2026-12-24 the **Publish app** button of the next step stayed off, with the message "complete the configuration on the Branding page", while only the home page and its domain were saved, and turned on after the privacy policy link, its domain and the logo were saved together:
+
+| Field | Value |
+| --- | --- |
+| App logo | Optional. A square image, 120 x 120, up to 1 MB. |
+| Application home page | The site of the community, such as `https://example.com`. |
+| Application privacy policy link | A public page. [`PRIVACY.md`](PRIVACY.md) of this repository says what the program does with the access: `https://github.com/altair-sossai/l4d2-match-stream/blob/main/PRIVACY.md`. |
+| Application terms of service link | Optional. It can stay empty. |
+| Authorized domains | The domain of each link above: `example.com` and `github.com`. |
+
+On **Data access**, press **Add or remove scopes**, paste `https://www.googleapis.com/auth/youtube` in the box at the end of the list, press **Add to table**, **Update** and **Save**. It is the scope "Manage your YouTube account", which Google calls sensitive.
+
+On **Audience**, press **Publish app** and confirm, so the status becomes **In production**. In **Testing** the authorization expires 7 days after it is given, and the refresh token with it. From here on the console says that the app needs verification, because of the sensitive scope and the logo: for the channel of the owner of the project it is not needed. An app that is not verified serves up to 100 accounts and shows the screen "Google hasn't verified this app" once, in step 3.5.
+
+**3.4 The OAuth client.** On **Clients**, press **Create client**:
+
+| Field | Value |
+| --- | --- |
+| Application type | **Desktop app**. It is the type that accepts the address `http://127.0.0.1` of step 3.5. |
+| Name | Any, such as `l4d2-match-stream`. Only the console shows it. |
+
+Press **Create** and then **Download JSON** at once: Google shows the client secret only at this moment. The file has `client_id` and `client_secret`. Keep it somewhere safe and never commit it.
+
+**3.5 The refresh token.** Once, on a computer with a browser:
+
+1. Open this address in the browser, with the client ID in place of `<client-id>`:
+
+   ```
+   https://accounts.google.com/o/oauth2/v2/auth?client_id=<client-id>&redirect_uri=http://127.0.0.1:53682&response_type=code&scope=https://www.googleapis.com/auth/youtube&access_type=offline&prompt=select_account%20consent
+   ```
+
+2. Choose the Google account and then **the channel**. When the channel is a brand account, Google lists the personal account and the channel: the choice of the personal account gives a refresh token of the personal channel, and the broadcasts would be created there. On "Google hasn't verified this app", press **Advanced** and **Go to** the app, and allow the access.
+3. The browser goes to `http://127.0.0.1:53682/?code=<code>&scope=...` and shows that the page cannot be opened, because nothing answers at that address. It is expected. Copy the value of `code` from the address bar.
+4. Trade the code for the refresh token. The code is valid for a few minutes and only once:
+
+   ```bash
+   curl -s https://oauth2.googleapis.com/token -d client_id=<client-id> -d client_secret=<client-secret> -d code=<code> -d grant_type=authorization_code -d redirect_uri=http://127.0.0.1:53682
+   ```
+
+   The answer has `refresh_token`, which does not expire while the app is in production and the access is not removed, and `access_token`, which is valid for one hour.
+5. Check that it is the right channel. The answer has the title of the channel:
+
+   ```bash
+   curl -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
+   ```
+
+**3.6 Where each value goes.** On L4D2 PlayStats Hub, in **Administration > Settings > Broadcasts**, type the three values: `client_id`, `client_secret` and `refresh_token`. None of them goes in a file of the machine that broadcasts.
+
+The hub stores the client secret and the refresh token encrypted, never shows them again, and gives the program only an access token, which is valid for a short time. The refresh token never reaches the machine that broadcasts. To take the access away, remove the app in [Third-party apps and services](https://myaccount.google.com/connections) of the Google account, with the channel chosen.
 
 ### 4. The container
+
+On L4D2 PlayStats Hub, open the game server in the administration:
+
+1. On the **Broadcast** tab, turn the broadcast on and choose how the server is broadcast (see [Settings](#settings)).
+2. On the **Broadcast key** tab, generate the **broadcast key** of the server. It looks like `<server public id>:<secret>` and is what tells the hub which game server the container broadcasts.
+
+Then, on the machine:
 
 ```bash
 cd deploy
@@ -112,24 +195,75 @@ cp server.env.example servidor-1.env
 docker compose up -d servidor-1
 ```
 
-The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in the `.env` file, open an SSH tunnel to port 6081 of the machine and open `http://localhost:6081/vnc.html`. Accept the Steam installer, wait for the download, sign in to Steam with the broadcast account, keep "Remember me" marked, install Left 4 Dead 2 and open the game once to choose the video options. The sign-in and the game stay in the volume of the container. Afterwards, remove `VNC_PASSWORD`.
+The `.env` file of a container has only this:
+
+| Variable | Value |
+| --- | --- |
+| `TZ` | Time zone of the machine, such as `America/Sao_Paulo`. |
+| `VNC_PASSWORD` | Only while Steam needs a person, as described below. |
+| `Stream__Hub__Url` | Address of the hub, such as `https://example.com`. |
+| `Stream__Hub__Key` | The broadcast key of the game server, `<server public id>:<secret>`. Keep it secret: with it, anyone can ask the hub for the access to the channel. |
+| `Stream__Broadcast__Kind` | `YouTube`. |
+
+The first time, Steam needs a person: set `VNC_PASSWORD` (up to 8 characters) in the `.env` file, open an SSH tunnel to port 6081 of the machine and open `http://localhost:6081/vnc.html`. Accept the Steam installer, wait for the download, sign in to Steam with the broadcast account and keep "Remember me" marked. Steam starts hidden: `docker compose exec servidor-1 steam steam://open/main` shows its window and `docker compose exec servidor-1 steam steam://install/550` opens the installation of Left 4 Dead 2. Steam installs the Steam Linux Runtime 1.0 together with the game, and the container needs both. The sign-in and the game stay in the volume of the container. Afterwards, remove `VNC_PASSWORD`.
+
+The program does not ask Steam to open the game: it runs `stream-game`, a script of the image that starts the game from the volume with the libraries of the Steam Linux Runtime 1.0 and, when `STREAM_GPU` is `1`, through VirtualGL. Steam only has to be open and signed in. Opened by Steam, the game waits behind a window about shaders and draws without the video card. The output of the game goes to `game.log` in `/tmp/runtime-stream`.
+
+## Updating by pipeline
+
+The workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) updates the machine that runs the containers. It runs when `Build and publish` finishes on `main`, or by hand, on a GitHub Actions runner installed on that machine with the label `homelab`, in the `homelab` environment of the repository, which only takes `main`. Nobody has to approve it.
+
+It runs `deploy/update.sh`, which copies `deploy/docker-compose.yml` to the folder of the installation (`~/l4d2-match-stream`, or the one in `STREAM_DIRECTORY`), downloads the image and recreates the servers that are running. A server that is on air is recreated only when its broadcast ends. The `.env` files, with the secrets, stay on the machine: the workflow neither reads nor changes them.
+
+The runner belongs to the user that runs the containers and needs no administrator rights, except for the last command, which keeps it running when nobody is signed in:
+
+```bash
+mkdir ~/actions-runner && cd ~/actions-runner
+# download and unpack the runner as GitHub shows in Settings > Actions > Runners > New self-hosted runner
+./config.sh --url https://github.com/<owner>/l4d2-match-stream --token <token> --name homelab --labels homelab
+
+mkdir -p ~/.config/systemd/user
+cp <repository>/deploy/github-runner.service ~/.config/systemd/user/
+systemctl --user enable --now github-runner
+sudo loginctl enable-linger $USER
+```
+
+This repository is public, so the runner must never run the code of a pull request of someone else: keep `Require approval for all external contributors` in Settings > Actions > General and approve only what you have read.
 
 ## Settings
 
-Every setting can be given as an environment variable, with `__` between the levels (`Stream__Hub__Url`), or in the JSON file passed with `--SettingsFile`.
+### On the hub
+
+How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast** tab of the game server in the administration. The program reads it with the broadcast key when it starts and once a minute, so a change needs no restart. A broadcast that is already on air keeps the delay, the title and the privacy it started with.
+
+| Setting | What it is |
+| --- | --- |
+| Broadcast on or off | Off, no match of the server is broadcast. Turned off during a broadcast, it ends as when the players leave. |
+| Title | Title of the broadcast. `{campaign}`, `{score}` (of the game on air, once its first map has ended), `{server}` and `{date}` are replaced. The title follows the game during the broadcast, as late as the video. |
+| Privacy | `Public`, `Unlisted` or `Private`. |
+| Minimum players | Human players, survivors plus infected, for a match to count. Bots and spectators do not count. The site uses 4 when the field is empty, so the broadcast starts while the server is still filling. |
+| Seconds to start | Time with enough players before the broadcast starts. |
+| Seconds to stop | Time without enough players before the broadcast ends. |
+| Delay | How late the viewers see the match. The program always keeps it between 1 and 15 minutes. |
+| Broadcast account | SteamID64 of the account that broadcasts, which the plugins on the game server read. |
+
+The access to YouTube is set in **Administration > Settings > Broadcasts** (step 3.6 of [Installing](#installing)), and the broadcast key of each game server is generated on its **Broadcast key** tab and goes in `Stream__Hub__Key`.
+
+### On the machine
+
+Every setting below can be given as an environment variable, with `__` between the levels (`Stream__Hub__Url`), or in the JSON file passed with `--SettingsFile`. The image already has the ones of the game and of the capture.
 
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Address of the hub. |
-| `Stream:Hub:ServerPublicId` | | Public identifier of the game server in the hub. |
-| `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub. |
-| `Stream:Match:MinimumPlayers` | `6` | Human players, survivors plus infected, for a match to count. |
-| `Stream:Match:StartAfter` | `00:00:30` | Time with enough players before the broadcast starts. |
-| `Stream:Match:StopAfter` | `00:05:00` | Time without enough players before the broadcast ends. |
+| `Stream:Hub:Key` | | Broadcast key of the game server, generated on the hub. It tells the hub which server is broadcast and is sent only to read the broadcast settings and to ask for the access to YouTube. |
+| `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub about the live state of the server. |
+| `Stream:Hub:SettingsInterval` | `00:01:00` | Time between two readings of the broadcast settings on the hub. |
+| `Stream:Hub:MatchesInterval` | `00:01:00` | Time between two readings of the matches of the server, which the title and the description of the broadcast are written from. |
 | `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}` and `{consolePort}` are replaced. |
 | `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
 | `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
-| `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server. |
+| `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server and again at every check while it is there, because the server can open its welcome window later. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Time the game has to join the server the first time. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |
@@ -137,15 +271,10 @@ Every setting can be given as an environment variable, with `__` between the lev
 | `Stream:Capture:EncoderArguments` | | `ffmpeg` arguments of the encoders. The interval between key frames must be `SegmentSeconds`. |
 | `Stream:Capture:SegmentSeconds` | `2` | Length of each piece. |
 | `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
-| `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API. `Rtmp` sends to `RtmpUrl`. |
-| `Stream:Broadcast:Delay` | `00:01:00` | How late the viewers see the match. |
-| `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Title of the broadcast. |
-| `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Access to the channel. |
-| `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Name of the stream key of this container on the channel. The program finds the key with this name or creates it. Each container that shares a channel needs its own. |
-| `Stream:Broadcast:YouTube:Privacy` | `Public` | `Public`, `Unlisted` or `Private`. |
+| `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API, with the stream key of the channel that has the public identifier of the game server as its name, which the program finds or creates. `Rtmp` sends to `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 
-The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` renders without the video card) and `STREAM_STEAM` (`0` does not start Steam).
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it) and `STREAM_STEAM` (`0` does not start Steam).
 
 ## The plugin
 
@@ -200,16 +329,18 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | Part | State |
 | --- | --- |
 | Match detection, session states, delay queue, YouTube requests | Unit tests. |
+| Broadcast settings and access to YouTube read from the hub with the broadcast key | Unit tests. The settings were read from a real hub with a generated broadcast key, and in the container from a stand-in site, where turning the broadcast off ended it and turning it on started another. The access to YouTube through the hub was **not tested** against Google. |
 | Plugin: spectator, camera switching, `!cam` | Tested on a local game server with bots. |
-| Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in LAN mode, with test builds that skip the Steam confirmation. Addons loading afterwards was **not tested**. |
+| Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in ZoneMod, with a real broadcast account that joined from the container. Addons loading afterwards was **not tested**. |
 | Game controlled through the console port | Tested on Windows. |
 | Capture, delay of one minute, end of the match, game or capture that stops | Tested on Windows against a local RTMP server. |
 | Container image: screen, sound, capture, delay | Tested with a stand-in in place of the game. |
 | Two broadcasts at the same time on one YouTube channel | **Not tested.** |
-| Steam client inside the container | Installs and reaches the sign-in screen, without the video card. Signing in was **not tested**. |
-| The game inside the container | **Not tested.** |
-| NVENC inside the container | Tested on Docker Desktop (WSL 2). |
-| Game drawn by the video card inside the container (VirtualGL) | **Not tested.** |
+| Steam client inside the container | Tested on Ubuntu Server 24.04: it installs, signs in, keeps the sign-in in the volume and downloads the game. Steam itself draws without the video card. |
+| The game inside the container | Tested on the same machine against a local game server in ZoneMod: the program opened the game, the account joined and stayed in the spectators, the camera followed a player, and the video reached a local RTMP server in 1280x720 with sound, one minute late. When the match ended, the broadcast went on until the queue was empty and the game was closed. |
+| NVENC inside the container | Tested on Ubuntu Server 24.04 with a GTX 1060 and the driver 580. |
+| Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
+| Google Cloud project, consent screen, OAuth client and refresh token of the channel | Done for real on 2026-12-24, as step 3 of [Installing](#installing) describes. The refresh token was checked by reading the channel through the API. |
 | YouTube API against the real service | **Not tested.** |
 
 ## License
