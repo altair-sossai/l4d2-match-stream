@@ -8,7 +8,7 @@
 
 Referências no repositório: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml), [`deploy/update.sh`](../../deploy/update.sh), [`deploy/github-runner.service`](../../deploy/github-runner.service) e [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml).
 
-> ⚠️ **O que foi e o que não foi testado (2026-12-24).** O runner (versão 2.339.1) foi registrado na máquina e apareceu online no GitHub. O script `deploy/update.sh` foi rodado **à mão** na máquina: esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada. **O workflow em si ainda não rodou**: ele só passa a existir para o GitHub quando chega à `main`. Tudo o que esta página diz sobre o comportamento do workflow vem da leitura do arquivo.
+> ⚠️ **O que foi e o que não foi testado (2026-12-24).** O runner (versão 2.339.1) foi registrado na máquina e apareceu online no GitHub. O script `deploy/update.sh` foi rodado **à mão** na máquina: esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada. **O workflow rodou pela primeira vez no fim desse dia, com sucesso**: depois do merge de `feature/game-in-container` na `main` (pull request #1), o **Build and publish** publicou a imagem e o **Deploy to the homelab** começou sozinho; a máquina baixou a imagem e recriou o contêiner. **O que ainda não foi visto:** um deploy que encontra uma transmissão no ar e espera por ela (isso só foi visto com o script à mão, e com a transmissão simulada). O que esta página diz sobre os outros caminhos do workflow vem da leitura do arquivo.
 >
 > **Deploy automático, desde 2026-12-24.** A primeira versão pedia a aprovação de uma pessoa a cada deploy. Nesse dia o dono do repositório escolheu o deploy automático, e o revisor obrigatório foi tirado do ambiente `homelab`. O arquivo do workflow não mudou. O que isso troca na segurança está em [Sem aprovação a cada deploy](#sem-aprovação-a-cada-deploy-a-escolha-de-2026-12-24).
 
@@ -148,7 +148,7 @@ Quando o job **não** roda, de propósito:
 | Push de uma tag `v*` | Não: o filtro `branches: [main]` do gatilho não casa com uma tag (leitura do arquivo) |
 | **Run workflow**, à mão | Sim, também sem aprovação |
 
-> ⚠️ **Atenção.** O gatilho `workflow_run` só vale para o arquivo que está na branch padrão do repositório. Enquanto o `deploy.yml` existir só em outra branch, ele não dispara, por mais que o build rode. Por isso o workflow **só começa a funcionar depois de chegar à `main`**, e por isso ainda não rodou.
+> ⚠️ **Atenção.** O gatilho `workflow_run` só vale para o arquivo que está na branch padrão do repositório. Enquanto o `deploy.yml` existir só em outra branch, ele não dispara, por mais que o build rode. Por isso o workflow **só começou a funcionar depois de chegar à `main`**: a primeira execução foi a do merge de 2026-12-24.
 
 ### O script: `update.sh`
 
@@ -279,7 +279,7 @@ A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar
 >
 > Por que não renomear: o Docker Compose dá nome aos volumes a partir do **nome da pasta**. Com a pasta renomeada, o Compose procuraria volumes com outro nome, criaria volumes vazios, e o contêiner subiria **sem o login da Steam e sem o jogo** (os volumes antigos continuariam existindo, sem uso).
 
-> ⚠️ **Atenção: o `.env` não acompanha a imagem.** O deploy troca a imagem, mas o `.env` continua como estava. A imagem com a mudança de 2026-12-24 (as configurações da transmissão no site) espera `Stream__Hub__Key` no `.env` e não lê mais `Stream__Hub__ServerPublicId`, `Stream__Match__*`, `Stream__Broadcast__Delay`, `Stream__Broadcast__Title` nem `Stream__Broadcast__YouTube__*`. Um `.env` antigo com a imagem nova não quebra o contêiner, mas o programa fica **sem chave**: o site recusa a leitura do plano de transmissão e nenhuma partida é transmitida. Antes desse deploy (ou logo depois), gere a chave de transmissão no site e acerte o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)). Em 2026-12-24 essa troca na máquina estava **pendente**.
+> ⚠️ **Atenção: o `.env` não acompanha a imagem.** O deploy troca a imagem, mas o `.env` continua como estava. A imagem com a mudança de 2026-12-24 (as configurações da transmissão no site) espera `Stream__Hub__Key` no `.env` e não lê mais `Stream__Hub__ServerPublicId`, `Stream__Match__*`, `Stream__Broadcast__Delay`, `Stream__Broadcast__Title` nem `Stream__Broadcast__YouTube__*`. Um `.env` antigo com a imagem nova não quebra o contêiner, mas o programa fica **sem chave**: o site recusa a leitura do plano de transmissão e nenhuma partida é transmitida. Antes desse deploy (ou logo depois), gere a chave de transmissão no site e acerte o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)). Foi o que aconteceu no primeiro deploy, em 2026-12-24: a imagem nova chegou, o contêiner subiu, e o site responde `Unauthorized` até a chave ser colada. Essa troca na máquina continuava **pendente** no fim do dia ([O que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)).
 
 ## Instalar o runner, passo a passo
 
@@ -433,7 +433,7 @@ O que se perdeu: a chance de segurar um deploy depois do merge. Um merge feito p
 
 **Como voltar atrás:** Settings > Environments > `homelab` > **Required reviewers**, marcar e escolher você. O arquivo do workflow não precisa mudar: com um revisor, o job volta a esperar a aprovação.
 
-Nada disto foi visto rodando: o workflow só existe para o GitHub depois de chegar à `main`.
+O workflow rodou uma vez, em 2026-12-24, disparado pelo merge do pull request #1. As proteções desta seção contra um pull request de fora **não foram postas à prova**: vêm da leitura do arquivo.
 
 ### A alternativa mais segura
 
@@ -467,7 +467,7 @@ O deploy manual por SSH continua funcionando como sempre ([Pipelines](05-pipelin
 
 | Sintoma | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
-| O build ficou verde e o deploy não apareceu | O `deploy.yml` ainda não está na `main`; ou o build rodou por um pull request ou uma tag | A aba Actions não lista `Deploy to the homelab` | Levar o workflow à `main`; para tags, rodar à mão |
+| O build ficou verde e o deploy não apareceu | O build rodou por um pull request ou uma tag (ou, num repositório novo, o `deploy.yml` ainda não está na `main`) | A aba Actions não lista `Deploy to the homelab` | Levar o workflow à `main`; para tags, rodar à mão |
 | O deploy aparece como *Waiting* e pede **Review deployments** | O ambiente `homelab` voltou a ter um revisor obrigatório | Settings > Environments > `homelab` | Aprovar; ou tirar o revisor, se a ideia é o deploy automático |
 | O job fica em *Queued* | O runner está offline | Settings > Actions > Runners mostra *Offline*; `systemctl --user status github-runner` | `systemctl --user start github-runner`; conferir o *linger* |
 | `The folder ... does not exist on this machine.` | A instalação está em outra pasta | `ls ~/l4d2-match-stream` | Definir `STREAM_DIRECTORY` (veja o aviso em [O que fica na máquina](#o-que-fica-na-máquina)) |
@@ -499,7 +499,7 @@ O deploy manual por SSH continua funcionando como sempre ([Pipelines](05-pipelin
    <details><summary>Resposta</summary>O Compose usa o nome da pasta para dar nome aos volumes. Com outro nome, ele cria volumes novos e vazios: o contêiner sobe sem o login da Steam e sem o jogo.</details>
 
 7. O que desta página foi visto funcionar, e o que não foi?
-   <details><summary>Resposta</summary>Visto: o runner 2.339.1 registrado e online; o <code>update.sh</code>, rodado à mão, esperando duas vezes por uma transmissão simulada e depois recriando o servidor com a imagem publicada. Não visto: o workflow rodando no GitHub, com o gatilho, o ambiente e o login no GHCR. Ele só roda depois de chegar à <code>main</code>.</details>
+   <details><summary>Resposta</summary>Visto: o runner 2.339.1 registrado e online; o <code>update.sh</code>, rodado à mão, esperando duas vezes por uma transmissão simulada e depois recriando o servidor com a imagem publicada. No fim de 2026-12-24, visto também: o workflow rodando no GitHub pela primeira vez, depois do merge na <code>main</code>, com a máquina baixando a imagem e recriando o contêiner sozinha. Não visto: um deploy do workflow que espera uma transmissão no ar.</details>
 
 8. O deploy não pede mais a aprovação de uma pessoa. O que passou a decidir o que chega à máquina, e como voltar a exigir a aprovação?
    <details><summary>Resposta</summary>O merge na <code>main</code>: o que chega lá chega à máquina, assim que o build passa e a transmissão no ar termina. O que protege é quem pode escrever na <code>main</code> (só o dono), a aprovação de workflows de pull requests de forks e a regra de branches do ambiente. Para voltar: Settings &gt; Environments &gt; <code>homelab</code> &gt; Required reviewers. O arquivo do workflow não muda.</details>

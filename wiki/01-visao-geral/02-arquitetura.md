@@ -13,7 +13,7 @@ O trabalho ficou dividido em **quatro peças**, guardadas em **três repositóri
 | # | Peça | Repositório | O que é | Linguagem |
 |---|---|---|---|---|
 | 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, o plugin `l4d2_stream_camera` e as pipelines | C# (.NET 11), shell, SourcePawn |
-| 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda, para cada servidor de jogo, a "Conta de transmissão" e **como ele é transmitido** (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso); guarda as **chaves do canal do YouTube**; e responde às APIs que o projeto usa: o plano de transmissão e o acesso ao YouTube (para o programa, com a chave de transmissão), o estado ao vivo do servidor, as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
+| 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda, para cada servidor de jogo, a "Conta de transmissão" e **como ele é transmitido** (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso e, desde 2026-12-24, a qualidade do vídeo: tamanho, quadros por segundo e taxa de bits); guarda as **chaves do canal do YouTube**; e responde às APIs que o projeto usa: o plano de transmissão e o acesso ao YouTube (para o programa, com a chave de transmissão), o estado ao vivo do servidor, as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
 | 3 | **Plugins do site** | `l4d2-playstats-hub`, pasta `plugins/` | `l4d2_broadcast_accounts` (novo), `l4d2_shared_queue` 1.2.0 e `l4d2_server_redirect` 1.3.0 | SourcePawn |
 | 4 | **Configuração dos servidores** (ZoneMod) | `l4d2-zone-server` | Carrega os plugins nas listas dos modos de partida; `l4d2_afk_to_spec` 1.2.0 e os ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` | SourcePawn, arquivos `.cfg` |
 
@@ -92,7 +92,7 @@ flowchart TB
     TINI --> ENT["stream-entrypoint<br/>(sobe tudo e vira o programa)"]
 
     subgraph BASE["Processos de base (iniciados pelo entrypoint)"]
-        XVFB["Xvfb :0<br/>tela virtual 1280x720"]
+        XVFB["Xvfb :0<br/>tela virtual 1920x1080"]
         PULSE["PulseAudio<br/>dispositivo falso: stream"]
         VNC["x11vnc + websockify/noVNC<br/>(só com VNC_PASSWORD)"]
         STEAM["Steam (steam -silent)<br/>sem VirtualGL"]
@@ -135,7 +135,7 @@ Cada processo, de onde vem e para que serve:
 | Processo | Quem inicia | Papel | Página |
 |---|---|---|---|
 | `tini` | O `ENTRYPOINT` da imagem | Primeiro processo do contêiner: repassa sinais e recolhe processos órfãos | [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
-| `Xvfb :0` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) | Uma tela de 1280x720 que só existe na memória. É onde o jogo abre a janela | [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) |
+| `Xvfb :0` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) | Uma tela de 1920x1080 que só existe na memória. É onde o jogo abre a janela, no canto superior esquerdo, com o tamanho escolhido no site | [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) |
 | `pulseaudio` | `entrypoint.sh` | Servidor de som com um dispositivo falso chamado `stream`. O jogo "toca" nele; o `ffmpeg` grava o que foi tocado | idem |
 | `x11vnc` + `websockify` | `entrypoint.sh`, **só se** `VNC_PASSWORD` estiver definida | Tela remota pelo navegador, para o login na Steam | idem |
 | `steam -silent` | `entrypoint.sh`, se `STREAM_STEAM=1` | O cliente da Steam, aberto e logado. O jogo precisa dele para provar quem é a conta | [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md) |
@@ -190,7 +190,7 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 
 | # | De | Para | Protocolo | O que trafega | No código |
 |---|---|---|---|---|---|
-| 0 | Programa | Site | HTTP(S), `GET /api/broadcast/settings`, com a **chave de transmissão** no cabeçalho `Authorization`. Ao iniciar e a cada 1 min (`SettingsInterval`); a cada 10 s enquanto o site não respondeu nenhuma vez | O **plano de transmissão**: o identificador público do servidor, ligada ou desligada, título, privacidade, jogadores, segundos para começar e para terminar, atraso | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`PlanAsync`) |
+| 0 | Programa | Site | HTTP(S), `GET /api/broadcast/settings`, com a **chave de transmissão** no cabeçalho `Authorization`. Ao iniciar e a cada 1 min (`SettingsInterval`); a cada 10 s enquanto o site não respondeu nenhuma vez | O **plano de transmissão**: o identificador público do servidor, ligada ou desligada, título, privacidade, jogadores, segundos para começar e para terminar, atraso e o vídeo (largura, altura, quadros por segundo, taxa de bits) | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`PlanAsync`) |
 | 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s, sem chave (é a API pública). O `publicId` é o que veio no plano | Estado ao vivo: servidor, sobreviventes, infectados, espectadores. Desde 2026-12-24 **não traz mais o atraso** | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`LiveAsync`) |
 | 1b | Programa | Site | HTTP(S), `GET /api/v1/matches?server={publicId}` a cada 1 min durante a transmissão, e `GET /api/v1/matches/{id}` quando um mapa termina | As partidas do servidor: campanha, placar, times, jogadores e prêmios | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs), [`BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) |
 | 2 | Programa | Jogo | **TCP local**, porta 27999, texto puro (a porta de console, `-netconport`) | `status` e `getpos`, os comandos de limpeza da tela, `connect`, `quit` | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
@@ -198,7 +198,7 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 | 4 | Jogo | Steam (no mesmo contêiner) | Comunicação local entre processos | A identidade da conta | [`game.sh`](../../deploy/docker/game.sh) (`-steam`, `SteamAppId=550`) |
 | 5 | Jogo | `Xvfb` | X11, por um soquete local (`/tmp/.X11-unix/X0`) | A janela do jogo | `DISPLAY=:0` no [`Dockerfile`](../../Dockerfile) |
 | 6 | Jogo | PulseAudio | Soquete local | O som do jogo, no dispositivo `stream` | `entrypoint.sh` |
-| 7 | `ffmpeg` nº 1 | `Xvfb` e PulseAudio | `x11grab` e `pulse` (entradas do `ffmpeg`) | 60 quadros por segundo da tela e o som de `stream.monitor` | [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) |
+| 7 | `ffmpeg` nº 1 | `Xvfb` e PulseAudio | `x11grab` e `pulse` (entradas do `ffmpeg`) | O retângulo da janela do jogo, 30 ou 60 vezes por segundo (o tamanho e o ritmo vêm do site), e o som de `stream.monitor` | [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) |
 | 8 | `ffmpeg` nº 1 | Disco | Arquivos MPEG-TS | Um `.ts` a cada 2 s | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) |
 | 9 | Programa | `ffmpeg` nº 2 | *Pipe* na entrada padrão (stdin) | Os bytes de cada segmento vencido | [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | 10 | `ffmpeg` nº 2 | YouTube (ou outro servidor RTMP) | **RTMP** (ou RTMPS, com criptografia), sobre TCP | O vídeo, em formato FLV | idem |
@@ -305,7 +305,7 @@ flowchart TB
     YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 49 dos 115 testes são dele.
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 52 dos 125 testes são dele.
 - **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
 - **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão.
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).

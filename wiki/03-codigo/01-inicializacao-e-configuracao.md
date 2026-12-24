@@ -6,7 +6,7 @@ Arquivos: [`Program.cs`](../../src/L4D2MatchStream/Program.cs) · [`Settings/`](
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o `Program.cs` junta a configuração **da máquina** de três lugares (padrões do código, um arquivo JSON da imagem e variáveis de ambiente), entrega cada pedaço dela à classe que precisa e liga um laço que chama o diretor **uma vez por segundo**; o que diz **como** o servidor é transmitido (título, jogadores, tempos, atraso, privacidade) não está aqui: vem do site, no plano de transmissão.
+> **Em uma frase:** o `Program.cs` junta a configuração **da máquina** de três lugares (padrões do código, um arquivo JSON da imagem e variáveis de ambiente), entrega cada pedaço dela à classe que precisa e liga um laço que chama o diretor **uma vez por segundo**; o que diz **como** o servidor é transmitido (título, jogadores, tempos, atraso, privacidade, qualidade do vídeo) não está aqui: vem do site, no plano de transmissão.
 
 ## Para que serve
 
@@ -22,12 +22,12 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 >
 > | | Configuração da máquina (esta página) | Plano de transmissão ([página 02](02-hub-e-deteccao-de-partida.md)) |
 > |---|---|---|
-> | O que é | Como falar com o site, como abrir o jogo, como capturar, para onde enviar | Como **este servidor de jogo** é transmitido: ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso |
+> | O que é | Como falar com o site, como abrir o jogo, como capturar, para onde enviar | Como **este servidor de jogo** é transmitido: ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso e, desde o fim do dia, a qualidade do vídeo (tamanho, quadros por segundo, taxa de bits) |
 > | Onde se define | `.env`, arquivo da imagem, padrões do código | No site, na aba **Transmissão** do servidor de jogo, na administração |
 > | Quando é lida | Uma vez, na partida do programa | Na partida e de novo a cada minuto (`Stream:Hub:SettingsInterval`) |
 > | Mudar pede reinício? | Sim | Não |
 >
-> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Está implementado no código de hoje, **ainda não publicado** no site de produção nem atualizado no contêiner da máquina.
+> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Foi publicado no fim de 2026-12-24: o site está em produção (versão v0.10.92) e o contêiner da máquina roda a imagem publicada, à espera da chave de transmissão. A qualidade do vídeo no site veio depois, no mesmo dia: escrita e testada, pronta para publicar, ainda não mesclada.
 
 ## `Program.cs` completo
 
@@ -173,7 +173,7 @@ As fontes são consultadas da última para a primeira; a primeira que tiver a ch
 | A chave está no arquivo da imagem **e** na linha de comando | O arquivo da imagem | A linha de comando foi acrescentada pelo host **antes** do arquivo. Uma chave que esteja no arquivo só pode ser trocada por variável de ambiente |
 | O programa roda **sem** `--SettingsFile` | Padrões do código, variáveis de ambiente e linha de comando (as três fontes padrão do host) | O `if` nem entra. É assim que os 🧪 desta página rodam o programa fora do contêiner |
 
-> ⚠️ **Atenção: listas são combinadas item a item.** Uma lista vira várias chaves: `Stream:Game:Arguments:0`, `Stream:Game:Arguments:1`... Cada **índice** é uma chave separada. Se você definir `Stream__Game__Arguments__0=-insecure` no `.env`, só o **primeiro** argumento do arquivo da imagem é trocado; os outros 21 continuam lá. Não existe "substituir a lista inteira" por variável de ambiente. Para trocar uma lista inteira, monte outro arquivo JSON no lugar de `/etc/match-stream/appsettings.json` (é o que o teste do contêiner faz, em [`tests/container/docker-compose.yml`](../../tests/container/docker-compose.yml)).
+> ⚠️ **Atenção: listas são combinadas item a item.** Uma lista vira várias chaves: `Stream:Game:Arguments:0`, `Stream:Game:Arguments:1`... Cada **índice** é uma chave separada. Se você definir `Stream__Game__Arguments__0=-insecure` no `.env`, só o **primeiro** argumento do arquivo da imagem é trocado; os outros 27 continuam lá. Não existe "substituir a lista inteira" por variável de ambiente. Para trocar uma lista inteira, monte outro arquivo JSON no lugar de `/etc/match-stream/appsettings.json` (é o que o teste do contêiner faz, em [`tests/container/docker-compose.yml`](../../tests/container/docker-compose.yml)).
 
 ## As classes de `Settings`, uma a uma
 
@@ -224,7 +224,7 @@ Três coisas sobre a chave:
 
 | Era, no `.env` | É, no plano (`BroadcastPlan`) | No site, aba **Transmissão** do servidor | Padrão do site |
 |---|---|---|---|
-| `Stream:Match:MinimumPlayers` | `MinimumPlayers` | Jogadores necessários para transmitir | `6` (de 1 a 30) |
+| `Stream:Match:MinimumPlayers` | `MinimumPlayers` | Jogadores necessários para transmitir | `4` (de 1 a 30; era `6` até 2026-12-24) |
 | `Stream:Match:StartAfter` | `StartAfterSeconds` | Segundos antes de a transmissão começar | `30` (de 0 a 600) |
 | `Stream:Match:StopAfter` | `StopAfterSeconds` | Segundos antes de a transmissão terminar | `300` (de 30 a 3600) |
 
@@ -237,7 +237,7 @@ Uma variável `Stream__Match__...` que tenha sobrado num `.env` antigo não dá 
 | Chave | Padrão | Na imagem | Efeito | Quem usa |
 |---|---|---|---|---|
 | `Stream:Game:Executable` | vazio | `stream-game` | O programa que abre o jogo | `GameClient.Start` |
-| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
+| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... -w {width} -h {height} -x 0 -y 0 ... +mat_grain_scale_override 0 +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
 | `Stream:Game:WorkingDirectory` | vazio | — | Pasta de trabalho do processo. Vazio = a pasta atual do programa | `GameClient.Start` |
 | `Stream:Game:ProcessName` | vazio | `hl2_linux` | Nome do processo do jogo, para saber se está aberto e para fechá-lo | `GameClient.IsRunning`, `StopAsync` |
 | `Stream:Game:ConsolePort` | `27999` | — | Porta TCP da console de rede do jogo. Substitui `{consolePort}` | `GameClient` |
@@ -253,12 +253,13 @@ Detalhes em [Cliente do jogo](03-cliente-do-jogo.md) e [Diretor da sessão](07-d
 | Chave | Padrão | Na imagem | Efeito | Quem usa |
 |---|---|---|---|---|
 | `Stream:Capture:FfmpegPath` | `ffmpeg` | — | O executável do `ffmpeg` (o mesmo para capturar e para publicar) | `CaptureEncoder`, `DelayedPublisher` |
-| `Stream:Capture:InputArguments` | lista vazia | Som (`pulse`) e tela (`x11grab`) | Argumentos das **entradas** do `ffmpeg` | `CaptureEncoder.Start` |
-| `Stream:Capture:EncoderArguments` | lista vazia | `h264_nvenc` + `aac` | Argumentos dos **codificadores** | `CaptureEncoder.Start` |
+| `Stream:Capture:InputArguments` | lista vazia | Som (`pulse`) e tela (`x11grab`), com `{framesPerSecond}` e `{width}x{height}` | Argumentos das **entradas** do `ffmpeg`. Aceita [placeholders](#os-placeholders) | `CaptureEncoder.Start` |
+| `Stream:Capture:EncoderArguments` | lista vazia | `h264_nvenc` (`preset p6`) + `aac`, com `{videoBitrate}` e `{videoBuffer}` | Argumentos dos **codificadores**. Aceita [placeholders](#os-placeholders) | `CaptureEncoder.Start` |
+| `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | — | O vídeo usado quando o site **não** o escolhe (um site anterior a estas configurações). Com o site de hoje, vale o do plano | `StreamDirector`, por `BroadcastPlan.VideoOr` |
 | `Stream:Capture:SegmentSeconds` | `2` | — | Duração de cada segmento | `CaptureEncoder.Start`; `DelayedPublisher` (ritmo de envio) |
 | `Stream:Capture:Directory` | vazio | `/var/lib/match-stream/buffer` | Pasta dos segmentos que esperam o atraso | `SegmentDirectory` |
 
-> ⚠️ **Atenção.** O intervalo entre quadros-chave em `EncoderArguments` precisa bater com `SegmentSeconds`. Na imagem: `-g 120` a 60 quadros por segundo = 2 segundos. Se mudar um, mude o outro. A razão está em [Captura](04-captura.md). `FfmpegPath` existe no código mas não aparece na tabela do README.
+> ⚠️ **Atenção.** O intervalo entre quadros-chave em `EncoderArguments` precisa bater com `SegmentSeconds`. Na imagem: `-g 120` a 60 quadros por segundo = 2 segundos. Se mudar um, mude o outro. A razão está em [Captura](04-captura.md). A 30 quadros por segundo, que o site também oferece, o `-g 120` vale 4 segundos; o corte continua a cada 2 segundos, porque o programa força um quadro-chave por **tempo** (`-force_key_frames`). `FfmpegPath` existe no código mas não aparece na tabela do README.
 
 ### `BroadcastSettings` — para onde o vídeo vai
 
@@ -331,18 +332,22 @@ Stream__Broadcast__Kind=YouTube
 
 ## Os placeholders
 
-São textos entre chaves que o programa troca por um valor na hora de usar. Existem seis, em dois lugares: os argumentos do jogo, que são configuração da máquina, e o molde do título, que desde 2026-12-24 vem do plano (o campo **Título da transmissão** do site):
+São textos entre chaves que o programa troca por um valor na hora de usar. Existem onze, em três lugares: os argumentos do jogo e os da captura, que são configuração da máquina, e o molde do título, que desde 2026-12-24 vem do plano (o campo **Título da transmissão** do site):
 
 | Placeholder | Onde vale | Trocado por | Quem troca |
 |---|---|---|---|
 | `{address}` | `Stream:Game:Arguments` | Endereço do servidor de jogo (`ip:porta`), como veio do site | `GameClient.Start` |
 | `{consolePort}` | `Stream:Game:Arguments` | `Stream:Game:ConsolePort` | `GameClient.Start` |
+| `{width}`, `{height}` | `Stream:Game:Arguments`, `Stream:Capture:InputArguments` e `EncoderArguments` | Largura e altura do vídeo da transmissão (do site; 1920 e 1080 no padrão) | `VideoFormat.Fill`, chamado por `GameClient.Start` e `CaptureEncoder.Start` |
+| `{framesPerSecond}` | Os mesmos três | Quadros por segundo (30 ou 60) | `VideoFormat.Fill` |
+| `{videoBitrate}` | Os mesmos três | Taxa de bits do vídeo, em kbit/s | `VideoFormat.Fill` |
+| `{videoBuffer}` | Os mesmos três | Dois segundos da taxa de bits, em kbit/s (`AppConsts.VideoBufferSeconds`) | `VideoFormat.Fill` |
 | `{campaign}` | Título do plano | Campanha que o servidor joga **agora**, como o site informa. O título é reescrito quando ela muda | `BroadcastWriter` |
 | `{score}` | Título do plano | Placar do jogo que está no ar (`812 x 640`). Vazio até o primeiro mapa dele terminar | `BroadcastWriter` |
 | `{server}` | Título do plano | Nome do servidor, como veio do site | `BroadcastWriter` |
 | `{date}` | Título do plano | Data e hora locais do começo da transmissão, no formato `yyyy-MM-dd HH:mm` | `BroadcastWriter` |
 
-Os nomes estão em `AppConsts` (`AddressPlaceholder`, `ServerPlaceholder`, `ScorePlaceholder`...). Um placeholder usado no lugar errado (`{server}` nos argumentos do jogo, por exemplo) não é trocado: chega ao destino como texto literal.
+Os nomes estão em `AppConsts` (`AddressPlaceholder`, `ServerPlaceholder`, `ScorePlaceholder`, `WidthPlaceholder`...). Os cinco do vídeo são trocados por um método só, [`VideoFormat.Fill`](../../src/L4D2MatchStream/Capture/VideoFormat.cs), e por isso valem igual nos argumentos do jogo e nos da captura; na imagem, o jogo usa só `{width}` e `{height}`. Um placeholder usado no lugar errado (`{server}` nos argumentos do jogo, por exemplo) não é trocado: chega ao destino como texto literal.
 
 O título pronto nunca passa de 100 caracteres nem leva `<` ou `>`, e um placeholder vazio não deixa separador sobrando. As regras estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
@@ -533,7 +538,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings` e `GameSettings`. O que antes vinha de `MatchSettings` e `BroadcastSettings` agora vem de um plano de mentira, montado em [`Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs): `Plans.Of(...)` no cenário do diretor (6 jogadores, esperas zeradas, o título, a privacidade e o atraso que o teste pedir) e `Plans.Detecting(...)` nos `MatchDetectorTests` (6 jogadores, 30 s e 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `Key`, `PollInterval`, `Kind`, listas de argumentos. Os tempos de partida do teste saíram desse arquivo: estão no plano que o site de mentira serve |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 40 métodos de teste, 49 casos ([página 07](07-diretor-da-sessao.md)) |
+| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 43 métodos de teste, 52 casos ([página 07](07-diretor-da-sessao.md)) |
 | O atraso vindo do plano e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits`, com quatro valores ([página 07](07-diretor-da-sessao.md)) |
 | A chave de transmissão no cabeçalho, e só onde deve | `HubClientTests`: `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`, `TheAccessToYouTubeIsAskedWithTheKey`, `WhatAnyoneCanReadIsAskedWithoutTheKey` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 

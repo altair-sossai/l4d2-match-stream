@@ -25,7 +25,7 @@ O programa precisa de um jogo aberto, dentro do servidor, mostrando a partida. M
 public interface IGameClient
 {
     bool IsRunning { get; }
-    void Start(string address);
+    void Start(string address, VideoFormat video);
     Task<GameState> StateAsync(CancellationToken cancellationToken);
     Task SendAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken);
     Task StopAsync(CancellationToken cancellationToken);
@@ -35,7 +35,7 @@ public interface IGameClient
 | Membro | Pergunta ou ordem | Quem chama (no `StreamDirector`) |
 |---|---|---|
 | `IsRunning` | "O processo do jogo existe?" | `LiveAsync` e `RejoinAsync` |
-| `Start(address)` | "Abra o jogo e entre neste servidor" | `IdleAsync` (começo da sessão) e `RejoinAsync` (o jogo fechou no meio) |
+| `Start(address, video)` | "Abra o jogo, com uma janela deste tamanho, e entre neste servidor" | `IdleAsync` (começo da sessão) e `RejoinAsync` (o jogo fechou no meio), as duas com o **mesmo** `video` |
 | `StateAsync` | "O jogo está **fora** de um servidor, **carregando** o mapa ou **jogando**?" | `StartingAsync` e `LiveAsync`, a cada `CheckInterval` |
 | `SendAsync(commands)` | "Execute estes comandos de console" | `GoLiveAsync` (os `ConnectedCommands`, antes de criar a transmissão), `LiveAsync` (os `ConnectedCommands` de novo, a cada verificação em que o jogo está no servidor) e `RejoinAsync` (`connect <endereço>`) |
 | `StopAsync` | "Feche o jogo" | `IdleAsync` (antes de abrir), `StartingAsync`, `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) |
@@ -101,7 +101,7 @@ Os três tempos que você **configura** (`StartTimeout`, `CheckInterval`, `JoinT
 ## Iniciar o processo: `Start`
 
 ```csharp
-public void Start(string address)
+public void Start(string address, VideoFormat video)
 {
     var start = new ProcessStartInfo
     {
@@ -123,13 +123,14 @@ public void Start(string address)
     {
         var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
         var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+        var withVideo = video.Fill(withPort);
 
-        start.ArgumentList.Add(withPort);               // (5)
+        start.ArgumentList.Add(withVideo);              // (5)
     }
 
     using var process = Process.Start(start);           // (6)
 
-    logger.LogInformation("The game was started to join {Address}.", address);
+    logger.LogInformation("The game was started at {Width}x{Height} to join {Address}.", video.Width, video.Height, address);
 }
 ```
 
@@ -138,8 +139,8 @@ public void Start(string address)
 | 1 | `FileName = settings.Executable` | O que executar | Na imagem é `stream-game`, um script, não o jogo em si ([Imagem e scripts](08-imagem-e-scripts.md)) |
 | 2 | `UseShellExecute = false` | Inicia o processo direto, sem passar por um shell | É o que permite usar `ArgumentList` e mexer em `Environment` |
 | 3 | `start.Environment.Remove(name)` | Tira do ambiente do jogo toda variável que começa com `Stream__` | O jogo **não herda** as configurações do programa. Veja [O jogo não recebe os segredos](#o-jogo-não-recebe-os-segredos) |
-| 4 | `foreach (var argument in settings.Arguments)` | Percorre os argumentos configurados | Cada argumento passa pelas duas trocas, mesmo que não tenha placeholder |
-| 5 | `start.ArgumentList.Add(withPort)` | Um item da lista = um argumento do processo | Não há texto único a ser "quebrado" por espaços ou aspas. Um endereço estranho não vira dois argumentos |
+| 4 | `foreach (var argument in settings.Arguments)` | Percorre os argumentos configurados | Cada argumento passa pelas três trocas (endereço, porta e vídeo), mesmo que não tenha placeholder |
+| 5 | `start.ArgumentList.Add(withVideo)` | Um item da lista = um argumento do processo | Não há texto único a ser "quebrado" por espaços ou aspas. Um endereço estranho não vira dois argumentos |
 | 6 | `using var process = Process.Start(start)` | Inicia e **solta** o objeto | O `using` descarta o `Process` ao sair do método. Isso não fecha o jogo: só libera o "cabo" que o .NET tinha para ele |
 
 ### O jogo não recebe os segredos
@@ -158,6 +159,19 @@ Até a manhã de 2026-12-24 o que estava em jogo era ainda mais sério: as vari�
 
 Os números da tabela foram medidos no teste de 2026-12-24 ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)). A outra metade dessa proteção, a da Steam, está em [Imagem e scripts](08-imagem-e-scripts.md).
 
+### O tamanho da janela vem do site
+
+Desde 2026-12-24 o `Start` recebe um segundo parâmetro, o [`VideoFormat`](../../src/L4D2MatchStream/Capture/VideoFormat.cs): o vídeo da transmissão, com largura, altura, quadros por segundo e taxa de bits. O `video.Fill` troca os marcadores do vídeo em cada argumento. Na imagem, o jogo usa dois deles:
+
+| Nos argumentos | Com 1080p | Com 720p |
+|---|---|---|
+| `-w {width}` | `-w 1920` | `-w 1280` |
+| `-h {height}` | `-h 1080` | `-h 720` |
+
+O `GameClient` não escolhe nada: quem monta o `VideoFormat` é o diretor, uma vez por transmissão, a partir do plano ([Diretor da sessão](07-diretor-da-sessao.md#o-vídeo-da-transmissão)). O mesmo objeto vai depois para a captura. É isso que garante que a janela aberta aqui tem o tamanho do retângulo que o `ffmpeg` vai ler ([Captura](04-captura.md)).
+
+A linha de log passou a dizer o tamanho: `The game was started at 1920x1080 to join <endereço>.`
+
 ### O endereço chega aqui já conferido
 
 `Start` troca `{address}` pelo endereço sem conferir nada. Quem confere é o diretor, **antes** de chamar: ele só abre o jogo quando `live.Server.HasAddress()` é verdadeiro, e esse método exige o formato `host:porta` (`AppConsts.AddressPattern`). O motivo é o `RejoinAsync`, mais abaixo: o mesmo endereço é escrito numa **linha de console** (`connect <endereço>`), e num console um ponto e vírgula ou uma quebra de linha começa outro comando. A explicação completa está em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta).
@@ -167,17 +181,22 @@ Os números da tabela foram medidos no teste de 2026-12-24 ([Teste ponta a ponta
 Com o endereço fictício `203.0.113.10:27015` e a porta padrão, os argumentos de [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) viram:
 
 ```text
-stream-game -novid -console -netconport 27999 -windowed -noborder -w 1280 -h 720
+stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
+            +mat_grain_scale_override 0
             +connect 203.0.113.10:27015
 ```
+
+O exemplo usa 1080p, o padrão do site.
 
 | Argumento | Para quê |
 |---|---|
 | `-novid` | Pula o vídeo de abertura |
 | `-console` | Habilita o console do jogo |
 | `-netconport 27999` | Abre a **console de rede** nessa porta TCP. É por ela que o programa conversa com o jogo |
-| `-windowed -noborder -w 1280 -h 720` | Janela sem borda, do tamanho exato da tela virtual |
+| `-windowed -noborder -w 1920 -h 1080` | Janela sem borda, do tamanho escolhido no site (`{width}` e `{height}`) |
+| `-x 0 -y 0` | A janela no canto superior esquerdo da tela virtual, que tem sempre 1920x1080. É dali que a captura lê ([Tela virtual](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
+| `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo. É um comando de console, por isso cabe aqui; o antisserrilhado e o filtro anisotrópico não cabem, e vão pelo arquivo de vídeo do jogo ([Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
 | `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033` | Configurações de rede do cliente. Com as do padrão do jogo (lerp de 100 ms), o ZoneMod avisava que o cliente seria movido para espectador por lerp; estas resolveram |
 | `+connect 203.0.113.10:27015` | Entra no servidor assim que o jogo abre |
 
@@ -574,7 +593,7 @@ O resto:
 
 | Onde | O que exercita |
 |---|---|
-| [`Fakes/FakeGameClient.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameClient.cs) | Não testa o `GameClient`: **substitui** o `GameClient` nos testes do diretor. Guarda os endereços de `Start`, os comandos de `SendAsync` e quantas vezes fechou. `StateAsync` devolve `Offline` quando `IsRunning` ou `IsConnected` é falso; senão, `Loading` se `IsLoading` for verdadeiro e `Playing` se não |
+| [`Fakes/FakeGameClient.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameClient.cs) | Não testa o `GameClient`: **substitui** o `GameClient` nos testes do diretor. Guarda os endereços e os vídeos de `Start`, os comandos de `SendAsync` e quantas vezes fechou. `StateAsync` devolve `Offline` quando `IsRunning` ou `IsConnected` é falso; senão, `Loading` se `IsLoading` for verdadeiro e `Playing` se não |
 | Teste do contêiner ([`tests/container/`](../../tests/container/)) | O `GameClient` de verdade contra o dublê `stand-in-game.py`: `Start` com `{consolePort}`, `status` → `hostname:`, `getpos` → `setpos`, `quit`, procura por nome (`glxgears`). Rodado em 2026-12-23, antes da detecção de carregamento, e em 2026-12-24, com ela, até o começo da captura |
 | Desenvolvimento no Windows | "Game controlled through the console port: Tested on Windows" (README) |
 | Teste ponta a ponta na máquina real | O `GameClient` contra o jogo de verdade dentro do contêiner: abriu, entrou num servidor em ZoneMod, recebeu os `ConnectedCommands`, foi fechado no fim. Na segunda rodada (2026-12-24), o primeiro quadro capturado já era o jogo, sem tela de carregamento e sem console ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
@@ -597,8 +616,8 @@ São os testes de `StreamDirectorTests` com `Game` no nome (`AGameThatNeverJoins
    <details><summary>Resposta</summary>Três textos, em qualquer lugar da resposta: <code>hostname:</code> (sem ele, <code>Offline</code>), <code>setpos </code> (há uma posição) e <code>setpos 0.000000 0.000000 0.000000</code> (a posição é a origem). Com <code>hostname:</code> e uma posição diferente de zero, <code>Playing</code>; com <code>hostname:</code> e sem isso, <code>Loading</code>. Não interpreta mais nada.</details>
 4. Em que ordem o `StopAsync` age, e por que não mata o processo direto?
    <details><summary>Resposta</summary>Confere se há processo; envia <code>quit</code>; espera até 10 s olhando a cada 500 ms; mata o que sobrou (com os filhos). Pedir primeiro deixa o jogo sair do jeito normal; matar depois garante que nada fique aberto.</details>
-5. Os argumentos têm `{address}` e `{consolePort}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
-   <details><summary>Resposta</summary>Em <code>GameClient.Start</code>, argumento por argumento. Com <code>ArgumentList</code>, cada item é entregue ao processo como um argumento inteiro: não há regra de aspas ou espaços para errar.</details>
+5. Os argumentos têm `{address}`, `{consolePort}`, `{width}` e `{height}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
+   <details><summary>Resposta</summary>Em <code>GameClient.Start</code>, argumento por argumento (os dois do vídeo, por <code>VideoFormat.Fill</code>). Com <code>ArgumentList</code>, cada item é entregue ao processo como um argumento inteiro: não há regra de aspas ou espaços para errar.</details>
 6. Por que os `ConnectedCommands` são mandados de novo depois de uma reconexão?
    <details><summary>Resposta</summary>Porque ao entrar de novo no servidor o jogo mostra outra vez o painel de boas-vindas (e o que mais aparecer na entrada). Os comandos limpam a tela a cada entrada. Quem decide quando reenviar é o diretor: desde 2026-12-24, em toda verificação em que o jogo está em <code>Playing</code>, e não só quando ele chega a esse estado, porque o servidor pode abrir o painel depois da chegada.</details>
 7. Por cerca de 20 segundos o `status` já responde `hostname:` e o jogo ainda não está pronto. O que se vê na tela nesse intervalo, e o que acontecia quando o programa enviava `gameui_hide` ali?

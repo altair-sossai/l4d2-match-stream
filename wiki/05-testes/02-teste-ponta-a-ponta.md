@@ -21,7 +21,7 @@ Este é o teste em que quase tudo é de verdade: a imagem, a Steam, o jogo, a pl
 | O vídeo chega em H.264 1280x720 com o som do jogo em AAC 48 kHz | O site de verdade (o estado ao vivo foi um arquivo escrito à mão) |
 | O atraso de um minuto existe de fato | |
 | No fim da partida: a captura para, o jogo fecha, a fila esvazia | |
-| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; o workflow de deploy |
+| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; um deploy do workflow com uma transmissão no ar; o vídeo em 1080p (as rodadas foram em 1280x720) |
 
 ## A montagem
 
@@ -87,7 +87,9 @@ O site de mentira responde a duas perguntas do programa. A primeira é **como tr
 | `startAfterSeconds`, `stopAfterSeconds` | 30 e 300 | 5 e 20 | Para o teste não demorar |
 | `delayInSeconds` | 60 | 60 | Igual: é o que se quer medir |
 
-O programa só aceita o plano **com todos os campos**: faltando um, ele o trata como "sem plano" e nada começa.
+O programa só aceita o plano **com todos esses campos**: faltando um, ele o trata como "sem plano" e nada começa.
+
+> 📝 **E o vídeo?** Desde 2026-12-24 o plano do site de verdade traz mais quatro campos, opcionais para o programa: `videoWidth`, `videoHeight`, `framesPerSecond` e `videoBitrateInKbps`. O plano acima não os tem, e o programa usa a reserva: **1280x720, 60 quadros por segundo, 6000 kbit/s**, os números das rodadas desta página. A tela virtual da imagem agora tem 1920x1080; a janela do jogo fica no canto superior esquerdo, e é esse canto que os comandos com `-video_size 1280x720` leem. Para testar em 1080p, acrescente ao plano `"videoWidth": 1920, "videoHeight": 1080, "framesPerSecond": 60, "videoBitrateInKbps": 12000` e troque o tamanho nos comandos. Este roteiro **não foi rodado** com a tela nova nem com esses campos.
 
 A segunda pergunta é **quem está jogando**. Crie `playing.json`, no formato de [`tests/container/fixtures/playing.json`](../../tests/container/fixtures/playing.json). A única diferença que importa é o `address`, que aponta para o servidor de jogo de teste:
 
@@ -528,7 +530,7 @@ O destino era um servidor RTMP, e um servidor RTMP não tem título. Com `Kind=R
 
 ### O deploy (linha 17)
 
-O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e apareceu online. O script [`deploy/update.sh`](../../deploy/update.sh) foi rodado à mão: esperou **duas vezes** por uma transmissão (simulada) e, quando ela terminou, recriou o servidor com a imagem publicada. O workflow que chama o script **não rodou**: ele só passa a valer quando chega à `main`. Tudo em [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md).
+O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e apareceu online. O script [`deploy/update.sh`](../../deploy/update.sh) foi rodado à mão: esperou **duas vezes** por uma transmissão (simulada) e, quando ela terminou, recriou o servidor com a imagem publicada. Naquele momento o workflow que chama o script não tinha rodado: ele só passa a valer quando chega à `main`. No fim do mesmo dia chegou (pull request #1) e **rodou pela primeira vez, com sucesso**: a máquina baixou a imagem e recriou o contêiner sozinha. Tudo em [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md).
 
 ### O que continua sem teste
 
@@ -538,7 +540,8 @@ O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e aparec
 | Este roteiro com o plano de transmissão (passos 1 e 3 como estão hoje) | Os passos, como escritos, não foram rodados: as duas rodadas desta página usaram as configurações antigas. Uma terceira rodada, com o plano lido de um site substituto, está em [O que foi testado](01-o-que-foi-testado.md#a-rodada-de-contêiner-com-o-plano-2026-12-24) |
 | O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado. A leitura do plano foi vista com o programa no Windows contra um site local ([O que foi testado](01-o-que-foi-testado.md)) |
 | Duas transmissões ao mesmo tempo | Não testadas |
-| O workflow de deploy | Não rodou |
+| Um deploy do workflow com uma transmissão no ar | Não visto. O workflow rodou uma vez, no fim de 2026-12-24, sem transmissão no ar |
+| O vídeo em 1080p, de ponta a ponta | Não testado. As rodadas desta página foram em 1280x720; as medições de 1080p gravaram num arquivo local ([O que foi testado](01-o-que-foi-testado.md#a-qualidade-do-vídeo-2026-12-24)) |
 
 ## Os problemas que o teste revelou
 
@@ -649,7 +652,7 @@ Com o teste montado e a partida rodando:
    <details><summary>Resposta</summary>Fora de um modo de partida, o jogo expulsa todos com "All players idle" quando os únicos humanos são espectadores, e a conta de transmissão é sempre espectadora. No ZoneMod isso não acontece.</details>
 
 7. O que este teste deixou sem provar?
-   <details><summary>Resposta</summary>A API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, e o workflow de deploy.</details>
+   <details><summary>Resposta</summary>A API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, um deploy do workflow com uma transmissão no ar, e o vídeo em 1080p de ponta a ponta.</details>
 
 8. Na segunda rodada, o console respondeu `hostname:` aos 14 s e o programa só foi ao ar depois dos 33 s. O que ele esperava?
    <details><summary>Resposta</summary>O mapa terminar de carregar. Entre os 14 s e os 33 s o jogo já estava no servidor, mas o <code>getpos</code> dava posição zero e o cliente aparecia como <code>spawning</code>. Ir ao ar ali mostraria a tela de carregamento, e os comandos de conexão podiam deixar a imagem preta.</details>

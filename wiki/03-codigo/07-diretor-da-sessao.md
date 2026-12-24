@@ -76,6 +76,7 @@ private DateTimeOffset nextCheck;
 private DateTimeOffset nextJoin;
 private DateTimeOffset deadline;
 private string address = string.Empty;
+private VideoFormat video = captureSettings.Video;
 private TimeSpan delay;
 private GameState gameState;
 
@@ -88,6 +89,7 @@ public SessionState State { get; private set; }
 | `live` | A última resposta do site sobre o servidor (ou `null`) | `Idle`; `Live` (entregue ao diário, para o título seguir a campanha) |
 | `server`, `address` | O servidor da sessão atual, "fotografado" quando a partida foi detectada | O primeiro título; `RejoinAsync` |
 | `broadcast` | A transmissão criada (endereço, identificador e a hora marcada) | `GoLiveAsync`, `LiveAsync`, `DrainingAsync`, `EndBroadcastAsync` |
+| `video` | O vídeo **desta** transmissão (largura, altura, quadros por segundo, taxa de bits), decidido quando o jogo é aberto. Começa com o das configurações (`captureSettings.Video`) | `IdleAsync` (escolhe e abre o jogo), `GoLiveAsync` e `LiveAsync` (a captura), `RejoinAsync` (reabrir o jogo). Veja [O vídeo da transmissão](#o-vídeo-da-transmissão) |
 | `delay` | O atraso **desta** transmissão, decidido quando ela é criada | `GoLiveAsync` (publicador e diário), o prazo da drenagem |
 | `nextPlan` | Quando ler o plano de novo | `TickAsync` |
 | `nextPoll` | Quando consultar o estado ao vivo de novo | `TickAsync` |
@@ -147,7 +149,7 @@ public async Task TickAsync(CancellationToken cancellationToken)
 
 Quem chama `TickAsync` é o `StreamWorker`, com 1 s de pausa entre um passo e o seguinte ([página 01](01-inicializacao-e-configuracao.md)). A primeira leitura do plano e a primeira consulta acontecem no primeiro passo, nessa ordem: `nextPlan` e `nextPoll` começam no valor zero de `DateTimeOffset`, que é menor que qualquer "agora".
 
-O bloco (P) é a novidade de 2026-12-24. O que é o plano, o que cada campo dele controla e a tabela de "quando ele é lido" estão em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md). Está implementado no código de hoje, com testes unitários; ainda não foi publicado no site de produção nem ficou no contêiner da máquina. Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Aqui importam as consequências para a máquina de estados:
+O bloco (P) é a novidade de 2026-12-24. O que é o plano, o que cada campo dele controla e a tabela de "quando ele é lido" estão em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md). Tem testes unitários e foi publicado no fim de 2026-12-24: o site está em produção e o contêiner da máquina roda a imagem publicada, à espera da chave de transmissão. Antes disso, numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Aqui importam as consequências para a máquina de estados:
 
 | Situação | Efeito no diretor | Teste |
 |---|---|---|
@@ -161,15 +163,18 @@ O bloco (P) é a novidade de 2026-12-24. O que é o plano, o que cada campo dele
 ```csharp
 private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
 {
-    if (!detector.IsActive || live is null || !live.Server.HasAddress())   // (1)
+    if (!detector.IsActive || live is null || plan is null || !live.Server.HasAddress())   // (1)
         return;
 
     server = live.Server;                                        // (2)
     address = live.Server.Address;
 
+    // The picture is chosen once for the whole broadcast: the game and the capture have to agree on its size.
+    video = plan.VideoOr(captureSettings.Video);                 // (2b)
+
     await game.StopAsync(cancellationToken);                     // (3)
 
-    game.Start(address);                                         // (4)
+    game.Start(address, video);                                  // (4)
 
     deadline = now + gameSettings.StartTimeout;                  // (5)
     nextCheck = now + gameSettings.CheckInterval;
@@ -181,11 +186,48 @@ private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationT
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| 1 | Três condições para sair de `Idle` | O detector diz que há partida, a última consulta ao site deu certo **e** o endereço que veio é um `host:porta` | Se o detector está ativo mas a última consulta falhou (`live` é `null`), o diretor espera a próxima. Um endereço fora do formato (com `;`, espaço, quebra de linha, sem porta) é tratado como "sem endereço": o jogo **nunca** é aberto com ele ([página 02](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
+| 1 | Quatro condições para sair de `Idle` | O detector diz que há partida, a última consulta ao site deu certo, há um plano **e** o endereço que veio é um `host:porta` | Se o detector está ativo mas a última consulta falhou (`live` é `null`), o diretor espera a próxima. O `plan is null` é de 2026-12-24: na prática o detector nunca ativa sem plano, mas a linha (2b) usa o plano, e sem a conferência o compilador avisaria que ele pode ser nulo. Um endereço fora do formato (com `;`, espaço, quebra de linha, sem porta) é tratado como "sem endereço": o jogo **nunca** é aberto com ele ([página 02](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
 | 2 | Guarda `server` e `address` | A "foto" do servidor desta sessão | É dela que saem o nome e a campanha do **primeiro** título. O endereço é reutilizado nas reconexões, mesmo que o site fique fora do ar |
+| 2b | `video = plan.VideoOr(captureSettings.Video)` | Escolhe o vídeo desta transmissão: o do plano, completado pelo das configurações | **Uma vez**, aqui. O jogo e a captura têm de concordar no tamanho. Veja [O vídeo da transmissão](#o-vídeo-da-transmissão) |
 | 3 | `game.StopAsync` | Fecha qualquer jogo que tenha ficado aberto | Não custa nada se não houver ([página 03](03-cliente-do-jogo.md)). Garante que a sessão começa de um ponto conhecido |
-| 4 | `game.Start(address)` | Abre o jogo, já com `+connect` | Se lançar exceção, as linhas seguintes não rodam: o estado continua `Idle` e o próximo passo tenta de novo |
+| 4 | `game.Start(address, video)` | Abre o jogo, já com `+connect` e com a janela do tamanho do vídeo | Se lançar exceção, as linhas seguintes não rodam: o estado continua `Idle` e o próximo passo tenta de novo |
 | 5 | Arma os dois relógios e muda de estado | `deadline` = agora + 3 min; `nextCheck` = agora + 15 s | A primeira verificação só acontece 15 s depois: o jogo precisa de tempo para abrir |
+
+### O vídeo da transmissão
+
+Desde 2026-12-24 a qualidade do vídeo é escolhida no site: tamanho (720p ou 1080p), quadros por segundo (30 ou 60) e taxa de bits. Esses números chegam no plano, e é o diretor que os transforma no [`VideoFormat`](../../src/L4D2MatchStream/Capture/VideoFormat.cs) da transmissão.
+
+```csharp
+video = plan.VideoOr(captureSettings.Video);
+```
+
+| Passo | Regra |
+|---|---|
+| 1. De onde vêm os números | Dos campos `videoWidth`, `videoHeight`, `framesPerSecond` e `videoBitrateInKbps` do **plano de transmissão**. Com a taxa vazia no site, ele manda a automática (12000 kbit/s para 1080p a 60) |
+| 2. E se o plano não os trouxer | Um site mais antigo não os manda. Aí vale `Stream:Capture:Video`, das configurações do programa: 1280x720, 60 quadros por segundo, 6000 kbit/s. A troca é campo a campo (`VideoOr`, na [página 02](02-hub-e-deteccao-de-partida.md)) |
+| 3. Quando é decidido | Em `IdleAsync`, na hora de abrir o jogo para a partida. **Antes** do atraso, do título e da privacidade, que só são fixados em `GoLiveAsync` |
+| 4. Até quando vale | Até a sessão acabar. Cada uso depois disso lê o campo `video`, nunca o plano |
+
+O mesmo `video` aparece em quatro chamadas:
+
+| Chamada | Onde | Para quê |
+|---|---|---|
+| `game.Start(address, video)` | `IdleAsync` | Abrir o jogo com a janela desse tamanho |
+| `encoder.Start(video)` | `GoLiveAsync` | Iniciar a captura lendo esse retângulo, nesse ritmo e nessa taxa |
+| `encoder.Start(video)` | `LiveAsync` | Reiniciar uma captura que parou |
+| `game.Start(address, video)` | `RejoinAsync` | Reabrir um jogo que fechou no meio |
+
+**Por que uma vez só.** A janela do jogo e o retângulo que o `ffmpeg` lê precisam ter o mesmo tamanho. Se a captura lesse o plano de novo ao reiniciar, uma mudança no site no meio da partida poria um `ffmpeg` de 1080p lendo uma janela de 720p. Com o `video` guardado, isso não acontece: **uma mudança no site vale para a próxima transmissão, nunca para a que está no ar**.
+
+Três testes cobrem a regra:
+
+| Teste | O que prova |
+|---|---|
+| `TheGameAndTheCaptureUseThePictureOfThePlan` | Com um plano de 1920x1080, 30 quadros e 9000 kbit/s, o jogo e a captura recebem o **mesmo** objeto, com esses números |
+| `APlanWithNoPictureUsesTheOneOfTheSettings` | Com um plano sem vídeo, a captura recebe o das configurações |
+| `APictureChangedOnTheSiteWaitsForTheNextBroadcast` | No ar em 720p, o plano passa a dizer 1080p; a captura para e o jogo fecha; os dois são reiniciados **em 720p** |
+
+O que **não** foi testado: este caminho dentro do contêiner, com o jogo de verdade e uma partida real. As linhas de comando que ele produz foram rodadas à mão no contêiner de teste ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)).
 
 ## `Starting`: o jogo está entrando
 
@@ -291,7 +333,7 @@ private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, Dat
     await publisher.StopAsync(cancellationToken);                              // (6)
 
     publisher.Start(broadcast.IngestUrl, delay);                               // (7)
-    encoder.Start();                                                           // (8)
+    encoder.Start(video);                                                      // (8)
 
     gameState = GameState.Playing;                                             // (9)
     nextCheck = now;
@@ -310,7 +352,7 @@ private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, Dat
 | 5b | `catch { nextCheck = now + BroadcastRetryInterval; throw; }` | Se a criação falhar, marca a próxima tentativa para **1 minuto** depois e deixa o erro subir | Veja [Uma criação recusada espera um minuto](#uma-criação-recusada-espera-um-minuto) |
 | 6 | `publisher.StopAsync` | Para o publicador, se estiver ligado | Na primeira passada não faz nada. Numa segunda passada, impede que dois publicadores rodem ao mesmo tempo |
 | 7 | `publisher.Start(url, delay)` | Limpa a pasta de buffer e liga a tarefa de publicação, **com o atraso desta transmissão** | **Antes** da captura: a limpeza não pode apagar segmentos novos |
-| 8 | `encoder.Start` | Liga a captura | Por último. A partir daqui há vídeo sendo gravado |
+| 8 | `encoder.Start(video)` | Liga a captura, com o vídeo escolhido em `IdleAsync` | Por último. A partir daqui há vídeo sendo gravado |
 | 9 | `gameState = Playing`, `nextCheck = now`, `nextJoin = now` | Prepara a primeira verificação de `Live` | `gameState = Playing` diz "os comandos já foram enviados": a primeira verificação de `Live` **não** os repete. `nextCheck = now` faz essa verificação acontecer já no passo seguinte |
 
 A transmissão só é criada **depois** que o jogo está dentro do servidor e com o mapa carregado. É o teste `TheBroadcastWaitsForTheGameToJoinTheServer`: um minuto com partida e o jogo sem entrar, e nenhuma transmissão foi criada nem a captura ligada. O canal não recebe lives de jogos que não conseguiram conectar.
@@ -347,7 +389,7 @@ O limite dos dois lados tem um motivo cada:
 | Limite | Sem ele |
 |---|---|
 | Mínimo de 1 min | Um valor errado (ou `00:00:05` numa variável de ambiente) poria a partida no ar quase ao vivo. O requisito central do projeto, não servir de espião, cairia sem ninguém perceber |
-| Máximo de 15 min | Cada minuto de atraso são cerca de 46 MB de segmentos em disco. Um valor absurdo encheria o disco com vídeo esperando a vez |
+| Máximo de 15 min | Cada minuto de atraso são cerca de 46 MB de segmentos em disco a 6000 kbit/s, ou cerca de 91 MB a 12000. Um valor absurdo encheria o disco com vídeo esperando a vez |
 
 O teste `TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits` confere quatro casos: 60 s pedidos → 60 s; 300 s → 300 s; 5 s → 60 s; 100.000 s → 900 s.
 
@@ -445,7 +487,7 @@ private async Task LiveAsync(DateTimeOffset now, CancellationToken cancellationT
     {
         await encoder.StopAsync(cancellationToken);
 
-        encoder.Start();
+        encoder.Start(video);
     }
 
     var state = await game.StateAsync(cancellationToken);              // (4) estado do jogo
@@ -530,7 +572,7 @@ private async Task RejoinAsync(CancellationToken cancellationToken)
 
     if (!game.IsRunning)
     {
-        game.Start(address);
+        game.Start(address, video);
 
         return;
     }
@@ -539,7 +581,7 @@ private async Task RejoinAsync(CancellationToken cancellationToken)
 }
 ```
 
-`RejoinAsync` escolhe o remédio mais leve que funciona: se o jogo ainda está aberto, basta um comando de console; se fechou, abre de novo.
+`RejoinAsync` escolhe o remédio mais leve que funciona: se o jogo ainda está aberto, basta um comando de console; se fechou, abre de novo, com o mesmo `video` da abertura.
 
 ### Linha do tempo: o jogo sai do servidor e não volta
 
@@ -699,6 +741,7 @@ Repare no que **não existe**: nenhuma seta de `Live` para `Starting` e nenhuma 
 | `BroadcastRetryInterval` | 1 min | `AppConsts` | Depois de uma criação de transmissão recusada, quanto esperar antes da tentativa seguinte ([a pausa](#uma-criação-recusada-espera-um-minuto)) |
 | `JoinTimeout` | 90 s | `Stream:Game` | Em `Live`, o intervalo mínimo entre duas tentativas de reconexão |
 | `delayInSeconds` | 60 s (padrão do site) | O plano | O atraso da transmissão. Fixado na criação de cada transmissão; entra no prazo da drenagem |
+| `videoWidth`, `videoHeight`, `framesPerSecond`, `videoBitrateInKbps` | 1920, 1080, 60, 12000 (padrões do site) | O plano; a reserva é `Stream:Capture:Video` | O vídeo da transmissão. Não são tempos, mas seguem a mesma regra do atraso, um passo antes: fixados quando o jogo é aberto |
 | `MinimumDelaySeconds` / `MaximumDelaySeconds` | 60 / 900 | `AppConsts` | Os limites do atraso, diga o plano o que disser |
 | `DrainGrace` | 2 min | `AppConsts` | A folga, além do atraso, para a fila esvaziar |
 | `MatchesInterval` | 1 min | `Stream:Hub` | De quanto em quanto tempo o diário lê as partidas do servidor ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
@@ -738,10 +781,10 @@ Com o código de hoje, a captura só liga na primeira verificação em que o map
 As mensagens de uma sessão sem incidentes, na ordem em que o código as escreve (nome, endereço e título fictícios; formato simplificado, sem data, hora nem o nome completo de cada classe):
 
 ```text
-info: GameClient      The game was started to join 203.0.113.10:27015.
+info: GameClient      The game was started at 1920x1080 to join 203.0.113.10:27015.
 info: StreamDirector  A match started on Competitive 1. Joining 203.0.113.10:27015.
 info: StreamDirector  The broadcast "Dark Carnival | Competitive 1" started. It reaches the viewers 00:01:00 late.
-info: CaptureEncoder  The capture was started.
+info: CaptureEncoder  The capture was started at 1920x1080, 60 frames per second and 12000 kbps.
 info: DelayedPublisher The stream was opened.
         ... o primeiro mapa termina; um atraso depois ...
 info: BroadcastJournal The title of the broadcast became "Dark Carnival 812 x 640 | Competitive 1".
@@ -752,7 +795,7 @@ info: StreamDirector  The match ended. The broadcast goes on until what was capt
 info: StreamDirector  The broadcast ended.
 ```
 
-Duas diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... started` agora sai **antes** de `The capture was started` (ela é escrita logo que a transmissão é criada), e o título não tem mais a data. O `{Delay}` dessa linha é o atraso **desta** transmissão: com 90 s vindos do site, o log do teste disse `reaches the viewers 00:01:30 late`.
+Três diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... started` agora sai **antes** de `The capture was started` (ela é escrita logo que a transmissão é criada), o título não tem mais a data, e as linhas do jogo e da captura dizem o vídeo usado. O `{Delay}` dessa linha é o atraso **desta** transmissão: com 90 s vindos do site, o log do teste disse `reaches the viewers 00:01:30 late`.
 
 ## O que acontece em cada falha
 
@@ -793,11 +836,11 @@ A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 40 métodos de teste, que o executor conta como **49** casos (dois deles rodam com várias linhas de dados: um com 7, outro com 4). A contagem é do código-fonte de 2026-12-24. Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
+São 43 métodos de teste, que o executor conta como **52** casos (dois deles rodam com várias linhas de dados: um com 7, outro com 4). A contagem é do código-fonte de 2026-12-24. Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
 
 **2. Tire a folga e veja o teste que a protege.** Numa cópia local, apague o bloco (6) de `LiveAsync` (as duas linhas do `if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)`) e rode de novo. Deve falhar `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`: sem a folga, o `connect` é enviado já na primeira verificação. Desfaça a mudança.
 
-**3. Troque a ordem do `GoLiveAsync` no papel.** Sem mexer no código, responda: o que aconteceria se `encoder.Start()` viesse antes de `publisher.Start(...)`? (Dica: o que `publisher.Start` faz com a pasta de buffer?) A resposta está na autoavaliação.
+**3. Troque a ordem do `GoLiveAsync` no papel.** Sem mexer no código, responda: o que aconteceria se `encoder.Start(video)` viesse antes de `publisher.Start(...)`? (Dica: o que `publisher.Start` faz com a pasta de buffer?) A resposta está na autoavaliação.
 
 **4. Veja a máquina de estados de verdade.** O teste do contêiner percorre os quatro estados com um dublê no lugar do jogo: suba-o como no experimento 4 da [página 05](05-atraso-e-publicacao.md) e acompanhe as mensagens da seção [O que aparece no log](#o-que-aparece-no-log) com `docker compose logs -f stream`.
 
@@ -817,6 +860,8 @@ São 40 métodos de teste, que o executor conta como **49** casos (dois deles ro
 | O plano inteiro lido do site, e relido a cada minuto (2026-12-24) | Ligar ou desligar a transmissão de um servidor, mudar o mínimo de jogadores, o título, a privacidade ou o atraso é uma tela do site, sem `.env` nem reinício. É a preferência do dono do projeto: o que é configurável fica na interface do site e no banco, como o resto |
 | Um plano que falha não substitui o anterior | Uma queda do site não muda as regras no meio de uma live |
 | Título, privacidade e atraso fixados na criação | Uma transmissão no ar não muda de regra pela metade: o que o administrador muda no site vale para a próxima |
+| O vídeo escolhido uma vez, ao abrir o jogo, e o mesmo objeto para o jogo e para a captura (2026-12-24) | A janela e o retângulo capturado nunca se desencontram, nem num reinício no meio da partida |
+| Qualidade, quadros por segundo e taxa de bits no site; codificador, `preset`, tela e gráficos do jogo na imagem (2026-12-24) | O que é escolha de quem administra o servidor fica na tela do site. O que depende da placa de vídeo da máquina fica com a máquina |
 | Título e descrição numa classe à parte (`BroadcastJournal`) | O diretor só diz "abra", "acompanhe" e "feche"; as regras do texto e do atraso do texto não entram na máquina de estados |
 | O laço só deixa passar o cancelamento da própria parada | Um YouTube lento não derruba o programa |
 | Em `Live`, consertar em vez de recomeçar | Uma queda do jogo não parte a live em duas |
@@ -842,6 +887,8 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 | Uma partida nova começar durante a drenagem? | Espera a drenagem terminar (cerca de 1 min). Depois `Idle` → `Starting`. O começo dessa partida não é transmitido |
 | A campanha mudar durante a live? | O título **muda**: o diário recebe a resposta do site a cada verificação e reescreve o título com a campanha nova, com o atraso da transmissão ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | O administrador mudar o atraso no site durante a live? | Nada muda nesta live: o atraso foi decidido no `GoLiveAsync`. A próxima transmissão usa o valor novo |
+| O administrador mudar a qualidade do vídeo no site durante a live? | Nada muda nesta live, nem se a captura ou o jogo forem reiniciados: o vídeo foi decidido no `IdleAsync`. A próxima transmissão usa o valor novo (teste `APictureChangedOnTheSiteWaitsForTheNextBroadcast`) |
+| O site for anterior às configurações de vídeo? | O plano chega sem os quatro campos e o programa usa `Stream:Capture:Video`: 1280x720, 60 quadros por segundo, 6000 kbit/s |
 | O YouTube recusar a criação da transmissão a noite inteira? | Uma tentativa por minuto, enquanto a partida durar, com `The broadcast step failed and will be tried again.` no log a cada uma. O jogo fica no servidor, sem captura. Quando a recusa acabar, a tentativa seguinte entra no ar |
 | O plano trouxer um atraso de 5 s? | Vira 60 s. E um de 100.000 s vira 900 s. (O site só aceita de 60 a 900; a trava do programa é a segunda barreira) |
 | `ConnectedCommands` estiver vazio? | O `GoLiveAsync` envia uma linha em branco para o console. Sem efeito |
@@ -852,7 +899,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ## Testes do módulo
 
-Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (40 métodos, 49 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
+Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (43 métodos, 52 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
 
 ### A bancada: `DirectorScenario`
 
@@ -864,8 +911,9 @@ Cada teste cria um `DirectorScenario`, que monta um `StreamDirector` de verdade 
 | Site | `FakeHubClient` | `Plan`: o plano que o "site" entrega (ou `null`); `Live`: o que ele responde sobre o servidor; `Matches`: as partidas que ele lista; `IsOffline` (interruptor); `PlanReads`, `MatchReads` (contadores); `LiveAsked`, `MatchesAsked` (os identificadores pedidos) |
 | Plano | `Plans.Of(Plans.Title, BroadcastPrivacy.Public, 60)`: servidor `competitive-1`, ligado, 6 jogadores, esperas **zero**, atraso de 1 min | Cada teste pode trocar `Hub.Plan` por outro |
 | Detector | `MatchDetector` **de verdade**; as esperas zero vêm do plano | Reage na hora, para os testes não esperarem a histerese |
-| Jogo | `FakeGameClient` | `IsRunning`, `IsConnected`, `IsLoading` (interruptores); `Starts`, `Commands`, `Stops` (registros) |
-| Captura | `FakeCaptureEncoder` | `Capturing`, `FailsToStart` (interruptores); `Starts` (contador) |
+| Jogo | `FakeGameClient` | `IsRunning`, `IsConnected`, `IsLoading` (interruptores); `Starts`, `Videos`, `Commands`, `Stops` (registros) |
+| Captura | `FakeCaptureEncoder` | `Capturing`, `FailsToStart` (interruptores); `Starts` (contador); `Videos` (o vídeo de cada início) |
+| Vídeo das configurações | `DirectorScenario.Video`: 1280x720, 60, 6000 | É a reserva. `Plans.Of` não traz vídeo; `Plans.Filming(largura, altura, quadros, taxa)` traz |
 | Publicador | `FakeStreamPublisher` | `IsDrained` (interruptor); `IngestUrl`, `Delay`, `IsComplete`, `IsStopped` |
 | Transmissões | `FakeBroadcastService` | `FailsToStart`, `FailsToEnd`, `FailsToUpdate`, `TimesOut` (interruptores); `Started` (os planos recebidos), `Titles`, `Updates`, `Ended` |
 | Diário e redator | `BroadcastJournal` e `BroadcastWriter` **de verdade** | Recebem o site e o serviço de mentira; o que eles escrevem aparece em `Titles` e `Updates` |
@@ -913,6 +961,9 @@ Os tempos são os padrões de produção: atraso de 1 min (no plano), `SettingsI
 | `TheGameHasTimeToJoinBeforeAnotherTry` | `Live`; o jogo sai; 90 s; mais 30 s | Aos 90 s, 1 `connect`; 30 s depois, 2. O intervalo entre tentativas é o `JoinTimeout` |
 | `TheConnectedCommandsAreSentAgainAfterJoiningAgain` | `Live`; o jogo sai (16 s); volta (16 s) | Os `ConnectedCommands` são enviados de novo |
 | `AGameThatClosedIsStartedAgain` | `Live`; o processo some; 16 s | 2 aberturas no total; continua em `Live` |
+| `TheGameAndTheCaptureUseThePictureOfThePlan` | O plano traz 1920x1080, 30 quadros, 9000 kbit/s; `GoLiveAsync()` | O jogo e a captura receberam o **mesmo** `VideoFormat`, com esses números. Teste novo de 2026-12-24 |
+| `APlanWithNoPictureUsesTheOneOfTheSettings` | O plano não traz vídeo; `GoLiveAsync()` | A captura recebeu o vídeo das configurações (1280x720, 60, 6000). Teste novo de 2026-12-24 |
+| `APictureChangedOnTheSiteWaitsForTheNextBroadcast` | `Live` em 720p; o plano passa a dizer 1080p; `SettingsInterval`; a captura para e o jogo fecha; uma verificação | 2 inícios de captura e 2 aberturas do jogo, **todos em 720p**. Teste novo de 2026-12-24 |
 | `ACaptureThatStoppedIsStartedAgain` | `Live`; a captura para; 16 s | 2 inícios de captura |
 | `TheBroadcastGoesOnAfterTheMatchUntilEverythingCapturedWasSent` | `Live`; a partida acaba; 1 min; a fila esvazia; 1 passo | Durante o minuto: `Draining`, jogo fechado, captura parada, `Complete()` chamado, publicador **não** parado, transmissão **não** encerrada. Depois: `Idle`, publicador parado, 1 encerramento |
 | `ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace` | `Live`; a partida acaba; a fila nunca esvazia; `Delay + DrainGrace` + 2 s | `Idle`; o publicador foi parado assim mesmo |

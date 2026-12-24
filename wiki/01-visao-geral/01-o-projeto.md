@@ -120,7 +120,7 @@ Somando as decisões 1 e 2, cada servidor transmitido precisa de um "computador"
 
 | O que cada transmissão precisa | Como o contêiner entrega |
 |---|---|
-| Uma tela 1280x720 só dela | Um `Xvfb` (tela virtual) por contêiner |
+| Uma tela só dela (1920x1080) | Um `Xvfb` (tela virtual) por contêiner |
 | Um som só dela | Um PulseAudio com um dispositivo falso por contêiner |
 | Uma conta Steam e o jogo | Um **volume** por contêiner (`/home/stream`), onde ficam o login e o jogo |
 | Configuração própria | Um arquivo `.env` por contêiner, hoje com cinco linhas: o endereço do site e a chave de transmissão do servidor de jogo, mais o fuso, a senha da tela remota e o tipo de destino. O resto mora no site (decisão 9) |
@@ -147,7 +147,7 @@ O que essa forma entrega:
 | **Tolerante a queda do envio** | O arquivo só é apagado depois de escrito; se o envio cai, o mesmo segmento é tentado de novo |
 | **Fim limpo** | Quando a partida acaba, a captura para, mas a live continua até o último segmento sair |
 
-Quanto disco isso ocupa? Com os valores padrão (vídeo a 6000 kbit/s e áudio a 160 kbit/s), um minuto de fila são cerca de 60 × 6160 kbit ≈ **46 MB**.
+Quanto disco isso ocupa? Depende da taxa de bits do vídeo, que desde 2026-12-24 se escolhe no site. Com vídeo a 6000 kbit/s e áudio a 160 kbit/s (720p a 60), um minuto de fila são cerca de 60 × 6160 kbit ≈ **46 MB**. Com o padrão do site (1080p a 60, 12000 kbit/s), cerca de **91 MB**.
 
 A explicação completa, linha a linha, está em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 
@@ -202,6 +202,8 @@ Nessa data a decisão foi invertida: **o site é o dono dessas configurações**
 | O quê | Onde fica agora | Quem mexe |
 |---|---|---|
 | Ligar e desligar a transmissão, título, quem pode assistir, jogadores, segundos para começar e para terminar, atraso, conta de transmissão | Aba **Transmissão** do servidor de jogo, na administração do site | Um administrador, pelo navegador |
+| A **qualidade do vídeo**: 720p ou 1080p, 30 ou 60 quadros por segundo, e a taxa de bits (ou automática) | A mesma aba, salvos pelo mesmo botão. Os padrões são 1080p, 60 e taxa automática (12000 kbit/s) | Um administrador, pelo navegador |
+| O que depende da máquina: os argumentos do codificador, o tamanho da tela virtual e os gráficos do jogo | Na imagem (`appsettings.json` e variáveis do `Dockerfile`) | Quem mantém o projeto |
 | *Client ID*, *client secret* e *refresh token* do canal | **Administração > Configurações > Transmissões**, no site. O *client secret* e o *refresh token* são salvos criptografados | Um administrador, uma vez |
 | A **chave de transmissão** do servidor de jogo | Gerada na aba **Chave de transmissão** do servidor, mostrada uma única vez. Vai no `.env`, em `Stream__Hub__Key` | Um administrador gera; quem cuida da máquina cola |
 | O que sobrou no `.env` | `TZ`, `VNC_PASSWORD`, `Stream__Hub__Url`, `Stream__Hub__Key`, `Stream__Broadcast__Kind` | Quem cuida da máquina |
@@ -237,9 +239,9 @@ sequenceDiagram
 |---|---|
 | A chave de transmissão virou o segredo da máquina | Quem a tiver pode pedir ao site um token de acesso ao canal. Ela vale menos que o *refresh token* (não serve fora do site, e se troca num clique na aba **Chave de transmissão**), mas não é inofensiva |
 | O site passou a ser necessário também para o YouTube | Antes, com o site fora do ar, o programa ainda conseguia falar com o YouTube. Agora, sem o site, não há token: não dá para criar, renomear nem encerrar uma transmissão |
-| Uma transmissão no ar não muda de atraso, de título-molde nem de privacidade | Ela fica com o que valia quando começou. A mudança vale para a próxima |
+| Uma transmissão no ar não muda de atraso, de título-molde, de privacidade nem de vídeo | Ela fica com o que valia quando começou. A mudança vale para a próxima |
 
-> ⚠️ **Estado em 2026-12-24.** A mudança está implementada nos dois repositórios, mas **ainda não foi publicada no site de produção nem chegou ao contêiner da máquina**. Foi testada com testes unitários dos dois lados, com as três telas conferidas no navegador num site local, com o programa de verdade, no Windows, lendo o plano de um site local com uma chave gerada, e com uma rodada no contêiner da máquina (imagem construída do código de trabalho, jogo de verdade, um site substituto e RTMP local), em que desligar a transmissão no plano a encerrou e ligar começou outra. Depois dessa rodada a máquina voltou à imagem de antes. O pedido do token contra o Google de verdade **não foi testado**. Os três valores do YouTube, que em 2026-12-24 tinham sido gravados no `.env` da máquina, ainda precisam ser levados para o site. A lista do que falta, em ordem e com quem faz cada passo, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+> ⚠️ **Estado em 2026-12-24.** No fim do dia a mudança foi **publicada**: o site está em produção (versão v0.10.92) e este repositório chegou à `main`, com a imagem levada à máquina pelo pipeline. O contêiner roda a imagem publicada e espera a chave de transmissão. Antes de publicar, foi testada com testes unitários dos dois lados, com as três telas conferidas no navegador num site local, com o programa de verdade, no Windows, lendo o plano de um site local com uma chave gerada, e com uma rodada no contêiner da máquina (imagem construída do código de trabalho, jogo de verdade, um site substituto e RTMP local), em que desligar a transmissão no plano a encerrou e ligar começou outra. O pedido do token contra o Google de verdade **não foi testado**, e o plano ainda não foi lido do site de produção. Os três valores do YouTube, que em 2026-12-24 tinham sido gravados no `.env` da máquina, ainda precisam ser levados para o site. A qualidade do vídeo no site veio depois, no mesmo dia: estava escrita e testada, pronta para publicar, ainda não mesclada ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)). A lista do que falta, em ordem e com quem faz cada passo, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md); o passo a passo nas telas, em [Primeira configuração](../04-operacao/02-primeira-configuracao.md) e [Canal do YouTube](../04-operacao/03-canal-do-youtube.md).
 
@@ -249,7 +251,7 @@ O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-
 - Abre o jogo com a conta de transmissão, entra no servidor e confere que entrou **e que o mapa já carregou**, para a live nunca começar numa tela de carregamento.
 - Mantém a conta nos espectadores e **escolhe o jogador mostrado**: troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado (fase 1, câmera automática).
 - Aceita **pedidos dos jogadores** pelo chat: `!cam <jogador>` e `!cam auto` (fase 2, já no plugin).
-- Captura tela e som, codifica na placa de vídeo e corta em segmentos.
+- Captura tela e som, codifica na placa de vídeo e corta em segmentos, com o tamanho, os quadros por segundo e a taxa de bits escolhidos no site (1080p a 60 no padrão).
 - Segura cada segmento pelo atraso e o envia por RTMP (*Real-Time Messaging Protocol*, o protocolo de envio de vídeo ao vivo).
 - Cria a live no YouTube quando a partida começa e a encerra quando o último segmento sai.
 - Mantém o **título** e a **descrição** da live em dia com o jogo: o título mostra a campanha, o placar e o servidor (`Dark Carnival 812 x 640 | Competitive 1`), e a descrição lista cada jogo da transmissão com o placar, quem jogou em cada time, o MVP e o endereço das estatísticas no site. O placar muda quando um mapa termina e chega ao título tão atrasado quanto o vídeo. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
@@ -277,7 +279,7 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 
 | Parte | Situação |
 |---|---|
-| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição | **115 testes unitários** (eram 42 em 2026-12-23 e 90 antes de as configurações irem para o site) |
+| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição, vídeo do plano | **125 testes unitários** (eram 42 em 2026-12-23, 90 antes de as configurações irem para o site e 115 antes de a qualidade do vídeo ir para o site) |
 | Configurações da transmissão lidas do site com a chave de transmissão | Testado em 2026-12-24 no Windows, com o programa de verdade e um site local: o plano foi lido com uma chave gerada e relido a cada intervalo, e o estado ao vivo foi pedido com o identificador que veio no plano. No mesmo dia, no contêiner da máquina, o plano foi lido de um site substituto: a partida virou transmissão (RTMP local), e desligar a transmissão no plano a encerrou. **Não testado** contra o site de produção |
 | Acesso ao YouTube pedido ao site (`POST api/broadcast/youtube-token`) | Testes unitários dos dois lados. Contra o Google de verdade: **não testado** |
 | Imagem do contêiner: tela, som, captura, atraso | Testada com um substituto no lugar do jogo ([`tests/container`](../../tests/container)) |
@@ -291,7 +293,8 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 | Plugin da câmera: espectador, troca de câmera, `!cam` | Testado em servidor local (a versão 1.1.0, em 2026-12-24) |
 | Imunidade da conta contra `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` e `sm_kickspecs` | Testada em servidor local com a conta real |
 | Votação de kick do jogo (`callvote Kick`) contra a conta | Em 2026-12-24 a votação **não começou** |
-| Atualização da máquina por pipeline | O runner está registrado e o script de atualização foi rodado à mão. O **workflow em si ainda não rodou** |
+| Qualidade do vídeo escolhida no site (720p ou 1080p, 30 ou 60, taxa de bits) | Medida em 2026-12-24 na máquina, com o jogo de verdade num contêiner de teste: 1080p a 60 e 12000 kbit/s sem quadros perdidos, com a placa em cerca de 25%. Testes unitários do plano e dos marcadores. **Não testado**: o caminho novo do programa numa partida real, 1080p no YouTube e dois jogos em 1080p na mesma placa ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)) |
+| Atualização da máquina por pipeline | O workflow rodou pela primeira vez em 2026-12-24, depois do merge na `main`, e funcionou: a máquina baixou a imagem e recriou o contêiner sozinha. Um deploy que espera uma transmissão no ar terminar foi visto só no script rodado à mão, com uma transmissão simulada |
 | **API do YouTube contra o serviço real** (criar, mudar título e descrição, encerrar) | **Não testado** |
 | **Duas lives ao mesmo tempo** no mesmo canal | **Não testado** |
 | **Wake on LAN** | **Não testado** |
@@ -306,7 +309,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 > dotnet test
 > ```
 >
-> São 115 testes, contados no código (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
+> São 125 testes: a saída de 2026-12-24 foi `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125` (em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
 
 ## Confusões comuns
 
@@ -333,7 +336,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
    <details><summary>Resposta</summary>Não. Para a partida "acabar" é preciso ficar abaixo do mínimo pelos "Segundos antes de a transmissão terminar" do site (<code>StopAfterSeconds</code> no plano; 300 por padrão, 5 minutos). É a histerese: ligar exige 30 s, desligar exige 5 min.</details>
 
 5. O que o atraso custa em processamento? E em disco?
-   <details><summary>Resposta</summary>Em processamento, quase nada: o envio usa <code>-c copy</code>, sem recodificar. Em disco, cerca de 46 MB por minuto de fila com os valores padrão (6000 + 160 kbit/s).</details>
+   <details><summary>Resposta</summary>Em processamento, quase nada: o envio usa <code>-c copy</code>, sem recodificar. Em disco, cerca de 46 MB por minuto de fila a 6000 + 160 kbit/s, ou cerca de 91 MB com o padrão do site (12000 + 160 kbit/s).</details>
 6. Cite três coisas que o projeto <b>não</b> faz.
    <details><summary>Resposta</summary>Exemplos: não usa SourceTV; não distingue uma partida competitiva de seis pessoas brincando; não guarda a gravação; não faz o login na Steam sozinho; não torna a conta imune a root e ao console; não avisa quando falha.</details>
 7. Onde fica o <em>refresh token</em> do canal desde 2026-12-24, e o que chega à máquina que transmite?

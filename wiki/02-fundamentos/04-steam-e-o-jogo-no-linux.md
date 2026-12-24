@@ -237,6 +237,22 @@ cd "$game"
 O arquivo de log fica na pasta de execução (`/tmp/runtime-stream/game.log`). As duas variáveis dizem ao jogo qual aplicativo ele é. O `cd` entra na pasta do jogo, e é dali que o script do jogo é chamado (`./hl2.sh`).
 
 ```sh
+# The game only reads these from its video file, never from the command line.
+video="$game/left4dead2/cfg/video.txt"
+
+if [ -f "$video" ]; then
+    for setting in ${GAME_VIDEO_SETTINGS:-}; do
+        name="${setting%%=*}"
+        value="${setting#*=}"
+
+        sed --in-place --regexp-extended "s/^([[:space:]]*\"setting\.$name\"[[:space:]]+)\"[^\"]*\"/\\1\"$value\"/" "$video"
+    done
+fi
+```
+
+Este bloco é de 2026-12-24. Antes de abrir o jogo, ele escreve os gráficos da imagem no arquivo de vídeo do jogo. A explicação está em [Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings), mais abaixo.
+
+```sh
 if [ "$STREAM_GPU" = "1" ]; then
     exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
 fi
@@ -269,7 +285,7 @@ O Left 4 Dead 2 roda no motor **Source**, da Valve. A linha de comando dele tem 
 Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json):
 
 ```json
-"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "1280", "-h", "720", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+connect", "{address}" ],
+"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+connect", "{address}" ],
 ```
 
 | Argumento | O que faz | Por que está aqui |
@@ -278,11 +294,49 @@ Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deplo
 | `-console` | Habilita o console do jogo | Os comandos que o programa manda dependem dele |
 | `-netconport {consolePort}` | Abre uma **porta TCP** que aceita comandos de console em texto puro e devolve a saída. O programa troca `{consolePort}` por `27999` | É o controle remoto do jogo: perguntar se conectou, mandar comandos, mandar sair |
 | `-windowed -noborder` | Janela, sem borda | Não há gerenciador de janelas na tela virtual |
-| `-w 1280 -h 720` | Tamanho da janela | Igual ao da tela virtual e ao da captura |
+| `-w {width} -h {height}` | Tamanho da janela. O programa troca os dois marcadores pelo tamanho escolhido no site (1920 e 1080 no padrão) | O mesmo tamanho vai para a captura: os dois precisam concordar |
+| `-x 0 -y 0` | Posição da janela: o canto superior esquerdo da tela | A tela tem sempre 1920x1080, e a captura lê um retângulo a partir do canto ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede | A seção seguinte |
+| `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | O granulado mais que dobra a taxa de bits que a imagem pede ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)) |
 | `+connect {address}` | Conecta ao servidor. O programa troca `{address}` pelo endereço que o site informou | É o objetivo de abrir o jogo |
 
 A porta de console merece atenção. Ela não tem senha. O que a protege é o lugar: ela existe só dentro do contêiner, e o Compose **não a publica**. O programa fala com ela por `127.0.0.1`.
+
+### Os gráficos do jogo: `GAME_VIDEO_SETTINGS`
+
+O jogo guarda as opções de vídeo num arquivo, `left4dead2/cfg/video.txt`, dentro da pasta dele no volume. Cada opção é uma linha `"setting.<nome>" "<valor>"`. Duas delas interessam à transmissão, e têm uma pegadinha: o jogo **não as aceita** pela linha de comando nem pelo console. Digitadas ali, a resposta é `Unknown command`. Só valem se estiverem no arquivo quando o jogo abre.
+
+Por isso o `game.sh` edita o arquivo antes de abrir o jogo. A variável de ambiente `GAME_VIDEO_SETTINGS` traz pares `nome=valor` separados por espaços. O padrão da imagem:
+
+```
+GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16"
+```
+
+| Par | O que é | Valor |
+|---|---|---|
+| `mat_antialias=4` | Antisserrilhado: suaviza as bordas em escada dos objetos | 4x |
+| `mat_forceaniso=16` | Filtro anisotrópico: deixa nítidas as texturas vistas de lado, como o chão ao longe | 16x |
+
+O bloco do script, pedaço a pedaço:
+
+| Pedaço | O que faz |
+|---|---|
+| `[ -f "$video" ]` | Só mexe se o arquivo existir. Num volume novo, com o jogo nunca aberto, ele ainda não existe: nada é escrito daquela vez |
+| `for setting in ${GAME_VIDEO_SETTINGS:-}` | Um giro por par. Sem aspas de propósito: o shell separa os pares nos espaços. O `:-` evita o erro do `set -u` se a variável não existir |
+| `${setting%%=*}` | O que vem **antes** do primeiro `=`: o nome |
+| `${setting#*=}` | O que vem **depois** do primeiro `=`: o valor |
+| `sed --in-place ...` | Na linha `"setting.<nome>"` do arquivo, troca o valor entre aspas pelo novo. Uma linha que não existe no arquivo não é criada |
+
+**E o granulado de filme?** Ele é diferente. O jogo aceita `mat_grain_scale_override` como comando, então ele vai na linha de comando: `+mat_grain_scale_override 0`, em `Stream:Game:Arguments`. Escrito no `video.txt`, ele **não** foi obedecido: a variável continuou em 1.
+
+| Opção | Onde é definida | Por quê |
+|---|---|---|
+| Antisserrilhado, filtro anisotrópico | `GAME_VIDEO_SETTINGS` → `video.txt` | O jogo só lê do arquivo |
+| Granulado de filme | `+mat_grain_scale_override 0` nos argumentos | O jogo aceita como comando; no arquivo não valeu |
+
+Por que estes valores, e por que o granulado saiu, está em [Como a qualidade foi escolhida](05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24). Em resumo: com granulado, a mesma imagem parada pediu 2,4 vezes mais bits; e o antisserrilhado ficou em 4x, e não em 8x, para sobrar placa para um segundo jogo.
+
+Estas opções ficam na imagem, e não no site, porque dependem da placa de vídeo da máquina. O que fica no site é a qualidade do **vídeo**: tamanho, quadros por segundo e taxa de bits.
 
 ### As configurações de rede e o lerp
 
@@ -340,10 +394,11 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 
 | Passo | Comando |
 |---|---|
-| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1280 -h 720 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +connect 203.0.113.10:27015` |
+| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +connect 203.0.113.10:27015` |
+| 1b. O `stream-game`, antes de abrir o jogo | Escreve `mat_antialias` 4 e `mat_forceaniso` 16 no `video.txt` do jogo |
 | 2. O `stream-game` vira | `vglrun <steam>/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh ./hl2.sh -game left4dead2 -steam -novid -console ... +connect 203.0.113.10:27015` |
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
-| 4. O jogo | Pergunta a conta à Steam, abre a janela de 1280x720 na tela `:0`, abre a porta `27999` e conecta ao servidor |
+| 4. O jogo | Pergunta a conta à Steam, abre a janela de 1920x1080 no canto da tela `:0`, abre a porta `27999` e conecta ao servidor |
 | 5. O programa, a cada 15 s | Manda `status` e `getpos` para `127.0.0.1:27999` e procura `hostname:` e um `setpos` diferente de zero |
 | 6. Ao encontrar os dois | Manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, cria a transmissão e inicia a captura |
 
@@ -392,6 +447,9 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 | **O servidor não está num modo de partida** (**caso 9**) | Fora do modo de partida, o jogo expulsa com "All players idle" quando só há espectadores humanos. No ZoneMod isso não acontece |
 | **Tirar os argumentos `+cl_interp...`** | O **caso 10** volta: lerp de 100 ms e o aviso do ZoneMod |
 | **Tirar `hidepanel info` dos `ConnectedCommands`** | O **caso 8** volta: o painel de boas-vindas fica na frente da imagem |
+| **O `video.txt` ainda não existe** (volume novo, jogo nunca aberto) | O `stream-game` não escreve nada daquela vez: o jogo abre com os gráficos que ele mesmo escolher. Os valores entram numa abertura em que o arquivo já exista |
+| **Pôr `mat_grain_scale_override=0` em `GAME_VIDEO_SETTINGS`** | Não funciona: escrito no `video.txt`, o valor não foi obedecido (a variável ficou em 1). O granulado se desliga pelo argumento `+mat_grain_scale_override 0` |
+| **Tentar `+mat_antialias 4` na linha de comando** | O jogo responde `Unknown command`. Só vale pelo arquivo de vídeo |
 | **`STREAM_STEAM=0`** | O script de entrada não inicia a Steam. Serve para o teste do contêiner, que usa uma janela substituta no lugar do jogo |
 | **O jogo trava ou fecha no meio da partida** | O programa percebe pelo `status` sem resposta e pelo processo que sumiu, e abre o jogo de novo ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
 | **O servidor troca de mapa no meio da partida** | A resposta passa a ter `hostname:` sem posição: é `Loading`, não queda. O programa espera e, quando o mapa carrega, manda os `ConnectedCommands` de novo. Não manda `connect` (testado em 2026-12-24 com `changelevel`: a conta continuou conectada, sem reconectar) |
@@ -400,9 +458,9 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 
 | Onde | O que faz | Link |
 |---|---|---|
-| `Dockerfile` | `steam-installer`, a resposta à licença, `PATH=/usr/games`, `STREAM_STEAM=1` | [`Dockerfile`](../../Dockerfile) |
+| `Dockerfile` | `steam-installer`, a resposta à licença, `PATH=/usr/games`, `STREAM_STEAM=1`, `GAME_VIDEO_SETTINGS` | [`Dockerfile`](../../Dockerfile) |
 | `entrypoint.sh` | `steam -silent`, sem VirtualGL e sem as variáveis `Stream__*` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
-| `game.sh` (`stream-game`) | Abre o jogo direto, com o runtime 1.0 e o `vglrun` | [`game.sh`](../../deploy/docker/game.sh) · [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
+| `game.sh` (`stream-game`) | Escreve os gráficos no `video.txt` e abre o jogo direto, com o runtime 1.0 e o `vglrun` | [`game.sh`](../../deploy/docker/game.sh) · [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | `deploy/docker/appsettings.json` | `Executable`, `Arguments`, `ProcessName`, `ConnectedCommands` | [`appsettings.json`](../../deploy/docker/appsettings.json) |
 | `GameClient` | Inicia o `stream-game`, fala com a porta de console, fecha o jogo | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `AppConsts.Game.cs` | `status`, `getpos`, `quit`, `connect `, os marcadores `hostname:` e `setpos ` | [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) |
@@ -420,6 +478,7 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 | **`hl2.sh` × `hl2_linux` × `stream-game`** | `hl2_linux` é o executável do jogo. `hl2.sh` é o script do jogo que o inicia. `stream-game` é o script **do projeto**, que chama o `hl2.sh` com o ambiente certo |
 | **`steam -applaunch 550` × `SteamAppId=550`** | O primeiro pede à Steam para abrir o jogo. O segundo só diz ao jogo, aberto por fora, qual aplicativo ele é |
 | **`-opção` × `+comando`** | `-` configura o motor na partida. `+` é um comando de console executado depois |
+| **`+comando` × `video.txt`** | Nem tudo é comando. O antisserrilhado e o filtro anisotrópico só são lidos do arquivo de vídeo; o granulado só valeu como comando |
 | **`-console` × `-netconport`** | O primeiro habilita o console na tela. O segundo abre uma porta TCP para o mesmo console |
 | **Lerp × ping** | O ping é o tempo de ida e volta até o servidor, coisa da rede. O lerp é um recuo escolhido pelo cliente para suavizar o movimento |
 | **Porta do servidor de jogo × porta de console** | `27015` (ou outra) é onde o **servidor** atende, do outro lado. `27999` é local, do **cliente**, para receber comandos |

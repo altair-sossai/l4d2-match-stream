@@ -86,6 +86,21 @@ public class BroadcastPlan                    // Hub/Models/BroadcastPlan.cs
     public required int StartAfterSeconds { get; init; }
     public required int StopAfterSeconds { get; init; }
     public required int DelayInSeconds { get; init; }
+    public int? VideoWidth { get; init; }
+    public int? VideoHeight { get; init; }
+    public int? FramesPerSecond { get; init; }
+    public int? VideoBitrateInKbps { get; init; }
+
+    public VideoFormat VideoOr(VideoFormat fallback)
+    {
+        return new VideoFormat
+        {
+            Width = VideoWidth ?? fallback.Width,
+            Height = VideoHeight ?? fallback.Height,
+            FramesPerSecond = FramesPerSecond ?? fallback.FramesPerSecond,
+            BitrateInKbps = VideoBitrateInKbps ?? fallback.BitrateInKbps
+        };
+    }
 }
 
 public class LivePlayer                       // Hub/Models/LivePlayer.cs
@@ -108,7 +123,7 @@ O programa modela **só o que usa**. A resposta ao vivo do site tem muito mais (
 
 Repare no que **não** está modelado: os **espectadores**. A conta de transmissão entra no servidor como espectadora, então ela nunca conta como jogador. Se contasse, a própria transmissão poderia manter "viva" uma partida que já esvaziou.
 
-A palavra `required` tem efeito na leitura do JSON: se a resposta não trouxer `server`, `server.name`, `server.state` ou o `isBot` de algum jogador, a leitura falha (e, como você verá, vira `null`). No `BroadcastPlan`, **os oito** campos são `required`: um plano pela metade não é um plano (teste `APlanWithoutAllItsFieldsIsNoPlan`).
+A palavra `required` tem efeito na leitura do JSON: se a resposta não trouxer `server`, `server.name`, `server.state` ou o `isBot` de algum jogador, a leitura falha (e, como você verá, vira `null`). No `BroadcastPlan`, **os oito** primeiros campos são `required`: um plano pela metade não é um plano (teste `APlanWithoutAllItsFieldsIsNoPlan`). Os quatro do vídeo, de 2026-12-24, são o contrário: `int?`, sem `required`. Um site mais antigo, que não os manda, continua dando um plano válido (teste `APlanOfASiteThatDoesNotChooseThePictureHasNone`).
 
 ### O endereço só vale se for `host:porta`
 
@@ -167,7 +182,7 @@ Por que no site, e não numa variável de ambiente? Porque o atraso era uma conf
 
 ## O plano de transmissão: o que o site manda fazer
 
-O **plano de transmissão** é a resposta do site à pergunta "como este servidor de jogo é transmitido?". É um objeto pequeno, com oito campos, que o programa guarda e consulta o tempo todo.
+O **plano de transmissão** é a resposta do site à pergunta "como este servidor de jogo é transmitido?". É um objeto pequeno, com oito campos obrigatórios e, desde 2026-12-24, quatro opcionais com o vídeo, que o programa guarda e consulta o tempo todo.
 
 ```http
 GET /api/broadcast/settings HTTP/1.1
@@ -188,7 +203,16 @@ Authorization: <id público do servidor>:<segredo>
 }
 ```
 
-O exemplo é o do teste `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`. Cada campo, de onde vem no site e quem o usa no programa:
+O exemplo é o do teste `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`. Um site com as configurações de vídeo manda mais quatro campos, sempre preenchidos (teste `ThePictureOfThePlanIsRead`):
+
+```json
+  "videoWidth": 1920,
+  "videoHeight": 1080,
+  "framesPerSecond": 60,
+  "videoBitrateInKbps": 12000
+```
+
+Cada campo, de onde vem no site e quem o usa no programa:
 
 | Campo | No site, aba **Transmissão** do servidor de jogo | Vazio no site vira | Quem usa |
 |---|---|---|---|
@@ -200,8 +224,20 @@ O exemplo é o do teste `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`. Ca
 | `startAfterSeconds` | Segundos antes de a transmissão começar (0 a 600) | `30` | `MatchDetector` |
 | `stopAfterSeconds` | Segundos antes de a transmissão terminar (30 a 3600) | `300` | `MatchDetector` |
 | `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync` ([página 07](07-diretor-da-sessao.md)) |
+| `videoWidth`, `videoHeight` | Qualidade do vídeo: 720p (1280x720) ou 1080p (1920x1080) | 1080p: `1920` e `1080` | `StreamDirector.IdleAsync`, por `VideoOr`; daí para o jogo e para a captura ([página 07](07-diretor-da-sessao.md#o-vídeo-da-transmissão)) |
+| `framesPerSecond` | Quadros por segundo: 30 ou 60 | `60` | O mesmo caminho; só a captura o usa |
+| `videoBitrateInKbps` | Taxa de bits do vídeo, em kbps (2000 a 20000) | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | O mesmo caminho; só a captura a usa |
 
-Os padrões e as faixas são do **site** (estão no código dele e no manual de administração). Por que cada padrão tem o valor que tem está em [Revisão dos parâmetros](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24). O programa não tem padrão nenhum para esses valores: sem plano, ele não transmite.
+Os padrões e as faixas são do **site** (estão no código dele e no manual de administração). Por que cada padrão tem o valor que tem está em [Revisão dos parâmetros](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24). O programa não tem padrão nenhum para os oito primeiros: sem plano, ele não transmite.
+
+**O vídeo é a exceção.** Os quatro campos do vídeo são opcionais no programa, e ele tem uma reserva: `Stream:Capture:Video`, nas próprias configurações (1280x720, 60 quadros por segundo, 6000 kbit/s). `BroadcastPlan.VideoOr(fallback)` monta um [`VideoFormat`](../../src/L4D2MatchStream/Capture/VideoFormat.cs) campo a campo: o que veio no plano vale; o que não veio sai da reserva.
+
+| O plano traz | `VideoOr` devolve | Teste |
+|---|---|---|
+| Os quatro campos (1920, 1080, 30, 9000) | 1920x1080, 30, 9000 | `ThePictureOfThePlanComesBeforeTheOneOfTheSettings` |
+| Nenhum (site anterior a estas configurações) | A reserva inteira: 1280x720, 60, 6000 | `APlanWithNoPictureUsesTheOneOfTheSettings` |
+
+Por que a reserva existe: para o programa novo continuar funcionando com um site que ainda não tem os campos. Por que os padrões do site (1080p, 60, 12000) são diferentes dos da reserva (720p, 60, 6000): a reserva repete o que a imagem fazia antes; os do site saíram das medições de 2026-12-24 ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)).
 
 **A chave de transmissão.** A requisição leva o cabeçalho `Authorization` com o valor de `Stream:Hub:Key`, sem prefixo (`Bearer` ou outro): é o texto `<id público do servidor>:<segredo>` inteiro. A chave é gerada na aba **Chave de transmissão** do servidor de jogo, na administração do site, e mostrada uma única vez; o site guarda só o *hash* dela. É ela que diz ao site **qual** servidor este contêiner transmite. Por isso o programa não tem mais uma configuração com o identificador do servidor: ele usa o `server` que volta no plano.
 
@@ -246,12 +282,13 @@ sequenceDiagram
 |---|---|
 | `enabled`, `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` | Na leitura seguinte do plano (até 1 min). O detector recebe o plano **atual** a cada observação |
 | `title`, `privacy`, `delayInSeconds` | Na **próxima** transmissão. A que está no ar fica com o que tinha ao começar: o diário guarda o plano do início, a privacidade é definida na criação, e o atraso é fixado em `GoLiveAsync` |
+| `videoWidth`, `videoHeight`, `framesPerSecond`, `videoBitrateInKbps` | Na **próxima** transmissão. O vídeo é fixado ainda antes, em `IdleAsync`, quando o jogo é aberto, e vale até para os reinícios do jogo e da captura (teste `APictureChangedOnTheSiteWaitsForTheNextBroadcast`) |
 
 Desligar **Transmitir as partidas deste servidor** durante uma transmissão não a corta na hora: para o detector é uma observação "sem partida", e a transmissão termina depois de `stopAfterSeconds`, como quando os jogadores saem (testes `AMatchEndsAfterTheWaitWhenTheBroadcastIsTurnedOffOnTheSite` e `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir`).
 
 > 💡 **Analogia.** O plano é a **ordem de serviço** que a equipe de transmissão pega na recepção: "transmitam a sala 1, com este título, só com 4 pessoas ou mais, um minuto atrasado". A equipe passa na recepção de minuto em minuto para ver se a ordem mudou. A analogia deixa de valer num ponto: se a recepção estiver fechada, a equipe **continua com a última ordem**; só não começa a trabalhar se nunca recebeu ordem nenhuma.
 
-> ⚠️ **Estado em 2026-12-24.** Isto está implementado no código de hoje dos dois repositórios, **ainda não publicado** no site de produção nem atualizado no contêiner da máquina. O que foi exercitado: os testes unitários dos dois lados e, pelo relato do dia, o programa de verdade no Windows lendo o plano de um site local de verdade com uma chave gerada (resposta 200, releitura a cada intervalo, estado ao vivo pedido com o identificador que veio no plano). Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Depois a máquina voltou à imagem de antes. O site de produção e o YouTube de verdade: **não testados**.
+> ⚠️ **Estado em 2026-12-24.** O plano (os oito campos) foi **publicado** no fim do dia: o site está em produção (versão v0.10.92, e `GET /api/broadcast/settings` responde `401` sem chave) e o contêiner da máquina roda a imagem publicada, ainda sem a chave de transmissão. Os quatro campos do vídeo estavam escritos e testados, prontos para publicar, ainda não mesclados. O que foi exercitado antes de publicar: os testes unitários dos dois lados e, pelo relato do dia, o programa de verdade no Windows lendo o plano de um site local de verdade com uma chave gerada (resposta 200, releitura a cada intervalo, estado ao vivo pedido com o identificador que veio no plano). Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). O plano lido do site de produção e o YouTube de verdade: **não testados**.
 
 ## A chamada
 
@@ -405,7 +442,7 @@ O limite agora é **1 megabyte**, muito mais do que a resposta jamais tem. Uma r
 |---|---|---|
 | 200 com o JSON esperado | — (consulta bem-sucedida não gera log) | O `ServerLive` |
 | 401 no plano (chave ausente, errada ou trocada no site) | `The site answered Unauthorized for <site>/api/broadcast/settings.` | `null` |
-| 200 no plano, mas sem algum dos oito campos | `The answer of the site could not be read: <mensagem>` | `null` |
+| 200 no plano, mas sem algum dos oito campos obrigatórios | `The answer of the site could not be read: <mensagem>` | `null` |
 | 404 (o site não conhece o identificador) | `The site answered NotFound for <site>/api/v1/servers/<id>.` | `null` |
 | 500, 502, 503... | `The site answered <código> for <endereço pedido>.` | `null` |
 | Site fora do ar, sem rede, DNS falhou | `The site could not be reached: <mensagem>` | `null` |

@@ -2,7 +2,7 @@
 
 Bem-vindo à wiki do **L4D2 Match Stream**, o projeto que transmite no YouTube, sozinho e de dentro do jogo, as partidas competitivas dos servidores de Left 4 Dead 2 da comunidade — com **pelo menos um minuto de atraso**, para a live não servir de espião para o outro time.
 
-Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (50 arquivos `.cs`, cerca de 2.000 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
+Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (51 arquivos `.cs`, cerca de 2.100 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
 
 > Conferida contra o código em 2026-12-24.
 
@@ -125,12 +125,12 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 
 | Página | Assunto |
 |---|---|
-| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 115 testes unitários, os testes manuais, o que foi testado da ida das configurações para o site e a lista do que não foi testado |
+| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 125 testes unitários, os testes manuais, o que foi testado da ida das configurações para o site e a lista do que não foi testado |
 | [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) | O teste de 2026-12-23 na máquina real (montagem, medidas e resultado) e a segunda rodada, de 2026-12-24; como montar o mesmo teste hoje, com o plano de transmissão |
 
 ### 6. [Pontos de atenção](06-pontos-de-atencao.md)
 
-Começa pela lista [O que falta para a primeira transmissão](06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) (sete passos, em ordem). Depois, os riscos e limites ditos sem enfeite: o isolamento afrouxado do contêiner, a conta Steam e os segredos, a chave de transmissão que abre o canal, a ida das configurações para o site (implementada, não publicada), o que ainda consegue tirar a conta do servidor, dependências frágeis, o runner próprio num repositório público, o que foi corrigido em 2026-12-24 e o que continua aberto, e o que observar em produção.
+Começa pela lista [O que falta para a primeira transmissão](06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) (os passos, em ordem; os já feitos estão riscados). Depois, os riscos e limites ditos sem enfeite: o isolamento afrouxado do contêiner, a conta Steam e os segredos, a chave de transmissão que abre o canal, a ida das configurações para o site (publicada em 2026-12-24; faltam as chaves digitadas pelo dono), o que ainda consegue tirar a conta do servidor, dependências frágeis, o runner próprio num repositório público, o que foi corrigido em 2026-12-24 e o que continua aberto, e o que observar em produção.
 
 ### 7. [Plano de estudo](07-plano-de-estudo.md)
 
@@ -168,7 +168,7 @@ No computador de desenvolvimento, na raiz do repositório:
 
 ```bash
 dotnet build                 # compila o programa e os testes
-dotnet test                  # roda os 115 testes unitários
+dotnet test                  # roda os 125 testes unitários
 bash plugins/build.sh --check   # confere que o .smx versionado é o resultado do .sp (precisa do spcomp 1.12.0.7260)
 ```
 
@@ -233,12 +233,12 @@ Outras regras:
 |---|---|
 | Objetivo | Transmitir no YouTube, sem operador, as partidas competitivas (versus, ZoneMod) de servidores de Left 4 Dead 2 |
 | Requisito duro | A imagem chega ao público com **pelo menos 1 minuto** de atraso. O atraso se define no site, por servidor (60 a 900 s; vazio vale 60). O programa nunca aceita menos de 1 min nem mais de 15 |
-| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 50 arquivos `.cs`, cerca de 2.000 linhas |
-| Testes | **115** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests), contados no código em 2026-12-24 |
+| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 51 arquivos `.cs`, cerca de 2.100 linhas |
+| Testes | **125** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests), todos passando em 2026-12-24 |
 | Imagem | `ghcr.io/altair-sossai/l4d2-match-stream` (Ubuntu 24.04; tags `latest`, `sha-<commit>`, `<versão>`). **Não tem o jogo nem conta** |
 | Como roda | Um contêiner por servidor de jogo, cada um com a sua conta Steam, o seu volume, a sua **chave de transmissão** (a do site, no `.env`) e a sua **chave de stream** (a do YouTube, com o nome do servidor) |
 | Configurações | Desde 2026-12-24 moram **no site**: ligar ou desligar, título, privacidade, jogadores, tempos e atraso na aba **Transmissão** de cada servidor de jogo; as três chaves do YouTube em **Administração > Configurações > Transmissões**. O `.env` ficou com a chave de transmissão, o endereço do site e o tipo de destino. O programa lê o plano de transmissão ao iniciar e a cada 1 min, e pede ao site um token de acesso (≈ 1 h) a cada vez que fala com o YouTube |
-| Vídeo | 1280x720 a 60 quadros por segundo, H.264 pela placa (`h264_nvenc`, 6000 kbit/s) + AAC 48 kHz (160 kbit/s) |
+| Vídeo | Escolhido no site, por servidor de jogo, desde 2026-12-24: 720p ou 1080p, 30 ou 60 quadros por segundo, taxa de bits de 2000 a 20000 kbit/s ou automática. O padrão é **1080p a 60 quadros por segundo, 12000 kbit/s** (era 1280x720 a 6000 kbit/s, fixo na imagem). H.264 pela placa (`h264_nvenc`, `preset` `p6`) + AAC 48 kHz (160 kbit/s). Em 2026-12-24 essa mudança estava pronta para publicar, ainda não publicada. As medições estão em [Como a qualidade foi escolhida](02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24) |
 | Atraso | Fila de segmentos MPEG-TS de 2 s em disco; publicados por um segundo `ffmpeg` sem recodificar (`-c copy`) |
 | Detecção de partida | `GET /api/v1/servers/{publicId}` no site a cada 10 s; com os padrões do site, 4 jogadores humanos por 30 s liga (eram 6 até 2026-12-24), 5 min abaixo disso desliga. Com a transmissão desligada no site, nada começa |
 | Título e descrição | Título `{campaign} {score} \| {server}` (até 100 caracteres), reescrito quando o site publica um resultado, com o mesmo atraso do vídeo; descrição com as partidas da noite, o placar, os times e o MVP (até 5000 caracteres). As partidas são lidas do site uma vez por minuto |
@@ -247,11 +247,11 @@ Outras regras:
 | Plugin deste repositório | `l4d2_stream_camera` 1.2.0 (462 linhas), compilado com `spcomp64` 1.12.0.7260 |
 | Plugins vizinhos | `l4d2_broadcast_accounts` 1.2.0, `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site); `l4d2_afk_to_spec` 1.2.0 e ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` (servidor) |
 | Máquina usada | Notebook com placa NVIDIA GTX 1060 (6 GB), Ubuntu Server 24.04, driver NVIDIA 580, NVIDIA Container Toolkit 1.20 em modo `legacy` |
-| Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, sem pedir aprovação desde 2026-12-24; ainda não rodou) |
+| Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, sem pedir aprovação desde 2026-12-24; rodou pela primeira vez nesse dia, com sucesso) |
 | Licenças | Programa: MIT. Plugin: GPL-3.0 |
 | Testado de ponta a ponta | Em 2026-12-23, contra um servidor de jogo de teste e um servidor RTMP local: imagem chegou 63 s atrasada. Em 2026-12-24, segunda rodada: ≈ 64 s com 1 min de atraso, 93 s com os 90 s vindos de um site de mentira, o título com o placar (no log), os segredos fora do jogo, a chave de stream fora do log. As duas rodadas são de antes de as configurações irem para o site |
-| YouTube | Em 2026-12-24: projeto no Google Cloud sem conta de faturamento (custo zero), app "Em produção", cliente OAuth e *refresh token* do canal criados e conferidos. No mesmo dia o destino dos três valores passou a ser o site, e não mais o `.env`; a mudança está implementada e **não publicada**: o que falta está em [O que falta para a primeira transmissão](06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão). O app do Google e o canal foram revistos no navegador nesse dia ([a revisão](04-operacao/03-canal-do-youtube.md#revisão-do-app-do-google-e-do-canal-2026-12-24)); as lives do canal ficam liberadas às 22:00 de 2026-12-24. O contêiner segue em modo de espera, com um `.env` novo já preparado ao lado; o link da política de privacidade só abre depois do merge na `main` |
-| Não testado | O programa chamando a API real do YouTube (incluída a mudança de título e descrição), o token de acesso pedido ao site com o Google de verdade, o contêiner lendo o plano do site de produção (em 2026-12-24 ele o leu de um site substituto, com RTMP local), duas lives ao mesmo tempo, o workflow de deploy, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
+| YouTube | Em 2026-12-24: projeto no Google Cloud sem conta de faturamento (custo zero), app "Em produção", cliente OAuth e *refresh token* do canal criados e conferidos. No mesmo dia o destino dos três valores passou a ser o site, e não mais o `.env`; a mudança foi **publicada** nesse dia (site v0.10.92, imagem na máquina); faltam as chaves digitadas no site e a chave de transmissão no `.env`: o que falta está em [O que falta para a primeira transmissão](06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão). O app do Google e o canal foram revistos no navegador nesse dia ([a revisão](04-operacao/03-canal-do-youtube.md#revisão-do-app-do-google-e-do-canal-2026-12-24)); as lives do canal ficam liberadas às 22:00 de 2026-12-24. O contêiner roda a imagem publicada e espera a chave de transmissão, com um `.env` novo já preparado ao lado; o arquivo da política de privacidade chegou à `main` no merge, e ninguém conferiu depois se o link abre |
+| Não testado | O programa chamando a API real do YouTube (incluída a mudança de título e descrição), o token de acesso pedido ao site com o Google de verdade, o contêiner lendo o plano do site de produção (em 2026-12-24 ele o leu de um site substituto, com RTMP local), duas lives ao mesmo tempo, dois jogos e duas capturas em 1080p a 60 ao mesmo tempo, 1080p no YouTube de verdade, o caminho novo do vídeo dentro do contêiner com uma partida real, um deploy que espera uma transmissão no ar, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
 
 ## Os repositórios envolvidos
 

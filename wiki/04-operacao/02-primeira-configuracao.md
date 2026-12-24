@@ -6,7 +6,7 @@
 
 > **Em uma frase:** para cada servidor de jogo transmitido, você cria uma conta Steam só para isso, registra a conta no site, gera ali a **chave de transmissão** do servidor, sobe o contêiner com a transmissão ainda **desligada no site** (o freio de mão), entra na Steam uma única vez pela tela remota, instala o jogo, e só então tira a senha da tela remota e liga a transmissão.
 
-> ⚠️ **O que mudou em 2026-12-24.** Como um servidor é transmitido (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso) passou a ser definido **no site**, na aba Transmissão do servidor, e não mais no `.env`. O `.env` encolheu para cinco linhas. Esta página descreve o desenho novo, que está no código das duas partes (o programa e o site), mas **ainda não foi publicado no site de produção nem aplicado ao contêiner da máquina**: fica pendente. Os testes feitos estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+> ⚠️ **O que mudou em 2026-12-24.** Como um servidor é transmitido (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso) passou a ser definido **no site**, na aba Transmissão do servidor, e não mais no `.env`. O `.env` encolheu para cinco linhas. Esta página descreve o desenho novo, **publicado no fim desse dia**: o site está em produção (v0.10.92) e a máquina roda a imagem publicada. Faltam os passos que só o dono do projeto faz (as chaves do YouTube no site, a aba Transmissão, a chave de transmissão no `.env`): a lista está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão). No mesmo dia a **qualidade do vídeo** também passou a ser escolhida no site (três campos novos da aba Transmissão); essa parte estava pronta para publicar, ainda não publicada. Os testes feitos estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Instalação* e *Configurações*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`deploy/server.env.example`](../../deploy/server.env.example), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh) e [`deploy/docker/game.sh`](../../deploy/docker/game.sh). As telas do site estão no manual dele (`l4d2-playstats-hub: docs/manual/administration.pt.md`).
 
@@ -119,6 +119,9 @@ O resto da aba é para o programa. O site guarda os valores e o programa os lê 
 | **Segundos antes de a transmissão começar (opcional)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
 | **Segundos antes de a transmissão terminar (opcional)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
 | **Atraso da transmissão, em segundos (opcional)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
+| **Qualidade do vídeo** | 1080p | 720p (1280x720) ou 1080p (1920x1080) | O tamanho do vídeo: o da janela do jogo e o do retângulo capturado. Campo de 2026-12-24 |
+| **Quadros por segundo** | 60 | 30 ou 60 | O ritmo da captura. Campo de 2026-12-24 |
+| **Taxa de bits do vídeo, em kbps** | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | 2000 a 20000 | Quantos kbit por segundo de vídeo saem para o YouTube. É também o que mais pesa no disco da fila e no upload da máquina. Campo de 2026-12-24 |
 
 **Salvar** grava a conta e esses valores juntos. Um texto que não é uma conta Steam, ou um número fora da faixa, é recusado, e **nada** é salvo. Nenhum desses valores aparece na API pública do site.
 
@@ -129,7 +132,7 @@ Três coisas que valem saber desde já:
 | Pergunta | Resposta |
 |---|---|
 | Mudei um campo. Preciso reiniciar o contêiner? | Não. O programa relê o plano de transmissão uma vez por minuto |
-| E a transmissão que já está no ar? | Fica com o **atraso**, o **molde do título** e a **privacidade** com que começou. A mudança vale para a próxima |
+| E a transmissão que já está no ar? | Fica com o **atraso**, o **molde do título**, a **privacidade** e a **qualidade do vídeo** com que começou. A mudança vale para a próxima |
 | E se eu desligar a transmissão no meio de uma partida? | Ela termina como quando os jogadores saem: depois dos "segundos antes de terminar", com a fila de vídeo esvaziada |
 
 Como o programa usa cada campo está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md). Por que cada padrão tem o valor que tem está logo abaixo, em [Revisão dos parâmetros](#revisão-dos-parâmetros-2026-12-24).
@@ -138,7 +141,7 @@ Como o programa usa cada campo está em [Hub e detecção de partida](../03-codi
 
 ### Revisão dos parâmetros (2026-12-24)
 
-Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada linha foi a mesma: **este valor serve a quem espera para jogar e a quem assiste?** Um padrão mudou. Os outros foram conferidos e mantidos.
+Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada linha foi a mesma: **este valor serve a quem espera para jogar e a quem assiste?** Um padrão mudou. Os outros foram conferidos e mantidos. No mesmo dia entraram três campos novos, os do vídeo, nas últimas linhas da tabela.
 
 | Configuração | Padrão | Veredito | Por quê |
 |---|---|---|---|
@@ -148,6 +151,20 @@ Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada
 | Segundos antes de a transmissão terminar | 300 | Mantido | Com o mínimo em 4, é o que segura **uma** transmissão só durante as pausas, as trocas de mapa e o intervalo entre duas partidas |
 | Atraso da transmissão | 60 s | Mantido | É o mínimo combinado contra *ghosting*. Nunca menos: o site recusa, e o programa confere de novo |
 | Título da transmissão | `{campaign} {score} \| {server}` | Mantido | A campanha, o placar que o site já publicou e o servidor. O título acompanha o jogo ([página 12](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
+| Qualidade do vídeo | **1080p** (era 1280x720, fixo na imagem) | **Novo**, na mesma data | Na medição, 1080p a 12000 kbit/s ficou claramente melhor que 720p a 6000, e a placa aguentou com folga |
+| Quadros por segundo | 60 | **Novo**; o valor é o que a imagem já usava | O jogo é rápido; 30 fica como opção para poupar a máquina (o processador caiu de cerca de 300% para 161% na medição) |
+| Taxa de bits do vídeo | Automática: **12000 kbit/s** para 1080p a 60 (era 6000, fixo) | **Novo** | Abaixo de cerca de 9000 kbit/s, 1080p não compensa: 720p fica igual ou melhor na mesma taxa |
+
+Os três últimos não existiam como campo: eram números fixos na imagem. As medições que levaram a eles estão em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
+
+**O que ficou na máquina, e não no site.** Duas variáveis do contêiner, com padrão na imagem. Só entram no `.env` se alguém quiser outro valor:
+
+| Variável | Padrão da imagem | O que é | Por que não está no site |
+|---|---|---|---|
+| `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `1920`, `1080` | O tamanho da tela virtual. A janela do jogo abre no canto superior esquerdo dela, com o tamanho escolhido no site | É técnico: só precisa comportar a maior qualidade que o site oferece |
+| `GAME_VIDEO_SETTINGS` | `mat_antialias=4 mat_forceaniso=16` | Os gráficos do jogo: antisserrilhado 4x e filtro anisotrópico 16x, escritos no `video.txt` do jogo antes de abri-lo | Depende da placa de vídeo da máquina. Entre 8x com filtro 16x e o 2x sem filtro que o jogo tinha, a diferença quase não se viu; 4x deixa folga para um segundo jogo |
+
+O codificador (`h264_nvenc`), o `preset` (`p6`) e o granulado de filme desligado também ficam na imagem, no `appsettings.json` ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)).
 
 > 📌 **Dois valores que não são padrão.** Numa captura de tela desse dia aparecem **8** jogadores e **Não listada**. Eram valores digitados só para conferir a tela no navegador. O padrão é 4 e Pública.
 
@@ -227,7 +244,7 @@ O passo a passo do README:
    sm plugins load l4d2_stream_camera.smx
    ```
 
-Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos.
+Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` e as traduções a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual.
 
 **Como conferir**, no console do servidor de jogo, com um modo de partida carregado:
 
@@ -309,7 +326,7 @@ O que **saiu** dele em 2026-12-24, e para onde foi:
 
 Uma variável antiga que sobrar no arquivo não quebra nada: o programa simplesmente não a lê. Mas apague as três do YouTube, que são segredos e não têm mais por que estar na máquina.
 
-Outras configurações (os intervalos de leitura do site, o jogo, a captura) têm padrões que servem e raramente mudam. A tabela completa está no [`README.pt.md`](../../README.pt.md) (seção *Configurações*) e em [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md).
+Outras configurações (os intervalos de leitura do site, o jogo, a captura) têm padrões que servem e raramente mudam. O mesmo vale para duas variáveis do contêiner que não são do programa, `SCREEN_WIDTH`/`SCREEN_HEIGHT` e `GAME_VIDEO_SETTINGS`: a imagem já traz os valores ([Revisão dos parâmetros](#revisão-dos-parâmetros-2026-12-24)). A tabela completa está no [`README.pt.md`](../../README.pt.md) (seção *Configurações*) e em [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md).
 
 > 💡 **Por que tirar tudo isso do `.env`?** Duas razões. A primeira é de uso: o dono do projeto prefere configurar pela interface do site, com os valores no banco de dados, como todo o resto da comunidade, em vez de editar arquivos por SSH e recriar contêineres. A segunda é de segurança: as chaves do canal do YouTube ficam em **um lugar só**, criptografadas no site, e a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um acesso de cerca de uma hora. O preço: o site virou dependência também para o acesso ao YouTube, e a chave de transmissão passou a ser o segredo a proteger na máquina.
 
@@ -362,7 +379,7 @@ flowchart LR
     T -- "conexão SSH criptografada" --> H["Máquina<br/>127.0.0.1:6081"]
     H -- "porta publicada pelo Docker" --> W["websockify + noVNC<br/>porta 6080 do contêiner"]
     W --> V["x11vnc<br/>localhost:5900, com senha"]
-    V --> X["Xvfb<br/>tela virtual :0, 1280x720"]
+    V --> X["Xvfb<br/>tela virtual :0, 1920x1080"]
 ```
 
 São três trancas, uma dentro da outra:
@@ -385,7 +402,7 @@ http://localhost:6081/vnc.html
 
 Clique em **Connect** e digite a senha do `VNC_PASSWORD`.
 
-**Como conferir.** Você vê uma tela preta de 1280x720 e, em seguida, as janelas do instalador da Steam. Se a página não abrir, o túnel não está de pé ou o `VNC_PASSWORD` está vazio.
+**Como conferir.** Você vê uma tela preta de 1920x1080 e, em seguida, as janelas do instalador da Steam. Se a página não abrir, o túnel não está de pé ou o `VNC_PASSWORD` está vazio.
 
 Os fundamentos (Xvfb, VNC, noVNC) estão em [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md).
 
@@ -467,7 +484,7 @@ Só agora solte o freio. No site, na aba **Transmissão** do servidor, ligue **T
 docker compose logs -f servidor-1
 ```
 
-O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o contêiner). Na próxima partida com jogadores suficientes, as linhas `A match started on ...` e `The game was started to join ...` aparecem. O que cada linha significa está no [Runbook](04-runbook.md).
+O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o contêiner). Na próxima partida com jogadores suficientes, as linhas `A match started on ...` e `The game was started to join ...` aparecem (com a qualidade do vídeo configurável, a segunda diz o tamanho: `The game was started at 1920x1080 to join ...`). O que cada linha significa está no [Runbook](04-runbook.md).
 
 > ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa (uma por minuto). O padrão de "Quem pode assistir à transmissão" é **Pública**, e é o que o dono do projeto quer; quem preferir ver a primeira transmissão de verdade sem público pode escolher **Privada** só para ela. Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
 

@@ -19,11 +19,11 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | Projeto no Google Cloud com a YouTube Data API v3 | **Feito** em 2026-12-24. Sem organização e **sem conta de faturamento** |
 | Tela de consentimento OAuth publicada e cliente OAuth | **Feito** em 2026-12-24. App **Em produção**, não verificado (o esperado); cliente do tipo "App para computador" |
 | *Refresh token* do canal obtido e conferido | **Feito** em 2026-12-24, na segunda tentativa: a primeira autorização saiu do canal pessoal. Naquele momento os três valores foram gravados no `.env` do contêiner (permissão `600`), que era o destino deles no desenho de então |
-| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Pendente.** O destino mudou no mesmo dia: o código do programa e o do site já esperam os valores no site, mas a mudança ainda não foi publicada no site de produção nem aplicada à máquina. Não há registro de que algum desses passos tenha sido feito |
+| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Pendente.** O destino mudou no mesmo dia, e no fim dele a mudança foi publicada: o site de produção (v0.10.92) tem a tela, e a máquina roda a imagem nova. Falta o dono do projeto **digitar** os três valores no site; o `.env` antigo, com eles, fica na máquina de propósito até lá, e depois é apagado |
 | Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Pendente**, pelo mesmo motivo |
-| Política de privacidade no endereço público | **Pendente.** O link aponta para o `PRIVACY.md` da branch `main`, e o arquivo só chega lá no merge |
+| Política de privacidade no endereço público | O link aponta para o `PRIVACY.md` da branch `main`. O arquivo chegou lá no merge do fim de 2026-12-24 (pull request #1). **Não conferido** depois disso: ninguém abriu o link |
 | Revisão do app do Google e do canal | **Feita** em 2026-12-24, no navegador: veja [a revisão](#revisão-do-app-do-google-e-do-canal-2026-12-24). Três achados, nenhum que impeça a transmissão |
-| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina continua em modo de espera, com a imagem de antes da mudança. Um `.env` novo já está preparado ao lado do Compose, à espera da chave de transmissão. A lista do que falta, em ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) |
+| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina roda a imagem publicada e espera: o site responde `Unauthorized` até a chave de transmissão ser colada. Um `.env` novo já está preparado ao lado do Compose, à espera dela. A lista do que falta, em ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) |
 | Duas transmissões ao mesmo tempo no mesmo canal | **Não testado** |
 
 ⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova está **pendente**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**: o programa ainda não fez nenhuma chamada ao YouTube, e o site ainda não trocou o *refresh token* no Google de verdade. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
@@ -222,7 +222,7 @@ A **tela de consentimento** é a página em que o Google pergunta ao dono da con
 | Link dos Termos de Serviço | Vazio | Opcional |
 | Domínios autorizados | O domínio do site e `github.com` | Um para cada link acima |
 
-> ⚠️ **Pendência.** O link da política de privacidade aponta para a branch `main`, e o arquivo `PRIVACY.md` ainda está só na branch de trabalho. **Até o merge na `main`, esse endereço não abre.** O console aceitou o link mesmo assim; quem clicar nele na tela de consentimento, antes do merge, cai numa página de "não encontrado".
+> ⚠️ **Pendência, no dia.** O link da política de privacidade aponta para a branch `main`, e quando ele foi salvo o arquivo `PRIVACY.md` estava só na branch de trabalho: **até o merge na `main`, esse endereço não abria.** O console aceitou o link mesmo assim. O merge veio no fim de 2026-12-24 (pull request #1); ninguém conferiu depois se o link abre.
 
 > ⚠️ **Achado: o botão "Publicar app" desligado.** No passo 8.4, o botão **Publicar app** ficou **desligado**, com a mensagem "Para publicar o app, conclua a configuração na página de branding". Naquele momento só a página inicial e o domínio dela estavam salvos. O botão ligou depois que o link da política de privacidade, o domínio dele e o logotipo foram salvos **juntos**.
 >
@@ -397,13 +397,15 @@ No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Trans
 >
 > O preço, dito sem enfeite: o site virou dependência também para o acesso ao YouTube (site fora do ar, nenhuma transmissão é criada, renomeada ou encerrada pelo programa), e quem tiver a **chave de transmissão** de um servidor consegue pedir ao site um acesso ao canal. Ela passou a ser o segredo a proteger na máquina.
 
-**Estado em 2026-12-24.** Este passo, na forma nova, está **pendente**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. O que falta, e que esta wiki não tem como confirmar que foi feito:
+**Estado em 2026-12-24.** Este passo, na forma nova, está **pendente**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. Dos cinco itens, dois foram feitos no fim do dia:
 
-1. publicar no site de produção a versão que tem a tela **Transmissões**;
+1. ~~publicar no site de produção a versão que tem a tela **Transmissões**~~ ✅ feito: versão v0.10.92;
 2. digitar ali os três valores;
-3. apagar as três linhas `Stream__Broadcast__YouTube__*` do `.env` da máquina;
+3. apagar o `.env` antigo da máquina, com as três linhas `Stream__Broadcast__YouTube__*` (ele fica lá de propósito até o item 2);
 4. gerar a chave de transmissão do servidor e pôr em `Stream__Hub__Key` ([Primeira configuração](02-primeira-configuracao.md));
-5. atualizar a imagem do contêiner.
+5. ~~atualizar a imagem do contêiner~~ ✅ feito: o pipeline levou a imagem publicada à máquina.
+
+A lista única, com a ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 Para tirar o acesso um dia: remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections), com o canal escolhido, e use **Remover as chaves do YouTube salvas** no site.
 
@@ -543,7 +545,7 @@ Este roteiro é o passo 6 da lista [O que falta para a primeira transmissão](..
 1. Espere a liberação das transmissões ao vivo (passo 5).
 2. Conclua o passo 11 na forma nova: os três valores salvos no site, o `.env` da máquina só com as cinco linhas de hoje e a chave de transmissão do servidor em `Stream__Hub__Key`, com `Stream__Broadcast__Kind=YouTube`. Aplique com `docker compose up -d servidor-1`.
 3. No site, na aba Transmissão do servidor: **Quem pode assistir à transmissão** em **Privada**, e ligue **Transmitir as partidas deste servidor**. O programa relê o plano em até um minuto; não é preciso recriar o contêiner.
-4. Acompanhe `docker compose logs -f servidor-1`. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.`
+4. Acompanhe `docker compose logs -f servidor-1`. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.` (Com a qualidade do vídeo configurável, a primeira e a quarta linhas dizem também o vídeo: `The game was started at 1920x1080 to join ...` e `The capture was started at 1920x1080, 60 frames per second and 12000 kbps.`)
 5. No YouTube Studio, a transmissão aparece assim que é criada e entra no ar quando o vídeo chega.
 6. Quando o site publicar o resultado do primeiro mapa, espere a linha `The title of the broadcast became "..."` (depois do atraso) e confira no YouTube Studio se o título e a descrição mudaram mesmo. Uma linha `The title and the description of the broadcast could not be changed: ...` diz que a mudança falhou: anote a mensagem.
 7. No fim da partida: `The match ended. ...` e, quando a fila esvazia, `The broadcast ended.`
@@ -594,7 +596,7 @@ O console mostra o aviso **"Sua marca precisa ser verificada antes de ser mostra
 
 | # | Achado | Gravidade | O que fazer |
 |---|---|---|---|
-| a | O link da política de privacidade responde **404** | Baixa: só o dono do canal vê a tela onde ele aparece | Nada à mão. Ele passa a abrir quando `feature/game-in-container` chegar à `main` (passo 4 da [lista do que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)) |
+| a | O link da política de privacidade responde **404** | Baixa: só o dono do canal vê a tela onde ele aparece | Nada à mão. O 404 era porque o arquivo só existia na branch de trabalho. `feature/game-in-container` chegou à `main` no fim de 2026-12-24 (pull request #1), e o arquivo foi junto; ninguém conferiu depois do merge se o link abre |
 | b | O nome do app era o nome do repositório, `l4d2-match-stream`, e não um nome de gente | Cosmética | **Corrigido** em 2026-12-24: o nome passou a ser "L4D2 Match Stream", salvo na página Branding. Mudar o nome não afeta a autorização já dada nem o refresh token |
 | c | A autorização dada por engano com a conta pessoal continua contando como um dos 2 usuários | Baixa | Opcional: removê-la na página de apps e serviços de terceiros da conta Google pessoal. A ficha não diz se foi removida |
 
@@ -640,7 +642,7 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
 ## ✅ Autoavaliação
 
 1. O que já está pronto no YouTube e o que falta?
-   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal, obtido e conferido. Pendente: salvar os três valores no site (o destino deles desde a mudança de 2026-12-24; naquele dia eles foram gravados no <code>.env</code> da máquina, o destino de antes), gerar a chave de transmissão do servidor e atualizar o contêiner; e o link da política de privacidade, que só abre depois do merge na <code>main</code>. Falta, e não foi testado: o programa criar a primeira transmissão real (o contêiner está em modo de espera) e duas transmissões ao mesmo tempo.</details>
+   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal, obtido e conferido. Pendente: salvar os três valores no site (o destino deles desde a mudança de 2026-12-24; naquele dia eles foram gravados no <code>.env</code> da máquina, o destino de antes), e gerar a chave de transmissão do servidor e colá-la no <code>.env</code>. O site e a imagem do contêiner foram publicados no fim desse dia, e o merge na <code>main</code> levou o arquivo da política de privacidade (ninguém conferiu depois se o link abre). Falta, e não foi testado: o programa criar a primeira transmissão real (o contêiner espera a chave) e duas transmissões ao mesmo tempo.</details>
 
 2. Por que a tela de consentimento OAuth precisa estar "em produção"?
    <details><summary>Resposta</summary>Porque em modo de teste o <em>refresh token</em> expira em 7 dias. O programa funcionaria uma semana e depois toda transmissão falharia: o Google responderia <code>invalid_grant</code> ao site, e o site responderia <code>502 Refused</code> ao programa, até alguém refazer o consentimento e salvar o token novo no site.</details>

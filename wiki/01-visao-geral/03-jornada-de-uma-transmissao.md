@@ -282,15 +282,18 @@ No teste, Ana estava no time dos sobreviventes e o mínimo havia sido reduzido. 
 No passo seguinte, o estado é `Idle` e o detector diz que há partida. Roda `IdleAsync`:
 
 ```csharp
-if (!detector.IsActive || live is null || !live.Server.HasAddress())
+if (!detector.IsActive || live is null || plan is null || !live.Server.HasAddress())
     return;
 
 server = live.Server;
 address = live.Server.Address;
 
+// The picture is chosen once for the whole broadcast: the game and the capture have to agree on its size.
+video = plan.VideoOr(captureSettings.Video);
+
 await game.StopAsync(cancellationToken);
 
-game.Start(address);
+game.Start(address, video);
 
 deadline = now + gameSettings.StartTimeout;
 nextCheck = now + gameSettings.CheckInterval;
@@ -299,28 +302,34 @@ State = SessionState.Starting;
 
 - Sem endereço, não há para onde conectar: o programa espera. E não basta haver um texto: `HasAddress()` só aceita `host:porta` (letras, números, ponto e hífen, dois-pontos e até cinco dígitos). Um endereço com espaço, aspas, ponto e vírgula ou quebra de linha **nunca chega ao jogo**, porque ele viraria comando na linha `+connect` ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 - `server` e `address` são **guardados**. As reconexões usam esse endereço, mesmo que o site mude depois.
+- `video` também é guardado, desde 2026-12-24. É o **vídeo da transmissão**: largura, altura, quadros por segundo e taxa de bits. Vem do plano (o que foi escolhido no site); o que o plano não trouxer vem de `Stream:Capture:Video`, nas configurações do programa (1280x720, 60, 6000). Ele é escolhido **uma vez**, aqui, e vale para o jogo, para a captura e para cada reinício dos dois até a transmissão acabar: a janela do jogo e a captura precisam concordar no tamanho.
 - `game.StopAsync` antes de `Start` fecha um jogo que tenha sobrado de uma sessão anterior.
 - `deadline`: o jogo tem `StartTimeout` (3 min) para entrar no servidor.
 - `nextCheck`: a primeira conferência será daqui a `CheckInterval` (15 s).
 
-`GameClient.Start` monta a linha de comando trocando `{address}` e `{consolePort}` nos argumentos de [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json). O que é executado, na prática:
+`GameClient.Start` monta a linha de comando trocando `{address}`, `{consolePort}`, `{width}` e `{height}` nos argumentos de [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json). O que é executado hoje, com os padrões do site (1080p):
 
 ```
-stream-game -novid -console -netconport 27999 -windowed -noborder -w 1280 -h 720
+stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
+            +mat_grain_scale_override 0
             +connect <ip>:<porta>
 ```
+
+No teste de 2026-12-23 o tamanho era fixo: `-w 1280 -h 720`, numa tela virtual do mesmo tamanho, sem `-x`, `-y` nem o argumento do granulado.
 
 | Argumento | Para quê |
 |---|---|
 | `-novid` | Pula os vídeos de abertura |
 | `-console` | Liga o console do jogo |
 | `-netconport 27999` | Abre a **porta de console**: o programa vai mandar comandos por ela |
-| `-windowed -noborder -w 1280 -h 720` | Janela sem borda, do tamanho exato da tela virtual |
+| `-windowed -noborder -w 1920 -h 1080` | Janela sem borda, do tamanho escolhido no site |
+| `-x 0 -y 0` | A janela encosta no canto superior esquerdo da tela virtual, que tem sempre 1920x1080. A captura lê um retângulo a partir desse canto |
+| `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo, que mais que dobra os bits que a imagem pede |
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede. Com os padrões do jogo (*lerp* de 100 ms), o ZoneMod avisava "movido para espectador por lerp" |
 | `+connect <ip>:<porta>` | Entra no servidor assim que o jogo abre |
 
-E `stream-game` ([`game.sh`](../../deploy/docker/game.sh)) não pede nada à Steam. Ele entra na pasta do jogo e roda o executável dentro do Steam Linux Runtime 1.0, por baixo do VirtualGL:
+E `stream-game` ([`game.sh`](../../deploy/docker/game.sh)) não pede nada à Steam. Ele entra na pasta do jogo, escreve os gráficos da imagem no arquivo de vídeo do jogo (`GAME_VIDEO_SETTINGS`: antisserrilhado 4x e filtro anisotrópico 16x; veja [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) e roda o executável dentro do Steam Linux Runtime 1.0, por baixo do VirtualGL:
 
 ```sh
 cd "$game"
@@ -425,7 +434,7 @@ if (broadcast is null)
 await publisher.StopAsync(cancellationToken);
 
 publisher.Start(broadcast.IngestUrl, delay);                                     // 5
-encoder.Start();                                                                 // 6
+encoder.Start(video);                                                            // 6
 
 gameState = GameState.Playing;
 nextCheck = now;
@@ -446,21 +455,21 @@ State = SessionState.Live;
 3. **O título e a descrição.** `journal.Open` guarda o plano e devolve o primeiro texto. Com os dados acima e o molde do plano (o padrão é `{campaign} {score} | {server}`): `Dark Carnival | Servidor 1`. Ainda não há placar: nenhum mapa terminou. A descrição, por enquanto, tem só o nome do servidor e o endereço da página dele no site. Tudo sobre isso em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 4. **A transmissão.** `broadcasts.StartAsync` devolve o **endereço de envio**. No teste (`Kind = Rtmp`), é só o endereço configurado. Com `Kind = YouTube`, são quatro etapas: pedir ao **site** um token de acesso ao canal (`POST api/broadcast/youtube-token`, com a chave de transmissão; é o site que troca o *refresh token* no Google), achar (ou criar) no canal a **chave de stream** que tem como nome o identificador público do servidor, criar a live com o título, a descrição e a privacidade do plano, e ligar uma à outra. **Não testado** contra o serviço real.
 5. **A fila.** `publisher.Start` esvazia a pasta de buffer, cria uma fila nova com o atraso escolhido e dispara a tarefa que vai vigiar a pasta. Ainda não há nada para enviar.
-6. **A captura.** `encoder.Start` inicia o `ffmpeg` nº 1.
+6. **A captura.** `encoder.Start(video)` inicia o `ffmpeg` nº 1, com o mesmo `video` que abriu o jogo no passo 3.
 
-O plano usado é o que o programa tinha **neste instante**. O atraso, o molde do título e a privacidade ficam com a transmissão até o fim: uma mudança feita no site durante a partida só vale para a transmissão seguinte.
+O plano usado é o que o programa tinha **neste instante**. O atraso, o molde do título e a privacidade ficam com a transmissão até o fim: uma mudança feita no site durante a partida só vale para a transmissão seguinte. O vídeo também, e ele foi fixado ainda antes, quando o jogo foi aberto.
 
 O `if (broadcast is null)` existe para o dia em que o passo 5 ou o 6 falha: a transmissão já criada fica guardada, e a tentativa seguinte **a reaproveita** em vez de criar outra no canal.
 
 No teste de 2026-12-23 a ordem era outra: a captura começava primeiro e os comandos de limpeza só iam um passo depois, de modo que os primeiros segundos gravados podiam mostrar o painel ou o console. Na segunda rodada, com o código de hoje, o **primeiro quadro capturado já era do jogo**, sem tela de carregamento e sem console.
 
-A linha de comando da captura, montada por [`CaptureEncoder.Start`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) com os argumentos da imagem:
+A linha de comando da captura, montada por [`CaptureEncoder.Start`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) com os argumentos da imagem e o vídeo padrão do site (1080p a 60, 12000 kbit/s):
 
 ```
 ffmpeg -hide_banner -loglevel warning -nostats
        -thread_queue_size 1024 -f pulse -i stream.monitor
-       -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0
-       -c:v h264_nvenc -preset p4 -g 120 -forced-idr 1 -b:v 6000k -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p
+       -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0
+       -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1 -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p
        -c:a aac -b:a 160k -ar 48000
        -force_key_frames expr:gte(t,n_forced*2)
        -f segment -segment_format mpegts -segment_format_options mpegts_flags=+initial_discontinuity -segment_time 2
@@ -470,8 +479,8 @@ ffmpeg -hide_banner -loglevel warning -nostats
 | Linha | O que faz |
 |---|---|
 | `-f pulse -i stream.monitor` | Entrada de **som**: tudo o que foi tocado no dispositivo falso `stream` |
-| `-f x11grab ... -i :0` | Entrada de **vídeo**: a tela virtual, 60 vezes por segundo, sem o cursor |
-| `-c:v h264_nvenc ...` | Codifica o vídeo em H.264 **na placa de vídeo**, a 6000 kbit/s |
+| `-f x11grab ... -i :0` | Entrada de **vídeo**: o retângulo da janela do jogo na tela virtual, 60 vezes por segundo, sem o cursor. O ritmo e o tamanho vêm do site |
+| `-c:v h264_nvenc ...` | Codifica o vídeo em H.264 **na placa de vídeo**, a 12000 kbit/s. A taxa vem do site; no teste de 2026-12-23 era fixa em 6000 kbit/s, com `-preset p4` e 1280x720 ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)) |
 | `-c:a aac ...` | Codifica o som em AAC, 160 kbit/s, 48 kHz |
 | `-force_key_frames expr:gte(t,n_forced*2)` | Força um **quadro-chave** a cada 2 s, para cada segmento começar num quadro que se decodifica sozinho |
 | `-f segment ... -segment_time 2` | Corta a saída em arquivos MPEG-TS de 2 s |
@@ -606,7 +615,7 @@ if (!encoder.IsCapturing())
 {
     await encoder.StopAsync(cancellationToken);
 
-    encoder.Start();
+    encoder.Start(video);
 }
 
 var state = await game.StateAsync(cancellationToken);
@@ -768,10 +777,10 @@ As mensagens, na ordem de uma sessão sem tropeços (`docker compose logs servid
 
 | Mensagem | Quem escreve | Significa |
 |---|---|---|
-| `The game was started to join <endereço>.` | `GameClient` | O processo do jogo foi iniciado |
+| `The game was started at <largura>x<altura> to join <endereço>.` | `GameClient` | O processo do jogo foi iniciado, com a janela desse tamanho. Antes da qualidade do vídeo configurável a linha era `The game was started to join <endereço>.`, como no log de 2026-12-23 acima |
 | `A match started on <servidor>. Joining <endereço>.` | `StreamDirector` | `Idle` → `Starting` |
 | `The broadcast "<título>" started. It reaches the viewers 00:01:00 late.` | `StreamDirector` | A transmissão foi criada. O tempo é o atraso **desta** transmissão (do site ou da configuração) |
-| `The capture was started.` | `CaptureEncoder` | O `ffmpeg` nº 1 foi iniciado: `Starting` → `Live` |
+| `The capture was started at <largura>x<altura>, <quadros> frames per second and <taxa> kbps.` | `CaptureEncoder` | O `ffmpeg` nº 1 foi iniciado: `Starting` → `Live`. Antes era só `The capture was started.` |
 | `The stream was opened.` | `DelayedPublisher` | O `ffmpeg` nº 2 foi iniciado: o primeiro segmento venceu |
 | `The title of the broadcast became "<título>".` | `BroadcastJournal` | O título e a descrição foram reescritos (um mapa terminou ou a campanha mudou, e o atraso já passou) |
 | `The capture was stopped.` | `CaptureEncoder` | O `ffmpeg` nº 1 foi encerrado |
@@ -969,7 +978,7 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 49 casos em 40 métodos de teste, contados no código (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 52 casos em 43 métodos de teste, contados no código (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 

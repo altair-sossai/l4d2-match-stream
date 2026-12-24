@@ -87,7 +87,7 @@ Com a placa nos dois trabalhos, a medição na máquina do projeto (uma GTX 1060
 O que mais importa na escolha:
 
 - **Fica ligada enquanto há partidas.** O programa pergunta ao site a cada 10 segundos se há partida; máquina desligada não transmite.
-- **Internet de saída.** Cada transmissão envia cerca de 6 Mbit/s (6000 kbit/s de vídeo mais 160 kbit/s de som, os valores do [`appsettings.json`](../../deploy/docker/appsettings.json) da imagem).
+- **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. O envio em 1080p ao YouTube de verdade **não foi testado**.
 - **Nada precisa entrar.** A máquina só faz conexões de saída (para o site, para o servidor de jogo, para o YouTube). Não se abre porta no roteador.
 - **Um contêiner por servidor de jogo.** Dois contêineres ao mesmo tempo na mesma placa: **não testado**.
 

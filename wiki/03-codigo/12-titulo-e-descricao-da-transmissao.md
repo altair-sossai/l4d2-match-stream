@@ -10,7 +10,7 @@ Arquivos: [`Broadcasts/BroadcastWriter.cs`](../../src/L4D2MatchStream/Broadcasts
 
 > ⚠️ **Não testado contra o YouTube real.** As duas classes desta página têm 16 testes unitários, e o caminho inteiro (ler as partidas de um site de mentira, atrasar, escrever) foi visto funcionar em 2026-12-24 com um destino RTMP, onde só o **log** mostra o título. A chamada que troca o título e a descrição no YouTube nunca chegou ao YouTube de verdade.
 
-> 📝 **Mudou em 2026-12-24: o molde do título vem do site.** O molde deixou de ser a variável `Stream__Broadcast__Title` do `.env` e passou a ser o campo **Título da transmissão**, na aba **Transmissão** do servidor de jogo, na administração do site. Ele chega ao programa dentro do **plano de transmissão** ([Hub e detecção de partida](02-hub-e-deteccao-de-partida.md)), junto com o identificador do servidor, que também saiu do `.env`. As regras de escrita desta página não mudaram; mudou de onde vêm essas duas entradas. Implementado no código de hoje, ainda não publicado no site de produção nem atualizado no contêiner da máquina.
+> 📝 **Mudou em 2026-12-24: o molde do título vem do site.** O molde deixou de ser a variável `Stream__Broadcast__Title` do `.env` e passou a ser o campo **Título da transmissão**, na aba **Transmissão** do servidor de jogo, na administração do site. Ele chega ao programa dentro do **plano de transmissão** ([Hub e detecção de partida](02-hub-e-deteccao-de-partida.md)), junto com o identificador do servidor, que também saiu do `.env`. As regras de escrita desta página não mudaram; mudou de onde vêm essas duas entradas. Publicado no fim de 2026-12-24: o site está em produção (v0.10.92) e o contêiner da máquina roda a imagem nova, à espera da chave de transmissão.
 
 ## Para que serve
 

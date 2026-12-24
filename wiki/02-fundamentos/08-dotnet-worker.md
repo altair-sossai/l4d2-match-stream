@@ -173,7 +173,7 @@ public class HubSettings
 
 As propriedades são `init`: depois da carga, ninguém muda uma configuração. O programa não usa `IOptions<T>`: lê tudo uma vez, na partida, e registra os objetos prontos. É mais simples, e o preço é conhecido: mudar uma configuração exige reiniciar o contêiner.
 
-> 📝 **Nem tudo o que o programa obedece é configuração do .NET.** Desde 2026-12-24, o que diz respeito à **transmissão de um servidor** (se ela está ligada, quantos jogadores, as duas esperas, o título, a privacidade, o atraso) não passa por nada desta seção. Esses valores ficam no site, na aba **Transmissão** do servidor de jogo, e chegam ao programa por HTTP, num objeto chamado **plano de transmissão**, relido a cada minuto ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). As classes `MatchSettings` e `YouTubeSettings` foram apagadas, e com elas as variáveis `Stream__Match__...` e `Stream__Broadcast__YouTube__...`. Ficou na configuração do .NET o que é **da máquina**: onde está o site, com que chave falar com ele, como abrir o jogo, como capturar. A diferença prática é a da frase acima: mudar uma configuração exige reiniciar o contêiner; mudar o plano, não. Implementado no código de hoje; ainda não publicado no site de produção nem atualizado no contêiner da máquina.
+> 📝 **Nem tudo o que o programa obedece é configuração do .NET.** Desde 2026-12-24, o que diz respeito à **transmissão de um servidor** (se ela está ligada, quantos jogadores, as duas esperas, o título, a privacidade, o atraso e a qualidade do vídeo) não passa por nada desta seção. Esses valores ficam no site, na aba **Transmissão** do servidor de jogo, e chegam ao programa por HTTP, num objeto chamado **plano de transmissão**, relido a cada minuto ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). As classes `MatchSettings` e `YouTubeSettings` foram apagadas, e com elas as variáveis `Stream__Match__...` e `Stream__Broadcast__YouTube__...`. Ficou na configuração do .NET o que é **da máquina**: onde está o site, com que chave falar com ele, como abrir o jogo, como capturar. A diferença prática é a da frase acima: mudar uma configuração exige reiniciar o contêiner; mudar o plano, não. Publicado no fim de 2026-12-24 (site em produção, imagem nova na máquina); a qualidade do vídeo, feita no mesmo dia, estava pronta para publicar.
 
 > ⚠️ **Atenção.** Vetores em variáveis de ambiente **não substituem** o vetor do JSON: eles o sobrescrevem **posição por posição**. Definir só `Stream__Game__Arguments__0` troca o primeiro argumento e mantém os outros vinte. Para trocar a lista de argumentos inteira, monte outro arquivo JSON, como faz o [teste do contêiner](../../tests/container/docker-compose.yml).
 
@@ -330,7 +330,7 @@ Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e
 O programa inicia três tipos de processo: o jogo, o `ffmpeg` da captura e o `ffmpeg` do envio. O do jogo, em [`GameClient.Start`](../../src/L4D2MatchStream/Game/GameClient.cs):
 
 ```csharp
-public void Start(string address)
+public void Start(string address, VideoFormat video)
 {
     var start = new ProcessStartInfo
     {
@@ -352,13 +352,14 @@ public void Start(string address)
     {
         var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
         var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+        var withVideo = video.Fill(withPort);
 
-        start.ArgumentList.Add(withPort);
+        start.ArgumentList.Add(withVideo);
     }
 
     using var process = Process.Start(start);
 
-    logger.LogInformation("The game was started to join {Address}.", address);
+    logger.LogInformation("The game was started at {Width}x{Height} to join {Address}.", video.Width, video.Height, address);
 }
 ```
 
@@ -369,6 +370,7 @@ public void Start(string address)
 | `start.Environment.Keys ... Remove(name)` | `start.Environment` começa como uma **cópia** do ambiente do programa. O trecho tira dessa cópia toda variável que começa com `Stream__`: as configurações do programa, entre elas os segredos do YouTube. O jogo, que entra em servidores de outras pessoas, é iniciado sem elas (desde 2026-12-24). `DISPLAY` e `XDG_RUNTIME_DIR` ficam |
 | `start.ArgumentList.Add(...)` | Cada argumento é entregue ao programa **separado**, exatamente como está. Com a propriedade `Arguments` (um texto só) seria preciso cuidar de aspas e espaços. Um argumento como `expr:gte(t,n_forced*2)` passa intacto |
 | `Replace("{address}", ...)` / `Replace("{consolePort}", ...)` | Troca os marcadores da configuração pelos valores da vez |
+| `video.Fill(withPort)` | O mesmo, para os marcadores de vídeo (`{width}`, `{height}`...), desde 2026-12-24: o tamanho da janela vem do site ([Captura](../03-codigo/04-captura.md#videoformat-o-vídeo-da-transmissão)) |
 | `using var process = Process.Start(start)` | Inicia e **descarta o objeto**. Descartar um `Process` não mata o processo: só solta os recursos do lado do .NET. O jogo segue rodando |
 
 O `GameClient` não guarda o processo que iniciou. O `stream-game` é uma fila de scripts que terminam no `hl2_linux`; o que interessa é saber se **esse** está vivo:
@@ -541,7 +543,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **115** casos, contados no código-fonte (esta página não registrou uma execução nova). (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **125** casos, e a execução desse dia terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -612,7 +614,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 115 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 125 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 

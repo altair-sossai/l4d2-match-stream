@@ -155,8 +155,9 @@ COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
 ENV DISPLAY=:0 \
     LANG=en_US.UTF-8 \
     PATH=/usr/games:$PATH \
-    SCREEN_WIDTH=1280 \
-    SCREEN_HEIGHT=720 \
+    SCREEN_WIDTH=1920 \
+    SCREEN_HEIGHT=1080 \
+    GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16" \
     STREAM_GPU=1 \
     STREAM_STEAM=1 \
     VGL_DISPLAY=egl \
@@ -175,7 +176,7 @@ ENTRYPOINT ["tini", "--", "stream-entrypoint"]
 | `COPY --from=build /app .` | Traz do estágio 1 **só** o resultado do `publish`. O SDK e o código-fonte ficam para trás |
 | `COPY deploy/docker/appsettings.json ...` | As configurações que valem dentro da imagem (argumentos do jogo e do `ffmpeg`) |
 | `COPY --chmod=755 ... stream-entrypoint` / `stream-game` | Os dois scripts da imagem, já executáveis e com nomes de comando. Explicados em [Tela virtual](02-tela-virtual-som-e-tela-remota.md#o-entrypointsh-linha-a-linha) e em [Steam e o jogo](04-steam-e-o-jogo-no-linux.md#o-gamesh-linha-a-linha) |
-| `ENV ...` | Variáveis que todo processo do contêiner herda: a tela (`DISPLAY=:0`), o tamanho dela, `/usr/games` no `PATH` (é onde o Ubuntu instala o comando `steam`), os interruptores `STREAM_GPU` e `STREAM_STEAM`, e as três da placa de vídeo |
+| `ENV ...` | Variáveis que todo processo do contêiner herda: a tela (`DISPLAY=:0`), o tamanho dela (1920x1080, o da maior qualidade de vídeo), `/usr/games` no `PATH` (é onde o Ubuntu instala o comando `steam`), os gráficos do jogo (`GAME_VIDEO_SETTINGS`, que o `game.sh` escreve no arquivo de vídeo do jogo), os interruptores `STREAM_GPU` e `STREAM_STEAM`, e as três da placa de vídeo |
 | `USER stream` | Dali em diante (e ao rodar) o usuário é `stream`, não `root` |
 | `VOLUME ["/home/stream"]` | Declara que essa pasta guarda dados que devem ficar fora do contêiner. Se ninguém montar um volume ali, o Docker cria um anônimo |
 | `EXPOSE 6080` | Só **documenta** que o contêiner escuta nessa porta (a tela remota). Quem publica a porta de verdade é o Compose |
@@ -332,7 +333,7 @@ Dois serviços no ar, lado a lado. O que cada um tem de **próprio** e o que é 
 | Recurso | `servidor-1` | `servidor-2` | Compartilhado? |
 |---|---|---|---|
 | Imagem | `l4d2-match-stream:latest` | a mesma | Sim, uma cópia no disco |
-| Tela | `:0` (1280x720) | `:0` (1280x720) | Não: cada contêiner tem o próprio `/tmp/.X11-unix` |
+| Tela | `:0` (1920x1080) | `:0` (1920x1080) | Não: cada contêiner tem o próprio `/tmp/.X11-unix` |
 | Porta de console do jogo | `27999` | `27999` | Não: redes separadas |
 | Tela remota, dentro | `6080` | `6080` | Não |
 | Tela remota, na máquina | `127.0.0.1:6081` | `127.0.0.1:6082` | A máquina é uma só, por isso os números mudam |
