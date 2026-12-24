@@ -205,15 +205,15 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | --- | --- |
 | Detección de partidas, estados de la sesión, cola del retraso, solicitudes a YouTube | Pruebas unitarias. |
 | Plugin: espectador, cambio de cámara, `!cam` | Probado en un servidor de juego local con bots. |
-| Plugin: registro como caster y reconexión en ZoneMod | Probado en un servidor de juego local en modo LAN, con compilaciones de prueba que saltan la confirmación de Steam. La carga de los addons después de eso **no se probó**. |
+| Plugin: registro como caster y reconexión en ZoneMod | Probado en un servidor de juego local en ZoneMod, con una cuenta de transmisión real que entró desde el contenedor. La carga de los addons después de eso **no se probó**. |
 | Juego controlado por el puerto de la consola | Probado en Windows. |
 | Captura, retraso de un minuto, fin de la partida, juego o captura que se detiene | Probado en Windows contra un servidor RTMP local. |
 | Imagen del contenedor: pantalla, sonido, captura, retraso | Probado con un sustituto en lugar del juego. |
 | Dos transmisiones al mismo tiempo en un canal de YouTube | **No se probó.** |
-| Cliente de Steam dentro del contenedor | Se instala y llega a la pantalla de inicio de sesión, sin la tarjeta de video. El inicio de sesión **no se probó**. |
-| El juego dentro del contenedor | **No se probó.** |
-| NVENC dentro del contenedor | Probado en Docker Desktop (WSL 2). |
-| Juego dibujado por la tarjeta de video dentro del contenedor (VirtualGL) | **No se probó.** |
+| Cliente de Steam dentro del contenedor | Probado en Ubuntu Server 24.04: se instala, inicia sesión, guarda la sesión en el volumen y descarga el juego. Steam en sí dibuja sin la tarjeta de video. |
+| El juego dentro del contenedor | Probado en la misma máquina contra un servidor de juego local en ZoneMod: el programa abrió el juego, la cuenta entró y se quedó en los espectadores, la cámara siguió a un jugador, y el video llegó a un servidor RTMP local en 1280x720 con sonido, un minuto atrasado. Cuando la partida terminó, la transmisión siguió hasta que la cola se vació y el juego se cerró. |
+| NVENC dentro del contenedor | Probado en Ubuntu Server 24.04 con una GTX 1060 y el controlador 580. |
+| Dibujo por la tarjeta de video dentro del contenedor (VirtualGL) | Probado con el juego, en la misma máquina. |
 | API de YouTube contra el servicio real | **No se probó.** |
 
 ## Licencia

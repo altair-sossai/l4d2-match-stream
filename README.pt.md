@@ -205,15 +205,15 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | --- | --- |
 | Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube | Testes unitários. |
 | Plugin: espectador, troca de câmera, `!cam` | Testado em um servidor de jogo local com bots. |
-| Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local em modo LAN, com builds de teste que pulam a confirmação da Steam. O carregamento dos addons depois disso **não foi testado**. |
+| Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local no ZoneMod, com uma conta de transmissão real que entrou a partir do contêiner. O carregamento dos addons depois disso **não foi testado**. |
 | Jogo controlado pela porta do console | Testado no Windows. |
 | Captura, atraso de um minuto, fim da partida, jogo ou captura que para | Testado no Windows contra um servidor RTMP local. |
 | Imagem do contêiner: tela, som, captura, atraso | Testado com um substituto no lugar do jogo. |
 | Duas transmissões ao mesmo tempo em um canal do YouTube | **Não testado.** |
-| Cliente da Steam dentro do contêiner | Instala e chega à tela de login, sem a placa de vídeo. O login **não foi testado**. |
-| O jogo dentro do contêiner | **Não testado.** |
-| NVENC dentro do contêiner | Testado no Docker Desktop (WSL 2). |
-| Jogo desenhado pela placa de vídeo dentro do contêiner (VirtualGL) | **Não testado.** |
+| Cliente da Steam dentro do contêiner | Testado no Ubuntu Server 24.04: instala, faz login, guarda o login no volume e baixa o jogo. A Steam em si desenha sem a placa de vídeo. |
+| O jogo dentro do contêiner | Testado na mesma máquina contra um servidor de jogo local no ZoneMod: o programa abriu o jogo, a conta entrou e ficou nos espectadores, a câmera acompanhou um jogador, e o vídeo chegou a um servidor RTMP local em 1280x720 com som, um minuto atrasado. Quando a partida acabou, a transmissão seguiu até a fila esvaziar e o jogo foi fechado. |
+| NVENC dentro do contêiner | Testado no Ubuntu Server 24.04 com uma GTX 1060 e o driver 580. |
+| Desenho pela placa de vídeo dentro do contêiner (VirtualGL) | Testado com o jogo, na mesma máquina. |
 | API do YouTube contra o serviço real | **Não testado.** |
 
 ## Licença

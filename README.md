@@ -205,15 +205,15 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | --- | --- |
 | Match detection, session states, delay queue, YouTube requests | Unit tests. |
 | Plugin: spectator, camera switching, `!cam` | Tested on a local game server with bots. |
-| Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in LAN mode, with test builds that skip the Steam confirmation. Addons loading afterwards was **not tested**. |
+| Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in ZoneMod, with a real broadcast account that joined from the container. Addons loading afterwards was **not tested**. |
 | Game controlled through the console port | Tested on Windows. |
 | Capture, delay of one minute, end of the match, game or capture that stops | Tested on Windows against a local RTMP server. |
 | Container image: screen, sound, capture, delay | Tested with a stand-in in place of the game. |
 | Two broadcasts at the same time on one YouTube channel | **Not tested.** |
-| Steam client inside the container | Installs and reaches the sign-in screen, without the video card. Signing in was **not tested**. |
-| The game inside the container | **Not tested.** |
-| NVENC inside the container | Tested on Docker Desktop (WSL 2). |
-| Game drawn by the video card inside the container (VirtualGL) | **Not tested.** |
+| Steam client inside the container | Tested on Ubuntu Server 24.04: it installs, signs in, keeps the sign-in in the volume and downloads the game. Steam itself draws without the video card. |
+| The game inside the container | Tested on the same machine against a local game server in ZoneMod: the program opened the game, the account joined and stayed in the spectators, the camera followed a player, and the video reached a local RTMP server in 1280x720 with sound, one minute late. When the match ended, the broadcast went on until the queue was empty and the game was closed. |
+| NVENC inside the container | Tested on Ubuntu Server 24.04 with a GTX 1060 and the driver 580. |
+| Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
 | YouTube API against the real service | **Not tested.** |
 
 ## License
