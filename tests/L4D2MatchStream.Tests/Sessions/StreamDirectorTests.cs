@@ -44,6 +44,7 @@ public class StreamDirectorTests
     [DataRow("203.0.113.10:27015 +quit")]
     [DataRow("203.0.113.10:27015\"")]
     [DataRow("203.0.113.10")]
+    [DataRow("-novid:27015")]
     [DataRow("")]
     public async Task AnAddressThatIsNotAHostAndAPortNeverReachesTheGame(string address)
     {
