@@ -604,7 +604,7 @@ A partir daqui a fila fica em equilíbrio: a cada 2 s entra um segmento novo e s
 
 Durante a partida, três coisas acontecem em ritmos diferentes.
 
-**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? A troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Um jogador pode pedir pelo chat `!cam ana` (a câmera fica 60 s no pedido) ou `!cam auto`.
+**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? A troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra.
 
 **A cada 10 s**, o programa pergunta ao site, e o detector confirma que a partida continua.
 
@@ -763,7 +763,7 @@ O contêiner está de volta ao passo 0. Uma partida nova ganha uma sessão nova:
 | **23:12:08** | A tela é limpa, a transmissão é criada com título e descrição, a fila é zerada, a captura começa (nessa ordem, no código de hoje) | `GoLiveAsync` | `Live` |
 | A cada 2 s | Um segmento novo na pasta | `ffmpeg` nº 1 | `Live` |
 | **23:13:11** (63 s depois) | O primeiro segmento vence; o envio é aberto; o vídeo começa a chegar | `DelayedPublisher` | `Live` |
-| Durante a partida | Ronda a cada 15 s; câmera trocando; `!cam` | `LiveAsync`, plugin | `Live` |
+| Durante a partida | Ronda a cada 15 s; câmera trocando | `LiveAsync`, plugin | `Live` |
 | A cada mapa que termina (não ocorreu no teste de 2026-12-23) | As partidas são lidas no site; um atraso depois, o título e a descrição mudam | `BroadcastJournal` | `Live` |
 | Fim: o site deixa de mostrar jogadores (ou a transmissão é desligada no site) | O cronômetro do tempo de terminar começa | `MatchDetector` | `Live` |
 | 25 s depois (no teste) | Captura parada, jogo fechado, fila avisada | `LiveAsync` | `Draining` |

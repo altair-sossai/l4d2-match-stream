@@ -38,7 +38,7 @@ L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(dela
 
 1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), with the broadcast key of one game server, how that server is broadcast (`GET /api/broadcast/settings`), and then for the live state of the server (`GET /api/v1/servers/{publicId}`).
 2. When the broadcast is turned on and the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
-3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person, and goes to the Tank, in third person, when it spawns. Players can ask for a player with `!cam`. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
+3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person, and goes to the Tank, in third person, when it spawns. Nobody on the server chooses who it shows. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
 4. `ffmpeg` captures the screen and the sound into short pieces on disk.
 5. Each piece waits for the delay set on the hub (one minute at least) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
 6. When the match ends, the game is closed.
@@ -52,7 +52,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | `src/L4D2MatchStream` | The program (.NET 11 worker). |
 | `tests/L4D2MatchStream.Tests` | Unit tests. |
 | `tests/container` | Manual test of the container image with a stand-in in place of the game. |
-| `plugins` | The SourceMod plugin `l4d2_stream_camera`, its translations and sample settings. |
+| `plugins` | The SourceMod plugin `l4d2_stream_camera` and sample settings. |
 | `deploy` | Container entry point, settings of the image and the Docker Compose file. |
 | `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
 | `wiki` | In-depth documentation, in Portuguese: how each part works, the technologies behind it, how to operate it and what was tested. Start at [`wiki/README.md`](wiki/README.md). |
@@ -321,12 +321,7 @@ This HUD is the scoreboard of the game redrawn, so it only shows while the score
 | `stream_camera_infected_chance` | `30` | Chance, from 0 to 100, of showing an infected player. |
 | `stream_camera_tank_seconds` | `20` | Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds. `0` leaves the Tank to chance. |
 | `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive. |
-| `stream_camera_requests` | `1` | Lets the players use `!cam`. |
-| `stream_camera_request_seconds` | `60` | Time the camera stays on the player asked. |
-| `stream_camera_request_cooldown` | `30` | Time a player waits to ask again. |
 | `stream_camera_caster` | `1` | Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load. |
-
-Players write `!cam rochelle`, `!cam <part of a name>` or `!cam auto` in the chat.
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
@@ -365,7 +360,7 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | --- | --- |
 | Match detection, session states, delay queue, YouTube requests | Unit tests. |
 | Broadcast settings and access to YouTube read from the hub with the broadcast key | Unit tests. The settings were read from a real hub with a generated broadcast key, and in the container from a stand-in site, where turning the broadcast off ended it and turning it on started another. The access to YouTube through the hub was **not tested** against Google. |
-| Plugin: spectator, camera switching, `!cam` | Tested on a local game server with bots. |
+| Plugin: spectator, camera switching | Tested on a local game server with bots. |
 | Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in ZoneMod, with a real broadcast account that joined from the container. Addons loading afterwards was **not tested**. |
 | Game controlled through the console port | Tested on Windows. |
 | Capture, delay of one minute, end of the match, game or capture that stops | Tested on Windows against a local RTMP server. |

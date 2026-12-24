@@ -38,7 +38,7 @@ L4D2 PlayStats Hub ──(¿hay una partida?)──► L4D2 Match Stream ──(
 
 1. El programa le pregunta al [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), con la clave de transmisión de un servidor de juego, cómo se transmite ese servidor (`GET /api/broadcast/settings`), y luego le pide el estado en vivo del servidor (`GET /api/v1/servers/{publicId}`).
 2. Cuando la transmisión está encendida y el servidor tiene suficientes jugadores humanos durante suficiente tiempo, el programa inicia el juego con una cuenta de Steam usada solo para transmitir y se conecta al servidor.
-3. En el servidor de juego, el plugin `l4d2_stream_camera` mueve esa cuenta a los espectadores y cambia su cámara entre los jugadores, en primera y tercera persona. Los jugadores pueden pedir un jugador con `!cam`. Cuando está cargado un modo de partida con el sistema de casters (ZoneMod y los demás), el plugin también registra la cuenta como caster, como hace `!cast`, y la reconecta una vez, para que los addons de la transmisión (un HUD, por ejemplo) se carguen y `!kickspecs` la deje en el servidor.
+3. En el servidor de juego, el plugin `l4d2_stream_camera` mueve esa cuenta a los espectadores y cambia su cámara entre los jugadores, en primera y tercera persona. Nadie en el servidor elige a quién muestra. Cuando está cargado un modo de partida con el sistema de casters (ZoneMod y los demás), el plugin también registra la cuenta como caster, como hace `!cast`, y la reconecta una vez, para que los addons de la transmisión (un HUD, por ejemplo) se carguen y `!kickspecs` la deje en el servidor.
 4. `ffmpeg` captura la pantalla y el sonido en fragmentos cortos en el disco.
 5. Cada fragmento espera el retraso definido en el hub (un minuto como mínimo) y luego se envía a YouTube. La transmisión en YouTube se crea cuando empieza la partida y se cierra cuando se envía el último fragmento.
 6. Cuando la partida termina, el juego se cierra.
@@ -52,7 +52,7 @@ Un contenedor transmite un servidor de juego. Dos servidores necesitan dos conte
 | `src/L4D2MatchStream` | El programa (worker de .NET 11). |
 | `tests/L4D2MatchStream.Tests` | Pruebas unitarias. |
 | `tests/container` | Prueba manual de la imagen del contenedor con un sustituto en lugar del juego. |
-| `plugins` | El plugin de SourceMod `l4d2_stream_camera`, sus traducciones y ajustes de ejemplo. |
+| `plugins` | El plugin de SourceMod `l4d2_stream_camera` y ajustes de ejemplo. |
 | `deploy` | Punto de entrada del contenedor, ajustes de la imagen y el archivo de Docker Compose. |
 | `.github/workflows` | Los pipelines: compilación y pruebas, la imagen del contenedor y la comprobación del plugin compilado. |
 | `wiki` | Documentación en profundidad, en portugués: cómo funciona cada parte, las tecnologías que hay detrás, cómo operarlo y qué se probó. Empieza por [`wiki/README.md`](wiki/README.md). |
@@ -321,12 +321,7 @@ Esta HUD es el marcador del juego redibujado, así que solo se ve con el marcado
 | `stream_camera_infected_chance` | `30` | Probabilidad, de 0 a 100, de mostrar a un jugador infectado. |
 | `stream_camera_tank_seconds` | `20` | Tiempo que la cámara se queda en el Tank, en tercera persona, cuando aparece o cambia de jugador, en segundos. `0` deja al Tank al azar. |
 | `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, en cada cambio de cámara mientras está vivo. |
-| `stream_camera_requests` | `1` | Permite que los jugadores usen `!cam`. |
-| `stream_camera_request_seconds` | `60` | Tiempo que la cámara se queda en el jugador pedido. |
-| `stream_camera_request_cooldown` | `30` | Tiempo que un jugador espera para pedir de nuevo. |
 | `stream_camera_caster` | `1` | Registra las cuentas de transmisión como casters cuando el modo de partida tiene el sistema de casters, y las reconecta una vez para que sus addons se carguen. |
-
-Los jugadores escriben `!cam rochelle`, `!cam <parte de un nombre>` o `!cam auto` en el chat.
 
 Los addons de la transmisión van en la carpeta `left4dead2/addons` del juego, dentro del volumen del contenedor. El servidor solo deja que se carguen para los casters, y solo mientras hay un modo de partida cargado.
 
@@ -365,7 +360,7 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | --- | --- |
 | Detección de partidas, estados de la sesión, cola del retraso, solicitudes a YouTube | Pruebas unitarias. |
 | Ajustes de la transmisión y acceso a YouTube leídos del hub con la clave de transmisión | Pruebas unitarias. Los ajustes se leyeron de un hub real con una clave de transmisión generada, y en el contenedor de un sitio sustituto, donde apagar la transmisión la terminó y encenderla empezó otra. El acceso a YouTube por el hub **no se probó** contra Google. |
-| Plugin: espectador, cambio de cámara, `!cam` | Probado en un servidor de juego local con bots. |
+| Plugin: espectador, cambio de cámara | Probado en un servidor de juego local con bots. |
 | Plugin: registro como caster y reconexión en ZoneMod | Probado en un servidor de juego local en ZoneMod, con una cuenta de transmisión real que entró desde el contenedor. La carga de los addons después de eso **no se probó**. |
 | Juego controlado por el puerto de la consola | Probado en Windows. |
 | Captura, retraso de un minuto, fin de la partida, juego o captura que se detiene | Probado en Windows contra un servidor RTMP local. |
