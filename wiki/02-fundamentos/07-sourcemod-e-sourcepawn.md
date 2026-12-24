@@ -2,7 +2,7 @@
 
 [← RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md) · [Início](../README.md) · Próximo: [Um worker em .NET →](08-dotnet-worker.md)
 
-> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.1.0, `l4d2_stream_camera` 1.1.0).
+> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.2.0, `l4d2_stream_camera` 1.1.0).
 
 > **Em uma frase:** o **SourceMod** é a plataforma de plugins que roda dentro do servidor de jogo, e **SourcePawn** é a linguagem deles; é com plugins que o servidor descobre qual conta é a de transmissão, escolhe o que ela filma e a trata "como se não existisse", e a peça que amarra tudo é uma **native** exposta como **biblioteca opcional**: os outros plugins perguntam "este cliente é a conta de transmissão?" e continuam funcionando se ninguém souber responder.
 
@@ -103,6 +103,23 @@ CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 | **ConVar** (*console variable*) | Uma variável de configuração do servidor, com nome, valor padrão, descrição e limites. Muda-se pelo console ou num `.cfg`, e o plugin lê o valor atual quando precisa (`g_hEnabled.BoolValue`) | `stream_camera_enabled`, de `0` a `1`. As do plugin estão no [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
 | **Comando** | Uma função ligada a um nome de comando de console. O SourceMod também aceita comandos `sm_x` digitados no chat como `!x` | `sm_cam` no console é `!cam` no chat |
 | **Timer** | Uma função chamada depois de um intervalo, uma vez ou repetidamente (`TIMER_REPEAT`). Roda na mesma thread de tudo | A cada 1 s, o "diretor" confere a conta e escolhe a câmera |
+
+### Eventos do jogo e "no próximo frame"
+
+Duas ferramentas a mais, usadas pelo `l4d2_broadcast_accounts` desde a versão 1.2.0 (no repositório do site):
+
+```sourcepawn
+HookEvent("player_team", Event_PlayerTeam);
+
+RequestFrame(Frame_Spectate, userId);
+```
+
+| Ferramenta | O que é | No exemplo |
+|---|---|---|
+| **Evento do jogo** (`HookEvent`) | O jogo anuncia o que acontece nele por eventos com nome e campos (`player_team`, `player_death`, ...). `HookEvent` liga uma função a um deles; a função lê os campos com `event.GetInt("...")` e `event.GetBool("...")` | `player_team` é disparado quando um jogador muda de time. Os campos usados são `userid`, `team` (o time de destino) e `disconnect` |
+| **`RequestFrame`** | "Chame esta função no **próximo frame** do servidor, com este valor." Serve para agir **logo depois** de uma coisa terminar, e não no meio dela | O plugin espera a troca de time acabar para devolver a conta aos espectadores |
+
+A diferença para um forward: o forward é uma função com nome fixo que o **SourceMod** chama (`OnPluginStart`); o evento é um aviso do **jogo**, e o plugin escolhe a quais quer ser ligado. O uso completo está em [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#sempre-espectadora-player_team-requestframe-e-spectate-linhas-117-a-140).
 
 ### Três jeitos de apontar um jogador
 
@@ -290,7 +307,7 @@ Dois fatos sobre a imunidade explicam a solução do projeto:
 
 Os comandos de admin (`sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban`) passam o alvo por essa conferência (a native `CanUserTarget` é a forma de um plugin perguntar a mesma coisa). Se o alvo está protegido, o comando responde "You cannot target this player" e não faz nada.
 
-O cache **não é permanente**. Ele é esvaziado e refeito quando alguém pede (o comando `sm_reloadadmins`, ou um plugin chamando `DumpAdminCache`). Na reconstrução, o SourceMod chama o forward `OnRebuildAdminCache` em todos os plugins, e cada um recoloca as **suas** entradas. É o que o `l4d2_broadcast_accounts` 1.1.0 faz:
+O cache **não é permanente**. Ele é esvaziado e refeito quando alguém pede (o comando `sm_reloadadmins`, ou um plugin chamando `DumpAdminCache`). Na reconstrução, o SourceMod chama o forward `OnRebuildAdminCache` em todos os plugins, e cada um recoloca as **suas** entradas. É o que o `l4d2_broadcast_accounts` faz desde a versão 1.1.0:
 
 ```sourcepawn
 #define ADMIN_NAME "Broadcast account"
@@ -542,7 +559,7 @@ plugins/build.sh --check
 
 | Onde | O que faz | Link |
 |---|---|---|
-| `l4d2_broadcast_accounts.sp` (repositório do site) | Lê a conta do site, guarda cópia, expõe a native, cria a imunidade 101, bloqueia `callvote Kick` | [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
+| `l4d2_broadcast_accounts.sp` (repositório do site) | Lê a conta do site, guarda cópia, expõe a native, cria a imunidade 101, bloqueia `callvote Kick`; desde a 1.2.0, devolve a conta aos espectadores (`player_team` + `RequestFrame`) e a desconecta quando fica sozinha (`l4d2_broadcast_alone_timeout`) | [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
 | `l4d2_broadcast_accounts.inc` | O contrato da native, copiado para este repositório | [`l4d2_broadcast_accounts.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc) |
 | `l4d2_stream_camera.sp` | Consome a native; mantém a conta nos espectadores, escolhe a câmera, `!cam`, registro como caster | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) · [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | `caster_system.inc` | Outro contrato opcional: `IsClientCaster` e o forward `OnCasterRegistered` | [`caster_system.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/caster_system.inc) |

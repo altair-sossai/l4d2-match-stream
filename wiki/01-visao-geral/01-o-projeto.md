@@ -114,7 +114,7 @@ O que não pode ser compartilhado é a **chave de transmissão** (o "endereço s
 Stream__Broadcast__YouTube__StreamTitle=servidor-1
 ```
 
-> ⚠️ **Atenção.** Duas lives ao mesmo tempo no mesmo canal: **não testado**. E a própria API real do YouTube: **não testado**. O código que fala com o YouTube tem testes unitários das requisições, mas nunca falou com o serviço de verdade. Veja [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md).
+> ⚠️ **Atenção.** Duas lives ao mesmo tempo no mesmo canal: **não testado**. E o programa falando com a API real do YouTube: **não testado**. O código que fala com o YouTube tem testes unitários das requisições, mas nunca falou com o serviço de verdade. O que foi feito de verdade, em 2026-12-24, é a configuração no Google e o *refresh token* do canal ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Veja [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md).
 
 ### 4. Linux em contêiner
 
@@ -186,7 +186,7 @@ Essa diferença entre o tempo de ligar e o de desligar chama-se **histerese**. E
 
 Um espectador comum mexe com o servidor: entra na fila de quem quer jogar, conta como "alguém esperando vaga", pode ser puxado para um time, pode ser expulso por um admin ou por uma verificação automática. A conta de transmissão não pode sofrer nada disso, e também não pode atrapalhar os jogadores.
 
-A saída foi um plugin pequeno, o `l4d2_broadcast_accounts`, que responde a uma única pergunta para os outros plugins: **"este cliente é a conta de transmissão?"**. Cada plugin que conta, move ou expulsa jogadores passou a fazer essa pergunta e a pular a conta. Sem o plugin instalado, tudo funciona como antes. Veja [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md).
+A saída foi um plugin pequeno, o `l4d2_broadcast_accounts`, que responde a uma única pergunta para os outros plugins: **"este cliente é a conta de transmissão?"**. Cada plugin que conta, move ou expulsa jogadores passou a fazer essa pergunta e a pular a conta. Sem o plugin instalado, tudo funciona como antes. Desde a versão 1.2.0 (2026-12-24) ele também age sobre a conta: se alguma coisa a põe num time, ela volta para os espectadores; e, se ela ficar sozinha no servidor por tempo demais, ele a desconecta, para o servidor esvaziar ([Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)). Veja [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md).
 
 ## O que o projeto faz
 

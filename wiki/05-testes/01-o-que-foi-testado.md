@@ -31,7 +31,7 @@ O que é de verdade em cada nível:
 | Plugins SourceMod | — | — | De verdade | De verdade |
 | YouTube | Só as requisições, conferidas | — | — | — |
 
-A última linha é o resumo da lacuna: **nenhum nível falou com o YouTube de verdade**.
+A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o YouTube de verdade**. Fora desses níveis, em 2026-12-24, a configuração do Google foi feita à mão e o *refresh token* do canal foi conferido lendo o canal pela API ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); isso prova as credenciais, não o programa.
 
 > 💡 **Analogia.** É como testar um carro: primeiro cada peça na bancada, depois o motor num cavalete, depois o carro numa pista fechada. A analogia deixa de valer no fim: a "estrada de verdade" (uma live pública no YouTube, numa noite inteira de jogos) ainda não foi percorrida.
 
@@ -324,6 +324,22 @@ Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline gar
 
 Os detalhes de cada caso de imunidade estão em [Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#o-que-acontece-em-cada-caso).
 
+**Em 2026-12-24, o `l4d2_broadcast_accounts` 1.2.0.** Com a conta de transmissão real entrando a partir do contêiner e um segundo cliente real como jogador:
+
+| O que se queria ver | Como | Resultado |
+|---|---|---|
+| Sempre espectadora: movida por um plugin | Um plugin moveu a conta para os infectados | Voltou para os espectadores no mesmo instante (time 3 → 1) |
+| Sempre espectadora: movida por um admin | O `sm_swapto` do ZoneMod a moveu para os sobreviventes | Voltou 20 ms depois |
+| Sempre espectadora: a própria conta pede um time | O jogo dela mandou `jointeam 3` e `jointeam 2` | Ficou nos espectadores, e o servidor não registrou troca nenhuma: o plugin não precisou agir. **Qual camada recusou não foi determinado** |
+| Sozinha no servidor: com um jogador presente | `l4d2_broadcast_alone_timeout 20`, um jogador no servidor, 50 s | A conta ficou |
+| Sozinha no servidor: o jogador sai | O mesmo limite | Desconectada 19 s depois, com `The server has no players`; a linha foi para o log; o servidor hibernou |
+| Sozinha no servidor: limite em `0` | ZoneMod carregado, 150 s sozinha | A conta ficou |
+| Sozinha no servidor: baixar o limite depois | Em seguida, o limite foi para 20 | Desconectada na hora: já estava sozinha havia mais tempo |
+
+O porquê de cada resultado está em [Plugin da conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120).
+
+> ⚠️ **Observação sobre o método (não é uma conclusão).** Nesses testes o jogo foi aberto **à mão** dentro do contêiner, sem o programa. Em **3 de 3** execuções em que os comandos que o programa manda depois de conectar (`hidepanel info` e `gameui_hide`) **não** foram enviados, o jogo parou de responder de 65 a 95 s depois de entrar e o servidor o derrubou por tempo esgotado (*timed out*); o `game.log` terminava com `malloc(): unaligned tcache chunk detected`. Nas **2** execuções em que os dois comandos foram enviados pela porta do console logo depois de entrar, o jogo ficou (150 s ou mais). O programa sempre os envia ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md)), e o teste ponta a ponta feito pelo programa não mostrou esse problema. **A causa não foi investigada**, e cinco execuções são pouco para afirmar que os comandos são a causa.
+
 ## Nível 4: a máquina real
 
 O notebook de transmissão (Ubuntu Server 24.04, GTX 1060, driver 580), com o contêiner de verdade:
@@ -379,6 +395,8 @@ Antes da máquina existir, duas partes foram conferidas no Windows, segundo o RE
 | Plugin da câmera: caster e reconexão | Servidor local em ZoneMod, conta real vinda do contêiner | Funcionou |
 | Imunidade: `sm_who`, `sm_kick`, `sm_ban`, `sm_kickspecs` por admin | Servidor local, conta real | Entrada `Broadcast account` / `none`; "You cannot target this player"; a conta continuou |
 | Imunidade: `sm_votekick`, `sm_voteban` e a votação de kick do jogo | Em jogo, 2026-12-24, admin com imunidade 50 e os direitos de kick, ban e votação | "You cannot target this player" nos dois comandos; a votação de kick do jogo não começou |
+| A conta volta para os espectadores (`l4d2_broadcast_accounts` 1.2.0) | Servidor local, conta real, 2026-12-24: movida por um plugin e pelo `sm_swapto` | Voltou no mesmo instante e em 20 ms. O `jointeam` do próprio jogo dela não chegou a trocar o time |
+| A conta sozinha é desconectada (`l4d2_broadcast_alone_timeout`) | Servidor local, conta real e um segundo cliente, 2026-12-24 | Com jogador: ficou. Sem jogador, limite 20: saiu em 19 s, com `The server has no players`. Limite `0`: ficou 150 s |
 | Site: campo da conta, API, página ao vivo, acesso em campeonato | Testes automatizados do repositório do site (`BroadcastAccountTests`, 5 testes, e um teste em `ChampionshipServerRulesTests`) | Existem no repositório do site; não foram rodados para esta página |
 | `.smx` igual ao fonte | Pipeline **Plugins** (`build.sh --check`) | Roda a cada mudança em `plugins/` |
 | Build, testes unitários e construção da imagem | Pipeline **Build and publish** | Roda em pull requests, na `main` e em tags |
@@ -390,10 +408,10 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 
 | Parte | Situação | O risco |
 |---|---|---|
-| **API do YouTube contra o serviço real** | Não testado. Só o formato das requisições, em testes unitários | Criar a live, ligar a chave e encerrar podem falhar por um detalhe que só o serviço de verdade mostra |
+| **API do YouTube contra o serviço real** | Não testado pelo programa. Só o formato das requisições, em testes unitários. As credenciais foram obtidas e conferidas à mão em 2026-12-24 (a troca do código pelo token e a leitura do canal) | Criar a live, ligar a chave e encerrar podem falhar por um detalhe que só o serviço de verdade mostra |
 | **Mudança de título e descrição no YouTube** | Não testado contra o serviço real. O texto e o momento foram vistos com um site de mentira e RTMP local, onde a mudança só aparece no log | O YouTube pode recusar a atualização (um campo obrigatório, um caractere, a cota), e a live ficaria com o título inicial |
 | **As partidas lidas do site de verdade** | Não testado. O teste usou um site de mentira | O formato real das partidas pode diferir do que o teste escreveu |
-| **O workflow de deploy** (`Deploy to the homelab`) | Não rodou: ele só existe para o GitHub depois de chegar à `main`. O runner e o script foram testados à parte | O gatilho, a aprovação do ambiente e o login no GHCR só serão vistos na primeira execução |
+| **O workflow de deploy** (`Deploy to the homelab`) | Não rodou: ele só existe para o GitHub depois de chegar à `main`. O runner e o script foram testados à parte | O gatilho, a regra de branches do ambiente e o login no GHCR só serão vistos na primeira execução. Desde 2026-12-24 o deploy não pede aprovação |
 | **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até `The capture was started.`; o fluxo RTMP não foi conferido nessa execução | O envio e o fim da partida com o programa de hoje só foram vistos na máquina real. E o site de mentira deste nível não serve as partidas: o título com placar não é exercitado aqui |
 | **Duas transmissões ao mesmo tempo num canal** | Não testado | O desenho (uma chave de transmissão por contêiner) segue a regra do YouTube, mas nunca rodou |
 | **Uso por muitas horas** | Não testado. Os testes registrados duraram minutos | Vazamento de memória, disco, Steam pedindo login, o jogo travando |
@@ -401,13 +419,15 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 | **Addons da conta depois do registro como caster** | Não testado | A reconexão acontece; se os addons carregam, ninguém viu |
 | **Bloqueio do `callvote Kick`**, isolado | Em 2026-12-24 a votação não começou, mas o registro não separa o bloqueio do plugin do `sv_vote_issue_kick_allowed 0` | Só importa num servidor com a votação de kick do jogo ligada |
 | A votação do `!kickspecs` | Não observada em jogo; a conclusão vem da leitura do código | — |
+| **`l4d2_broadcast_accounts` 1.2.0 em produção** | Não testado: os testes foram num servidor local, sem uma partida real | A conta desconectada no meio de uma noite de jogos, ou a ConVar abaixo dos 5 minutos do programa (a conta sai e volta) |
+| **O jogo aberto sem os comandos de depois da conexão** | Observado, não investigado: em 3 de 3 execuções à mão sem `hidepanel info` e `gameui_hide`, o jogo caiu em 65 a 95 s | A causa. O programa sempre manda os dois |
 | `sm_immunity_mode` 2 e 3 | Não testados; pela regra do SourceMod também protegem | — |
 | Plugins que ignoram a conta (fila, redirect, AFK, Confogl, troca de times, `spechud`) | A ficha do projeto não registra um teste em jogo para cada mudança | As mudanças são pequenas e seguem o mesmo padrão, mas "pequena" não é "testada" |
 
 ## ✅ Autoavaliação
 
 1. Os testes unitários do YouTube passam. O que isso garante, e o que não garante?
-   <details><summary>Resposta</summary>Garante que o programa monta e envia as requisições esperadas (procurar ou criar a chave, criar a transmissão, ligar as duas, encerrar, mandar o token). Não garante que o YouTube de verdade as aceita: as respostas do teste foram escritas por quem escreveu o teste. A API real não foi testada.</details>
+   <details><summary>Resposta</summary>Garante que o programa monta e envia as requisições esperadas (procurar ou criar a chave, criar a transmissão, ligar as duas, encerrar, mandar o token). Não garante que o YouTube de verdade as aceita: as respostas do teste foram escritas por quem escreveu o teste. O programa ainda não chamou a API real; o que foi feito de verdade, à mão, em 2026-12-24, é obter e conferir as credenciais.</details>
 
 2. Como um teste do diretor "espera" um minuto sem demorar um minuto?
    <details><summary>Resposta</summary>O diretor recebe um <code>TimeProvider</code>. Nos testes ele é um <code>FakeTimeProvider</code>, que só anda quando o teste chama <code>Advance</code>. O cenário chama o diretor uma vez por "segundo" e avança o relógio falso; 60 voltas do laço são um minuto para o diretor e milissegundos para você.</details>

@@ -393,7 +393,7 @@ flowchart LR
 4. Onde você olha primeiro quando a live não entrou?
    <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (site, identificador, mínimo). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
 5. Qual é, na sua avaliação, o maior risco do projeto hoje? Justifique com um item de Pontos de atenção.
-   <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que nunca foi usada de verdade (item 5), e o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não). Desde 2026-12-24 há uma terceira: o runner próprio num repositório público (item 22). O que importa é a justificativa.</details>
+   <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que o programa nunca usou de verdade (item 5), e o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não). Desde 2026-12-24 há uma terceira: o runner próprio num repositório público (item 22). O que importa é a justificativa.</details>
 
 ---
 

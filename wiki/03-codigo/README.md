@@ -69,7 +69,7 @@ Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.
 | 07 | [Diretor da sessão](07-diretor-da-sessao.md) | A máquina de estados completa e o que acontece em cada falha |
 | 08 | [Imagem e scripts](08-imagem-e-scripts.md) | O Dockerfile, o `entrypoint.sh` e o `stream-game` |
 | 09 | [Plugin da câmera](09-plugin-stream-camera.md) | O plugin `l4d2_stream_camera` |
-| 10 | [Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` e a imunidade da conta |
+| 10 | [Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` (1.2.0): a imunidade da conta, a conta sempre nos espectadores e a desconexão quando ela fica sozinha |
 | 11 | [Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) | Os plugins que tratam a conta de transmissão "como se não existisse" |
 | 12 | [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md) | Como o título segue a campanha e o placar, o que vai na descrição, o MVP, e por que tudo chega tão atrasado quanto o vídeo |
 

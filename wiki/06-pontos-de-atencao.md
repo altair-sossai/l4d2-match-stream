@@ -18,7 +18,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | 2 | A conta Steam mora no volume | Segurança | Médio: quem lê o volume usa a conta |
 | 3 | Os segredos ficam no `.env`; a Steam e o jogo não os herdam mais | Segurança (corrigido em parte) | Médio para o canal do YouTube |
 | 4 | O que ainda tira a conta do servidor | Limite por desenho | Médio: a live fica sem imagem do jogo |
-| 5 | O que não foi testado | Lacuna de teste | **Alto**: inclui o YouTube inteiro |
+| 5 | O que não foi testado | Lacuna de teste | **Alto**: inclui tudo o que o programa faz no YouTube |
 | 6 | Dependências frágeis: Steam, runtime, driver | Manutenção | **Alto**, e sem data marcada |
 | 7 | A API do YouTube: limites e repetição de erro | Operação | Médio a alto (cota) |
 | 8 | A detecção depende inteira do site | Ponto único de decisão | Médio |
@@ -29,13 +29,15 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | 13 | A conta logada pode não ser a cadastrada | Operação, silencioso | Médio |
 | 14 | Não há alerta: só logs | Operação | Médio |
 | 15 | Uma falha na ligação com a chave deixa uma live órfã | Robustez (lido do código; corrigido em parte) | Baixo |
-| 16 | O chat de voz dos dois times vai ao ar | Comportamento (decisão pendente) | Médio: é informação de jogo e é a voz das pessoas |
+| 16 | O chat de voz dos dois times vai ao ar | Comportamento (decidido em 2026-12-24: fica ligado por enquanto) | Médio: é informação de jogo e é a voz das pessoas |
 | 17 | Endurecimento do contêiner que ficou como recomendação | Segurança | Médio |
 | 18 | A conta de transmissão conta como admin para o `l4d2_setscores` | Limite por desenho | Baixo a médio |
 | 19 | O site não valida o endereço do servidor do lado dele | Segurança (defesa em uma camada só) | Baixo |
 | 20 | O placar do título anda atrás do jogo, e o último mapa chega tarde | Limite do desenho | Baixo |
 | 21 | O teste de contêiner não exercita o título com placar | Lacuna de teste | Baixo |
-| 22 | Um runner próprio num repositório público | Segurança (escolha consciente) | **Alto** se um pull request malicioso for aprovado sem leitura |
+| 22 | Um runner próprio num repositório público, com deploy automático | Segurança (escolha consciente) | **Alto** se um pull request malicioso for aprovado sem leitura |
+| 23 | O jogo aberto à mão caiu sem os comandos de depois da conexão | Observação de teste (causa não investigada) | Desconhecido: o programa sempre manda os comandos |
+| 24 | O que ficou pendente no Google: a política de privacidade e o app não verificado | Operação | Baixo |
 
 ---
 
@@ -95,7 +97,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 
 ### 4. O que ainda tira a conta do servidor
 
-- **Onde:** `l4d2_broadcast_accounts` 1.1.0 (repositório do site), função `Protect`.
+- **Onde:** `l4d2_broadcast_accounts` 1.2.0 (repositório do site), funções `Protect` e `Timer_Watch`.
 - **O que foi feito:** a conta recebe uma entrada de admin chamada "Broadcast account", **sem nenhuma permissão** e com **imunidade 101** (o site dá no máximo 100). Com `sm_immunity_mode 1`, `sm_kick`, `sm_ban`, `sm_votekick` e `sm_voteban` recusam o alvo. O `sm_kickspecs` do `caster_system` pula admins e casters. Um *listener* bloqueia `callvote Kick <userid>` contra a conta.
 - **O que foi testado** (servidor local, conta real): `sm_who` mostra "Broadcast account / none"; um admin com permissão de expulsar e banir e imunidade 50 recebeu "You cannot target this player" no `sm_kick` e no `sm_ban`; depois de um `sm_kickspecs`, a conta continuou no servidor. Em 2026-12-24, o mesmo valeu para `sm_votekick` e `sm_voteban` (admin com os direitos de kick, ban e votação e imunidade 50), e a votação de kick do próprio jogo não começou.
 - **O que ainda consegue:**
@@ -108,7 +110,11 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | Um servidor com `sm_immunity_mode` diferente de `1` | A recusa depende desse modo |
 | A **votação nativa de expulsão**, num servidor que a deixe ligada | Em 2026-12-24 a votação contra a conta não começou, mas nesses servidores ela já é desligada por `sv_vote_issue_kick_allowed 0`, e o registro não diz qual das duas travas a segurou. O bloqueio do plugin, **sozinho**, continua sem ter sido observado |
 | Um **plugin que expulsa por conta própria** | A imunidade só vale para comandos que escolhem um alvo. Na auditoria, o único que atingia a conta era a conferência de cvars do `confoglcompmod`, já ajustada. Um plugin novo pode trazer outro |
-| Um **modo de partida sem o plugin na lista** | Ao carregar, o modo descarrega o `l4d2_broadcast_accounts`: somem a native e a imunidade |
+| Um **modo de partida sem o plugin na lista** | Ao carregar, o modo descarrega o `l4d2_broadcast_accounts`: somem a native, a imunidade, a volta aos espectadores e o limite de tempo sozinha |
+| O **próprio plugin**, quando a conta fica sozinha (desde a 1.2.0) | De propósito: depois de `l4d2_broadcast_alone_timeout` segundos (600 por padrão, `0` nunca) sem nenhum outro humano no servidor, ele desconecta a conta com `The server has no players`, para o servidor esvaziar e hibernar. Testado num servidor local em 2026-12-24 |
+
+- **A ConVar precisa ficar acima do tempo do programa.** O programa sai sozinho 5 minutos depois de a partida ficar com menos de 6 jogadores. Com `l4d2_broadcast_alone_timeout` abaixo disso, o plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado.
+- **A conta também não fica mais num time.** Desde a 1.2.0, se um comando (`sm_swapto`) ou outro plugin a move, ela volta para os espectadores no frame seguinte. Testado em 2026-12-24 num servidor local; não num servidor de produção nem numa partida real ([Plugin da conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120)).
 
 - **Se acontecer:** o programa nota em até 15 s, espera mais uma conferência e manda `connect` de novo; repete a cada 90 s. Se a conta foi **banida**, ele tenta enquanto a partida durar, e a live mostra o que estiver na tela do jogo.
 
@@ -116,10 +122,10 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 
 | O quê | O que existe | O que pode surpreender |
 |---|---|---|
-| **A API do YouTube contra o serviço real** | O código e 9 testes unitários das requisições, com respostas inventadas | Qualquer detalhe do contrato: campos, permissões, o início e o fim automáticos da live, o tempo que o YouTube leva para pôr no ar |
+| **A API do YouTube contra o serviço real** | O código e 9 testes unitários das requisições, com respostas inventadas. Desde 2026-12-24, também as credenciais de verdade: o *refresh token* do canal foi obtido e conferido à mão. O programa ainda não fez nenhuma chamada | Qualquer detalhe do contrato: campos, permissões, o início e o fim automáticos da live, o tempo que o YouTube leva para pôr no ar |
 | **A mudança de título e descrição no YouTube** | O texto e o momento foram vistos com um site de mentira e um servidor RTMP, onde a mudança é só uma linha no log | O YouTube pode recusar a atualização; a cota gasta numa noite longa |
 | **As partidas lidas do site de verdade** | Testes unitários com JSON escrito à mão; um site de mentira na máquina real | O formato real; mais partidas do que cabem na primeira página (só ela é lida) |
-| **O workflow de deploy** | O runner registrado e online; o script rodado à mão | O gatilho, a aprovação do ambiente, o login no GHCR: só serão vistos na primeira execução, depois de o workflow chegar à `main` |
+| **O workflow de deploy** | O runner registrado e online; o script rodado à mão | O gatilho, a regra de branches do ambiente, o login no GHCR: só serão vistos na primeira execução, depois de o workflow chegar à `main`. O deploy não pede aprovação desde 2026-12-24 |
 | **Duas lives ao mesmo tempo** no mesmo canal | Dois serviços no Compose, uma chave por contêiner | Limites do canal; a placa de vídeo desenhando e codificando dois jogos de uma vez |
 | **Uso por muitas horas** | O teste real durou minutos | Vazamento de memória, disco, o cliente da Steam se atualizando no meio, a sessão da Steam expirando |
 | **Wake on LAN** | Só a ideia de ligar a máquina quando houver jogo | Tudo |
@@ -127,6 +133,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | **`callvote Kick`** contra a conta, isolado | Em 2026-12-24 a votação não começou; o registro não separa o bloqueio do plugin da trava do servidor | Ver o item 4 |
 | **Uma partida real**, com 8 jogadores, do começo ao fim | Os testes reais tiveram um jogador humano e tempos encurtados. Uma troca de mapa (`changelevel`) e uma virada de rodada (`sm_forcestart`) foram vistas em 2026-12-24 | Pausas, a câmera com dois times cheios, 5 minutos de `StopAfter`, uma campanha inteira |
 | **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até o começo da captura; o envio e o fim da partida, neste nível, são de 2026-12-23 | Ver o item 21 |
+| **`l4d2_broadcast_accounts` 1.2.0 em produção** | Sete testes num servidor local, com a conta real e um segundo cliente, em 2026-12-24 | Uma partida real; a ConVar abaixo dos 5 minutos do programa; qual camada recusa o `jointeam` da própria conta |
 | **A fila sob falha de envio** na máquina real | Testes unitários da fila; o envio foi testado no caminho feliz | Ver o item 9 |
 
 Regra para ler o resto da wiki: o que não está nesta tabela nem em [O que foi testado](05-testes/01-o-que-foi-testado.md) como "testado" deve ser lido como "o código diz que faz".
@@ -239,14 +246,14 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 - **Realidade:** a live é criada e, em seguida, ligada à chave. Se a criação dá certo e a ligação falha, o erro sobe, o programa tenta tudo de novo em 15 s e cria **outra** live. A primeira fica no canal, sem vídeo.
 - **O que foi corrigido em 2026-12-24:** o caso vizinho, em que a live era criada **e ligada** e depois a captura ou o envio falhavam ao iniciar. Ali, cada tentativa criava outra live; agora a tentativa seguinte reaproveita a que já existe, e uma partida que acaba nesse estado encerra a live em vez de deixá-la aberta.
 - **O que continua aberto:** a falha entre a criação e a ligação, dentro do serviço do YouTube. O diretor não chega a receber a live, então não tem o que reaproveitar.
-- **Lido do código;** nunca observado, porque a API real nunca foi usada.
+- **Lido do código;** nunca observado, porque o programa ainda não chamou a API real.
 
 ### 16. O chat de voz dos dois times vai ao ar
 
 - **Onde:** a entrada de som da captura (`stream.monitor`) e o cliente do jogo, que entra como espectador.
 - **Realidade:** a captura grava **todo** o som que o jogo toca. Um espectador ouve o chat de voz, e a conta de transmissão é um espectador: a voz dos dois times vai para a live. São dois problemas diferentes. Um é de jogo: o que um time combina por voz chega ao outro pela live, depois do atraso. O outro é das pessoas: a voz de cada jogador é publicada num canal, e nem todos sabem ou concordaram.
-- **Decisão pendente:** acrescentar `voice_enable 0` aos `ConnectedCommands`, o que desligaria o chat de voz no cliente da conta. **Não foi feito:** espera uma decisão de quem cuida da comunidade.
-- **Enquanto isso:** quem quiser desligar já pode, sem mudar o código, acrescentando o comando à lista em `Stream__Game__ConnectedCommands__4` no `.env`. Decorre de como as listas são configuradas ([Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md)); **não testado**.
+- **Decisão (2026-12-24):** o chat de voz **fica ligado por enquanto**. A alternativa era acrescentar `voice_enable 0` aos `ConnectedCommands`, o que desligaria o chat de voz no cliente da conta; o dono do projeto escolheu não fazer isso agora, e o código não mudou. Os dois efeitos descritos acima continuam valendo, e a decisão pode ser revista.
+- **Se a decisão mudar:** quem quiser desligar já pode, sem mudar o código, acrescentando o comando à lista em `Stream__Game__ConnectedCommands__4` no `.env`. Decorre de como as listas são configuradas ([Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md)); **não testado**.
 - **Origem:** levantado na revisão de 2026-12-24. Esta wiki não tem uma medição registrada para este ponto.
 
 ### 17. Endurecimento do contêiner que ficou como recomendação
@@ -302,14 +309,31 @@ As correções de 2026-12-24 trataram do que tinha correção direta (itens 3, 1
 - **O que essa execução não viu:** ela foi parada no começo da captura. O envio com atraso e o fim da partida, neste nível, são resultados de 2026-12-23. E, como o jogo de mentira responde a posição desde a primeira pergunta, a espera pelo carregamento do mapa não é exercitada aqui.
 - **O que seria preciso:** arquivos no site de mentira para os caminhos de partidas.
 
-### 22. Um runner próprio num repositório público
+### 22. Um runner próprio num repositório público, com deploy automático
 
 - **Onde:** [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) e o runner instalado na máquina de transmissão.
 - **Realidade:** o deploy roda num runner do GitHub Actions instalado **na máquina**, com o usuário que usa o Docker. O repositório é público: qualquer pessoa pode abrir um pull request, e um pull request pode trazer um workflow que peça esse runner. Código de um desconhecido rodando ali alcança os `.env`, o Docker (e, por ele, a máquina) e a rede de casa.
-- **O que segura:** a regra `Require approval for all external contributors` (nenhum workflow de fork roda sem aprovação); o ambiente `homelab`, com revisor obrigatório e só a `main`, no job de deploy; as permissões mínimas do workflow. E, acima de tudo, **não aprovar um pull request que não foi lido**.
-- **O que não segura:** um clique de aprovação dado sem ler. O ambiente protege o job que o declara, não o runner.
+- **O que segura:** a regra `Require approval for all external contributors` (nenhum workflow de fork roda sem aprovação); o fato de só o dono escrever na `main`; o ambiente `homelab`, que só aceita a `main`, no job de deploy; as permissões mínimas do workflow. E, acima de tudo, **não aprovar um pull request que não foi lido**.
+- **O deploy é automático (escolha de 2026-12-24).** O ambiente `homelab` tinha um revisor obrigatório: cada deploy esperava uma aprovação. O dono do repositório escolheu tirá-lo. Desde então, **o que chega à `main` chega à máquina** sem um segundo olhar, assim que o build passa e a transmissão no ar termina. A decisão passou a morar no merge. Para voltar: Settings > Environments > `homelab` > Required reviewers.
+- **O que não segura:** um clique de aprovação dado sem ler, num pull request de fora; um merge na `main` feito sem ler. O ambiente protege o job que o declara, não o runner.
 - **A alternativa:** um repositório privado só para o deploy. Não foi implementada.
 - **Detalhes:** [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md#o-risco-um-runner-seu-num-repositório-público).
+
+### 23. O jogo aberto à mão caiu sem os comandos de depois da conexão
+
+- **Onde:** os testes do `l4d2_broadcast_accounts` 1.2.0, em 2026-12-24, com o jogo aberto **à mão** dentro do contêiner, sem o programa.
+- **O que foi observado:** em **3 de 3** execuções em que os comandos que o programa manda depois de conectar (`hidepanel info` e `gameui_hide`) **não** foram enviados, o jogo parou de responder de 65 a 95 s depois de entrar no servidor, e o servidor o derrubou por tempo esgotado (*timed out*). O `game.log` terminava com `malloc(): unaligned tcache chunk detected`. Nas **2** execuções em que os dois comandos foram enviados pela porta do console logo depois de entrar, o jogo ficou (150 s ou mais).
+- **O que isso não é:** uma conclusão. Cinco execuções são pouco, e **a causa não foi investigada**. A mensagem do `malloc` indica memória corrompida dentro do processo do jogo; por que os dois comandos fariam diferença não se sabe.
+- **Por que não apareceu antes:** o programa **sempre** manda esses comandos (`ConnectedCommands`, em [Cliente do jogo](03-codigo/03-cliente-do-jogo.md)), e o teste ponta a ponta feito pelo programa não mostrou a queda.
+- **O que fazer:** em teste manual, mande os dois comandos pelo console logo depois de entrar. Se um dia o jogo cair do servidor pouco mais de um minuto depois de conectar, olhe o fim do `game.log` e confira se os comandos chegaram.
+
+### 24. O que ficou pendente no Google: a política de privacidade e o app não verificado
+
+- **Onde:** a configuração do Google Auth Platform, feita em 2026-12-24 ([Canal do YouTube](04-operacao/03-canal-do-youtube.md#8-a-tela-de-consentimento-no-google-auth-platform)).
+- **A política de privacidade:** o link cadastrado aponta para o [`PRIVACY.md`](../PRIVACY.md) na branch `main`. O arquivo só chega lá no merge; até então o endereço não abre.
+- **O app não verificado:** o console mostra "Seu aplicativo precisa ser verificado" (escopo confidencial e logotipo). Para o canal do próprio dono isso não é necessário: a tela "O Google não verificou este app" aparece uma vez, no consentimento. Um app não verificado serve até 100 contas; aqui é uma.
+- **O acesso dado por engano:** a primeira autorização foi dada com a conta pessoal em vez do canal. O token foi refeito; o acesso da conta pessoal pode ser removido em Apps e serviços de terceiros, na conta Google. Se foi removido, a ficha do projeto não diz.
+- **O arquivo JSON do cliente OAuth:** traz o segredo do cliente e fica fora de qualquer repositório. É mais um lugar onde o segredo mora, além do `.env` (item 3).
 
 ---
 

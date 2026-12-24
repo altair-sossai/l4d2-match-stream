@@ -50,7 +50,7 @@ flowchart LR
     C -- "pasta plugins" --> P
     B2 -- "só na main e em tags v*" --> G
     B2 -. "se configurado" .-> H
-    B2 -. "build da main terminou:<br/>pede a sua aprovação" .-> D
+    B2 -. "build da main terminou:<br/>o deploy começa sozinho" .-> D
     G -- "a máquina busca a imagem" --> D
 ```
 
@@ -58,7 +58,7 @@ flowchart LR
 |---|---|---|---|
 | **Build and publish** | `build.yml` | Pull requests, commits na `main`, tags `v*` e execução manual; ignora mudanças só em `.md` ou em `plugins/` | Compila o programa, roda os testes e constrói a imagem. Na `main` e em tags, publica a imagem |
 | **Plugins** | `plugins.yml` | Mudanças em `plugins/` (ou no próprio workflow), em qualquer branch e em pull requests | Compila o plugin com o SourceMod 1.12.0.7260 e falha se o `.smx` versionado não bater com o fonte |
-| **Deploy to the homelab** | `deploy.yml` | O fim de um `Build and publish` verde, disparado por push na `main`; ou execução manual | Depois da sua aprovação, baixa a imagem na máquina e recria cada servidor que não está no ar. Veja [Deploy por pipeline](06-deploy-por-pipeline.md) |
+| **Deploy to the homelab** | `deploy.yml` | O fim de um `Build and publish` verde, disparado por push na `main`; ou execução manual | Sem pedir aprovação (desde 2026-12-24), baixa a imagem na máquina e recria cada servidor, esperando o que está no ar terminar. Veja [Deploy por pipeline](06-deploy-por-pipeline.md) |
 
 > 💡 **Analogia.** Os workflows são a inspeção na saída da fábrica: nada vai para a prateleira (o registry) sem passar pelos testes, e a peça que veio na caixa (o `.smx`) é conferida contra o projeto (o `.sp`). A analogia deixa de valer num ponto importante: a fábrica **não entrega** na sua casa. A imagem fica na prateleira até a máquina ir buscar. Desde 2026-12-24 há um funcionário **da casa** que vai buscar sozinho, quando você autoriza: o terceiro workflow.
 
@@ -269,7 +269,7 @@ Há dois caminhos, e os dois continuam valendo:
 
 | Caminho | Quem faz | Quando usar |
 |---|---|---|
-| **Pela pipeline** | O workflow `Deploy to the homelab`, num runner instalado na máquina, depois de você aprovar. Ele espera a transmissão terminar antes de recriar um servidor | O dia a dia. Explicado em [Deploy por pipeline](06-deploy-por-pipeline.md) |
+| **Pela pipeline** | O workflow `Deploy to the homelab`, num runner instalado na máquina. Começa sozinho quando o build da `main` fica verde e espera a transmissão terminar antes de recriar um servidor | O dia a dia. Explicado em [Deploy por pipeline](06-deploy-por-pipeline.md) |
 | **À mão, por SSH** | Você, com `docker compose pull` e `up -d` | Enquanto o runner não estiver instalado, numa emergência, ou para instalar uma imagem que não é a `latest` |
 
 O workflow de deploy é de 2026-12-24 e **ainda não rodou**: ele só dispara depois de chegar à `main`. O script que ele chama foi rodado à mão na máquina, e funcionou. O resto desta seção descreve o caminho manual, que é também o que o script automatiza.
@@ -387,7 +387,7 @@ O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP lo
 | A execução foi cancelada sozinha | Outro push no mesmo branch chegou antes de ela terminar | A execução seguinte está rodando | Nada: vale a mais nova |
 | Plugins vermelho com `OUTDATED` | O `.smx` versionado não é o resultado do `.sp`, ou foi compilado no Windows | Rodar `plugins/build.sh --check` com o `spcomp64` do Linux | Recompilar no Linux (WSL) e versionar o `.smx` |
 | Plugins vermelho no passo de download | O pacote do SourceMod mudou ou não baixou (SHA-256 diferente) | A mensagem do `sha256sum --check` no log | Rodar de novo; se persistir, conferir o pacote na página de versões do SourceMod |
-| A `main` está verde e a máquina continua com o comportamento antigo | O deploy está esperando a sua aprovação, ou esperando uma transmissão acabar; ou o runner não está instalado e ninguém fez o `pull` | A aba Actions (execução `Deploy to the homelab`); o commit do rótulo `org.opencontainers.image.revision` na máquina | Aprovar o deploy; ou `docker compose pull` e `docker compose up -d`, fora de partida |
+| A `main` está verde e a máquina continua com o comportamento antigo | O deploy está esperando uma transmissão acabar, ou o runner está offline; ou o runner não está instalado e ninguém fez o `pull` | A aba Actions (execução `Deploy to the homelab`); o commit do rótulo `org.opencontainers.image.revision` na máquina | Esperar a transmissão; ligar o runner; ou `docker compose pull` e `docker compose up -d`, fora de partida |
 | Mudei o `docker-compose.yml` no repositório e nada mudou na máquina | O arquivo não faz parte da imagem; ele só chega com um deploy | Comparar o arquivo da máquina com o do repositório | Rodar o deploy; ou copiar o arquivo e rodar `up -d` |
 | `docker compose pull` responde `denied` | O pacote não é público, ou a máquina não está logada no GHCR | A página do pacote no GitHub | Tornar o pacote público, ou `docker login ghcr.io` |
 | A imagem nova quebrou a transmissão | Uma mudança com defeito chegou à `latest` | O log do contêiner | Fixar `:sha-<commit-anterior>` no Compose e rodar `up -d` |
@@ -416,4 +416,4 @@ O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP lo
    <details><summary>Resposta</summary>Porque a referência é o que o <code>spcomp64</code> do Linux gera, e o compilador do Windows às vezes difere em 1 ou 2 bytes. O <code>.smx</code> do commit deve ser o compilado pelo compilador Linux 1.12.0.7260 (no Windows, pelo WSL).</details>
 
 8. A `main` está verde há uma hora e a máquina ainda roda o código antigo. Algo quebrou?
-   <details><summary>Resposta</summary>Provavelmente não. O deploy não é imediato: o workflow <code>Deploy to the homelab</code> espera a sua aprovação e, depois, espera a transmissão de cada servidor terminar, porque recriar o contêiner corta a transmissão. Olhe a execução na aba Actions. Sem o runner instalado, a imagem fica no GHCR até alguém rodar <code>docker compose pull servidor-1</code> e <code>docker compose up -d servidor-1</code> na máquina.</details>
+   <details><summary>Resposta</summary>Provavelmente não. O deploy não é imediato: o workflow <code>Deploy to the homelab</code> começa sozinho, mas espera a transmissão de cada servidor terminar, porque recriar o contêiner corta a transmissão. Olhe a execução na aba Actions. Sem o runner instalado, a imagem fica no GHCR até alguém rodar <code>docker compose pull servidor-1</code> e <code>docker compose up -d servidor-1</code> na máquina.</details>

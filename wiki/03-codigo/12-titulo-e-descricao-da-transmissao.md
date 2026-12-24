@@ -396,7 +396,7 @@ No Mercy | 1904 x 2210 | https://stats.example.com/matches/1
 
 Ninguém some da descrição: o jogo antigo perde os nomes e o MVP, mas mantém a campanha, o placar e o endereço das estatísticas, onde está todo o resto. Quanto cabe? Um bloco com dois times de quatro jogadores fica na casa de 150 a 250 caracteres, conforme o tamanho dos nomes. Em 5000 caracteres cabem, então, umas duas dezenas de jogos detalhados (estimativa; depende dos nomes). O teste `TheOldestGamesBecomeOneLineEachWhenTheDescriptionWouldNotFit` usa **60** jogos: confere que o texto não passa de 5000, que pelo menos um jogo ficou detalhado, que nem todos ficaram, que o mais novo é um bloco e que a última linha é o jogo mais antigo, na forma curta.
 
-Os rótulos `Team` e `MVP` são fixos, em inglês (`AppConsts.TeamLabel` e `AppConsts.MvpLabel`). Não há configuração para traduzi-los.
+Os rótulos `Team` e `MVP` são fixos, em inglês (`AppConsts.TeamLabel` e `AppConsts.MvpLabel`). Não há configuração para traduzi-los. Traduzir foi considerado, e em 2026-12-24 o dono do projeto decidiu **manter os rótulos em inglês**.
 
 ### Os limites, num lugar só
 

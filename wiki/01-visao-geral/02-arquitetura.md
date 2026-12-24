@@ -25,7 +25,7 @@ O que cada uma faz pela transmissão:
 | Imagem / contêiner | Dá ao programa uma tela, um som, a placa de vídeo, a Steam e o `ffmpeg` | O programa não tem onde abrir o jogo |
 | `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado | A conta entra no servidor e fica parada onde o jogo a puser |
 | Site | Diz ao programa quem está no servidor; diz aos plugins qual é a conta | O programa nunca sabe que há partida; os plugins não reconhecem a conta |
-| `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade | A câmera não age e a conta é tratada como um espectador comum |
+| `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade; desde a 1.2.0, a devolve aos espectadores e a desconecta quando fica sozinha no servidor | A câmera não age e a conta é tratada como um espectador comum |
 | Plugins que ignoram a conta | Fila, redirecionamento, AFK, verificações e troca de times pulam a conta | A conta entra em fila, parece "alguém esperando vaga", pode ser movida ou expulsa |
 
 ## O que roda onde

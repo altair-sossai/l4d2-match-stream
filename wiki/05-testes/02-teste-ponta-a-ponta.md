@@ -511,7 +511,7 @@ O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e aparec
 
 | Parte | Situação |
 |---|---|
-| A API real do YouTube, incluída a mudança de título e descrição | Não testada |
+| O programa chamando a API real do YouTube, incluída a mudança de título e descrição | Não testado. As credenciais foram criadas e conferidas à mão em 2026-12-24 |
 | Duas transmissões ao mesmo tempo | Não testadas |
 | O workflow de deploy | Não rodou |
 

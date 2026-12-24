@@ -416,7 +416,7 @@ Os `ConnectedCommands` da imagem:
 
 Se a porta não responder, os comandos se perdem: sai um aviso no log e a vida segue. O `SendAsync` não tenta de novo.
 
-> ⚠️ **Atenção.** Nenhum desses comandos mexe no **som**. O jogo toca o chat de voz dos dois times, e a transmissão leva esse som ao ar. Desligar com `voice_enable 0` nos `ConnectedCommands` é uma decisão que está em aberto ([Pontos de atenção](../06-pontos-de-atencao.md)).
+> ⚠️ **Atenção.** Nenhum desses comandos mexe no **som**. O jogo toca o chat de voz dos dois times, e a transmissão leva esse som ao ar. Desligar com `voice_enable 0` nos `ConnectedCommands` era uma decisão em aberto; em 2026-12-24 ficou decidido **manter o chat de voz ligado, por enquanto** ([Pontos de atenção](../06-pontos-de-atencao.md#16-o-chat-de-voz-dos-dois-times-vai-ao-ar)).
 
 ## Fechar: `quit` e depois matar
 

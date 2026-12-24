@@ -4,11 +4,13 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** quando uma imagem nova é publicada a partir da `main`, um terceiro workflow, que roda **dentro da própria máquina de transmissão**, espera a aprovação de uma pessoa, baixa a imagem e recria cada servidor, um por um, **esperando a transmissão terminar** quando há uma no ar; os arquivos `.env`, com os segredos, nunca saem da máquina.
+> **Em uma frase:** quando uma imagem nova é publicada a partir da `main`, um terceiro workflow, que roda **dentro da própria máquina de transmissão**, começa sozinho, baixa a imagem e recria cada servidor, um por um, **esperando a transmissão terminar** quando há uma no ar; os arquivos `.env`, com os segredos, nunca saem da máquina.
 
 Referências no repositório: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml), [`deploy/update.sh`](../../deploy/update.sh), [`deploy/github-runner.service`](../../deploy/github-runner.service) e [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml).
 
 > ⚠️ **O que foi e o que não foi testado (2026-12-24).** O runner (versão 2.339.1) foi registrado na máquina e apareceu online no GitHub. O script `deploy/update.sh` foi rodado **à mão** na máquina: esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada. **O workflow em si ainda não rodou**: ele só passa a existir para o GitHub quando chega à `main`. Tudo o que esta página diz sobre o comportamento do workflow vem da leitura do arquivo.
+>
+> **Deploy automático, desde 2026-12-24.** A primeira versão pedia a aprovação de uma pessoa a cada deploy. Nesse dia o dono do repositório escolheu o deploy automático, e o revisor obrigatório foi tirado do ambiente `homelab`. O arquivo do workflow não mudou. O que isso troca na segurança está em [Sem aprovação a cada deploy](#sem-aprovação-a-cada-deploy-a-escolha-de-2026-12-24).
 
 ## O problema
 
@@ -27,7 +29,7 @@ Três coisas incomodavam nesse caminho:
 | Recriar o contêiner **corta a transmissão** | Era preciso olhar, à mão, se havia partida no ar antes de rodar o `up -d` |
 | O `docker-compose.yml` não está na imagem | Uma mudança nele exigia copiar o arquivo para a máquina, outro passo fácil de esquecer |
 
-O que se quer: a mudança chega sozinha, **nunca no meio de uma transmissão**, e uma pessoa ainda dá o "pode ir".
+O que se quer: a mudança chega sozinha e **nunca no meio de uma transmissão**. Ninguém precisa dar o "pode ir" a cada vez, mas tem de ser possível voltar a exigir isso.
 
 ## As opções pesadas
 
@@ -35,12 +37,12 @@ A dificuldade de fundo é de rede. A máquina de transmissão fica numa rede dom
 
 | Opção | Como funcionaria | A favor | Contra |
 |---|---|---|---|
-| **Runner do GitHub Actions na própria máquina** (*self-hosted runner*) — **a escolhida** | Um programa do GitHub roda na máquina, liga **para fora** e fica perguntando "há trabalho?". Quando há, executa os passos ali mesmo | Nenhuma porta aberta para a internet. O deploy fica no mesmo lugar que o build (a aba Actions), com log, histórico e botão de aprovar. Os segredos não saem da máquina | Um runner numa máquina sua, ligado a um **repositório público**, é um risco que precisa de cuidado ([seção própria](#o-risco-um-runner-seu-num-repositório-público)) |
+| **Runner do GitHub Actions na própria máquina** (*self-hosted runner*) — **a escolhida** | Um programa do GitHub roda na máquina, liga **para fora** e fica perguntando "há trabalho?". Quando há, executa os passos ali mesmo | Nenhuma porta aberta para a internet. O deploy fica no mesmo lugar que o build (a aba Actions), com log e histórico, e com a opção de exigir uma aprovação. Os segredos não saem da máquina | Um runner numa máquina sua, ligado a um **repositório público**, é um risco que precisa de cuidado ([seção própria](#o-risco-um-runner-seu-num-repositório-público)) |
 | **Agente do Azure DevOps** na máquina | A mesma ideia, com a ferramenta de outra plataforma | Também liga para fora | O código e o build estão no GitHub. Seria uma segunda plataforma só para o último passo, com outro login, outro lugar para olhar e uma ponte entre as duas |
-| **Atualizador que puxa** (*pull-based*): algo na máquina que confere o registry de tempos em tempos e recria o contêiner quando a imagem muda | Um serviço ou um agendamento na máquina | Nada do GitHub roda na máquina | Sem aprovação humana e sem registro central do que foi feito. Recria o contêiner na hora em que nota a imagem, e ensinar a ele "espere a transmissão acabar" é reescrever este script de outro jeito. E não leva o `docker-compose.yml` |
+| **Atualizador que puxa** (*pull-based*): algo na máquina que confere o registry de tempos em tempos e recria o contêiner quando a imagem muda | Um serviço ou um agendamento na máquina | Nada do GitHub roda na máquina | Sem registro central do que foi feito e sem a opção de exigir uma aprovação. Recria o contêiner na hora em que nota a imagem, e ensinar a ele "espere a transmissão acabar" é reescrever este script de outro jeito. E não leva o `docker-compose.yml` |
 | **SSH a partir do GitHub**: um runner do próprio GitHub entra na máquina por SSH e roda os comandos | Um passo `ssh` no workflow | O runner é descartável, do GitHub | Exige a máquina **alcançável da internet** (porta aberta ou túnel) e uma **chave SSH da máquina guardada no GitHub**. É a opção que mais expõe a máquina |
 
-O raciocínio, em uma frase: a máquina não deve aceitar conexões de fora, e a pessoa deve continuar aprovando; o runner próprio é a única das quatro que atende as duas coisas sem acrescentar outra plataforma. O preço é o risco tratado mais abaixo.
+O raciocínio, em uma frase: a máquina não deve aceitar conexões de fora, e o deploy deve ficar à vista, no mesmo lugar que o build, com a possibilidade de pôr uma pessoa no meio; o runner próprio é a única das quatro que atende as duas coisas sem acrescentar outra plataforma. O preço é o risco tratado mais abaixo.
 
 > 💡 **Analogia.** Pense numa farmácia de bairro que recebe remédios de uma distribuidora. Na opção do SSH, a distribuidora teria a chave da porta dos fundos. Na opção escolhida, é o **funcionário da farmácia** que liga para a distribuidora de tempos em tempos ("tem entrega para mim?"), busca a caixa e guarda no estoque, depois de o gerente assinar o pedido. A analogia deixa de valer num ponto: o funcionário, aqui, executa **qualquer** instrução que venha escrita no pedido. Por isso importa tanto quem pode escrever pedidos.
 
@@ -50,7 +52,7 @@ O raciocínio, em uma frase: a máquina não deve aceitar conexões de fora, e a
 |---|---|---|
 | **Runner auto-hospedado** (*self-hosted runner*) | O programa do GitHub Actions instalado numa máquina sua, em vez de numa máquina virtual do GitHub | Instalado na máquina de transmissão, em `~/actions-runner` |
 | **Etiqueta** (*label*) | Um nome que o runner recebe ao ser registrado. Um job escolhe o runner pelas etiquetas | `homelab`. O job pede `runs-on: [self-hosted, homelab]` |
-| **Ambiente** (*environment*) | Um conjunto de regras de proteção do repositório, com nome. Um job que usa um ambiente só começa quando as regras são atendidas | `homelab`: exige a aprovação de uma pessoa e só aceita a branch `main` |
+| **Ambiente** (*environment*) | Um conjunto de regras de proteção do repositório, com nome. Um job que usa um ambiente só começa quando as regras são atendidas | `homelab`: só aceita a branch `main`. Não exige aprovação (o revisor obrigatório foi tirado em 2026-12-24) |
 | **`workflow_run`** | Gatilho que dispara um workflow quando **outro** workflow termina | O deploy dispara quando o `Build and publish` termina |
 | **Serviço de usuário** (`systemctl --user`) | Um serviço do `systemd` que pertence a um usuário comum e roda com as permissões dele, sem `root` | É como o runner fica de pé |
 | **Linger** | Opção que mantém os serviços de um usuário rodando sem ele estar logado, e os inicia com a máquina | Sem ela o runner pararia quando a sessão SSH fechasse |
@@ -70,8 +72,7 @@ sequenceDiagram
     R->>A: Build and publish
     A->>G: imagem latest nova
     A->>A: "Deploy to the homelab" entra na fila
-    A-->>D: pede aprovação (ambiente homelab)
-    D->>A: aprova
+    Note over A: ambiente homelab, que só aceita a main<br/>ninguém precisa aprovar
     U->>A: há trabalho? (a conexão sai da máquina)
     A-->>U: o job deploy
     U->>U: checkout, login no GHCR
@@ -128,7 +129,7 @@ jobs:
 | `concurrency: deploy-homelab`, `cancel-in-progress: false` | Só um deploy por vez; o segundo **espera** o primeiro, em vez de cancelá-lo | Um deploy pode estar no meio de recriar um contêiner. Cancelar ali deixaria a máquina pela metade |
 | `if: ... conclusion == 'success' && ... event == 'push'` | O job só roda se o build **passou** e foi disparado por um **push** | `workflow_run` dispara também quando o build falha e quando ele rodou por causa de um pull request. Nos dois casos não há imagem nova para instalar |
 | `runs-on: [self-hosted, homelab]` | Só um runner próprio **com a etiqueta `homelab`** pega o job | É o que leva o job para a máquina certa |
-| `environment: homelab` | O job fica **esperando a aprovação** definida no ambiente | A pessoa decide a hora. E o ambiente só aceita a `main` |
+| `environment: homelab` | O job roda **no ambiente** `homelab`: o GitHub confere as regras do ambiente antes de começar | O ambiente só aceita a `main`. Desde 2026-12-24 ele não tem revisor: o job começa sozinho. Com um revisor, o job ficaria esperando a aprovação |
 | `timeout-minutes: 720` | O job pode durar até **12 horas** | Ele pode ficar esperando uma transmissão acabar. O padrão do GitHub (6 horas) cortaria uma noite longa de jogos |
 | `actions/checkout@v4` | Baixa o repositório para a pasta de trabalho do runner | É de onde saem o `update.sh` e o `docker-compose.yml` |
 | `DOCKER_CONFIG=$RUNNER_TEMP/docker` | Faz o Docker guardar o login numa pasta **temporária desta execução** | O login no GHCR não fica gravado na pasta do usuário, nem se mistura com um login que já exista lá |
@@ -140,12 +141,12 @@ Quando o job **não** roda, de propósito:
 
 | Situação | O deploy roda? |
 |---|---|
-| Push na `main` que muda o programa; build verde | Sim, depois da aprovação |
+| Push na `main` que muda o programa; build verde | Sim, sozinho |
 | Push na `main`; build **vermelho** | Não (`conclusion` não é `success`) |
 | Pull request (o build roda para testar) | Não (`event` não é `push`) |
 | Push só de documentação (`.md`) ou só de `plugins/` | Não: o `Build and publish` nem roda para esses commits |
 | Push de uma tag `v*` | Não: o filtro `branches: [main]` do gatilho não casa com uma tag (leitura do arquivo) |
-| **Run workflow**, à mão | Sim, depois da aprovação |
+| **Run workflow**, à mão | Sim, também sem aprovação |
 
 > ⚠️ **Atenção.** O gatilho `workflow_run` só vale para o arquivo que está na branch padrão do repositório. Enquanto o `deploy.yml` existir só em outra branch, ele não dispara, por mais que o build rode. Por isso o workflow **só começa a funcionar depois de chegar à `main`**, e por isso ainda não rodou.
 
@@ -289,9 +290,9 @@ Faça isto **antes** de registrar o runner. São as proteções da [seção de r
 | Onde, no repositório | O que deixar |
 |---|---|
 | **Settings > Actions > General**, em aprovação de workflows de pull requests de forks | `Require approval for all external contributors` |
-| **Settings > Environments > New environment** | Um ambiente chamado `homelab`, com **Required reviewers** (você) e, em **Deployment branches**, só a `main` |
+| **Settings > Environments > New environment** | Um ambiente chamado `homelab` e, em **Deployment branches**, só a `main`. **Required reviewers** fica vazio: é o deploy automático. Para exigir uma aprovação a cada deploy, marque essa opção e escolha você |
 
-**Como conferir.** Em Settings > Environments, o ambiente `homelab` aparece com 1 regra de proteção e a branch `main`.
+**Como conferir.** Em Settings > Environments, o ambiente `homelab` aparece com a regra de branches (só a `main`) e sem revisores.
 
 ### 1. Baixar e registrar o runner
 
@@ -401,12 +402,36 @@ As proteções, da mais importante para a menos:
 |---|---|---|---|
 | **Aprovação para todo colaborador externo** | Settings > Actions > General: `Require approval for all external contributors` | Nenhum workflow de pull request de fork roda sem você clicar em aprovar | Um clique dado sem ler |
 | **Nunca aprovar um PR que você não leu** | Você | Tudo o que a regra acima deixa na sua mão | — É a proteção de verdade. A regra só garante que a decisão chega até você |
-| **Ambiente `homelab` com revisor obrigatório e só a `main`** | Settings > Environments | O job de **deploy** não roda sem aprovação, nem a partir de outra branch | Um workflow **diferente**, que não use o ambiente. O ambiente protege o job que o declara, não o runner |
+| **Só o dono escreve na `main`** | As permissões do repositório | O deploy só instala o que chegou à `main`, e só o dono põe coisas lá | Um merge feito sem ler; a conta do dono comprometida |
+| **Ambiente `homelab`, que só aceita a `main`** | Settings > Environments | O job de **deploy** não roda a partir de outra branch | Não pede aprovação: o revisor foi tirado em 2026-12-24 ([abaixo](#sem-aprovação-a-cada-deploy-a-escolha-de-2026-12-24)). E não segura um workflow **diferente**, que não use o ambiente: o ambiente protege o job que o declara, não o runner |
 | **`if` do job** (`success` + `push`) | `deploy.yml` | Um build disparado por pull request não leva a deploy | — |
 | **Permissões mínimas** (`contents: read`, `packages: read`) | `deploy.yml` | O token da execução não escreve no repositório nem publica pacote | O que o código faz **na máquina** |
 | **Serviço de usuário, sem `root`** | `github-runner.service` | O runner não é administrador do sistema | O usuário usa o Docker, o que na prática equivale |
 
 > ⚠️ **Atenção.** Ao revisar um pull request de fora, olhe **primeiro** se ele toca em `.github/workflows/`, em `deploy/update.sh` ou em qualquer script que um workflow execute. Uma mudança ali é código que vai rodar na sua máquina. Na dúvida, não aprove a execução: dá para ler e discutir o PR sem rodar nada.
+
+### Sem aprovação a cada deploy: a escolha de 2026-12-24
+
+A primeira versão do deploy tinha um **revisor obrigatório** no ambiente `homelab`: o job ficava parado até uma pessoa abrir a execução e aprovar. Em 2026-12-24 o dono do repositório escolheu o deploy **automático**, e o revisor foi tirado do ambiente. Foi uma escolha consciente, e ela tem um preço.
+
+| | Com revisor (como era) | Automático (como está) |
+|---|---|---|
+| Quando o deploy começa | Quando alguém aprova | Quando o `Build and publish` da `main` fica verde, ou no **Run workflow** |
+| Um segundo olhar antes de a máquina mudar | Sim, a cada deploy | Não: **o que chega à `main` chega à máquina** |
+| Esperar o fim da transmissão | Sim | Sim, igual: é o `update.sh` que espera, não a aprovação |
+| O que precisa de alguém | Um clique por deploy | Nada |
+
+O que continua protegendo a máquina, sem o revisor:
+
+1. **Quem pode escrever na `main`.** Só o dono do repositório. Como o deploy só instala o que está na `main`, é aí que a decisão passou a morar: o merge **é** o "pode ir".
+2. **A regra dos pull requests de forks** (`Require approval for all external contributors`). Ela não mudou e continua sendo a proteção de verdade do runner: nenhum workflow de fora roda sem um clique seu.
+3. **A regra de branches do ambiente.** O job de deploy não roda a partir de outra branch.
+
+O que se perdeu: a chance de segurar um deploy depois do merge. Um merge feito por engano vai para a máquina assim que o build passa (respeitando a transmissão no ar). Para parar um deploy que já começou, use **Cancel workflow**.
+
+**Como voltar atrás:** Settings > Environments > `homelab` > **Required reviewers**, marcar e escolher você. O arquivo do workflow não precisa mudar: com um revisor, o job volta a esperar a aprovação.
+
+Nada disto foi visto rodando: o workflow só existe para o GitHub depois de chegar à `main`.
 
 ### A alternativa mais segura
 
@@ -414,7 +439,7 @@ Se o risco parecer alto demais, há um desenho que o tira da mesa: **um reposit�
 
 | | Runner no repositório público (como está) | Runner num repositório privado de deploy |
 |---|---|---|
-| Quem consegue propor um workflow para o runner | Qualquer pessoa, por pull request (segurado pela aprovação) | Só quem tem acesso ao repositório privado |
+| Quem consegue propor um workflow para o runner | Qualquer pessoa, por pull request (segurado pela aprovação de workflows de forks) | Só quem tem acesso ao repositório privado |
 | Onde fica o `deploy.yml` | Junto do código | No repositório privado, disparado por agendamento, à mão ou por um aviso do repositório público |
 | Custo | Nenhum a mais | Um segundo repositório para manter, e uma ligação entre os dois |
 
@@ -424,7 +449,7 @@ Essa alternativa **não foi implementada**; está aqui para a decisão ser tomad
 
 | Quero... | Como |
 |---|---|
-| Publicar uma mudança do programa | Merge na `main`. Quando o `Build and publish` ficar verde, o `Deploy to the homelab` aparece na aba Actions esperando aprovação. Abra a execução, **Review deployments**, marque `homelab`, **Approve and deploy** |
+| Publicar uma mudança do programa | Merge na `main`. Quando o `Build and publish` ficar verde, o `Deploy to the homelab` começa sozinho. Acompanhe pela aba Actions |
 | Aplicar só uma mudança de `docker-compose.yml` | Um commit que muda só arquivos de `deploy/` também dispara o build (e o deploy). Ou **Run workflow** no `Deploy to the homelab` |
 | Ver se o deploy está esperando uma transmissão | O log do passo `deploy/update.sh` repete `<servidor> is on air. Waiting for the broadcast to end.` a cada minuto |
 | Desistir de um deploy que está esperando | **Cancel workflow** na execução. Nada foi recriado ainda para aquele servidor |
@@ -441,8 +466,8 @@ O deploy manual por SSH continua funcionando como sempre ([Pipelines](05-pipelin
 | Sintoma | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
 | O build ficou verde e o deploy não apareceu | O `deploy.yml` ainda não está na `main`; ou o build rodou por um pull request ou uma tag | A aba Actions não lista `Deploy to the homelab` | Levar o workflow à `main`; para tags, rodar à mão |
-| O deploy aparece como *Waiting* | Falta a aprovação do ambiente `homelab` | A execução mostra **Review deployments** | Aprovar |
-| Aprovado, e o job fica em *Queued* | O runner está offline | Settings > Actions > Runners mostra *Offline*; `systemctl --user status github-runner` | `systemctl --user start github-runner`; conferir o *linger* |
+| O deploy aparece como *Waiting* e pede **Review deployments** | O ambiente `homelab` voltou a ter um revisor obrigatório | Settings > Environments > `homelab` | Aprovar; ou tirar o revisor, se a ideia é o deploy automático |
+| O job fica em *Queued* | O runner está offline | Settings > Actions > Runners mostra *Offline*; `systemctl --user status github-runner` | `systemctl --user start github-runner`; conferir o *linger* |
 | `The folder ... does not exist on this machine.` | A instalação está em outra pasta | `ls ~/l4d2-match-stream` | Definir `STREAM_DIRECTORY` (veja o aviso em [O que fica na máquina](#o-que-fica-na-máquina)) |
 | O `pull` responde `denied` | O token da execução não lê o pacote da imagem | O log do passo `deploy/update.sh` | Nas configurações do pacote no GitHub, dar acesso de leitura ao repositório, ou tornar o pacote público |
 | O log repete `is on air` por horas | Há mesmo uma transmissão; ou sobrou um `ffmpeg` ou um jogo preso no contêiner | `docker compose exec servidor-1 pgrep -a ffmpeg` e os logs do contêiner | Esperar; ou cancelar o deploy e investigar pelo [Runbook](04-runbook.md) |
@@ -472,6 +497,9 @@ O deploy manual por SSH continua funcionando como sempre ([Pipelines](05-pipelin
    <details><summary>Resposta</summary>O Compose usa o nome da pasta para dar nome aos volumes. Com outro nome, ele cria volumes novos e vazios: o contêiner sobe sem o login da Steam e sem o jogo.</details>
 
 7. O que desta página foi visto funcionar, e o que não foi?
-   <details><summary>Resposta</summary>Visto: o runner 2.339.1 registrado e online; o <code>update.sh</code>, rodado à mão, esperando duas vezes por uma transmissão simulada e depois recriando o servidor com a imagem publicada. Não visto: o workflow rodando no GitHub, com a aprovação do ambiente. Ele só roda depois de chegar à <code>main</code>.</details>
+   <details><summary>Resposta</summary>Visto: o runner 2.339.1 registrado e online; o <code>update.sh</code>, rodado à mão, esperando duas vezes por uma transmissão simulada e depois recriando o servidor com a imagem publicada. Não visto: o workflow rodando no GitHub, com o gatilho, o ambiente e o login no GHCR. Ele só roda depois de chegar à <code>main</code>.</details>
+
+8. O deploy não pede mais a aprovação de uma pessoa. O que passou a decidir o que chega à máquina, e como voltar a exigir a aprovação?
+   <details><summary>Resposta</summary>O merge na <code>main</code>: o que chega lá chega à máquina, assim que o build passa e a transmissão no ar termina. O que protege é quem pode escrever na <code>main</code> (só o dono), a aprovação de workflows de pull requests de forks e a regra de branches do ambiente. Para voltar: Settings &gt; Environments &gt; <code>homelab</code> &gt; Required reviewers. O arquivo do workflow não muda.</details>
 
 📚 [Runners auto-hospedados (GitHub)](https://docs.github.com/pt/actions/hosting-your-own-runners) · [Ambientes e aprovações (GitHub)](https://docs.github.com/pt/actions/deployment/targeting-different-environments/using-environments-for-deployment) · [Aprovação de workflows de forks (GitHub)](https://docs.github.com/pt/actions/managing-workflow-runs/approving-workflow-runs-from-public-forks) · [`loginctl enable-linger`](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html)

@@ -4,21 +4,22 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** este plugin, do repositório do site, descobre qual conta Steam transmite as partidas do servidor, responde aos outros plugins "este cliente é a conta de transmissão?" e, desde a versão 1.1.0, protege a conta de kicks, bans e votações dando a ela uma entrada de admin **sem nenhuma permissão e com imunidade 101**.
+> **Em uma frase:** este plugin, do repositório do site, descobre qual conta Steam transmite as partidas do servidor, responde aos outros plugins "este cliente é a conta de transmissão?" e, desde a versão 1.1.0, protege a conta de kicks, bans e votações dando a ela uma entrada de admin **sem nenhuma permissão e com imunidade 101**. Desde a 1.2.0 ele também **devolve a conta aos espectadores** sempre que ela cai num time e a **desconecta** quando ela fica sozinha no servidor por tempo demais.
 
 O plugin não está neste repositório. Ele é do site (L4D2 PlayStats Hub), porque é o site que sabe qual é a conta:
 
 | Arquivo | Onde |
 |---|---|
-| O código (275 linhas, versão `1.1.0`) | `l4d2-playstats-hub: plugins/left4dead2/addons/sourcemod/scripting/l4d2_broadcast_accounts.sp` |
+| O código (361 linhas, versão `1.2.0`) | `l4d2-playstats-hub: plugins/left4dead2/addons/sourcemod/scripting/l4d2_broadcast_accounts.sp` |
 | O contrato para outros plugins | `l4d2-playstats-hub: plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc` |
 | Funções comuns aos plugins do site | `l4d2-playstats-hub: plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_playstats_hub.inc` |
 | O plugin compilado | `plugins/optional/l4d2_broadcast_accounts.smx`, na pasta do SourceMod do servidor de jogo |
 
-Ele tem dois papéis, e a página segue essa ordem:
+Ele tem três papéis, e a página segue essa ordem:
 
 1. **Informar**: de onde vem a conta e como os outros plugins perguntam por ela.
 2. **Proteger** (1.1.0): como a conta fica fora do alcance de admins e de votações.
+3. **Vigiar** (1.2.0): a conta sempre nos espectadores, e nunca sozinha num servidor vazio.
 
 Sozinho, o papel 1 não muda nada para os jogadores. Quem muda o comportamento são os plugins que fazem a pergunta ([página 11](11-plugins-que-ignoram-a-conta.md)) e o plugin da câmera ([página 9](09-plugin-stream-camera.md)).
 
@@ -62,7 +63,7 @@ native bool L4D2Broadcast_IsBroadcastAccount(int client);
 
 Um `.inc` é o "arquivo de interface" de um plugin: declara as funções que ele oferece. Quem quiser usá-las inclui o `.inc`. `native` quer dizer "esta função existe, mas o corpo está em outro lugar": aqui, dentro do `l4d2_broadcast_accounts.smx`. O resto do arquivo (o bloco `SharedPlugin`) é o que permite a dependência ser **opcional**, e está explicado na [página 11](11-plugins-que-ignoram-a-conta.md#o-padrão-da-biblioteca-opcional).
 
-### Registrar a função: `AskPluginLoad2` (linhas 35 a 41)
+### Registrar a função: `AskPluginLoad2` (linhas 43 a 49)
 
 ```sourcepawn
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
@@ -82,18 +83,22 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 
 > 💡 **Analogia (C#).** `RegPluginLibrary` é o `services.AddSingleton<IBroadcastAccounts, ...>()`, e `LibraryExists` é o `GetService<IBroadcastAccounts>()` que pode devolver `null`. A analogia deixa de valer no tipo: não há interface nem verificação de tipos entre plugins. O "contrato" é um nome em texto e um `.inc` que os dois lados precisam copiar igual.
 
-### O início: `OnPluginStart` (linhas 43 a 57)
+### O início: `OnPluginStart` (linhas 51 a 69)
 
 ```sourcepawn
 public void OnPluginStart()
 {
     PlayStatsHub_CreateConVars();
 
+    g_cvAloneTimeout = CreateConVar("l4d2_broadcast_alone_timeout", "600", "Seconds the broadcast account stays on the server with no other player before it is disconnected (0 = it is never disconnected)", FCVAR_NOTIFY, true, 0.0);
+
     g_hAccounts = new ArrayList(ByteCountToCells(STEAM_ID_LENGTH));
 
     AddCommandListener(Listener_CallVote, VOTE_COMMAND);
+    HookEvent(TEAM_EVENT, Event_PlayerTeam);
 
     CreateTimer(REFRESH_INTERVAL, Timer_Refresh, _, TIMER_REPEAT);
+    CreateTimer(WATCH_INTERVAL, Timer_Watch, _, TIMER_REPEAT);
 
     LoadCache();
 
@@ -104,14 +109,17 @@ public void OnPluginStart()
 
 | Linha | O que faz |
 |---|---|
-| `PlayStatsHub_CreateConVars()` | Cria (ou reaproveita) as ConVars comuns aos plugins do site: `playstats_url` (endereço do site) e `playstats_token` (o token deste servidor). O plugin não tem configuração própria |
+| `PlayStatsHub_CreateConVars()` | Cria (ou reaproveita) as ConVars comuns aos plugins do site: `playstats_url` (endereço do site) e `playstats_token` (o token deste servidor) |
+| `CreateConVar("l4d2_broadcast_alone_timeout", "600", ..., true, 0.0)` | A única configuração própria do plugin, nova na 1.2.0: quantos segundos a conta pode ficar sozinha no servidor (parte 3). `true, 0.0` é o mínimo: não aceita valor negativo. `FCVAR_NOTIFY` avisa os jogadores quando o valor muda |
 | `new ArrayList(ByteCountToCells(32))` | Uma lista de textos de até 32 caracteres: os SteamID64. `ByteCountToCells` converte bytes em "células", a unidade de memória do SourcePawn (4 bytes) |
 | `AddCommandListener(..., "callvote")` | Escuta o comando de votação do jogo (parte 2) |
+| `HookEvent("player_team", ...)` | Escuta o evento de troca de time (parte 3) |
 | `CreateTimer(300.0, ..., TIMER_REPEAT)` | Pergunta ao site de novo a cada 5 minutos |
+| `CreateTimer(5.0, Timer_Watch, _, TIMER_REPEAT)` | A cada 5 segundos, confere se a conta está nos espectadores e se está sozinha (parte 3) |
 | `LoadCache()` | Lê a cópia em arquivo: a conta já é conhecida antes de o site responder |
 | `DumpAdminCache(AdminCache_Admins, true)` | Se a cópia trouxe alguma conta, manda o SourceMod refazer a lista de admins, para a proteção valer desde já (parte 2) |
 
-### Perguntar ao site: `Refresh` e `Refresh_Response` (linhas 124 a 182)
+### Perguntar ao site: `Refresh` e `Refresh_Response` (linhas 210 a 268)
 
 O plugin pergunta em três momentos:
 
@@ -187,7 +195,7 @@ void Refresh_Response(HTTPResponse response, any value)
 
 `delete` libera um objeto. SourcePawn não tem coletor de lixo para `ArrayList` e JSON: quem cria, apaga.
 
-### A cópia em arquivo (linhas 222 a 275)
+### A cópia em arquivo (linhas 308 a 361)
 
 ```sourcepawn
 #define CACHE_FILE "data/l4d2_broadcast_accounts_%d.txt"
@@ -212,7 +220,7 @@ addons/sourcemod/data/l4d2_broadcast_accounts_27015.txt
 | Que formato é esse? | **KeyValues**, o formato de texto dos jogos da Valve. Cada conta é uma chave; o valor `"1"` só está lá porque toda chave precisa de um valor |
 | Para que serve? | Para o servidor reiniciar com o site fora do ar e ainda saber quem é a conta. Sem a cópia, a conta seria tratada como um jogador comum até o site voltar |
 
-### A resposta: a native (linhas 84 a 87 e 105 a 115)
+### A resposta: a native (linhas 96 a 99 e 191 a 201)
 
 ```sourcepawn
 any Native_IsBroadcastAccount(Handle plugin, int numParams)
@@ -312,7 +320,7 @@ Agora a regra 1 explica o problema: um jogador **sem entrada de admin não tem i
 
 > 💡 **Analogia.** É um crachá que não abre porta nenhuma, mas que tem escrito "segurança: não retire esta pessoa do prédio". A analogia deixa de valer para quem não lê crachás: a proteção só existe para os comandos que **perguntam** ao SourceMod se podem mirar no alvo. Um plugin que chama `KickClient` direto não pergunta nada (é o caso da [página 11](11-plugins-que-ignoram-a-conta.md)).
 
-### O código: `OnRebuildAdminCache` e `Protect` (linhas 69 a 82 e 184 a 202)
+### O código: `OnRebuildAdminCache` e `Protect` (linhas 81 a 94 e 270 a 288)
 
 ```sourcepawn
 public void OnRebuildAdminCache(AdminCachePart part)
@@ -400,7 +408,7 @@ sequenceDiagram
     Note over SM: quando a conta está conectada e confirmada pela Steam,<br/>o SourceMod a liga a essa entrada
 ```
 
-### A votação do jogo: o listener de `callvote` (linhas 89 a 103)
+### A votação do jogo: o listener de `callvote` (linhas 101 a 115)
 
 A votação de kick do próprio Left 4 Dead 2 não passa pelo SourceMod: quando um jogador escolhe "expulsar jogador" no menu, o jogo dele manda ao servidor o comando `callvote Kick <userid>`. A imunidade não vale para isso. O plugin então **escuta** o comando:
 
@@ -468,6 +476,7 @@ A conta escapa pelas **duas** linhas: é caster (o plugin da câmera a registra)
 | `sm_immunity_mode 0` desliga a proteção | O modo 0 ignora a imunidade | Manter o padrão `1`. Os modos 2 e 3 também protegem pela regra, mas **não foram testados** |
 | Um admin definido **fora do site** com imunidade acima de 100 | A conta só está acima dos 100 que o site permite | Não dar imunidade acima de 100 nos arquivos de admins |
 | Plugins que expulsam **sem perguntar** | `KickClient` direto não consulta imunidade | Cada um foi tratado à parte ([página 11](11-plugins-que-ignoram-a-conta.md)) |
+| O **próprio plugin** desconecta a conta quando ela fica sozinha | É de propósito, e também usa `KickClient` direto | `l4d2_broadcast_alone_timeout` (parte 3); `0` desliga |
 | Kicks do **motor** do jogo (arquivos modificados, perda de conexão) | Acontecem abaixo do SourceMod | Ficaram de fora de propósito |
 | A conta passa a ter uma entrada de admin | Um plugin que só pergunta "tem entrada de admin?" a trata como admin, mesmo sem flags | É o que a faz escapar do `sm_kickspecs`. O lado ruim conhecido é o `l4d2_setscores`, abaixo |
 
@@ -478,6 +487,212 @@ A conta escapa pelas **duas** linhas: é caster (o plugin da câmera a registra)
 > ```
 >
 > Um admin, para ele, muda o placar **sem votação** (com `setscore_force_admin_vote 0`, o padrão). A conta de transmissão não tem nenhuma flag, mas tem uma entrada de admin, e isso basta para essa pergunta. Na prática ninguém digita comandos na conta: só quem alcança a tela remota do contêiner ou o console do jogo dele conseguiria. Fica registrado como ponto em aberto em [Pontos de atenção](../06-pontos-de-atencao.md); não foi testado em jogo.
+
+---
+
+## Parte 3: sempre espectadora e nunca sozinha (versão 1.2.0)
+
+Até a 1.1.0 o plugin só **informava** e **protegia**. A 1.2.0 faz o plugin agir sobre a própria conta, em duas situações.
+
+### A decisão por trás
+
+Em 2026-12-24 o dono do projeto fechou o comportamento esperado da conta de transmissão, em três partes:
+
+| A decisão | Onde está implementada |
+|---|---|
+| A conta **nunca muda de time**: ou a troca é recusada, ou ela é forçada de volta para os espectadores | Aqui, na 1.2.0: a conta volta para os espectadores |
+| O plugin de fila **não a move nem a lista** | Já valia desde o `l4d2_shared_queue` 1.2.0 ([página 11](11-plugins-que-ignoram-a-conta.md)) |
+| Se o servidor ficar **só com a conta** por um tempo, configurável por ConVar, ela se desconecta sozinha | Aqui, na 1.2.0: `l4d2_broadcast_alone_timeout` |
+
+O problema que sobrava: os plugins da [página 11](11-plugins-que-ignoram-a-conta.md) aprenderam, um por um, a não mover a conta. Mas um comando como o `sm_swapto` do modo de partida, ou um plugin que ninguém adaptou, ainda podia colocá-la num time. E uma conta esquecida num servidor vazio o mantém **acordado**: um servidor de jogo só hiberna sem nenhum humano conectado.
+
+### Sempre espectadora: `player_team`, `RequestFrame` e `Spectate` (linhas 117 a 140)
+
+```sourcepawn
+#define TEAM_EVENT "player_team"
+#define TEAM_SPECTATOR 1
+```
+
+```sourcepawn
+void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    if (event.GetBool("disconnect") || event.GetInt("team") <= TEAM_SPECTATOR)
+        return;
+
+    int userId = event.GetInt("userid");
+    int client = GetClientOfUserId(userId);
+
+    if (IsBroadcastAccount(client))
+        RequestFrame(Frame_Spectate, userId);
+}
+
+void Frame_Spectate(int userId)
+{
+    int client = GetClientOfUserId(userId);
+
+    Spectate(client);
+}
+
+void Spectate(int client)
+{
+    if (IsBroadcastAccount(client) && IsClientInGame(client) && GetClientTeam(client) > TEAM_SPECTATOR)
+        ChangeClientTeam(client, TEAM_SPECTATOR);
+}
+```
+
+| Linha | O que faz |
+|---|---|
+| `HookEvent("player_team", Event_PlayerTeam)` (no `OnPluginStart`) | Pede ao SourceMod: "me avise sempre que um jogador mudar de time". `player_team` é um **evento do jogo**, disparado para qualquer troca, venha de onde vier |
+| `event.GetBool("disconnect")` | O jogo também dispara o evento quando o jogador **sai** do servidor. Não há o que consertar |
+| `event.GetInt("team") <= TEAM_SPECTATOR` | O time **de destino**. 0 é "sem time", 1 é espectador: nesses dois casos a conta já está onde deve. Só interessa o que é maior que 1 (2 sobrevivente, 3 infectado) |
+| `event.GetInt("userid")` + `GetClientOfUserId` | O evento traz o **userid** (um número que não se repete enquanto o servidor está ligado). O plugin o converte no índice do cliente |
+| `IsBroadcastAccount(client)` | A mesma função da native: só age sobre a conta, e só depois de a Steam confirmá-la |
+| `RequestFrame(Frame_Spectate, userId)` | "Chame `Frame_Spectate` no **próximo frame** do servidor, com este valor" |
+| `Frame_Spectate` | Converte o userid de novo e chama `Spectate` |
+| `Spectate` | Confere tudo outra vez (é a conta? está em jogo? está num time acima de espectador?) e só então chama `ChangeClientTeam(client, 1)` |
+
+**Por que no próximo frame, e não dentro do evento?** Duas razões, e a primeira está no próprio código:
+
+1. `Spectate` decide olhando `GetClientTeam(client)`. O evento `player_team` é o **aviso** de uma troca que o jogo ainda está fazendo: no motor Source ele é disparado antes de a troca terminar, e dentro do aviso `GetClientTeam` ainda pode devolver o time antigo. No frame seguinte a troca já acabou e a função enxerga o time novo.
+2. Trocar o time **dentro** do aviso de uma troca seria mexer no jogador no meio da operação, e a nova troca dispararia outro `player_team` de dentro do primeiro.
+
+A segunda razão é comportamento conhecido do motor; **não foi medida** neste projeto. O que foi medido é o resultado (os testes abaixo).
+
+**Por que passar o userid, e não o índice do cliente?** Entre um frame e outro o cliente pode ter saído, e o mesmo índice pode já ser de outro jogador. O userid não é reaproveitado: se a conta saiu, `GetClientOfUserId` devolve 0 e `Spectate` não faz nada.
+
+> 💡 **Analogia (C#).** `RequestFrame` é parecido com um `Dispatcher.BeginInvoke` (ou um `Task.Yield()`): "termine o que está fazendo e me chame logo depois". A analogia deixa de valer na espera: não há thread nem `await`. O servidor de jogo roda numa thread só, e "depois" quer dizer o próximo frame (uma fração de segundo).
+
+Repare que o plugin não **recusa** a troca: ele a **desfaz**. Por um frame a conta esteve no time. O log do servidor mostra as duas trocas (por exemplo, time 3 e logo depois time 1).
+
+Há ainda uma segunda rede, por tempo: o `Timer_Watch` da próxima seção chama `Spectate` para a conta a cada 5 segundos. Ela pega os casos em que o evento não serviu, por exemplo a conta que já estava num time quando o plugin foi carregado, ou que só foi confirmada pela Steam depois da troca.
+
+E o plugin da câmera faz o mesmo há mais tempo, uma vez por segundo ([página 9](09-plugin-stream-camera.md)). As redes se somam:
+
+| Quem | Quando age | Vale sem o outro plugin? |
+|---|---|---|
+| `l4d2_broadcast_accounts`, pelo evento | No frame seguinte à troca | Sim |
+| `l4d2_broadcast_accounts`, pelo relógio | A cada 5 s | Sim |
+| `l4d2_stream_camera` | A cada 1 s | Só com o plugin da câmera carregado e a conta reconhecida |
+
+### Nunca sozinha: `Timer_Watch` e `l4d2_broadcast_alone_timeout` (linhas 142 a 189)
+
+```sourcepawn
+#define WATCH_INTERVAL 5.0
+#define ALONE_REASON "The server has no players"
+```
+
+```sourcepawn
+Action Timer_Watch(Handle timer)
+{
+    int accounts = 0;
+    int players = 0;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (!IsClientConnected(client) || IsFakeClient(client))
+            continue;
+
+        if (!IsBroadcastAccount(client))
+        {
+            players++;
+            continue;
+        }
+
+        accounts++;
+        Spectate(client);
+    }
+
+    if (accounts == 0 || players > 0)
+    {
+        g_fAloneSince = 0.0;
+        return Plugin_Continue;
+    }
+
+    float now = GetEngineTime();
+
+    if (g_fAloneSince == 0.0)
+        g_fAloneSince = now;
+
+    int timeout = g_cvAloneTimeout.IntValue;
+
+    if (timeout <= 0 || now - g_fAloneSince < timeout)
+        return Plugin_Continue;
+
+    g_fAloneSince = 0.0;
+
+    LogMessage("The broadcast account was disconnected: no other player on the server for %d seconds", timeout);
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsBroadcastAccount(client))
+            KickClient(client, ALONE_REASON);
+    }
+
+    return Plugin_Continue;
+}
+```
+
+O relógio roda a cada 5 segundos (`CreateTimer(WATCH_INTERVAL, Timer_Watch, _, TIMER_REPEAT)`, no `OnPluginStart`). Em cada volta:
+
+| Passo | O que faz |
+|---|---|
+| O laço | Conta os **humanos conectados**. Slot vazio e bot ficam de fora. Quem é a conta de transmissão vai para `accounts` (e passa pelo `Spectate`); todo o resto vai para `players` |
+| `accounts == 0 \|\| players > 0` | Não há conta no servidor, ou há pelo menos um outro humano: a conta **não está sozinha**. O cronômetro (`g_fAloneSince`) é zerado |
+| `g_fAloneSince = now` | A primeira volta em que a conta está sozinha marca a hora. `GetEngineTime()` é o relógio do motor, em segundos |
+| `timeout <= 0` | `0` na ConVar quer dizer "nunca desconectar" |
+| `now - g_fAloneSince < timeout` | Ainda não deu o tempo |
+| `LogMessage(...)` | Escreve no log do SourceMod: `The broadcast account was disconnected: no other player on the server for <N> seconds` |
+| `KickClient(client, "The server has no players")` | Desconecta a conta. O texto é o motivo que o jogo dela recebe |
+
+A ConVar, criada no `OnPluginStart`:
+
+| ConVar | Padrão | Valores | O que é |
+|---|---|---|---|
+| `l4d2_broadcast_alone_timeout` | `600` | `0` ou mais | Segundos que a conta fica no servidor sem nenhum outro jogador antes de ser desconectada. `0`: nunca é desconectada |
+
+Ela fica no `cfg/playstats.cfg` do repositório do site, comentada com o valor padrão (`// l4d2_broadcast_alone_timeout "600"`).
+
+Quatro detalhes que saem da leitura do código:
+
+| Detalhe | Consequência |
+|---|---|
+| O relógio é de **5 segundos** | A desconexão acontece na primeira volta depois do prazo. Com o limite em 20, pode levar de 20 a 25 segundos; o teste mediu 19 s contados a partir da saída do jogador, o que cabe nessa folga |
+| "Outro jogador" é qualquer **humano conectado** | Um espectador conta. Um jogador que ainda está carregando o mapa conta. Um humano que a Steam ainda não confirmou também conta (ele não é reconhecido como a conta) |
+| O cronômetro corre **mesmo com a ConVar em 0** | `g_fAloneSince` é marcado antes de a ConVar ser lida. Se a conta está sozinha há 150 s com `0` e alguém muda a ConVar para `20`, ela sai na volta seguinte: os 150 s já contam. Foi exatamente o que o teste 7 mostrou |
+| O plugin usa `KickClient` **direto** | A imunidade 101 da parte 2 não impede esta desconexão: `KickClient` não consulta imunidade |
+
+**Por que isso é uma rede de segurança, e não o caminho normal.** Quem tira a conta do servidor, numa noite comum, é o próprio programa: ele considera a partida encerrada 5 minutos depois de ela ficar com menos de 6 jogadores (`StopAfter` e `MinimumPlayers`, em [Diretor da sessão](07-diretor-da-sessao.md)) e fecha o jogo. A ConVar cobre o caso em que o programa **não** sai, por qualquer motivo (um travamento, por exemplo): sem ela, a conta ficaria para trás e o servidor não hibernaria.
+
+> ⚠️ **Atenção: mantenha a ConVar acima do tempo do programa.** O padrão (600 s) fica acima dos 5 minutos (300 s) do programa. Com um valor **menor**, o plugin desconecta a conta enquanto o programa ainda considera a partida no ar; o diretor vê o jogo fora do servidor e manda `connect` de novo ([a linha do tempo dessa reconexão](07-diretor-da-sessao.md#linha-do-tempo-o-jogo-sai-do-servidor-e-não-volta)). A conta volta, fica sozinha, é desconectada outra vez, até o programa desistir. Esse vai e vem é leitura do código dos dois lados e do guia de plugins do site; **não foi observado**.
+
+```mermaid
+flowchart TD
+    T["A cada 5 s: Timer_Watch"] --> C{"Há conta de transmissão<br/>e nenhum outro humano?"}
+    C -- "não" --> Z["Zera o cronômetro"]
+    C -- "sim" --> M["Marca a hora, se ainda não marcou"]
+    M --> L{"ConVar > 0 e o tempo<br/>sozinha passou do limite?"}
+    L -- "não" --> E["Espera a próxima volta"]
+    L -- "sim" --> K["Log + KickClient:<br/>The server has no players"]
+    K --> H["Servidor sem humanos:<br/>pode hibernar"]
+```
+
+### O que foi testado em 2026-12-24
+
+Num servidor de jogo local de teste, com a **conta de transmissão real** entrando a partir do contêiner e um **segundo cliente real** como jogador:
+
+| # | O que foi feito | O que aconteceu |
+|---|---|---|
+| 1 | Um plugin moveu a conta para os infectados | Voltou para os espectadores no mesmo instante (time 3 → 1) |
+| 2 | O `sm_swapto` do modo de partida (ZoneMod) moveu a conta para os sobreviventes | Voltou 20 ms depois |
+| 3 | O próprio jogo da conta mandou `jointeam 3` e `jointeam 2` | A conta ficou nos espectadores e o servidor **não registrou troca de time nenhuma**. O plugin não precisou agir. **Qual camada recusou o comando não foi determinado** |
+| 4 | Limite em 20 s, com um jogador no servidor, por 50 s | A conta ficou |
+| 5 | O jogador saiu | A conta foi desconectada 19 s depois, com `The server has no players`; a linha foi para o log; o servidor hibernou |
+| 6 | Com o ZoneMod carregado e o limite em `0` | A conta ficou 150 s sozinha |
+| 7 | Em seguida, limite mudado para 20 | Desconectada na hora: ela já estava sozinha havia mais tempo que isso |
+
+**Não testado:** num servidor de produção; numa partida real; o vai e vem com a ConVar abaixo dos 5 minutos do programa.
+
+> ⚠️ **Observação sobre o método do teste (não é uma conclusão).** Nesses testes o jogo foi aberto **à mão** dentro do contêiner, sem o programa. Em 3 de 3 execuções em que os comandos que o programa manda depois de conectar (`hidepanel info` e `gameui_hide`) **não** foram enviados, o jogo parou de responder de 65 a 95 s depois de entrar, e o servidor o derrubou por tempo esgotado (*timed out*); o `game.log` terminava com `malloc(): unaligned tcache chunk detected`. Nas 2 execuções em que os dois comandos foram enviados pela porta do console logo depois de entrar, o jogo ficou (150 s ou mais). O programa sempre os envia, e o teste ponta a ponta feito pelo programa não mostrou esse problema. **A causa não foi investigada.** Fica registrado em [O que foi testado](../05-testes/01-o-que-foi-testado.md) e em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 ---
 
@@ -493,7 +708,14 @@ A conta escapa pelas **duas** linhas: é caster (o plugin da câmera a registra)
 | ...alguém rodar `sm_reloadadmins`? | O cache é refeito e `OnRebuildAdminCache` recoloca a entrada |
 | ...a Steam demorar a confirmar a conta? | Até lá a native responde `false` e o SourceMod ainda não ligou o cliente à entrada. A conta é tratada como jogador nesse intervalo |
 | ...outro plugin chamar a native com um índice inválido? | Recebe `false`. Não há erro |
-| ...o plugin for descarregado? | A native deixa de existir; os plugins que a usam como opcional percebem (`OnLibraryRemoved`) e voltam ao comportamento antigo |
+| ...o plugin for descarregado? | A native deixa de existir; os plugins que a usam como opcional percebem (`OnLibraryRemoved`) e voltam ao comportamento antigo. A volta aos espectadores e o limite de tempo sozinha também param |
+| ...um admin usar `sm_swapto` na conta, ou outro plugin a mover para um time? | Ela entra no time por um frame e volta para os espectadores. Observado em 2026-12-24 (20 ms no caso do `sm_swapto`) |
+| ...a própria conta mandar `jointeam`? | No teste de 2026-12-24 ela ficou nos espectadores e o servidor não registrou troca nenhuma. Qual camada recusou não foi determinado; se a troca acontecesse, o plugin a desfaria |
+| ...o último jogador sair e a conta ficar no servidor? | Depois de `l4d2_broadcast_alone_timeout` segundos (600 por padrão) o plugin a desconecta com `The server has no players` e escreve uma linha no log do SourceMod. Numa noite comum o programa sai antes, sozinho |
+| ...eu quiser que a conta nunca seja desconectada por isso? | `l4d2_broadcast_alone_timeout 0`. O servidor deixa de hibernar enquanto a conta estiver nele |
+| ...eu baixar a ConVar com a conta já sozinha há mais tempo que o novo valor? | Ela é desconectada na volta seguinte do relógio (até 5 s). O cronômetro corre mesmo com a ConVar em `0` |
+| ...a ConVar ficar abaixo dos 5 minutos do programa? | O plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado |
+| ...um espectador comum ficar no servidor com a conta? | Ele conta como "outro jogador": a conta não está sozinha e não é desconectada |
 
 ## 🧪 Experimente
 
@@ -542,6 +764,23 @@ Num servidor de jogo de teste com os plugins do site configurados e uma conta de
 
 7. Dentro do jogo, como um admin que **não** é root: `sm_kick <nome da conta>`. Esperado: "You cannot target this player".
 
+8. O limite de tempo sozinha, e um valor curto para ver a desconexão (só num servidor de teste):
+
+   ```text
+   sm_cvar l4d2_broadcast_alone_timeout
+   sm_cvar l4d2_broadcast_alone_timeout 20
+   ```
+
+   Com a conta conectada e nenhum outro humano, espere até 25 segundos. Esperado: a conta sai com `The server has no players`, e o log do SourceMod ganha a linha `The broadcast account was disconnected: no other player on the server for 20 seconds`. Volte o valor para `600` depois.
+
+9. Com o modo de partida carregado, mova a conta para um time (o `sm_swapto` é do ZoneMod e pede a permissão de kick):
+
+   ```text
+   sm_swapto 2 <nome da conta>
+   ```
+
+   Esperado: ela volta para os espectadores em seguida.
+
 ## ✅ Autoavaliação
 
 1. Por que dar à conta uma entrada de admin, se ela não precisa de permissão nenhuma?
@@ -564,3 +803,15 @@ Num servidor de jogo de teste com os plugins do site configurados e uma conta de
 
 7. O site está fora do ar e o servidor de jogo reinicia. A conta fica protegida?
    <details><summary>Resposta</summary>Sim, se já houve uma resposta do site antes. O plugin lê a cópia em <code>data/l4d2_broadcast_accounts_&lt;porta&gt;.txt</code> no início e, como a lista não está vazia, manda refazer o cache de admins na mesma hora.</details>
+
+8. Por que o plugin espera o próximo frame para devolver a conta aos espectadores, e por que passa o userid em vez do índice do cliente?
+   <details><summary>Resposta</summary>O evento <code>player_team</code> é o aviso de uma troca em andamento, e <code>Spectate</code> decide olhando <code>GetClientTeam</code>: no frame seguinte a troca já terminou e a função vê o time novo. O userid é passado porque, de um frame para o outro, o cliente pode ter saído e o índice pode ser de outra pessoa; o userid não é reaproveitado.</details>
+
+9. A ConVar `l4d2_broadcast_alone_timeout` está em `0` e a conta está sozinha há 150 segundos. Alguém muda a ConVar para `20`. O que acontece, e por quê?
+   <details><summary>Resposta</summary>A conta é desconectada na volta seguinte do relógio de 5 segundos. O cronômetro (<code>g_fAloneSince</code>) é marcado antes de a ConVar ser lida, então ele corre mesmo com <code>0</code>; ao mudar para 20, os 150 s já passaram do limite. Foi observado no teste 7 de 2026-12-24.</details>
+
+10. Por que o padrão da ConVar (600 s) fica acima dos 5 minutos do programa?
+    <details><summary>Resposta</summary>Porque o caminho normal é o programa sair sozinho, 5 minutos depois de a partida ficar com menos de 6 jogadores. A ConVar é a rede de segurança para quando ele não sai. Com um valor menor, o plugin desconectaria a conta enquanto o programa ainda considera a partida no ar, e o programa a reconectaria.</details>
+
+11. A imunidade 101 impede o plugin de desconectar a conta sozinha?
+    <details><summary>Resposta</summary>Não. A imunidade só vale para os comandos que perguntam ao SourceMod se podem mirar no alvo. O plugin chama <code>KickClient</code> direto, que não consulta imunidade.</details>

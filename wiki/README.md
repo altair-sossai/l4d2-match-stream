@@ -106,7 +106,7 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) | `StreamWorker` e `StreamDirector`: a máquina de estados que rege tudo |
 | [Imagem e scripts](03-codigo/08-imagem-e-scripts.md) | `Dockerfile`, `entrypoint.sh`, `game.sh` (`stream-game`) e o Compose |
 | [Plugin da câmera](03-codigo/09-plugin-stream-camera.md) | `l4d2_stream_camera`: espectador, escolha do jogador, `!cam`, registro como caster |
-| [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) | `l4d2_broadcast_accounts`: ler a conta do site, a native, a imunidade 101 e o bloqueio do `callvote Kick` |
+| [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) | `l4d2_broadcast_accounts`: ler a conta do site, a native, a imunidade 101, o bloqueio do `callvote Kick` e, desde a 1.2.0, a conta sempre nos espectadores e desconectada quando fica sozinha |
 | [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) | Fila, redirecionamento, AFK, confogl, troca de times e spechud: a conta "como se não existisse" |
 | [Título e descrição da transmissão](03-codigo/12-titulo-e-descricao-da-transmissao.md) | `BroadcastWriter` e `BroadcastJournal`: o título com a campanha e o placar, a descrição com as partidas da noite e o MVP, os limites do YouTube |
 
@@ -116,10 +116,10 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 |---|---|
 | [Preparar a máquina](04-operacao/01-preparar-a-maquina.md) | Ubuntu Server, driver NVIDIA, Docker, NVIDIA Container Toolkit, acesso por SSH |
 | [Primeira configuração](04-operacao/02-primeira-configuracao.md) | O `.env` de cada servidor, a tela remota, o login na Steam e a instalação do jogo |
-| [Canal do YouTube](04-operacao/03-canal-do-youtube.md) | Ativar as lives, o projeto no Google Cloud, o cliente OAuth e o refresh token |
+| [Canal do YouTube](04-operacao/03-canal-do-youtube.md) | Ativar as lives e, feito de verdade em 2026-12-24, o projeto no Google Cloud, a tela de consentimento, o cliente OAuth e o refresh token; quanto custa (nada) |
 | [Runbook](04-operacao/04-runbook.md) | Problemas conhecidos, como diagnosticar e o que fazer |
 | [Pipelines](04-operacao/05-pipelines.md) | GitHub Actions: build e testes, a imagem no GHCR e a conferência do `.smx` |
-| [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md) | Levar a imagem nova à máquina: o runner próprio, a aprovação, a espera pelo fim da transmissão, a instalação passo a passo e o risco num repositório público |
+| [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md) | Levar a imagem nova à máquina: o runner próprio, o deploy automático, a espera pelo fim da transmissão, a instalação passo a passo e o risco num repositório público |
 
 ### 5. Testes
 
@@ -244,12 +244,13 @@ Outras regras:
 | Ritmo do programa | Um passo (*tick*) por segundo; jogo e captura conferidos a cada 15 s |
 | Jogo | Aberto direto pelo script `stream-game` (Steam Linux Runtime 1.0 + VirtualGL), controlado pela porta de console `27999`. A transmissão só começa quando o mapa termina de carregar (`status` + `getpos`) |
 | Plugin deste repositório | `l4d2_stream_camera` 1.1.0 (425 linhas), compilado com `spcomp64` 1.12.0.7260 |
-| Plugins vizinhos | `l4d2_broadcast_accounts` 1.1.0, `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site); `l4d2_afk_to_spec` 1.2.0 e ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` (servidor) |
+| Plugins vizinhos | `l4d2_broadcast_accounts` 1.2.0, `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site); `l4d2_afk_to_spec` 1.2.0 e ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` (servidor) |
 | Máquina usada | Notebook com placa NVIDIA GTX 1060 (6 GB), Ubuntu Server 24.04, driver NVIDIA 580, NVIDIA Container Toolkit 1.20 em modo `legacy` |
-| Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, depois de uma aprovação; ainda não rodou) |
+| Pipelines | GitHub Actions: **Build and publish** (testes + imagem), **Plugins** (confere o `.smx`) e **Deploy to the homelab** (leva a imagem à máquina, num runner próprio, sem pedir aprovação desde 2026-12-24; ainda não rodou) |
 | Licenças | Programa: MIT. Plugin: GPL-3.0 |
 | Testado de ponta a ponta | Em 2026-12-23, contra um servidor de jogo de teste e um servidor RTMP local: imagem chegou 63 s atrasada. Em 2026-12-24, segunda rodada: ≈ 64 s com 1 min de atraso, 93 s com os 90 s vindos de um site de mentira, o título com o placar (no log), os segredos fora do jogo, a chave fora do log |
-| Não testado | API real do YouTube (incluída a mudança de título e descrição), duas lives ao mesmo tempo, o workflow de deploy, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
+| YouTube | Em 2026-12-24: projeto no Google Cloud sem conta de faturamento (custo zero), app "Em produção", cliente OAuth e *refresh token* do canal no `.env`. O contêiner segue em modo de espera; o link da política de privacidade só abre depois do merge na `main` |
+| Não testado | O programa chamando a API real do YouTube (incluída a mudança de título e descrição), duas lives ao mesmo tempo, o workflow de deploy, Wake on LAN, addons depois do registro como caster, uso por muitas horas |
 
 ## Os repositórios envolvidos
 

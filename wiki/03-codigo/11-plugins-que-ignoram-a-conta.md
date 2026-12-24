@@ -23,6 +23,8 @@ Os servidores competitivos têm muitos plugins que olham para os espectadores e 
 
 "hub" é o `l4d2-playstats-hub` (pasta `plugins/left4dead2/addons/sourcemod/scripting`); "zone" é o `l4d2-zone-server` (pasta `addons/sourcemod/scripting`). As mudanças do zone são de 2026-12-23.
 
+> 💡 **Desde 2026-12-24 há uma rede por baixo desta lista.** Cada plugin acima aprendeu a **não mover** a conta. O `l4d2_broadcast_accounts` 1.2.0 cobre o que ninguém adaptou: se um comando (`sm_swapto`) ou outro plugin a coloca num time, ele a devolve aos espectadores no frame seguinte. E, se a conta ficar sozinha no servidor, ele a desconecta depois de `l4d2_broadcast_alone_timeout` segundos. Os detalhes e os testes estão na [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120).
+
 A proteção contra kicks e bans **feitos por pessoas** é outro assunto, na [página 10](10-plugin-broadcast-accounts-e-imunidade.md). Aqui o assunto são os plugins que agem sozinhos.
 
 ## O padrão da biblioteca opcional

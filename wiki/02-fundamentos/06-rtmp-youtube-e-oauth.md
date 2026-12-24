@@ -6,7 +6,7 @@
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (a chave de transmissão), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, autorizado por um **refresh token** do **OAuth 2.0**, sem nunca conhecer a senha da conta Google.
 
-> ⚠️ **Atenção.** A parte do YouTube **ainda não foi testada contra o serviço real**. O que existe são nove testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
+> ⚠️ **Atenção.** O **programa** ainda não falou com o YouTube de verdade. Em 2026-12-24 a configuração do Google foi feita (projeto, tela de consentimento publicada, cliente OAuth) e o *refresh token* do canal foi obtido e conferido lendo o canal pela API, à mão ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Criar, vincular, renomear e encerrar uma transmissão **não foram testados contra o serviço real**. O que existe para isso são nove testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
 
 ## O problema que isso resolve
 
@@ -181,7 +181,7 @@ Todo cliente OAuth do Google pertence a um projeto, e o projeto tem uma tela de 
 | **Testing** (o inicial) | O refresh token **expira em 7 dias** |
 | **In production** | O refresh token não tem esse prazo |
 
-"In production" aqui é só o nome do estado da tela de consentimento no Google Cloud. Não quer dizer que o programa está pronto para produção. Sem publicar, a transmissão automática pararia de funcionar uma semana depois de configurada, com o Google respondendo que a concessão é inválida.
+"In production" aqui é só o nome do estado da tela de consentimento no Google Cloud (no console em português, "Testando" e "Em produção"). Não quer dizer que o programa está pronto para produção. Neste projeto o app foi publicado em 2026-12-24 e está "Em produção", sem verificação do Google, o que basta para o canal do próprio dono. Sem publicar, a transmissão automática pararia de funcionar uma semana depois de configurada, com o Google respondendo que a concessão é inválida.
 
 Mesmo publicado, um refresh token deixa de valer se o dono revogar o acesso na conta Google ou se ficar muito tempo sem uso (a documentação do Google fala em seis meses).
 
@@ -499,7 +499,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em nove testes unitários com respostas de mentira. Não testado: a API real do YouTube (OAuth, criação, vínculo, mudança de título e descrição, encerramento) e duas lives simultâneas num canal.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em nove testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Não testado: o programa chamando a API real do YouTube (a troca do refresh token feita por ele, criação, vínculo, mudança de título e descrição, encerramento) e duas lives simultâneas num canal.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?

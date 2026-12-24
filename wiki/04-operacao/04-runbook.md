@@ -146,7 +146,7 @@ docker image prune -f
 
 O `pull` baixa a `latest` nova, se houver; o `up -d` recria o contêiner com ela; o `prune` apaga as imagens antigas que ficaram sem uso. O login e o jogo ficam, porque moram no volume. Faça fora de partidas. O caminho de uma mudança até a imagem está em [Pipelines](05-pipelines.md).
 
-Estes três comandos são o caminho manual. Com o runner instalado, o workflow `Deploy to the homelab` faz o mesmo depois da sua aprovação, e espera sozinho a transmissão terminar: veja [Deploy por pipeline](06-deploy-por-pipeline.md).
+Estes três comandos são o caminho manual. Com o runner instalado, o workflow `Deploy to the homelab` faz o mesmo sozinho, quando o build da `main` fica verde, e espera a transmissão terminar: veja [Deploy por pipeline](06-deploy-por-pipeline.md).
 
 **Como conferir** qual código está rodando:
 
@@ -253,7 +253,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | A captura começou e nada chega ao destino no primeiro minuto | Nada: é o atraso | `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.` | Esperar |
 | `The stream stopped taking data and will be opened again` repetido | O destino recusa o vídeo: endereço RTMP errado, rede, ou o YouTube rejeitando a chave | `du -sh` do buffer cresce | Veja [O disco do buffer](#o-disco-do-buffer) |
 | A imagem tem um painel de boas-vindas por cima | O MOTD do servidor não foi fechado | O retrato da tela | [Caso 8](#caso-8-o-painel-de-boas-vindas-cobrindo-a-imagem) |
-| Ouve-se a voz dos jogadores na transmissão | O espectador recebe o chat de voz dos dois times, e o som do jogo vai inteiro para a captura | Assistir à transmissão | Decisão pendente: veja [Pontos de atenção](../06-pontos-de-atencao.md) |
+| Ouve-se a voz dos jogadores na transmissão | O espectador recebe o chat de voz dos dois times, e o som do jogo vai inteiro para a captura | Assistir à transmissão | Por decisão de 2026-12-24, o chat de voz fica ligado por enquanto. Para desligar: veja [Pontos de atenção](../06-pontos-de-atencao.md#16-o-chat-de-voz-dos-dois-times-vai-ao-ar) |
 | A imagem anda aos trancos, com som | A ordem das entradas do `ffmpeg` foi trocada por uma configuração sua | `env \| grep Stream__Capture` | [Caso 7](#caso-7-quadros-repetidos-e-perdidos-na-captura) |
 | A imagem anda aos trancos, CPU alta, `GPU-Util` em 0% | **A placa não é usada** pelo jogo | `nvidia-smi` e `docker stats` | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
 | `The capture was stopped.` e `The capture was started.` se alternando a cada 15 s | **Captura travada**: o `ffmpeg` morre ou não grava | As linhas de erro do `ffmpeg` no log | Veja [A captura travada](#a-captura-travada) |
@@ -261,6 +261,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | `The game is not on the server. Joining ... again.` | **A conta foi expulsa** ou caiu | O console e o log do servidor de jogo | Veja [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
 | A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
 | A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
+| A conta sai do servidor com `The server has no players` | Ela ficou sozinha por mais de `l4d2_broadcast_alone_timeout` segundos e o `l4d2_broadcast_accounts` a desconectou | O log do SourceMod do servidor de jogo | [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
 | A transmissão continua cerca de um minuto depois que o jogo fechou | Nada: é a fila esvaziando | `The match ended. ...` seguido de `The broadcast ended.` | Esperar |
 | O disco da máquina enche | O buffer acumulando, ou imagens antigas do Docker | `du -sh` do buffer; `docker system df` | Veja [O disco do buffer](#o-disco-do-buffer) |
 | A Steam pede login de novo | A sessão gravada no volume deixou de valer | O retrato da tela mostra a janela de login | Veja [A Steam pede login de novo](#a-steam-pede-login-de-novo) |
@@ -483,14 +484,19 @@ O log mostra `The game is not on the server. Joining ... again.` O programa volt
 
 | Quem tentaria tirá-la | O que a protege | Estado |
 |---|---|---|
-| `sm_kick` e `sm_ban` de um admin | A imunidade 101 que o `l4d2_broadcast_accounts` 1.1.0 dá à conta (o site dá no máximo 100), com `sm_immunity_mode 1` | Testado: `You cannot target this player` |
+| `sm_kick` e `sm_ban` de um admin | A imunidade 101 que o `l4d2_broadcast_accounts` dá à conta desde a 1.1.0 (o site dá no máximo 100), com `sm_immunity_mode 1` | Testado: `You cannot target this player` |
 | `sm_votekick` e `sm_voteban` | A mesma imunidade | Testado em 2026-12-24, com um admin de imunidade 50 e os direitos de kick, ban e votação: `You cannot target this player` |
 | `sm_kickspecs` do `caster_system` | Ele pula admins e casters | Testado: a conta continuou |
 | `callvote Kick` do próprio jogo | Um bloqueio no plugin; e, nesses servidores, a votação nativa de kick já é desligada (`sv_vote_issue_kick_allowed 0`) | Em 2026-12-24 a votação **não começou**. O registro não diz qual das duas travas a segurou |
 | O `confoglcompmod`, que confere os cvars de cada cliente | Desde 2026-12-23 ele não confere os da conta | Era o único kick automático que a atingia |
 | Um jogo de campeonato reservado aos participantes | O site libera a conta junto com a equipe do campeonato | — |
 | Um admin root, ou o console do servidor | Nada: é assim por desenho do SourceMod | — |
+| O próprio `l4d2_broadcast_accounts` (1.2.0), quando a conta fica **sozinha** no servidor | Nada: é de propósito. Depois de `l4d2_broadcast_alone_timeout` segundos (600 por padrão; `0` desliga) sem outro humano, ele a desconecta com `The server has no players` | Testado em 2026-12-24 num servidor local: saiu 19 s depois do último jogador, com o limite em 20 |
 | "All players idle", fora de um modo de partida | Nada | [Caso 9](#caso-9-all-players-idle) |
+
+**Se o motivo foi `The server has no players`.** A linha `The broadcast account was disconnected: no other player on the server for <N> seconds`, no log do SourceMod do servidor de jogo, confirma. Numa noite comum isso não deveria acontecer: o programa fecha o jogo sozinho 5 minutos depois de a partida ficar com menos de 6 jogadores, antes dos 600 s do plugin. Se a conta sai e volta várias vezes no fim de uma partida, confira a ConVar no servidor de jogo (`sm_cvar l4d2_broadcast_alone_timeout`): ela precisa ficar **acima** de 300.
+
+**Se a conta apareceu num time.** Desde a 1.2.0 o plugin a devolve aos espectadores no frame seguinte, seja quem for que a moveu (testado com um plugin e com o `sm_swapto`). Se ela fica num time, o plugin não está carregado no modo ou não a reconhece.
 
 **Como confirmar**, no servidor de jogo: `sm_who` deve mostrar a conta como `Broadcast account`, sem permissões (`none`). Se não mostra, o `l4d2_broadcast_accounts` não está carregado no modo, ou o site não tem a conta cadastrada. Os detalhes estão em [Plugin broadcast accounts e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md).
 
@@ -555,7 +561,7 @@ Se o jogo não usa a placa, confira nesta ordem:
    <details><summary>Resposta</summary>O programa lê as partidas uma vez por minuto, e a mudança ainda espera o atraso da transmissão, para o título não contar o resultado antes de o vídeo mostrá-lo. Além disso, o resultado do último mapa só chega ao site quando a rodada seguinte começa.</details>
 
 9. A conta de transmissão foi tirada do servidor por um admin. O que deveria ter impedido, e quem ainda consegue?
-   <details><summary>Resposta</summary>A imunidade 101 que o <code>l4d2_broadcast_accounts</code> 1.1.0 dá à conta: com <code>sm_immunity_mode 1</code>, <code>sm_kick</code> e <code>sm_ban</code> respondem <code>You cannot target this player</code>. Um admin root e o console do servidor ainda conseguem, por desenho do SourceMod. Se um admin comum conseguiu, confira com <code>sm_who</code> se a conta aparece como <code>Broadcast account</code>.</details>
+   <details><summary>Resposta</summary>A imunidade 101 que o <code>l4d2_broadcast_accounts</code> dá à conta (desde a 1.1.0): com <code>sm_immunity_mode 1</code>, <code>sm_kick</code> e <code>sm_ban</code> respondem <code>You cannot target this player</code>. Um admin root e o console do servidor ainda conseguem, por desenho do SourceMod. Se um admin comum conseguiu, confira com <code>sm_who</code> se a conta aparece como <code>Broadcast account</code>.</details>
 
 10. Dos treze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
    <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>, e depois o envio dos comandos antes da captura), 10 (argumentos de rede), 12 (esperar o mapa carregar) e 13 (reenviar o segmento quando o destino cai). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>

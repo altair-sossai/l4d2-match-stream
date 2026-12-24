@@ -158,7 +158,7 @@ O contêiner `servidor-1` está de pé há tempo. Dentro dele:
 - o programa está em `Idle`, dando um passo por segundo;
 - **não há jogo e não há `ffmpeg`**; a pasta `/var/lib/match-stream/buffer` está vazia.
 
-No servidor de jogo, o plugin `l4d2_broadcast_accounts` já leu do site que a conta de transmissão do Servidor 1 é `<SteamID64>` e criou para ela uma entrada de admin sem nenhuma permissão e com imunidade 101. Ele repete essa leitura quando os arquivos de configuração rodam, quando o servidor sai da hibernação e a cada 5 minutos.
+No servidor de jogo, o plugin `l4d2_broadcast_accounts` já leu do site que a conta de transmissão do Servidor 1 é `<SteamID64>` e criou para ela uma entrada de admin sem nenhuma permissão e com imunidade 101. Ele repete essa leitura quando os arquivos de configuração rodam, quando o servidor sai da hibernação e a cada 5 minutos. Desde a 1.2.0 ele também vigia a conta: se algo a põe num time, ela volta para os espectadores no frame seguinte; e, se ela ficar sozinha no servidor por `l4d2_broadcast_alone_timeout` segundos (600 por padrão), ele a desconecta.
 
 O estado do diretor na memória:
 
