@@ -2,7 +2,7 @@ services:
   rtmp:
     image: bluenviron/mediamtx:latest
     ports:
-      - "1936:1935"
+      - "127.0.0.1:1936:1935"
 
   hub:
     image: busybox:latest
