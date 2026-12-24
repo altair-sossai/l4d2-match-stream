@@ -40,10 +40,10 @@ public class BroadcastPlan
     {
         return new VideoFormat
         {
-            Width = VideoWidth ?? fallback.Width,
-            Height = VideoHeight ?? fallback.Height,
-            FramesPerSecond = FramesPerSecond ?? fallback.FramesPerSecond,
-            BitrateInKbps = VideoBitrateInKbps ?? fallback.BitrateInKbps
+            Width = Math.Clamp(VideoWidth ?? fallback.Width, AppConsts.MinimumVideoWidth, AppConsts.MaximumVideoWidth),
+            Height = Math.Clamp(VideoHeight ?? fallback.Height, AppConsts.MinimumVideoHeight, AppConsts.MaximumVideoHeight),
+            FramesPerSecond = Math.Clamp(FramesPerSecond ?? fallback.FramesPerSecond, AppConsts.MinimumFramesPerSecond, AppConsts.MaximumFramesPerSecond),
+            BitrateInKbps = Math.Clamp(VideoBitrateInKbps ?? fallback.BitrateInKbps, AppConsts.MinimumVideoBitrateInKbps, AppConsts.MaximumVideoBitrateInKbps)
         };
     }
 }
