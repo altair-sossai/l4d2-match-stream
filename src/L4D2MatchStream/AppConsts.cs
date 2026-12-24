@@ -6,6 +6,7 @@ public static partial class AppConsts
     public const string SettingsVariablePrefix = SettingsSection + "__";
     public const string SettingsFileKey = "SettingsFile";
     public const string ServerLivePath = "api/v1/servers/";
+    public const long HubResponseMaxBytes = 1024 * 1024;
 
     public const string ServerPlaceholder = "{server}";
     public const string CampaignPlaceholder = "{campaign}";

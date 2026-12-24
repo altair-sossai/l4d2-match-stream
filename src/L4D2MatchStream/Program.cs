@@ -35,6 +35,7 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
     client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
     client.Timeout = settings.Hub.Timeout;
+    client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
