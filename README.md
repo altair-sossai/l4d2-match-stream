@@ -271,6 +271,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Address of the hub. |
 | `Stream:Hub:Key` | | Broadcast key of the game server, generated on the hub. It tells the hub which server is broadcast and is sent only to read the broadcast settings and to ask for the access to YouTube. |
+| `Stream:Hub:AllowHttp` | `false` | The program only starts with an `https` address of the hub, or one of this machine itself, because the broadcast key goes in every request. `true` accepts another address, for tests. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub about the live state of the server. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Time between two readings of the broadcast settings on the hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Time between two readings of the matches of the server, which the title and the description of the broadcast are written from. |

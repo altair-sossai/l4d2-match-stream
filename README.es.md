@@ -271,6 +271,7 @@ Cada ajuste de abajo se puede dar como variable de entorno, con `__` entre los n
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Dirección del hub. |
 | `Stream:Hub:Key` | | Clave de transmisión del servidor de juego, generada en el hub. Le dice al hub qué servidor se transmite y solo se envía para leer los ajustes de la transmisión y para pedir el acceso a YouTube. |
+| `Stream:Hub:AllowHttp` | `false` | El programa solo inicia con una dirección `https` del hub, o una de esta misma máquina, porque la clave de transmisión va en cada petición. `true` acepta otra dirección, para pruebas. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tiempo entre dos preguntas al hub sobre el estado en vivo del servidor. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tiempo entre dos lecturas de los ajustes de la transmisión en el hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tiempo entre dos lecturas de las partidas del servidor, de donde salen el título y la descripción de la transmisión. |
