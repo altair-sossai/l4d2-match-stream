@@ -210,6 +210,16 @@ Na primeira vez, a Steam precisa de uma pessoa: defina `VNC_PASSWORD` (até 8 ca
 
 O programa não pede à Steam para abrir o jogo: ele roda o `stream-game`, um script da imagem que inicia o jogo a partir do volume com as bibliotecas do Steam Linux Runtime 1.0 e, quando `STREAM_GPU` é `1`, pelo VirtualGL. A Steam só precisa estar aberta e com o login feito. Aberto pela Steam, o jogo fica esperando atrás de uma janela sobre shaders e desenha sem a placa de vídeo. A saída do jogo vai para `game.log` em `/tmp/runtime-stream`.
 
+### 5. Desligar os avisos da Steam
+
+A captura pega a tela inteira do contêiner e tudo o que ele toca, e a Steam desenha as janelas e os avisos dela nessa mesma tela. Um pedido de amizade enviado para a conta de transmissão, que qualquer pessoa pode enviar, iria ao ar com o nome e a foto de quem enviou, e com o som. Desligue os avisos uma vez, antes da primeira transmissão. A configuração fica no volume.
+
+Sem transmissão no ar e com a tela remota ligada, como no primeiro login:
+
+1. `docker compose exec servidor-1 steam steam://open/settings` abre as configurações da Steam.
+2. Em **Notifications**, coloque **Show Notification Toasts...** em **Never**. O som dos avisos é desligado junto.
+3. Feche a janela. Uma janela da Steam deixada aberta fica na tela que vai ao ar, e a primeira página das configurações mostra o e-mail da conta.
+
 ## Atualização por pipeline
 
 O workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) atualiza a máquina que roda os contêineres. Ele roda quando o `Build and publish` termina na `main`, ou à mão, num runner do GitHub Actions instalado nessa máquina com o rótulo `homelab`, no ambiente `homelab` do repositório, que só aceita a `main`. Ninguém precisa aprovar.
