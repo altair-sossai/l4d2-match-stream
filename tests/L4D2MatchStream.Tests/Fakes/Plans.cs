@@ -6,6 +6,7 @@ namespace L4D2MatchStream.Tests.Fakes;
 public static class Plans
 {
     public const string Server = "competitive-1";
+    public const string Site = "https://stats.example.com";
     public const string Title = "{campaign} {score} | {server}";
 
     public static BroadcastPlan Of(string title, BroadcastPrivacy privacy, int delayInSeconds)

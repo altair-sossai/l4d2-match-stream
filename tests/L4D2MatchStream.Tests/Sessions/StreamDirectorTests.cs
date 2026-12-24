@@ -7,7 +7,7 @@ namespace L4D2MatchStream.Tests.Sessions;
 [TestClass]
 public class StreamDirectorTests
 {
-    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Second = Clock.Second;
     private static readonly string[] StartCommands = ["-score", "mat_setvideomode {width} {height} 0"];
 
     [TestMethod]

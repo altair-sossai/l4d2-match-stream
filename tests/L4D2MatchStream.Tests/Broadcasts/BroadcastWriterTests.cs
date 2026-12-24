@@ -13,7 +13,7 @@ public class BroadcastWriterTests
     private const string OtherCampaign = "The Parish";
     private const int Played = 60;
 
-    private static readonly DateTimeOffset StartedAt = new(2026, 12, 23, 20, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset StartedAt = Clock.Start;
     private static readonly BroadcastPlan Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, 60);
 
     private readonly ServerSummary server = Servers.Live(8, 0, ServerState.Online).Server;
@@ -141,7 +141,7 @@ public class BroadcastWriterTests
     {
         var hubSettings = new HubSettings
         {
-            Url = "https://stats.example.com/"
+            Url = Plans.Site + "/"
         };
 
         return new BroadcastWriter(hubSettings);

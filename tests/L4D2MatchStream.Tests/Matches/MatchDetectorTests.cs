@@ -8,7 +8,7 @@ namespace L4D2MatchStream.Tests.Matches;
 [TestClass]
 public class MatchDetectorTests
 {
-    private static readonly DateTimeOffset Start = new(2026, 12, 23, 20, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Start = Clock.Start;
 
     private static readonly BroadcastPlan Plan = Plans.Detecting(true, 6, 30, 300);
     private static readonly BroadcastPlan TurnedOff = Plans.Detecting(false, 6, 30, 300);

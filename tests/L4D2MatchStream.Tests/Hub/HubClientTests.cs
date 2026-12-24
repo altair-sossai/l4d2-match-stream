@@ -11,7 +11,6 @@ namespace L4D2MatchStream.Tests.Hub;
 [TestClass]
 public class HubClientTests
 {
-    private const string Server = "competitive-1";
     private const string Key = "competitive-1:secret-1";
 
     private const string Plan = """
@@ -72,7 +71,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, Live);
 
-        var live = await Client().LiveAsync(Server, CancellationToken.None);
+        var live = await Client().LiveAsync(Plans.Server, CancellationToken.None);
 
         Assert.IsNotNull(live);
         Assert.AreEqual("Competitive 1", live.Server.Name);
@@ -88,7 +87,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.NotFound, """{ "status": 404 }""");
 
-        var live = await Client().LiveAsync(Server, CancellationToken.None);
+        var live = await Client().LiveAsync(Plans.Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
@@ -102,7 +101,7 @@ public class HubClientTests
         var request = handler.Requests.Single();
 
         Assert.IsNotNull(plan);
-        Assert.AreEqual(Server, plan.Server);
+        Assert.AreEqual(Plans.Server, plan.Server);
         Assert.IsTrue(plan.Enabled);
         Assert.AreEqual("{campaign} {score} | {server}", plan.Title);
         Assert.AreEqual(BroadcastPrivacy.Unlisted, plan.Privacy);
@@ -207,8 +206,8 @@ public class HubClientTests
         handler.Answer(HttpStatusCode.OK, Page);
         handler.Answer(HttpStatusCode.OK, Match);
 
-        await Client().LiveAsync(Server, CancellationToken.None);
-        await Client().MatchesAsync(Server, CancellationToken.None);
+        await Client().LiveAsync(Plans.Server, CancellationToken.None);
+        await Client().MatchesAsync(Plans.Server, CancellationToken.None);
         await Client().MatchAsync(1532, CancellationToken.None);
 
         Assert.HasCount(3, handler.Requests);
@@ -220,7 +219,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, Page);
 
-        var matches = await Client().MatchesAsync(Server, CancellationToken.None);
+        var matches = await Client().MatchesAsync(Plans.Server, CancellationToken.None);
 
         Assert.IsNotNull(matches);
         Assert.HasCount(2, matches);
@@ -247,7 +246,7 @@ public class HubClientTests
     [TestMethod]
     public async Task ASiteThatCannotBeReachedHasNoMatches()
     {
-        var matches = await Client().MatchesAsync(Server, CancellationToken.None);
+        var matches = await Client().MatchesAsync(Plans.Server, CancellationToken.None);
         var match = await Client().MatchAsync(1532, CancellationToken.None);
 
         Assert.IsNull(matches);
@@ -257,7 +256,7 @@ public class HubClientTests
     [TestMethod]
     public async Task ASiteThatCannotBeReachedIsNoServer()
     {
-        var live = await Client().LiveAsync(Server, CancellationToken.None);
+        var live = await Client().LiveAsync(Plans.Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
@@ -267,7 +266,7 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.OK, "<html></html>");
 
-        var live = await Client().LiveAsync(Server, CancellationToken.None);
+        var live = await Client().LiveAsync(Plans.Server, CancellationToken.None);
 
         Assert.IsNull(live);
     }
@@ -281,7 +280,7 @@ public class HubClientTests
 
         var http = new HttpClient(handler)
         {
-            BaseAddress = new Uri("https://stats.example.com/")
+            BaseAddress = new Uri(Plans.Site + "/")
         };
 
         return new HubClient(http, settings, NullLogger<HubClient>.Instance);

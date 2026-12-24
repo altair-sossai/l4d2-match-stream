@@ -127,7 +127,7 @@ public class YouTubeBroadcastServiceTests
         var broadcast = new Broadcast
         {
             Id = "broadcast-1",
-            ScheduledAt = new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero),
+            ScheduledAt = Clock.Start,
             IngestUrl = "rtmps://a.rtmps.youtube.com/live2/key-1"
         };
 
@@ -187,7 +187,7 @@ public class YouTubeBroadcastServiceTests
     {
         var broadcast = new Broadcast
         {
-            IngestUrl = "rtmp://ingest.example/live/key"
+            IngestUrl = FakeBroadcastService.IngestUrl
         };
 
         await Service().UpdateAsync(broadcast, Description, CancellationToken.None);
@@ -251,7 +251,7 @@ public class YouTubeBroadcastServiceTests
     private YouTubeBroadcastService Service()
     {
         var http = new HttpClient(handler);
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));
+        var time = new FakeTimeProvider(Clock.Start);
 
         return new YouTubeBroadcastService(http, hub, time);
     }

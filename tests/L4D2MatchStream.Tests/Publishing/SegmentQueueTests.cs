@@ -1,4 +1,5 @@
 using L4D2MatchStream.Publishing;
+using L4D2MatchStream.Tests.Fakes;
 
 namespace L4D2MatchStream.Tests.Publishing;
 
@@ -9,7 +10,7 @@ public class SegmentQueueTests
     private const string Second = "/buffer/0001-000001.ts";
     private const string Third = "/buffer/0001-000002.ts";
 
-    private static readonly DateTimeOffset Start = new(2026, 12, 23, 20, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Start = Clock.Start;
     private static readonly TimeSpan Delay = TimeSpan.FromMinutes(1);
 
     [TestMethod]

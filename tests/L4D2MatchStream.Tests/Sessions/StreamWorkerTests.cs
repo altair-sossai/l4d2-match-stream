@@ -1,4 +1,5 @@
 using L4D2MatchStream.Sessions;
+using L4D2MatchStream.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace L4D2MatchStream.Tests.Sessions;
@@ -7,10 +8,7 @@ namespace L4D2MatchStream.Tests.Sessions;
 public class StreamWorkerTests
 {
     private const int Attempts = 2;
-    private const int Steps = 2000;
 
-    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(1);
 
     [TestMethod]
     public async Task ABroadcastThatYouTubeRefusesToCreateIsTriedAgain()
@@ -20,7 +18,7 @@ public class StreamWorkerTests
         scenario.Broadcasts.FailsToStart = true;
         scenario.MatchStarts();
 
-        await scenario.RunAsync(Second);
+        await scenario.RunAsync(Clock.Second);
 
         scenario.Game.IsConnected = true;
 
@@ -28,12 +26,7 @@ public class StreamWorkerTests
 
         await worker.StartAsync(CancellationToken.None);
 
-        for (var step = 0; step < Steps && scenario.Broadcasts.Titles.Count < Attempts; step++)
-        {
-            scenario.Time.Advance(Second);
-
-            await Task.Delay(Pause);
-        }
+        await Clock.AdvanceUntilAsync(scenario.Time, () => scenario.Broadcasts.Titles.Count >= Attempts);
 
         await worker.StopAsync(CancellationToken.None);
 
