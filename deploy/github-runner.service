@@ -1,0 +1,15 @@
+[Unit]
+Description=GitHub Actions runner that updates l4d2-match-stream
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/actions-runner
+ExecStart=%h/actions-runner/run.sh
+Restart=always
+RestartSec=15
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=default.target

@@ -17,6 +17,7 @@ Transmite as partidas de um servidor de Left 4 Dead 2 para o YouTube de dentro d
 - [Do que você precisa](#do-que-você-precisa)
 - [A imagem do contêiner](#a-imagem-do-contêiner)
 - [Instalação](#instalação)
+- [Atualização por pipeline](#atualização-por-pipeline)
 - [Configurações](#configurações)
 - [O plugin](#o-plugin)
 - [Desenvolvimento](#desenvolvimento)
@@ -118,6 +119,27 @@ docker compose up -d servidor-1
 Na primeira vez, a Steam precisa de uma pessoa: defina `VNC_PASSWORD` (até 8 caracteres) no arquivo `.env`, abra um túnel SSH para a porta 6081 da máquina e abra `http://localhost:6081/vnc.html`. Aceite o instalador da Steam, espere o download, entre na Steam com a conta de transmissão e deixe "Remember me" marcado. A Steam inicia escondida: `docker compose exec servidor-1 steam steam://open/main` mostra a janela dela e `docker compose exec servidor-1 steam steam://install/550` abre a instalação do Left 4 Dead 2. A Steam instala o Steam Linux Runtime 1.0 junto com o jogo, e o contêiner precisa dos dois. O login e o jogo ficam no volume do contêiner. Depois, remova `VNC_PASSWORD`.
 
 O programa não pede à Steam para abrir o jogo: ele roda o `stream-game`, um script da imagem que inicia o jogo a partir do volume com as bibliotecas do Steam Linux Runtime 1.0 e, quando `STREAM_GPU` é `1`, pelo VirtualGL. A Steam só precisa estar aberta e com o login feito. Aberto pela Steam, o jogo fica esperando atrás de uma janela sobre shaders e desenha sem a placa de vídeo. A saída do jogo vai para `game.log` em `/tmp/runtime-stream`.
+
+## Atualização por pipeline
+
+O workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) atualiza a máquina que roda os contêineres. Ele roda quando o `Build and publish` termina na `main`, ou à mão, num runner do GitHub Actions instalado nessa máquina com o rótulo `homelab`, e espera uma aprovação no ambiente `homelab` do repositório.
+
+Ele executa o `deploy/update.sh`, que copia o `deploy/docker-compose.yml` para a pasta da instalação (`~/l4d2-match-stream`, ou a de `STREAM_DIRECTORY`), baixa a imagem e recria os servidores que estão rodando. Um servidor que está no ar só é recriado quando a transmissão dele termina. Os arquivos `.env`, com os segredos, ficam na máquina: o workflow não lê nem altera nenhum deles.
+
+O runner pertence ao usuário que roda os contêineres e não precisa de direitos de administrador, a não ser no último comando, que o mantém rodando quando ninguém está conectado:
+
+```bash
+mkdir ~/actions-runner && cd ~/actions-runner
+# baixe e descompacte o runner como o GitHub mostra em Settings > Actions > Runners > New self-hosted runner
+./config.sh --url https://github.com/<owner>/l4d2-match-stream --token <token> --name homelab --labels homelab
+
+mkdir -p ~/.config/systemd/user
+cp <repository>/deploy/github-runner.service ~/.config/systemd/user/
+systemctl --user enable --now github-runner
+sudo loginctl enable-linger $USER
+```
+
+Este repositório é público, então o runner nunca pode rodar o código de um pull request de outra pessoa: mantenha `Require approval for all external contributors` em Settings > Actions > General e aprove só o que você leu.
 
 ## Configurações
 
