@@ -202,7 +202,8 @@ public class StreamDirector(
 
         var state = await game.StateAsync(cancellationToken);
 
-        if (state == GameState.Playing && gameState != GameState.Playing)
+        // The server can open its welcome window after the game is already on it, so the commands go at every check.
+        if (state == GameState.Playing)
             await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
         if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)

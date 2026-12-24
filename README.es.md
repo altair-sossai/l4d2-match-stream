@@ -262,7 +262,7 @@ Cada ajuste de abajo se puede dar como variable de entorno, con `__` entre los n
 | `Stream:Game:Executable`, `Arguments` | | Cómo se inicia el juego. `{address}` y `{consolePort}` se reemplazan. |
 | `Stream:Game:ProcessName` | | Nombre del proceso del juego, para saber que está abierto y para cerrarlo. |
 | `Stream:Game:ConsolePort` | `27999` | Puerto de la consola del juego (`-netconport`). |
-| `Stream:Game:ConnectedCommands` | | Comandos de consola que se envían una vez que el juego está en el servidor. |
+| `Stream:Game:ConnectedCommands` | | Comandos de consola que se envían una vez que el juego está en el servidor y de nuevo en cada verificación mientras está allí, porque el servidor puede abrir su ventana de bienvenida después. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Tiempo que tiene el juego para entrar al servidor la primera vez. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Tiempo entre dos comprobaciones del juego y de la captura. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Tiempo entre dos intentos de entrar de nuevo durante una transmisión. |

@@ -262,7 +262,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}` and `{consolePort}` are replaced. |
 | `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
 | `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
-| `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server. |
+| `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server and again at every check while it is there, because the server can open its welcome window later. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Time the game has to join the server the first time. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |

@@ -299,12 +299,15 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
-    public async Task TheConnectedCommandsAreSentOnceTheGameIsOnTheServer()
+    public async Task TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer()
     {
         var scenario = new DirectorScenario();
 
         await scenario.GoLiveAsync();
-        await scenario.RunAsync(TimeSpan.FromMinutes(2));
+
+        scenario.Game.Commands.Clear();
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
 
         CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
     }
