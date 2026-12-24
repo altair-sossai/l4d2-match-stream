@@ -8,6 +8,8 @@ public class FakeCaptureEncoder : ICaptureEncoder
 
     public int Starts { get; private set; }
 
+    public bool FailsToStart { get; set; }
+
     public bool IsCapturing()
     {
         return Capturing;
@@ -15,6 +17,9 @@ public class FakeCaptureEncoder : ICaptureEncoder
 
     public void Start()
     {
+        if (FailsToStart)
+            throw new IOException("The capture could not be started.");
+
         Starts++;
         Capturing = true;
     }

@@ -102,6 +102,8 @@ public class StreamDirector(
         if (!detector.IsActive)
         {
             await game.StopAsync(cancellationToken);
+            await publisher.StopAsync(cancellationToken);
+            await EndBroadcastAsync(cancellationToken);
 
             State = SessionState.Idle;
 
@@ -126,6 +128,8 @@ public class StreamDirector(
         logger.LogWarning("The game did not join the server in time and will be started again.");
 
         await game.StopAsync(cancellationToken);
+        await publisher.StopAsync(cancellationToken);
+        await EndBroadcastAsync(cancellationToken);
 
         State = SessionState.Idle;
     }
@@ -137,7 +141,9 @@ public class StreamDirector(
             Title = Title()
         };
 
-        broadcast = await broadcasts.StartAsync(description, cancellationToken);
+        broadcast ??= await broadcasts.StartAsync(description, cancellationToken);
+
+        await publisher.StopAsync(cancellationToken);
 
         publisher.Start(broadcast.IngestUrl);
         encoder.Start();

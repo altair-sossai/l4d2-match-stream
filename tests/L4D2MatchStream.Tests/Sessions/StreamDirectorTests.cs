@@ -289,6 +289,41 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
+
+        scenario.Encoder.FailsToStart = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+    }
+
+    [TestMethod]
+    public async Task AMatchThatEndsAfterTheCaptureFailedToStartEndsTheBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+        Assert.IsTrue(scenario.Publisher.IsStopped);
+    }
+
+    [TestMethod]
     public async Task ANewMatchGetsANewBroadcast()
     {
         var scenario = new DirectorScenario();
