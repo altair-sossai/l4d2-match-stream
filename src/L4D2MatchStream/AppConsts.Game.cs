@@ -5,9 +5,12 @@ public static partial class AppConsts
     public const string AddressPlaceholder = "{address}";
     public const string ConsolePortPlaceholder = "{consolePort}";
     public const string StatusCommand = "status";
+    public const string PositionCommand = "getpos";
     public const string ConnectCommand = "connect ";
     public const string QuitCommand = "quit";
     public const string ConnectedMarker = "hostname:";
+    public const string PositionMarker = "setpos ";
+    public const string LoadingPosition = "setpos 0.000000 0.000000 0.000000";
     public const char ConsoleLineBreak = '\n';
     public const int ConsoleBufferSize = 65536;
 

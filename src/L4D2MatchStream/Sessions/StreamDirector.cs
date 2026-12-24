@@ -3,6 +3,7 @@ using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game;
+using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Matches;
@@ -33,7 +34,7 @@ public class StreamDirector(
     private DateTimeOffset nextJoin;
     private DateTimeOffset deadline;
     private string address = string.Empty;
-    private bool joined;
+    private GameState gameState;
 
     public SessionState State { get; private set; }
 
@@ -115,7 +116,7 @@ public class StreamDirector(
 
         nextCheck = now + gameSettings.CheckInterval;
 
-        if (await game.IsConnectedAsync(cancellationToken))
+        if (await game.StateAsync(cancellationToken) == GameState.Playing)
         {
             await GoLiveAsync(now, cancellationToken);
 
@@ -150,7 +151,7 @@ public class StreamDirector(
         publisher.Start(broadcast.IngestUrl);
         encoder.Start();
 
-        joined = true;
+        gameState = GameState.Playing;
         nextCheck = now;
         nextJoin = now;
         State = SessionState.Live;
@@ -187,22 +188,22 @@ public class StreamDirector(
             encoder.Start();
         }
 
-        var connected = await game.IsConnectedAsync(cancellationToken);
+        var state = await game.StateAsync(cancellationToken);
 
-        if (connected && !joined)
+        if (state == GameState.Playing && gameState != GameState.Playing)
             await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
-        if (!connected && joined && game.IsRunning)
+        if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)
             nextJoin = now + gameSettings.CheckInterval;
 
-        if (!connected && now >= nextJoin)
+        if (state == GameState.Offline && now >= nextJoin)
         {
             await RejoinAsync(cancellationToken);
 
             nextJoin = now + gameSettings.JoinTimeout;
         }
 
-        joined = connected;
+        gameState = state;
     }
 
     private async Task RejoinAsync(CancellationToken cancellationToken)

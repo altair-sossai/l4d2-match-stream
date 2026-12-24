@@ -50,6 +50,26 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheBroadcastWaitsForTheGameToFinishLoadingTheMap()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Game.IsLoading = true;
+
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+        Assert.IsEmpty(scenario.Broadcasts.Titles);
+        Assert.IsEmpty(scenario.Game.Commands);
+
+        scenario.Game.IsLoading = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+    }
+
+    [TestMethod]
     public async Task TheBroadcastStartsWhenTheGameJoinsTheServer()
     {
         var scenario = new DirectorScenario();
@@ -140,6 +160,41 @@ public class StreamDirectorTests
         await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
 
         Assert.IsEmpty(scenario.Game.Commands);
+    }
+
+    [TestMethod]
+    public async Task AGameThatLoadsAnotherMapIsNotToldToJoinAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(DirectorScenario.JoinTimeout + DirectorScenario.JoinTimeout);
+
+        Assert.IsEmpty(scenario.Game.Commands);
+        Assert.HasCount(1, scenario.Game.Starts);
+    }
+
+    [TestMethod]
+    public async Task TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        scenario.Game.IsLoading = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
     }
 
     [TestMethod]
