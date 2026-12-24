@@ -155,7 +155,17 @@ public class StreamDirector(
 
             var description = journal.Open(playing, current, delay);
 
-            broadcast = await broadcasts.StartAsync(current, description, cancellationToken);
+            try
+            {
+                broadcast = await broadcasts.StartAsync(current, description, cancellationToken);
+            }
+            catch
+            {
+                // Every attempt spends requests of the daily quota of YouTube, so a refused start waits before the next one.
+                nextCheck = now + AppConsts.BroadcastRetryInterval;
+
+                throw;
+            }
 
             logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
         }

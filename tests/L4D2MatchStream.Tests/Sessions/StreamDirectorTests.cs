@@ -564,6 +564,27 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(scenario.GoLiveAsync);
+        await scenario.RunAsync(AppConsts.BroadcastRetryInterval - DirectorScenario.CheckInterval);
+
+        var attemptsDuringThePause = scenario.Broadcasts.Titles.Count;
+
+        scenario.Broadcasts.FailsToStart = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(1, attemptsDuringThePause);
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(2, scenario.Broadcasts.Titles);
+    }
+
+    [TestMethod]
     public async Task ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast()
     {
         var scenario = new DirectorScenario();

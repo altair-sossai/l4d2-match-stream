@@ -104,7 +104,7 @@ La imagen tiene el programa, `ffmpeg`, una pantalla virtual, el servidor de soni
 
 El programa crea y cierra las transmisiones por la YouTube Data API v3, en nombre del canal. Para eso necesita tres valores: el **client ID** y el **client secret** de un cliente de OAuth de un proyecto de Google Cloud, y un **refresh token** del canal. Se crean una vez, se escriben en el hub (paso 3.6) y sirven a todos los servidores de juego que se transmiten al canal.
 
-**No cuesta nada.** El proyecto no necesita cuenta de facturación (no vincules una), la YouTube Data API v3 no tiene plan de pago, y las pantallas de OAuth son gratuitas. Cada proyecto tiene 10.000 unidades de cuota por día y cada solicitud del programa cuesta 1; cuando la cuota de un día se acaba, la API rechaza las solicitudes hasta la medianoche de la zona horaria del Pacífico, y no se cobra nada.
+**No cuesta nada.** El proyecto no necesita cuenta de facturación (no vincules una), la YouTube Data API v3 no tiene plan de pago, y las pantallas de OAuth son gratuitas. Cada proyecto tiene 10.000 unidades de cuota por día y cada solicitud del programa cuesta 1; cuando la cuota de un día se acaba, la API rechaza las solicitudes hasta la medianoche de la zona horaria del Pacífico, y no se cobra nada. Una transmisión que YouTube o el sitio se niega a iniciar se intenta de nuevo un minuto después, y no en cada verificación, para que un rechazo que dura no gaste la cuota del día.
 
 **3.1 El canal.** Necesita tener la transmisión en vivo activada, lo que pide un número de teléfono verificado, y YouTube tarda hasta 24 horas en permitir la primera transmisión.
 

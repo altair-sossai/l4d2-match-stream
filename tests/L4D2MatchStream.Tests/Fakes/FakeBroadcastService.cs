@@ -16,6 +16,8 @@ public class FakeBroadcastService : IBroadcastService
 
     public int Ended { get; private set; }
 
+    public bool FailsToStart { get; set; }
+
     public bool FailsToUpdate { get; set; }
 
     public bool FailsToEnd { get; set; }
@@ -29,6 +31,9 @@ public class FakeBroadcastService : IBroadcastService
 
         if (TimesOut)
             throw new TaskCanceledException("The request was canceled due to the configured timeout.");
+
+        if (FailsToStart)
+            throw new HttpRequestException("YouTube answered 403.");
 
         var broadcast = new Broadcast
         {

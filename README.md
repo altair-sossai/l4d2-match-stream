@@ -104,7 +104,7 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 
 The program creates and closes the broadcasts through the YouTube Data API v3, in the name of the channel. For that it needs three values: the **client ID** and the **client secret** of an OAuth client of a Google Cloud project, and a **refresh token** of the channel. They are created once, typed on the hub (step 3.6) and serve every game server that is broadcast to the channel.
 
-**It costs nothing.** The project needs no billing account (do not link one), the YouTube Data API v3 has no paid plan, and the OAuth screens are free. Each project has 10,000 quota units a day and each request of the program costs 1; when the quota of a day ends, the API refuses the requests until midnight in the Pacific time zone, and nothing is charged.
+**It costs nothing.** The project needs no billing account (do not link one), the YouTube Data API v3 has no paid plan, and the OAuth screens are free. Each project has 10,000 quota units a day and each request of the program costs 1; when the quota of a day ends, the API refuses the requests until midnight in the Pacific time zone, and nothing is charged. A broadcast that YouTube or the site refuses to start is tried again one minute later, not at every check, so a refusal that lasts does not spend the quota of the day.
 
 **3.1 The channel.** It needs live streaming turned on, which asks for a verified phone number, and YouTube takes up to 24 hours to allow the first broadcast.
 
