@@ -122,7 +122,7 @@ The program does not ask Steam to open the game: it runs `stream-game`, a script
 
 ## Updating by pipeline
 
-The workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) updates the machine that runs the containers. It runs when `Build and publish` finishes on `main`, or by hand, on a GitHub Actions runner installed on that machine with the label `homelab`, and it waits for an approval in the `homelab` environment of the repository.
+The workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) updates the machine that runs the containers. It runs when `Build and publish` finishes on `main`, or by hand, on a GitHub Actions runner installed on that machine with the label `homelab`, in the `homelab` environment of the repository, which only takes `main`. Nobody has to approve it.
 
 It runs `deploy/update.sh`, which copies `deploy/docker-compose.yml` to the folder of the installation (`~/l4d2-match-stream`, or the one in `STREAM_DIRECTORY`), downloads the image and recreates the servers that are running. A server that is on air is recreated only when its broadcast ends. The `.env` files, with the secrets, stay on the machine: the workflow neither reads nor changes them.
 
