@@ -102,10 +102,87 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 
 ### 3. YouTube
 
-1. The channel needs live streaming turned on (YouTube takes up to 24 hours to allow the first one).
-2. In the Google Cloud console, create a project and enable **YouTube Data API v3**.
-3. Configure the OAuth consent screen and publish it (**In production**). In test mode the access expires after 7 days.
-4. Create an OAuth client and get a refresh token for the channel with the scope `https://www.googleapis.com/auth/youtube`.
+The program creates and closes the broadcasts through the YouTube Data API v3, in the name of the channel. For that it needs three values: the **client ID** and the **client secret** of an OAuth client of a Google Cloud project, and a **refresh token** of the channel. They are created once and serve every container that broadcasts to the channel.
+
+**It costs nothing.** The project needs no billing account (do not link one), the YouTube Data API v3 has no paid plan, and the OAuth screens are free. Each project has 10,000 quota units a day and each request of the program costs 1; when the quota of a day ends, the API refuses the requests until midnight in the Pacific time zone, and nothing is charged.
+
+**3.1 The channel.** It needs live streaming turned on, which asks for a verified phone number, and YouTube takes up to 24 hours to allow the first broadcast.
+
+**3.2 The project.** In the [Google Cloud console](https://console.cloud.google.com), signed in with the Google account that owns the channel, create a project:
+
+| Field | Value |
+| --- | --- |
+| Project name | Any, such as `l4d2-match-stream`. The project ID is fixed when the project is created. |
+| Organization | None. |
+| Billing account | None. |
+
+Then open **APIs & Services > Library**, find **YouTube Data API v3** and press **Enable**.
+
+**3.3 The consent screen.** Open **Google Auth Platform** and press **Get started**:
+
+| Field | Value |
+| --- | --- |
+| App name | Any, such as `l4d2-match-stream`. It is what the consent screen shows. |
+| User support email | Your email. |
+| Audience | **External**. Internal only exists in Google Workspace. |
+| Contact information | Your email. Google writes to it about the project. |
+| Google API Services: User Data Policy | Accept it. |
+
+On **Branding**, fill the rest. On 2026-12-24 the **Publish app** button of the next step stayed off, with the message "complete the configuration on the Branding page", while only the home page and its domain were saved, and turned on after the privacy policy link, its domain and the logo were saved together:
+
+| Field | Value |
+| --- | --- |
+| App logo | Optional. A square image, 120 x 120, up to 1 MB. |
+| Application home page | The site of the community, such as `https://example.com`. |
+| Application privacy policy link | A public page. [`PRIVACY.md`](PRIVACY.md) of this repository says what the program does with the access: `https://github.com/altair-sossai/l4d2-match-stream/blob/main/PRIVACY.md`. |
+| Application terms of service link | Optional. It can stay empty. |
+| Authorized domains | The domain of each link above: `example.com` and `github.com`. |
+
+On **Data access**, press **Add or remove scopes**, paste `https://www.googleapis.com/auth/youtube` in the box at the end of the list, press **Add to table**, **Update** and **Save**. It is the scope "Manage your YouTube account", which Google calls sensitive.
+
+On **Audience**, press **Publish app** and confirm, so the status becomes **In production**. In **Testing** the authorization expires 7 days after it is given, and the refresh token with it. From here on the console says that the app needs verification, because of the sensitive scope and the logo: for the channel of the owner of the project it is not needed. An app that is not verified serves up to 100 accounts and shows the screen "Google hasn't verified this app" once, in step 3.5.
+
+**3.4 The OAuth client.** On **Clients**, press **Create client**:
+
+| Field | Value |
+| --- | --- |
+| Application type | **Desktop app**. It is the type that accepts the address `http://127.0.0.1` of step 3.5. |
+| Name | Any, such as `l4d2-match-stream`. Only the console shows it. |
+
+Press **Create** and then **Download JSON** at once: Google shows the client secret only at this moment. The file has `client_id` and `client_secret`. Keep it somewhere safe and never commit it.
+
+**3.5 The refresh token.** Once, on a computer with a browser:
+
+1. Open this address in the browser, with the client ID in place of `<client-id>`:
+
+   ```
+   https://accounts.google.com/o/oauth2/v2/auth?client_id=<client-id>&redirect_uri=http://127.0.0.1:53682&response_type=code&scope=https://www.googleapis.com/auth/youtube&access_type=offline&prompt=select_account%20consent
+   ```
+
+2. Choose the Google account and then **the channel**. When the channel is a brand account, Google lists the personal account and the channel: the choice of the personal account gives a refresh token of the personal channel, and the broadcasts would be created there. On "Google hasn't verified this app", press **Advanced** and **Go to** the app, and allow the access.
+3. The browser goes to `http://127.0.0.1:53682/?code=<code>&scope=...` and shows that the page cannot be opened, because nothing answers at that address. It is expected. Copy the value of `code` from the address bar.
+4. Trade the code for the refresh token. The code is valid for a few minutes and only once:
+
+   ```bash
+   curl -s https://oauth2.googleapis.com/token -d client_id=<client-id> -d client_secret=<client-secret> -d code=<code> -d grant_type=authorization_code -d redirect_uri=http://127.0.0.1:53682
+   ```
+
+   The answer has `refresh_token`, which does not expire while the app is in production and the access is not removed, and `access_token`, which is valid for one hour.
+5. Check that it is the right channel. The answer has the title of the channel:
+
+   ```bash
+   curl -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
+   ```
+
+**3.6 Where each value goes.** In the `.env` file of each container of step 4:
+
+| Value | Setting |
+| --- | --- |
+| `client_id` | `Stream__Broadcast__YouTube__ClientId` |
+| `client_secret` | `Stream__Broadcast__YouTube__ClientSecret` |
+| `refresh_token` | `Stream__Broadcast__YouTube__RefreshToken` |
+
+With `Stream__Broadcast__Kind=YouTube`. To take the access away, remove the app in [Third-party apps and services](https://myaccount.google.com/connections) of the Google account, with the channel chosen.
 
 ### 4. The container
 
@@ -238,6 +315,7 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | The game inside the container | Tested on the same machine against a local game server in ZoneMod: the program opened the game, the account joined and stayed in the spectators, the camera followed a player, and the video reached a local RTMP server in 1280x720 with sound, one minute late. When the match ended, the broadcast went on until the queue was empty and the game was closed. |
 | NVENC inside the container | Tested on Ubuntu Server 24.04 with a GTX 1060 and the driver 580. |
 | Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
+| Google Cloud project, consent screen, OAuth client and refresh token of the channel | Done for real on 2026-12-24, as step 3 of [Installing](#installing) describes. The refresh token was checked by reading the channel through the API. |
 | YouTube API against the real service | **Not tested.** |
 
 ## License

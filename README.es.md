@@ -102,10 +102,87 @@ La imagen tiene el programa, `ffmpeg`, una pantalla virtual, el servidor de soni
 
 ### 3. YouTube
 
-1. El canal necesita tener la transmisión en vivo activada (YouTube tarda hasta 24 horas en permitir la primera).
-2. En la consola de Google Cloud, crea un proyecto y habilita **YouTube Data API v3**.
-3. Configura la pantalla de consentimiento de OAuth y publícala (**En producción**). En modo de prueba el acceso vence después de 7 días.
-4. Crea un cliente de OAuth y obtén un refresh token para el canal con el alcance `https://www.googleapis.com/auth/youtube`.
+El programa crea y cierra las transmisiones por la YouTube Data API v3, en nombre del canal. Para eso necesita tres valores: el **client ID** y el **client secret** de un cliente de OAuth de un proyecto de Google Cloud, y un **refresh token** del canal. Se crean una vez y sirven a todos los contenedores que transmiten al canal.
+
+**No cuesta nada.** El proyecto no necesita cuenta de facturación (no vincules una), la YouTube Data API v3 no tiene plan de pago, y las pantallas de OAuth son gratuitas. Cada proyecto tiene 10.000 unidades de cuota por día y cada solicitud del programa cuesta 1; cuando la cuota de un día se acaba, la API rechaza las solicitudes hasta la medianoche de la zona horaria del Pacífico, y no se cobra nada.
+
+**3.1 El canal.** Necesita tener la transmisión en vivo activada, lo que pide un número de teléfono verificado, y YouTube tarda hasta 24 horas en permitir la primera transmisión.
+
+**3.2 El proyecto.** En la [consola de Google Cloud](https://console.cloud.google.com), con la cuenta de Google dueña del canal, crea un proyecto:
+
+| Campo | Valor |
+| --- | --- |
+| Nombre del proyecto | Cualquiera, como `l4d2-match-stream`. El ID del proyecto queda fijo cuando se crea el proyecto. |
+| Organización | Ninguna. |
+| Cuenta de facturación | Ninguna. |
+
+Después abre **APIs y servicios > Biblioteca**, busca **YouTube Data API v3** y pulsa **Habilitar**.
+
+**3.3 La pantalla de consentimiento.** Abre **Google Auth Platform** y pulsa **Comenzar**:
+
+| Campo | Valor |
+| --- | --- |
+| Nombre de la app | Cualquiera, como `l4d2-match-stream`. Es lo que muestra la pantalla de consentimiento. |
+| Correo de asistencia del usuario | Tu correo. |
+| Público | **Externo**. Interno solo existe en Google Workspace. |
+| Información de contacto | Tu correo. Google escribe a él sobre el proyecto. |
+| Política de datos del usuario de los servicios de API de Google | Acéptala. |
+
+En **Branding**, completa el resto. El 2026-12-24 el botón **Publicar app** del paso siguiente quedó apagado, con el mensaje de completar la configuración en la página de Branding, mientras solo estaban guardados la página principal y su dominio, y se encendió después de guardar juntos el enlace de la política de privacidad, su dominio y el logotipo:
+
+| Campo | Valor |
+| --- | --- |
+| Logotipo de la app | Opcional. Una imagen cuadrada, 120 x 120, de hasta 1 MB. |
+| Página principal de la aplicación | El sitio de la comunidad, como `https://example.com`. |
+| Enlace de la Política de Privacidad de la aplicación | Una página pública. El [`PRIVACY.es.md`](PRIVACY.es.md) de este repositorio dice qué hace el programa con el acceso: `https://github.com/altair-sossai/l4d2-match-stream/blob/main/PRIVACY.md`. |
+| Enlace de las Condiciones del Servicio de la aplicación | Opcional. Puede quedar vacío. |
+| Dominios autorizados | El dominio de cada enlace de arriba: `example.com` y `github.com`. |
+
+En **Acceso a los datos**, pulsa **Agregar o quitar permisos**, pega `https://www.googleapis.com/auth/youtube` en la caja del final de la lista, pulsa **Agregar a la tabla**, **Actualizar** y **Save**. Es el permiso "Administrar tu cuenta de YouTube", que Google llama sensible.
+
+En **Público**, pulsa **Publicar app** y confirma, para que el estado pase a **En producción**. En **Prueba** la autorización vence 7 días después de darla, y el refresh token con ella. De aquí en adelante la consola dice que la app necesita verificación, por el permiso sensible y el logotipo: para el canal del dueño del proyecto no hace falta. Una app sin verificar sirve hasta 100 cuentas y muestra la pantalla "Google no ha verificado esta aplicación" una vez, en el paso 3.5.
+
+**3.4 El cliente de OAuth.** En **Clientes**, pulsa **Crear cliente**:
+
+| Campo | Valor |
+| --- | --- |
+| Tipo de aplicación | **App de escritorio**. Es el tipo que acepta la dirección `http://127.0.0.1` del paso 3.5. |
+| Nombre | Cualquiera, como `l4d2-match-stream`. Solo lo muestra la consola. |
+
+Pulsa **Crear** y enseguida **Descargar JSON**, en el momento: Google muestra el client secret solo en ese momento. El archivo tiene `client_id` y `client_secret`. Guárdalo en un lugar seguro y nunca le hagas commit.
+
+**3.5 El refresh token.** Una vez, en un equipo con navegador:
+
+1. Abre esta dirección en el navegador, con el client ID en lugar de `<client-id>`:
+
+   ```
+   https://accounts.google.com/o/oauth2/v2/auth?client_id=<client-id>&redirect_uri=http://127.0.0.1:53682&response_type=code&scope=https://www.googleapis.com/auth/youtube&access_type=offline&prompt=select_account%20consent
+   ```
+
+2. Elige la cuenta de Google y después **el canal**. Cuando el canal es una cuenta de marca, Google lista la cuenta personal y el canal: elegir la cuenta personal da un refresh token del canal personal, y las transmisiones se crearían allí. En "Google no ha verificado esta aplicación", pulsa **Configuración avanzada** e **Ir a** la app, y permite el acceso.
+3. El navegador va a `http://127.0.0.1:53682/?code=<codigo>&scope=...` y muestra que la página no se puede abrir, porque nada responde en esa dirección. Es lo esperado. Copia el valor de `code` de la barra de direcciones.
+4. Cambia el código por el refresh token. El código vale unos minutos y una sola vez:
+
+   ```bash
+   curl -s https://oauth2.googleapis.com/token -d client_id=<client-id> -d client_secret=<client-secret> -d code=<codigo> -d grant_type=authorization_code -d redirect_uri=http://127.0.0.1:53682
+   ```
+
+   La respuesta trae `refresh_token`, que no vence mientras la app está en producción y el acceso no se quita, y `access_token`, que vale una hora.
+5. Comprueba que es el canal correcto. La respuesta trae el título del canal:
+
+   ```bash
+   curl -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
+   ```
+
+**3.6 Dónde va cada valor.** En el archivo `.env` de cada contenedor del paso 4:
+
+| Valor | Ajuste |
+| --- | --- |
+| `client_id` | `Stream__Broadcast__YouTube__ClientId` |
+| `client_secret` | `Stream__Broadcast__YouTube__ClientSecret` |
+| `refresh_token` | `Stream__Broadcast__YouTube__RefreshToken` |
+
+Con `Stream__Broadcast__Kind=YouTube`. Para quitar el acceso, elimina la app en [Apps y servicios de terceros](https://myaccount.google.com/connections) de la cuenta de Google, con el canal elegido.
 
 ### 4. El contenedor
 
@@ -238,6 +315,7 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | El juego dentro del contenedor | Probado en la misma máquina contra un servidor de juego local en ZoneMod: el programa abrió el juego, la cuenta entró y se quedó en los espectadores, la cámara siguió a un jugador, y el video llegó a un servidor RTMP local en 1280x720 con sonido, un minuto atrasado. Cuando la partida terminó, la transmisión siguió hasta que la cola se vació y el juego se cerró. |
 | NVENC dentro del contenedor | Probado en Ubuntu Server 24.04 con una GTX 1060 y el controlador 580. |
 | Dibujo por la tarjeta de video dentro del contenedor (VirtualGL) | Probado con el juego, en la misma máquina. |
+| Proyecto en Google Cloud, pantalla de consentimiento, cliente de OAuth y refresh token del canal | Hecho de verdad el 2026-12-24, como describe el paso 3 de [Instalación](#instalación). El refresh token se comprobó leyendo el canal por la API. |
 | API de YouTube contra el servicio real | **No se probó.** |
 
 ## Licencia
