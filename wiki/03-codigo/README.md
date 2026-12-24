@@ -64,8 +64,8 @@ Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.
 | 06 | [Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md) | Cada requisição feita ao YouTube, o título, a chave de transmissão |
 | 07 | [Diretor da sessão](07-diretor-da-sessao.md) | A máquina de estados completa e o que acontece em cada falha |
 | 08 | [Imagem e scripts](08-imagem-e-scripts.md) | O Dockerfile, o `entrypoint.sh` e o `stream-game` |
-| 09 | [Plugin stream camera](09-plugin-stream-camera.md) | O plugin `l4d2_stream_camera` |
-| 10 | [Plugin broadcast accounts e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` e a imunidade da conta |
+| 09 | [Plugin da câmera](09-plugin-stream-camera.md) | O plugin `l4d2_stream_camera` |
+| 10 | [Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` e a imunidade da conta |
 | 11 | [Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) | Os plugins que tratam a conta de transmissão "como se não existisse" |
 
 Ordem sugerida para a primeira leitura: 01 → 02 → 07 (para ter o mapa de estados na cabeça) → 03 → 04 → 05 → 06. Se preferir seguir o caminho do vídeo, leia na ordem numérica.
