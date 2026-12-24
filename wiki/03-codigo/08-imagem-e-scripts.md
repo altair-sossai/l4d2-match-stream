@@ -68,7 +68,7 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ou
 
 O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
 
-### Estágio 2: a imagem que roda (linhas 8 a 57)
+### Estágio 2: a imagem que roda (linhas 8 a 58)
 
 ```dockerfile
 FROM ubuntu:24.04
@@ -197,14 +197,15 @@ COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
 | `COPY deploy/docker/appsettings.json ...` | As configurações comuns a todo contêiner (seção 4) |
 | `COPY --chmod=755 ...` | Copia os dois scripts já com permissão de execução e **sem a extensão `.sh`**: viram os comandos `stream-entrypoint` e `stream-game` |
 
-#### Variáveis de ambiente (linhas 44 a 53)
+#### Variáveis de ambiente (linhas 44 a 54)
 
 ```dockerfile
 ENV DISPLAY=:0 \
     LANG=en_US.UTF-8 \
     PATH=/usr/games:$PATH \
-    SCREEN_WIDTH=1280 \
-    SCREEN_HEIGHT=720 \
+    SCREEN_WIDTH=1920 \
+    SCREEN_HEIGHT=1080 \
+    GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16" \
     STREAM_GPU=1 \
     STREAM_STEAM=1 \
     VGL_DISPLAY=egl \
@@ -217,15 +218,16 @@ ENV DISPLAY=:0 \
 | `DISPLAY=:0` | Todo programa gráfico, e o `entrypoint.sh` | O "endereço" da tela. Steam, jogo e `x11vnc` abrem a tela `:0`, que é a que o `Xvfb` cria |
 | `LANG=en_US.UTF-8` | Todos | Idioma e codificação de texto |
 | `PATH=/usr/games:$PATH` | O shell | O instalador do Ubuntu põe o comando `steam` em `/usr/games`, que não está no `PATH` padrão |
-| `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `entrypoint.sh` | Tamanho da tela virtual |
+| `SCREEN_WIDTH=1920`, `SCREEN_HEIGHT=1080` | `entrypoint.sh` | Tamanho da tela virtual. É o da **maior** qualidade de vídeo que o site oferece: a janela do jogo abre no canto superior esquerdo, com o tamanho escolhido, e a tela precisa comportá-la |
+| `GAME_VIDEO_SETTINGS` | `game.sh` | Gráficos do jogo, como pares `nome=valor` separados por espaços. O script os escreve no arquivo de vídeo do jogo antes de abri-lo. A imagem define antisserrilhado 4x e filtro anisotrópico 16x |
 | `STREAM_GPU=1` | `game.sh` | `1`: o jogo roda por baixo do `vglrun` (desenha na placa). `0`: desenha por software |
 | `STREAM_STEAM=1` | `entrypoint.sh` | `1`: inicia a Steam. `0`: não inicia (o teste de contêiner usa `0`) |
 | `VGL_DISPLAY=egl` | VirtualGL | Diz ao VirtualGL para desenhar na placa pela interface EGL, que não precisa de um servidor X ligado à placa |
 | `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all` | O runtime `nvidia` do Docker, **no host** | Quais placas e quais partes do driver (desenho, vídeo/NVENC...) entram no contêiner |
 
-> ⚠️ **Atenção.** A resolução está escrita em **três** lugares: `SCREEN_WIDTH`/`SCREEN_HEIGHT` (a tela), `-w 1280 -h 720` (o jogo) e `-video_size 1280x720` (a captura), os dois últimos no `appsettings.json`. Mudar só as variáveis deixa os três desencontrados.
+> ⚠️ **Atenção.** Até 2026-12-24 a resolução estava escrita em **três** lugares, e os três precisavam mudar juntos: `SCREEN_WIDTH`/`SCREEN_HEIGHT` (a tela), `-w 1280 -h 720` (o jogo) e `-video_size 1280x720` (a captura). Hoje o tamanho do jogo e o da captura vêm do **site**, pelo mesmo `VideoFormat` (`{width}` e `{height}` no `appsettings.json`), e não podem se desencontrar. A tela ficou fixa em 1920x1080. Mudar `SCREEN_WIDTH`/`SCREEN_HEIGHT` não muda o vídeo: só a tela.
 
-#### As quatro últimas linhas (54 a 57)
+#### As quatro últimas linhas (55 a 58)
 
 ```dockerfile
 USER stream
@@ -298,7 +300,7 @@ rm -f "/tmp/.X${display_number}-lock"
 Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" -nolisten tcp &
 ```
 
-Sobe a tela virtual `:0` com 1280x720 e 24 bits de cor. `-nolisten tcp` faz a tela aceitar conexões só pelo socket local. O `&` no fim manda o comando para **segundo plano**: o script não espera o `Xvfb` terminar (ele nunca termina).
+Sobe a tela virtual `:0` com 1920x1080 e 24 bits de cor. `-nolisten tcp` faz a tela aceitar conexões só pelo socket local. O `&` no fim manda o comando para **segundo plano**: o script não espera o `Xvfb` terminar (ele nunca termina).
 
 ```sh
 attempts=0
@@ -471,6 +473,39 @@ cd "$game"
 | `cd "$game"` | O `hl2.sh` espera ser chamado de dentro da pasta do jogo |
 
 ```sh
+# The game only reads these from its video file, never from the command line.
+video="$game/left4dead2/cfg/video.txt"
+
+if [ -f "$video" ]; then
+    for setting in ${GAME_VIDEO_SETTINGS:-}; do
+        name="${setting%%=*}"
+        value="${setting#*=}"
+
+        sed --in-place --regexp-extended "s/^([[:space:]]*\"setting\.$name\"[[:space:]]+)\"[^\"]*\"/\\1\"$value\"/" "$video"
+    done
+fi
+```
+
+Este bloco é de 2026-12-24. O jogo guarda os gráficos em `left4dead2/cfg/video.txt`, em linhas `"setting.<nome>" "<valor>"`, e **não aceita** o antisserrilhado nem o filtro anisotrópico pela linha de comando nem pelo console (`Unknown command`). Então o script edita o arquivo antes de abrir o jogo.
+
+| Trecho | O que faz |
+|---|---|
+| `[ -f "$video" ]` | Só mexe se o arquivo existir. Num volume novo, com o jogo nunca aberto, ele não existe: nada é escrito daquela vez |
+| `for setting in ${GAME_VIDEO_SETTINGS:-}` | Um giro por par `nome=valor`. A variável vai **sem aspas** de propósito: é o shell que separa os pares nos espaços. O `:-` dá vazio se a variável não existir, em vez do erro do `set -u` |
+| `name="${setting%%=*}"` | Apaga do **fim** o maior trecho que começa em `=`: sobra o nome (`mat_antialias`) |
+| `value="${setting#*=}"` | Apaga do **começo** o menor trecho que termina em `=`: sobra o valor (`4`) |
+| `sed --in-place --regexp-extended "s/.../.../"` | Edita o arquivo no lugar. Acha a linha que começa (depois de espaços) com `"setting.<nome>"` e troca só o valor entre aspas que vem em seguida. O `\1` devolve o começo da linha como estava |
+
+Com o padrão da imagem (`mat_antialias=4 mat_forceaniso=16`), duas linhas do arquivo mudam:
+
+```
+"setting.mat_antialias"    "4"
+"setting.mat_forceaniso"   "16"
+```
+
+Uma linha que não existe no arquivo não é criada: o `sed` só troca o que encontra. E o granulado de filme **não** entra aqui: escrito no `video.txt`, ele não foi obedecido (a variável continuou em 1). Ele é desligado por um argumento, `+mat_grain_scale_override 0`, na seção 4. O porquê dos valores está em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
+
+```sh
 if [ "$STREAM_GPU" = "1" ]; then
     exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
 fi
@@ -505,20 +540,22 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
   "Stream": {
     "Game": {
       "Executable": "stream-game",
-      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "1280", "-h", "720", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+connect", "{address}" ],
+      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
     },
     "Capture": {
-      "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "60", "-video_size", "1280x720", "-draw_mouse", "0", "-i", ":0" ],
-      "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p4", "-g", "120", "-forced-idr", "1", "-b:v", "6000k", "-maxrate", "6000k", "-bufsize", "12000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+      "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
+      "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
       "Directory": "/var/lib/match-stream/buffer"
     }
   }
 }
 ```
 
-O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código. Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
+O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código.
+
+Desde 2026-12-24 há cinco **marcadores** de vídeo no arquivo: `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` e `{videoBuffer}`. O programa os troca pelo vídeo escolhido no site, na aba **Transmissão** do servidor de jogo (1920, 1080, 60, 12000 e 24000 com os padrões). O arquivo guarda o que depende da máquina (o codificador, o `preset`, a ordem das entradas); os números da qualidade são de quem administra o servidor. Quem faz a troca é o `VideoFormat.Fill` ([Captura](04-captura.md#videoformat-o-vídeo-da-transmissão)). O arquivo não tem `Capture:Video`: a reserva para um site antigo usa os padrões do código (1280x720, 60, 6000). Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
 
 ### `Game:Arguments`
 
@@ -530,9 +567,11 @@ No motor Source, o que começa com `-` é **opção de inicialização** e o que
 | `-console` | Liga o console | Os comandos enviados pelo programa são comandos de console |
 | `-netconport {consolePort}` | Abre o console numa porta TCP local | É como o programa conversa com o jogo: `status`, comandos, `quit`. `{consolePort}` vira `27999` (padrão de `Game:ConsolePort`) |
 | `-windowed -noborder` | Janela sem borda | No `Xvfb` não há gerenciador de janelas; uma janela sem borda do tamanho da tela é uma tela cheia |
-| `-w 1280 -h 720` | Tamanho da janela | Igual ao da tela virtual e ao da captura |
+| `-w {width} -h {height}` | Tamanho da janela: o do vídeo escolhido no site (`-w 1920 -h 1080` no padrão) | O mesmo `VideoFormat` vai para a captura; os dois nunca se desencontram |
+| `-x 0 -y 0` | A janela no canto superior esquerdo da tela | A tela tem sempre 1920x1080. Em 720p a janela ocupa só o canto, e é a partir do canto que o `ffmpeg` lê. Testado em 2026-12-24 |
 | `+rate 100000`, `+cl_cmdrate 100`, `+cl_updaterate 100` | Banda e taxas de envio e de recebimento de atualizações | Taxas de rede altas, no lugar dos padrões do cliente; a de atualização entra na conta do lerp, logo abaixo |
 | `+cl_interp_ratio 2`, `+cl_interp 0.033` | Interpolação ("lerp") | Com o padrão do cliente o lerp é de 100 ms, e o ZoneMod avisava "movido para espectador por lerp". Pela fórmula do motor, lerp = maior entre `cl_interp` e `cl_interp_ratio / cl_updaterate` = maior entre 0,033 e 2/100 = **33 ms** |
+| `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | A mesma imagem parada pediu 6804 kbit/s com granulado e 2797 kbit/s sem: 2,4 vezes mais. Este o jogo aceita como comando; escrito no `video.txt`, não foi obedecido |
 | `+connect {address}` | Entra no servidor | `{address}` é o endereço que o site informou |
 
 ### `Game:ConnectedCommands`
@@ -556,8 +595,8 @@ São as **entradas** do `ffmpeg`. Cada `-i` é uma entrada, e as opções antes 
 | `-f pulse -i stream.monitor` | som | Grava do PulseAudio, do monitor da saída `stream` |
 | `-thread_queue_size 1024` | vídeo | A mesma fila, para a tela |
 | `-f x11grab` | vídeo | Captura uma tela do X |
-| `-framerate 60` | vídeo | 60 quadros por segundo |
-| `-video_size 1280x720` | vídeo | O retângulo capturado |
+| `-framerate {framesPerSecond}` | vídeo | 30 ou 60 quadros por segundo, conforme o site (60 no padrão) |
+| `-video_size {width}x{height}` | vídeo | O retângulo capturado, a partir do canto superior esquerdo: o tamanho da janela do jogo |
 | `-draw_mouse 0` | vídeo | Sem o ponteiro do mouse |
 | `-i :0` | vídeo | A tela `:0` |
 
@@ -568,10 +607,10 @@ São as **entradas** do `ffmpeg`. Cada `-i` é uma entrada, e as opções antes 
 | Argumento | O que faz |
 |---|---|
 | `-c:v h264_nvenc` | Codifica o vídeo em H.264 **na placa** (NVENC), sem gastar processador |
-| `-preset p4` | Equilíbrio entre velocidade e qualidade (a escala vai de `p1`, mais rápido, a `p7`, melhor) |
-| `-g 120` | Um quadro-chave a cada 120 quadros: 2 s a 60 quadros por segundo. Tem que ser igual a `SegmentSeconds` (padrão 2), porque cada segmento começa num quadro-chave |
+| `-preset p6` | Qualidade alta (a escala vai de `p1`, mais rápido, a `p7`, melhor). Era `p4` até 2026-12-24: na medição, o `p6` custou o mesmo à placa e valeu cerca de 900 kbit/s; o `p7` fez o chip codificador chegar a 42% por quase nada a mais |
+| `-g 120` | Um quadro-chave a cada 120 quadros: 2 s a 60 quadros por segundo. Tem que ser igual a `SegmentSeconds` (padrão 2), porque cada segmento começa num quadro-chave. A 30 quadros por segundo ele vale 4 s, e ficou assim: o programa força um quadro-chave a cada segmento de qualquer jeito (`-force_key_frames`, logo abaixo) |
 | `-forced-idr 1` | Faz os quadros-chave forçados serem do tipo IDR, em que um vídeo pode ser cortado e retomado |
-| `-b:v 6000k -maxrate 6000k -bufsize 12000k` | 6 Mbit/s de vídeo, com teto em 6 Mbit/s e 2 s de folga |
+| `-b:v {videoBitrate}k -maxrate {videoBitrate}k -bufsize {videoBuffer}k` | A taxa de vídeo e o teto, iguais, vindos do site (12 Mbit/s no padrão), e 2 s de folga (`{videoBuffer}` é sempre o dobro da taxa) |
 | `-pix_fmt yuv420p` | O formato de cor que os players e o YouTube esperam |
 | `-c:a aac -b:a 160k -ar 48000` | Som em AAC, 160 kbit/s, 48 kHz |
 
@@ -586,7 +625,7 @@ ffmpeg -hide_banner -loglevel warning -nostats
        /var/lib/match-stream/buffer/0001-%06d.ts
 ```
 
-`Directory` é a pasta dos segmentos. Ela **não** é um volume: fica na camada de escrita do contêiner. Um minuto de vídeo a 6 Mbit/s dá perto de 46 MB, e a pasta é esvaziada no começo de cada transmissão.
+`Directory` é a pasta dos segmentos. Ela **não** é um volume: fica na camada de escrita do contêiner. Um minuto de vídeo a 6 Mbit/s dá perto de 46 MB (a 12 Mbit/s, o padrão do site, perto de 91 MB), e a pasta é esvaziada no começo de cada transmissão.
 
 ---
 
@@ -685,7 +724,7 @@ Stream__Broadcast__Kind=YouTube
 
 Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente depois de usar.
 
-O atraso, o molde do título e os tempos da partida não têm mais variável: o programa os lê do site, no plano de transmissão, ao iniciar e uma vez por minuto ([Inicialização e configuração](01-inicializacao-e-configuracao.md)). O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
+O atraso, o molde do título e os tempos da partida não têm mais variável: o programa os lê do site, no plano de transmissão, ao iniciar e uma vez por minuto ([Inicialização e configuração](01-inicializacao-e-configuracao.md)). A qualidade do vídeo (tamanho, quadros por segundo, taxa de bits) nasceu assim, em 2026-12-24: nunca teve variável no `.env`, vem no plano. O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
 ---
 
@@ -700,6 +739,9 @@ O atraso, o molde do título e os tempos da partida não têm mais variável: o 
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
 | ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
 | ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
+| ...eu quiser outros gráficos no jogo? | Defina `GAME_VIDEO_SETTINGS` no ambiente do contêiner (no `.env`, por exemplo), com os pares `nome=valor` que o `video.txt` do jogo tiver. Como toda variável do `.env`, pede recriar o contêiner. Nas medições de 2026-12-24 foram usados 4x com filtro 16x (o padrão) e 8x com filtro 16x; outros valores **não foram testados** |
+| ...o `video.txt` ainda não existir? | O `stream-game` não escreve nada e abre o jogo assim mesmo. É o caso de um volume novo, com o jogo nunca aberto |
+| ...eu mudar `SCREEN_WIDTH` e `SCREEN_HEIGHT`? | Só a tela muda. O jogo e a captura seguem o site. Uma tela menor que a janela do jogo **não foi testada** |
 | ...eu quiser ver o que o jogo imprimiu? | `docker compose exec servidor-1 cat /tmp/runtime-stream/game.log` |
 | ...eu rodar `stream-game` à mão com `docker compose exec`? | Funciona, mas esse shell não tem o `XDG_RUNTIME_DIR` do entrypoint: o log vai para `/tmp/game.log` e o jogo não acha o servidor de som. Passe `-e XDG_RUNTIME_DIR=/tmp/runtime-stream` |
 
@@ -770,7 +812,10 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>Foi o que resolveu um problema medido: com o vídeo primeiro, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros quando o som entrava. Com o som primeiro e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados e 60 quadros por segundo.</details>
 
 6. `-g 120` e `SegmentSeconds = 2` precisam combinar. Se você mudasse a captura para 30 quadros por segundo, qual seria o `-g`?
-   <details><summary>Resposta</summary>60. O intervalo entre quadros-chave, em segundos, tem que ser igual à duração do segmento: 2 s × 30 quadros por segundo = 60 quadros. (As configurações do teste de contêiner, que captura a 30, usam exatamente <code>-g 60</code>.)</details>
+   <details><summary>Resposta</summary>60. O intervalo entre quadros-chave, em segundos, tem que ser igual à duração do segmento: 2 s × 30 quadros por segundo = 60 quadros. (As configurações do teste de contêiner, que captura a 30, usam exatamente <code>-g 60</code>.) Na imagem, quando o site pede 30 quadros por segundo, o <code>-g 120</code> fica como está: quem garante o quadro-chave a cada 2 s é o <code>-force_key_frames</code> do programa.</details>
+
+   6b. Por que o antisserrilhado vai pelo `video.txt` e o granulado vai por um argumento `+`?
+   <details><summary>Resposta</summary>Porque o jogo só lê o antisserrilhado e o filtro anisotrópico do arquivo de vídeo: na linha de comando e no console, responde <code>Unknown command</code>. O granulado é o contrário: como comando (<code>+mat_grain_scale_override 0</code>) funciona; escrito no arquivo, não foi obedecido.</details>
 
 7. Onde ficam o login da Steam e o jogo, e o que acontece com eles num `docker compose pull` seguido de `up -d`?
    <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>

@@ -2,11 +2,11 @@
 
 [← Cliente do jogo](03-cliente-do-jogo.md) · [Início](../README.md) · Próximo: [Atraso e publicação →](05-atraso-e-publicacao.md)
 
-Arquivos: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
+Arquivos: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`Capture/VideoFormat.cs`](../../src/L4D2MatchStream/Capture/VideoFormat.cs) · [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o `CaptureEncoder` inicia **um** `ffmpeg` que grava a tela virtual e o som, comprime na placa de vídeo e corta o resultado em arquivos de 2 segundos numa pasta; o `SegmentDirectory` dá nome a esses arquivos e sabe listá-los em ordem.
+> **Em uma frase:** o `CaptureEncoder` inicia **um** `ffmpeg` que grava a janela do jogo na tela virtual e o som, comprime na placa de vídeo e corta o resultado em arquivos de 2 segundos numa pasta; o `VideoFormat` leva para essa linha de comando o tamanho, os quadros por segundo e a taxa de bits escolhidos no site; o `SegmentDirectory` dá nome aos arquivos e sabe listá-los em ordem.
 
 ## Para que serve
 
@@ -30,17 +30,92 @@ Este código C# é fino: ele **monta uma linha de comando**, inicia o processo, 
 public interface ICaptureEncoder
 {
     bool IsCapturing();
-    void Start();
+    void Start(VideoFormat video);
     Task StopAsync(CancellationToken cancellationToken);
 }
 ```
 
 | Membro | Quem chama (no `StreamDirector`) | Quando |
 |---|---|---|
-| `Start()` | `GoLiveAsync` | O jogo terminou de carregar o mapa: começa a transmissão |
+| `Start(video)` | `GoLiveAsync` | O jogo terminou de carregar o mapa: começa a transmissão. O `video` é o mesmo que abriu o jogo |
 | `IsCapturing()` | `LiveAsync` | A cada `CheckInterval` (15 s), para detectar captura morta ou travada |
-| `StopAsync` + `Start()` | `LiveAsync` | `IsCapturing()` devolveu `false`: reinicia |
+| `StopAsync` + `Start(video)` | `LiveAsync` | `IsCapturing()` devolveu `false`: reinicia, com o mesmo `video` |
 | `StopAsync` | `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) | |
+
+## `VideoFormat`: o vídeo da transmissão
+
+Arquivo: [`Capture/VideoFormat.cs`](../../src/L4D2MatchStream/Capture/VideoFormat.cs). É de 2026-12-24, quando a qualidade do vídeo deixou de ser fixa na imagem e passou a ser escolhida no site.
+
+```csharp
+public class VideoFormat
+{
+    public int Width { get; init; } = 1280;
+
+    public int Height { get; init; } = 720;
+
+    public int FramesPerSecond { get; init; } = 60;
+
+    public int BitrateInKbps { get; init; } = 6000;
+
+    public string Fill(string argument)
+    {
+        var width = Width.ToString(CultureInfo.InvariantCulture);
+        var height = Height.ToString(CultureInfo.InvariantCulture);
+        var framesPerSecond = FramesPerSecond.ToString(CultureInfo.InvariantCulture);
+        var bitrate = BitrateInKbps.ToString(CultureInfo.InvariantCulture);
+        var buffer = (BitrateInKbps * AppConsts.VideoBufferSeconds).ToString(CultureInfo.InvariantCulture);
+
+        var withWidth = argument.Replace(AppConsts.WidthPlaceholder, width);
+        var withHeight = withWidth.Replace(AppConsts.HeightPlaceholder, height);
+        var withFramesPerSecond = withHeight.Replace(AppConsts.FramesPerSecondPlaceholder, framesPerSecond);
+        var withBitrate = withFramesPerSecond.Replace(AppConsts.VideoBitratePlaceholder, bitrate);
+
+        return withBitrate.Replace(AppConsts.VideoBufferPlaceholder, buffer);
+    }
+}
+```
+
+A classe tem quatro números e um método. Os padrões (1280x720, 60, 6000) são os que a imagem usava antes: é o que vale quando o site não escolhe.
+
+`Fill` recebe **um** argumento e devolve o mesmo texto com cinco marcadores trocados:
+
+| Marcador (`AppConsts.Capture.cs`) | Vira | Com 1080p a 60 e 12000 kbit/s |
+|---|---|---|
+| `{width}` | `Width` | `1920` |
+| `{height}` | `Height` | `1080` |
+| `{framesPerSecond}` | `FramesPerSecond` | `60` |
+| `{videoBitrate}` | `BitrateInKbps` | `12000` |
+| `{videoBuffer}` | `BitrateInKbps × VideoBufferSeconds` (2) | `24000` |
+
+| Argumento da configuração | Depois de `Fill` |
+|---|---|
+| `{width}x{height}` | `1920x1080` |
+| `{videoBitrate}k` | `12000k` |
+| `{videoBuffer}k` | `24000k` |
+| `-draw_mouse` | `-draw_mouse` (sem marcador, fica como está) |
+
+O `{videoBuffer}` existe para o `-bufsize`: a janela em que o teto da taxa é conferido é sempre dois segundos de vídeo, qualquer que seja a taxa. O `CultureInfo.InvariantCulture` garante que o número saia só com dígitos, em qualquer idioma do sistema.
+
+**De onde o `VideoFormat` vem.** Ele não é montado aqui. O caminho inteiro:
+
+```mermaid
+flowchart LR
+    SITE["Site<br/>aba Transmissão:<br/>qualidade, quadros, taxa"] -- "GET api/broadcast/settings" --> PLAN["BroadcastPlan<br/>VideoWidth, VideoHeight,<br/>FramesPerSecond, VideoBitrateInKbps"]
+    CFG["Stream:Capture:Video<br/>(1280x720, 60, 6000)"] -- "reserva" --> VO
+    PLAN --> VO["plan.VideoOr(reserva)"]
+    VO --> VF["VideoFormat<br/>guardado pelo diretor"]
+    VF -- "game.Start(address, video)" --> GAME["janela do jogo<br/>-w -h"]
+    VF -- "encoder.Start(video)" --> CAP["ffmpeg da captura<br/>-video_size, -framerate, -b:v"]
+```
+
+| Etapa | Quem faz | Onde está explicado |
+|---|---|---|
+| O site manda os quatro campos, sempre preenchidos | `GET api/broadcast/settings` | [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md#o-plano-de-transmissão-o-que-o-site-manda-fazer) |
+| O que faltar no plano sai de `Stream:Capture:Video` | `BroadcastPlan.VideoOr` | A mesma página |
+| O vídeo é escolhido **uma vez** por transmissão | `StreamDirector.IdleAsync` | [Diretor da sessão](07-diretor-da-sessao.md#o-vídeo-da-transmissão) |
+| O mesmo objeto abre o jogo e inicia a captura | `GameClient.Start`, `CaptureEncoder.Start` | [Cliente do jogo](03-cliente-do-jogo.md) e esta página |
+
+O mesmo objeto nos dois lados é o ponto central: a janela do jogo e o retângulo que o `ffmpeg` lê **precisam** ter o mesmo tamanho. Por isso uma mudança no site nunca vale para uma transmissão no ar.
 
 ## `SegmentDirectory`: a pasta e os nomes
 
@@ -136,7 +211,7 @@ O número da execução tem um terceiro uso, na próxima página: quando ele mud
 Arquivo: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs), método `Start`:
 
 ```csharp
-public void Start()
+public void Start(VideoFormat video)
 {
     process?.Dispose();
 
@@ -146,8 +221,8 @@ public void Start()
     string[] arguments =
     [
         .. AppConsts.FfmpegQuietArguments,     // (1)
-        .. settings.InputArguments,            // (2)
-        .. settings.EncoderArguments,          // (3)
+        .. settings.InputArguments.Select(video.Fill),      // (2)
+        .. settings.EncoderArguments.Select(video.Fill),    // (3)
         "-force_key_frames",                   // (4)
         keyFrames,
         .. AppConsts.SegmentArguments,         // (5)
@@ -169,20 +244,22 @@ public void Start()
     progressedAt = time.GetUtcNow();           // (8)
     lastSegment = string.Empty;
 
-    logger.LogInformation("The capture was started.");
+    logger.LogInformation("The capture was started at {Width}x{Height}, {FramesPerSecond} frames per second and {Bitrate} kbps.", video.Width, video.Height, video.FramesPerSecond, video.BitrateInKbps);
 }
 ```
 
-Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)) e na primeira execução, o comando que roda é este (quebrado em linhas para leitura):
+`.Select(video.Fill)` passa cada argumento das duas listas pelo `Fill`: é ali que `{width}x{height}` vira `1920x1080`. Os argumentos fixos do programa, (1), (4) e (5), não passam.
+
+Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)), o vídeo padrão do site (1080p a 60, 12000 kbit/s) e na primeira execução, o comando que roda é este (quebrado em linhas para leitura):
 
 ```text
 ffmpeg
   -hide_banner -loglevel warning -nostats                                        (1) fixo
   -thread_queue_size 1024 -f pulse -i stream.monitor                             (2) configuração: som
-  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720
-      -draw_mouse 0 -i :0                                                        (2) configuração: tela
-  -c:v h264_nvenc -preset p4 -g 120 -forced-idr 1
-      -b:v 6000k -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p                 (3) configuração: vídeo
+  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080
+      -draw_mouse 0 -i :0                                                        (2) configuração + site: tela
+  -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1
+      -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p               (3) configuração + site: vídeo
   -c:a aac -b:a 160k -ar 48000                                                   (3) configuração: som
   -force_key_frames expr:gte(t,n_forced*2)                                       (4) programa
   -f segment -segment_format mpegts
@@ -191,7 +268,7 @@ ffmpeg
   /var/lib/match-stream/buffer/0001-%06d.ts                                      (6) SegmentDirectory
 ```
 
-Metade da linha vem da **configuração** (o que depende da máquina: de onde capturar, com que codificador) e metade do **programa** (o que o resto do código pressupõe: segmentos MPEG-TS de duração fixa, com aquele nome).
+Metade da linha vem da **configuração** (o que depende da máquina: de onde capturar, com que codificador) e metade do **programa** (o que o resto do código pressupõe: segmentos MPEG-TS de duração fixa, com aquele nome). Desde 2026-12-24 há uma terceira origem: quatro números da metade da configuração vêm do **site** (o tamanho, os quadros por segundo, a taxa e a janela dela).
 
 ### (1) Silêncio: `AppConsts.FfmpegQuietArguments`
 
@@ -209,8 +286,8 @@ O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a 
 |---|---|
 | `-f pulse -i stream.monitor` | Entrada de **som**: o monitor do dispositivo de saída virtual `stream` do PulseAudio, onde o jogo toca |
 | `-f x11grab -i :0` | Entrada de **vídeo**: a tela virtual `:0` |
-| `-framerate 60` | 60 quadros por segundo |
-| `-video_size 1280x720` | O tamanho da área capturada (a tela inteira) |
+| `-framerate {framesPerSecond}` | Quantas vezes por segundo ler a tela: 30 ou 60, do site |
+| `-video_size {width}x{height}` | O tamanho da área capturada, a partir do canto superior esquerdo da tela. É o tamanho da janela do jogo, que abre nesse canto. Em 1080p é a tela inteira; em 720p, um pedaço dela |
 | `-draw_mouse 0` | Não desenha o ponteiro do mouse |
 | `-thread_queue_size 1024` (em cada entrada) | Aumenta a fila de pacotes entre a leitura da entrada e o resto do `ffmpeg` |
 
@@ -221,12 +298,14 @@ O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a 
 | Argumento | Efeito |
 |---|---|
 | `-c:v h264_nvenc` | Vídeo em H.264, comprimido **pela placa de vídeo** (NVENC) |
-| `-preset p4` | O ponto do meio na escala do NVENC entre velocidade e qualidade |
-| `-g 120` | No máximo 120 quadros entre dois quadros-chave. A 60 quadros por segundo, **2 segundos** |
+| `-preset p6` | Perto do fim da escala do NVENC, que vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24. Na medição, o `p6` custou o mesmo à placa e rendeu o que o `p4` só dava com cerca de 900 kbit/s a mais |
+| `-g 120` | No máximo 120 quadros entre dois quadros-chave. A 60 quadros por segundo, **2 segundos**. A 30, seriam 4 segundos; o corte continua a cada 2, pelo item (4) |
 | `-forced-idr 1` | Quando um quadro-chave é forçado, ele sai como IDR: um quadro a partir do qual dá para começar a decodificar sem nada do que veio antes |
-| `-b:v 6000k -maxrate 6000k -bufsize 12000k` | Taxa de vídeo de 6 Mbit/s, com teto de 6 Mbit/s |
+| `-b:v {videoBitrate}k -maxrate {videoBitrate}k -bufsize {videoBuffer}k` | A taxa de vídeo e o teto, iguais, do site (12 Mbit/s no padrão), e a janela de dois segundos em que o teto é conferido |
 | `-pix_fmt yuv420p` | O formato de cor que os reprodutores esperam |
 | `-c:a aac -b:a 160k -ar 48000` | Som em AAC, 160 kbit/s, 48 kHz |
+
+Por que 1080p, 60 quadros, 12000 kbit/s e `p6`: as medições estão em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 ### (4) Quadro-chave a cada segmento: `-force_key_frames`
 
@@ -267,7 +346,7 @@ O segmentador só pode cortar **num quadro-chave**: cada arquivo tem que começa
 | A cada 2 s | 2 | Arquivos de 2 s. É o que o programa pressupõe |
 | A cada 5 s | 2 | Arquivos de **5 s** (veja o 🧪 abaixo) |
 
-O programa pressupõe arquivos de `SegmentSeconds` em dois lugares: no ritmo de envio do publicador e na precisão do atraso ([Atraso e publicação](05-atraso-e-publicacao.md)). Por isso existem **duas** garantias sobrepostas: o `-g 120` da configuração e o `-force_key_frames` do programa. E é por isso que o README avisa: o intervalo entre quadros-chave em `EncoderArguments` precisa ser igual a `SegmentSeconds`.
+O programa pressupõe arquivos de `SegmentSeconds` em dois lugares: no ritmo de envio do publicador e na precisão do atraso ([Atraso e publicação](05-atraso-e-publicacao.md)). Por isso existem **duas** garantias sobrepostas: o `-g 120` da configuração e o `-force_key_frames` do programa. Com 30 quadros por segundo escolhidos no site, só a segunda vale: o `-g 120` passa a significar 4 segundos, e quem põe o quadro-chave a cada 2 é o `-force_key_frames`, que conta tempo. E é por isso que o README avisa: o intervalo entre quadros-chave em `EncoderArguments` precisa ser igual a `SegmentSeconds`.
 
 ### (7) e (8) O que o programa guarda
 
@@ -367,7 +446,7 @@ Uma tecla tem outra vantagem sobre um sinal do sistema operacional: funciona igu
 
 ## Quanto disco isso usa
 
-Uma conta, não uma medição: 6.000 kbit/s de vídeo + 160 kbit/s de som ≈ 770 kB por segundo. Um segmento de 2 s tem cerca de **1,5 MB**. Com o atraso de 1 minuto, ficam na pasta uns 30 segmentos: cerca de **46 MB**, estáveis durante toda a transmissão. A pasta só cresce além disso se o envio parar (página seguinte).
+Uma conta, não uma medição, e ela depende da taxa escolhida no site. Com 6.000 kbit/s de vídeo + 160 kbit/s de som (720p a 60): cerca de 770 kB por segundo, **1,5 MB** por segmento de 2 s e, com o atraso de 1 minuto, uns 30 segmentos: cerca de **46 MB**, estáveis durante toda a transmissão. Com 12.000 kbit/s (1080p a 60, o padrão do site): cerca de 1,5 MB por segundo, **3 MB** por segmento e cerca de **91 MB** na pasta. A pasta só cresce além disso se o envio parar (página seguinte).
 
 Na imagem, a pasta é `/var/lib/match-stream/buffer`, dentro do próprio contêiner (não é um volume). Ela é esvaziada no começo de cada transmissão.
 
@@ -454,11 +533,13 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 
 ## Testes do módulo
 
-`CaptureEncoder` e `SegmentDirectory` **não têm teste unitário**: um inicia processos, o outro mexe em arquivos. O que existe:
+`CaptureEncoder` e `SegmentDirectory` **não têm teste unitário**: um inicia processos, o outro mexe em arquivos. O `VideoFormat`, que é só texto que entra e texto que sai, tem. O que existe:
 
 | Onde | O que exercita |
 |---|---|
-| [`Fakes/FakeCaptureEncoder.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeCaptureEncoder.cs) | **Substitui** a captura nos testes do diretor. Tem um interruptor `Capturing` e conta os `Start` |
+| [`Capture/VideoFormatTests.cs`](../../tests/L4D2MatchStream.Tests/Capture/VideoFormatTests.cs) | Os três testes do `Fill` (2026-12-24): `TheSizeTheFramesAndTheBitrateFillTheirPlaces` (`{width}x{height}` vira `1920x1080`, `{framesPerSecond}` vira `30`, `{videoBitrate}k` vira `9000k`), `TheBufferIsTwoSecondsOfTheBitrate` (`{videoBuffer}k` vira `18000k` com 9000 kbit/s) e `AnArgumentWithNoPlaceStaysAsItIs` |
+| [`Fakes/FakeCaptureEncoder.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeCaptureEncoder.cs) | **Substitui** a captura nos testes do diretor. Tem um interruptor `Capturing`, conta os `Start` e guarda o `VideoFormat` de cada um |
+| `StreamDirectorTests.TheGameAndTheCaptureUseThePictureOfThePlan` | Com os dublês: o jogo e a captura recebem o **mesmo** `VideoFormat`, o do plano |
 | `StreamDirectorTests.ACaptureThatStoppedIsStartedAgain` | Com o dublê: se `IsCapturing()` devolve `false`, o diretor inicia a captura de novo (`Starts` passa de 1 para 2) |
 | `StreamDirectorTests.TheBroadcastStartsWhenTheGameJoinsTheServer` | A captura só é iniciada quando o jogo entra no servidor (`Encoder.Starts == 1`) |
 | `SegmentQueueTests.TheRunOfASegmentIsTheStartOfItsName` | O único teste que toca no **formato do nome**: de `0007-000012.ts`, a execução é `0007` |
@@ -470,7 +551,7 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 dotnet test --filter "Name=ACaptureThatStoppedIsStartedAgain|Name=TheRunOfASegmentIsTheStartOfItsName"
 ```
 
-O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade.
+O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24; o `CaptureEncoder` novo, dentro do contêiner e numa partida real, **não foi testado**.
 
 ## ✅ Autoavaliação
 
@@ -479,7 +560,7 @@ O que **não** tem teste automático: a montagem da linha de comando (a ordem do
 2. Por que os números têm zeros à esquerda?
    <details><summary>Resposta</summary>Porque a lista de arquivos é ordenada como texto (<code>StringComparer.Ordinal</code>). Com largura fixa, a ordem do texto coincide com a ordem do tempo.</details>
 3. A imagem tem `-g 120` e o programa acrescenta `-force_key_frames expr:gte(t,n_forced*2)`. O que cada um garante?
-   <details><summary>Resposta</summary><code>-g 120</code> limita a distância entre quadros-chave a 120 quadros (2 s a 60 quadros por segundo). <code>-force_key_frames</code> força um quadro-chave nos instantes exatos 0, 2, 4, 6... Juntos garantem que o segmentador possa cortar a cada 2 s.</details>
+   <details><summary>Resposta</summary><code>-g 120</code> limita a distância entre quadros-chave a 120 quadros (2 s a 60 quadros por segundo). <code>-force_key_frames</code> força um quadro-chave nos instantes exatos 0, 2, 4, 6... Juntos garantem que o segmentador possa cortar a cada 2 s. A 30 quadros por segundo, o <code>-g 120</code> vale 4 s e só o <code>-force_key_frames</code> garante o corte.</details>
 4. O processo do `ffmpeg` está vivo, mas `IsCapturing()` devolve `false`. O que aconteceu?
    <details><summary>Resposta</summary>O arquivo mais novo da pasta é o mesmo há 15 s ou mais (<code>CaptureStallTimeout</code>): a captura está viva, mas parou de produzir. O diretor a para e inicia outra.</details>
 5. Por que a captura é parada com a tecla `q`, e não matando o processo?

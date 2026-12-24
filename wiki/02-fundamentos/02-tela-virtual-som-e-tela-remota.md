@@ -16,7 +16,7 @@ As três peças desta página resolvem isso:
 
 | Falta | Peça | O que ela entrega |
 |---|---|---|
-| Monitor | **Xvfb** | Uma tela de 1280x720 que existe só na memória |
+| Monitor | **Xvfb** | Uma tela de 1920x1080 que existe só na memória |
 | Caixa de som | **PulseAudio** com um *sink* nulo | Uma saída de som que não toca em lugar nenhum, mas pode ser gravada |
 | Teclado, mouse e olhos | **x11vnc + websockify + noVNC** | A tela virtual dentro de uma aba do navegador, com teclado e mouse |
 
@@ -33,7 +33,7 @@ Onde a analogia deixa de valer: uma tela de verdade vem acompanhada de uma **pla
 No Linux tradicional, os programas gráficos não escrevem direto na tela. Existe um programa no meio, o **servidor X** (o sistema se chama **X11**, de *X Window System, versão 11*):
 
 - O **servidor X** é o dono da tela, do teclado e do mouse.
-- Cada programa gráfico é um **cliente X**: ele se conecta ao servidor e manda pedidos ("crie uma janela de 1280x720", "desenhe esta imagem aqui") e recebe eventos ("tecla apertada", "mouse moveu").
+- Cada programa gráfico é um **cliente X**: ele se conecta ao servidor e manda pedidos ("crie uma janela de 1920x1080", "desenhe esta imagem aqui") e recebe eventos ("tecla apertada", "mouse moveu").
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ flowchart LR
     S["Steam<br/>cliente X"]
     F["ffmpeg -f x11grab<br/>cliente X que LÊ a tela"]
     V["x11vnc<br/>cliente X que lê a tela<br/>e injeta teclado e mouse"]
-    X["Xvfb<br/>servidor X da tela :0<br/>(1280x720, na memória)"]
+    X["Xvfb<br/>servidor X da tela :0<br/>(1920x1080, na memória)"]
     J -- "janela, imagens" --> X
     S -- "janelas" --> X
     X -- "pixels da tela" --> F
@@ -71,8 +71,34 @@ O **Xvfb** (*X virtual framebuffer*) é um servidor X completo que, em vez de ma
 
 Duas coisas que **não existem** nessa tela, e que explicam detalhes do projeto:
 
-- **Gerenciador de janelas.** Não há barra de título, bordas, nem quem posicione as janelas. O jogo é aberto com `-windowed -noborder -w 1280 -h 720`, do tamanho exato da tela, para cobri-la inteira.
+- **Gerenciador de janelas.** Não há barra de título, bordas, nem quem posicione as janelas. O jogo é aberto com `-windowed -noborder -w {width} -h {height} -x 0 -y 0`: sem borda, com o tamanho escolhido no site e encostado no canto superior esquerdo da tela. Em 1080p a janela cobre a tela inteira; em 720p, ocupa só o canto ([a tela é sempre a maior](#a-tela-é-sempre-a-maior-a-janela-é-que-muda)).
 - **Bandeja do sistema.** A Steam, iniciada com `-silent`, ficaria "minimizada na bandeja". Sem bandeja, ela fica invisível até alguém pedir uma janela ([caso 3](04-steam-e-o-jogo-no-linux.md#-silent-e-as-urls-steam)).
+
+### A tela é sempre a maior; a janela é que muda
+
+Desde 2026-12-24 o tamanho do vídeo é escolhido no site: 720p (1280x720) ou 1080p (1920x1080). A tela virtual não acompanha essa escolha. Ela tem sempre 1920x1080, o maior dos dois tamanhos, e é criada uma vez, quando o contêiner sobe.
+
+| Peça | Tamanho | Quem decide |
+|---|---|---|
+| A tela (Xvfb) | Sempre 1920x1080 | `SCREEN_WIDTH` e `SCREEN_HEIGHT`, no `ENV` da imagem |
+| A janela do jogo | O escolhido no site | `-w {width} -h {height} -x 0 -y 0`: o programa preenche os números |
+| O retângulo que o `ffmpeg` lê | O mesmo da janela | `-video_size {width}x{height}`, a partir do canto superior esquerdo |
+
+```
+Tela :0, 1920x1080
+┌──────────────────────────┬───────────┐
+│                          │           │
+│  janela do jogo em 720p  │           │
+│  1280x720, em (0,0)      │   preto   │
+│  = o que o ffmpeg lê     │           │
+├──────────────────────────┘           │
+│                 preto                │
+└──────────────────────────────────────┘
+```
+
+Por que não mudar a tela junto? Porque a tela nasce com o contêiner, e a qualidade pode mudar no site de uma transmissão para a outra, sem reinício. Com a tela do maior tamanho, qualquer das duas janelas cabe. Testado em 2026-12-24: uma janela de 1280x720 dentro da tela de 1920x1080 ficou no canto superior esquerdo e foi capturada certa.
+
+O programa usa o **mesmo** tamanho para abrir o jogo e para iniciar a captura, durante a transmissão inteira ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)). É o que garante que o retângulo lido é exatamente a janela.
 
 ### PulseAudio: o som sem caixa
 
@@ -180,7 +206,7 @@ rm -f "/tmp/.X${display_number}-lock"
 Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" -nolisten tcp &
 ```
 
-Sobe a tela. `-screen 0 1280x720x24` cria a tela 0 com 1280 por 720 pixels e 24 bits de cor (os valores vêm do `ENV` da imagem). `-nolisten tcp` faz o servidor aceitar conexões só pelo socket em `/tmp/.X11-unix`, não pela rede. O `&` no fim roda o comando **em segundo plano**: o script segue sem esperar o Xvfb terminar (ele nunca termina).
+Sobe a tela. `-screen 0 1920x1080x24` cria a tela 0 com 1920 por 1080 pixels e 24 bits de cor (os valores vêm do `ENV` da imagem). `-nolisten tcp` faz o servidor aceitar conexões só pelo socket em `/tmp/.X11-unix`, não pela rede. O `&` no fim roda o comando **em segundo plano**: o script segue sem esperar o Xvfb terminar (ele nunca termina).
 
 ```sh
 attempts=0
@@ -292,14 +318,14 @@ O caminho de um quadro e de um instante de som, do jogo até o arquivo:
 
 | Passo | Imagem | Som |
 |---|---|---|
-| 1. O jogo produz | Um quadro de 1280x720 | Um trecho de áudio |
+| 1. O jogo produz | Um quadro do tamanho escolhido no site (1920x1080 no padrão) | Um trecho de áudio |
 | 2. Entrega a | Xvfb, pela conexão em `/tmp/.X11-unix/X0` | PulseAudio, pelo socket em `/tmp/runtime-stream/pulse/native` |
 | 3. Fica em | O *framebuffer* da tela `:0` | O *sink* `stream` (descartado) e o monitor dele |
-| 4. O `ffmpeg` lê com | `-f x11grab -i :0` | `-f pulse -i stream.monitor` |
+| 4. O `ffmpeg` lê com | `-f x11grab -video_size {width}x{height} -i :0`: só o retângulo da janela | `-f pulse -i stream.monitor` |
 | 5. Vira | H.264 | AAC |
 | 6. Termina em | Um segmento `.ts` de 2 s na pasta de buffer, com os dois juntos | |
 
-No teste ponta a ponta de 2026-12-23, o vídeo que chegou ao servidor RTMP era H.264 em 1280x720 com AAC a 48 kHz e o som do jogo: os dois caminhos funcionaram juntos na máquina real.
+No teste ponta a ponta de 2026-12-23, o vídeo que chegou ao servidor RTMP era H.264 em 1280x720 com AAC a 48 kHz e o som do jogo: os dois caminhos funcionaram juntos na máquina real. Naquele dia a tela e a janela tinham o mesmo tamanho, 1280x720.
 
 ## 🧪 Experimente
 
@@ -311,9 +337,10 @@ docker compose exec servidor-1 ls -l /tmp/.X11-unix
 # srwxrwxrwx ... X0      (o "s" do começo é de socket)
 
 # 2. Uma foto da tela virtual, sem tela remota
-docker compose exec servidor-1 ffmpeg -loglevel error -f x11grab -video_size 1280x720 -i :0 -frames:v 1 -y /tmp/tela.png
+docker compose exec servidor-1 ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :0 -frames:v 1 -y /tmp/tela.png
 docker compose cp servidor-1:/tmp/tela.png .
 # abra o tela.png: tela preta se nada está aberto, o jogo se há partida
+# em 720p o jogo aparece no canto superior esquerdo, com o resto da tela preto
 
 # 3. O servidor de som, o sink e o monitor
 docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 pactl info
@@ -354,6 +381,8 @@ docker compose cp stream:/tmp/tela.png .
 docker compose down
 ```
 
+No teste a janela substituta tem 1280x720, e é esse retângulo que o comando fotografa.
+
 ## E se...?
 
 | Situação | O que acontece |
@@ -362,10 +391,11 @@ docker compose down
 | **A trava `/tmp/.X0-lock` ficou de uma execução anterior** | É apagada antes de o Xvfb iniciar. Sem essa linha, o Xvfb se recusaria a subir depois de um `restart` |
 | **`VNC_PASSWORD` vazia ou ausente** | x11vnc e websockify não são iniciados. A porta `6081` da máquina fica publicada, mas não há ninguém escutando do outro lado |
 | **Senha do VNC com mais de 8 caracteres** | Só os 8 primeiros contam. É um limite do protocolo |
-| **Uma janela da Steam aparece por cima do jogo** | O `ffmpeg` grava a **tela inteira**, não a janela do jogo: o que estiver na frente vai para a live. Não há gerenciador de janelas para mandar a janela para trás |
+| **Uma janela da Steam aparece por cima do jogo** | O `ffmpeg` grava um **retângulo da tela**, não a janela do jogo: o que estiver na frente, dentro do retângulo, vai para a live. Não há gerenciador de janelas para mandar a janela para trás |
 | **Outro programa toca um som** | Entra na gravação: o monitor entrega a mistura de tudo o que toca no *sink* padrão |
 | **O PulseAudio morre** | A entrada de som do `ffmpeg` falha e a captura para. O programa tenta reiniciar a captura, mas nada no projeto reinicia o PulseAudio: só um reinício do contêiner resolve. Situação **não testada** |
-| **Mudar `SCREEN_WIDTH`/`SCREEN_HEIGHT`** | A tela muda de tamanho, mas o jogo (`-w 1280 -h 720`) e a captura (`-video_size 1280x720`) têm o tamanho escrito no `appsettings.json` da imagem. Os três precisam mudar juntos |
+| **Mudar `SCREEN_WIDTH`/`SCREEN_HEIGHT`** | Só a tela muda. O tamanho do jogo e o da captura vêm do site (`{width}` e `{height}`), não destas variáveis. A tela precisa ser pelo menos do tamanho da maior qualidade do site, 1920x1080: é o padrão da imagem. Uma tela menor que a janela do jogo **não foi testada** |
+| **A qualidade do site for 720p** | A tela continua com 1920x1080. A janela de 1280x720 fica no canto superior esquerdo e o `ffmpeg` lê só esse retângulo. Testado em 2026-12-24 |
 | **Alguém na rede tenta abrir `http://<maquina>:6081`** | Não conecta: a porta está publicada só em `127.0.0.1` |
 
 ## Onde isso aparece no projeto
@@ -373,10 +403,11 @@ docker compose down
 | Onde | O que faz | Link |
 |---|---|---|
 | `Dockerfile`, linha do `apt-get install` | Instala `xvfb`, `pulseaudio`, `x11vnc`, `novnc`, `websockify` | [`Dockerfile`](../../Dockerfile) |
-| `Dockerfile`, `ENV` | `DISPLAY=:0`, `SCREEN_WIDTH=1280`, `SCREEN_HEIGHT=720` | [`Dockerfile`](../../Dockerfile) |
+| `Dockerfile`, `ENV` | `DISPLAY=:0`, `SCREEN_WIDTH=1920`, `SCREEN_HEIGHT=1080` | [`Dockerfile`](../../Dockerfile) |
 | `Dockerfile`, `mkdir /tmp/.X11-unix` + `chmod 1777` | Deixa pronta a pasta dos sockets para o usuário `stream` | [Contêineres e Docker](01-conteineres-e-docker.md#o-dockerfile-real-em-dois-estágios) |
 | `entrypoint.sh` | Sobe tela, som, tela remota opcional, Steam e o programa | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) · [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
-| `deploy/docker/appsettings.json`, `Capture:InputArguments` | `-f pulse -i stream.monitor` e `-f x11grab ... -i :0`: as duas entradas da captura | [`appsettings.json`](../../deploy/docker/appsettings.json) · [ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md) |
+| `deploy/docker/appsettings.json`, `Game:Arguments` | `-w {width} -h {height} -x 0 -y 0`: a janela do jogo, no canto da tela | [`appsettings.json`](../../deploy/docker/appsettings.json) · [Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md) |
+| `deploy/docker/appsettings.json`, `Capture:InputArguments` | `-f pulse -i stream.monitor` e `-f x11grab ... -video_size {width}x{height} ... -i :0`: as duas entradas da captura | [`appsettings.json`](../../deploy/docker/appsettings.json) · [ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md) |
 | `docker-compose.yml`, `ports` | `127.0.0.1:6081:6080` | [`docker-compose.yml`](../../deploy/docker-compose.yml) |
 | `game.sh` | Usa `$XDG_RUNTIME_DIR` para o `game.log` | [`game.sh`](../../deploy/docker/game.sh) |
 | Operação | O login na Steam pela tela remota | [Primeira configuração](../04-operacao/02-primeira-configuracao.md) |

@@ -10,9 +10,9 @@
 
 São dois problemas.
 
-**Tamanho.** Um quadro de 1280x720 com 3 bytes por pixel tem 2.764.800 bytes. A 60 quadros por segundo, são cerca de **166 MB por segundo**, ou 1,3 gigabit por segundo. Ninguém transmite isso. O vídeo precisa ser **comprimido**: o projeto usa 6 megabits por segundo, umas 220 vezes menos.
+**Tamanho.** Um quadro de 1280x720 com 3 bytes por pixel tem 2.764.800 bytes. A 60 quadros por segundo, são cerca de **166 MB por segundo**, ou 1,3 gigabit por segundo. Ninguém transmite isso. O vídeo precisa ser **comprimido**: nesse tamanho o projeto usa 6 megabits por segundo, umas 220 vezes menos. Em 1920x1080, o padrão do site desde 2026-12-24, a conta sobe para cerca de 373 MB por segundo de vídeo cru, e o projeto usa 12 megabits por segundo: umas 250 vezes menos.
 
-**Atraso.** A live precisa chegar ao público pelo menos um minuto depois do jogo. Segurar um minuto de vídeo **cru** na memória seriam 10 GB. Segurar vídeo **já comprimido** são uns 46 MB. Mas vídeo comprimido não se corta em qualquer lugar, nem todo formato de arquivo aceita ser cortado e colado. Escolher o formato e o ponto de corte certos é o que torna o atraso simples.
+**Atraso.** A live precisa chegar ao público pelo menos um minuto depois do jogo. Segurar um minuto de vídeo **cru** de 1280x720 na memória seriam 10 GB. Segurar vídeo **já comprimido** são uns 46 MB (uns 91 MB em 1080p a 12 megabits). Mas vídeo comprimido não se corta em qualquer lugar, nem todo formato de arquivo aceita ser cortado e colado. Escolher o formato e o ponto de corte certos é o que torna o atraso simples.
 
 ## Analogia
 
@@ -89,13 +89,30 @@ Daí a regra do projeto: **cada segmento começa num quadro-chave**. Um segmento
 
 A **taxa de bits** (*bitrate*) é quantos bits por segundo o vídeo comprimido ocupa. Mais bits, mais qualidade e mais banda. O codificador é quem decide, quadro a quadro, quanto gastar; três opções o mantêm na linha:
 
-| Opção | Significado | Valor |
+| Opção | Significado | Valor (1080p a 60, o padrão do site) |
 |---|---|---|
-| `-b:v 6000k` | Taxa média que o codificador persegue | 6 Mbit/s |
-| `-maxrate 6000k` | Teto | 6 Mbit/s |
-| `-bufsize 12000k` | O tamanho da "janela" em que o teto é conferido: aqui, dois segundos de vídeo | 12 Mbit |
+| `-b:v 12000k` | Taxa média que o codificador persegue | 12 Mbit/s |
+| `-maxrate 12000k` | Teto | 12 Mbit/s |
+| `-bufsize 24000k` | O tamanho da "janela" em que o teto é conferido: aqui, dois segundos de vídeo | 24 Mbit |
 
 Com média e teto iguais, a taxa fica quase constante, que é o que uma transmissão ao vivo quer: a banda de envio não tem picos.
+
+Desde 2026-12-24 a taxa não está mais escrita na imagem. Ela é escolhida **no site**, na aba **Transmissão** do servidor de jogo, junto com o tamanho e os quadros por segundo:
+
+| Campo no site | Valores | Padrão |
+|---|---|---|
+| **Qualidade do vídeo** | 720p (1280x720) ou 1080p (1920x1080) | 1080p |
+| **Quadros por segundo** | 30 ou 60 | 60 |
+| **Taxa de bits do vídeo, em kbps** | De 2000 a 20000, ou vazio (automática) | Vazio |
+
+Com o campo da taxa vazio, o site escolhe pelo tamanho e pelo ritmo:
+
+| | 30 quadros por segundo | 60 quadros por segundo |
+|---|---|---|
+| **720p** | 4000 kbit/s | 6000 kbit/s |
+| **1080p** | 8000 kbit/s | 12000 kbit/s |
+
+De onde esses números saíram está em [Como a qualidade foi escolhida](#como-a-qualidade-foi-escolhida-2026-12-24). Como eles chegam à linha de comando está em [A linha de comando real](#a-linha-de-comando-real).
 
 ### `yuv420p` e AAC, rapidamente
 
@@ -111,7 +128,9 @@ Para o `ffmpeg`, uma "entrada" não precisa ser um arquivo. O `-f` antes do `-i`
 | `-f pulse` | Som de um *source* do PulseAudio | O nome do *source*: `stream.monitor` |
 | `-f x11grab` | A imagem de uma tela X | O endereço da tela: `:0` |
 
-As duas peças foram montadas em [Tela virtual, som e tela remota](02-tela-virtual-som-e-tela-remota.md). O `x11grab` tem três opções próprias: `-framerate 60` (quantas vezes por segundo ler a tela), `-video_size 1280x720` (o tamanho do retângulo) e `-draw_mouse 0` (não desenhar o ponteiro do mouse no vídeo).
+As duas peças foram montadas em [Tela virtual, som e tela remota](02-tela-virtual-som-e-tela-remota.md). O `x11grab` tem três opções próprias: `-framerate 60` (quantas vezes por segundo ler a tela), `-video_size 1920x1080` (o tamanho do retângulo) e `-draw_mouse 0` (não desenhar o ponteiro do mouse no vídeo).
+
+O retângulo não precisa ser a tela inteira. A tela virtual tem sempre 1920x1080; a janela do jogo abre no canto superior esquerdo dela, com o tamanho escolhido no site, e o `x11grab` lê só esse retângulo, a partir do canto. Em 720p ele lê 1280x720 de uma tela de 1920x1080. Testado em 2026-12-24: a janela de 1280x720 ficou no canto e foi capturada certa.
 
 ### A ordem das entradas (caso 7)
 
@@ -173,6 +192,8 @@ Três opções garantem um quadro-chave a cada 2 segundos, alinhado com o corte:
 
 O `-g` conta quadros; o `-force_key_frames` conta tempo. Se a captura perder quadros, só a contagem por tempo continua batendo com o relógio do corte. O `2` da expressão não é fixo: o programa o monta a partir de `Stream:Capture:SegmentSeconds`. O `-g 120`, por outro lado, está escrito no `appsettings.json`: quem mudar a duração do segmento precisa mudar o `-g` junto.
 
+E a 30 quadros por segundo, que o site também oferece? O `-g 120` continua lá, e passa a valer 4 segundos. O corte não muda: quem põe o quadro-chave a cada 2 segundos é o `-force_key_frames`, que conta tempo.
+
 ### A linha de comando real
 
 Quem monta o comando é o [`CaptureEncoder`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs):
@@ -184,8 +205,8 @@ var keyFrames = string.Format(CultureInfo.InvariantCulture, AppConsts.KeyFrameEx
 string[] arguments =
 [
     .. AppConsts.FfmpegQuietArguments,
-    .. settings.InputArguments,
-    .. settings.EncoderArguments,
+    .. settings.InputArguments.Select(video.Fill),
+    .. settings.EncoderArguments.Select(video.Fill),
     "-force_key_frames",
     keyFrames,
     .. AppConsts.SegmentArguments,
@@ -194,7 +215,21 @@ string[] arguments =
 ];
 ```
 
-São quatro blocos: os argumentos fixos de silêncio, as entradas e os codificadores (que vêm da **configuração**, porque dependem da máquina) e os argumentos do corte (que são **constantes do programa**, porque o resto do código depende deles). As constantes estão em [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs):
+São quatro blocos: os argumentos fixos de silêncio, as entradas e os codificadores (que vêm da **configuração**, porque dependem da máquina) e os argumentos do corte (que são **constantes do programa**, porque o resto do código depende deles).
+
+O `video` é um [`VideoFormat`](../../src/L4D2MatchStream/Capture/VideoFormat.cs): largura, altura, quadros por segundo e taxa de bits, vindos do site. O `video.Fill` troca cinco marcadores em cada argumento da configuração:
+
+| Marcador | Vira | Exemplo (1080p a 60, 12000 kbit/s) |
+|---|---|---|
+| `{width}` | A largura | `1920` |
+| `{height}` | A altura | `1080` |
+| `{framesPerSecond}` | Os quadros por segundo | `60` |
+| `{videoBitrate}` | A taxa de bits, em kbit/s | `12000` |
+| `{videoBuffer}` | Dois segundos da taxa de bits, em kbit/s | `24000` |
+
+Os argumentos continuam na configuração; só os números mudam de dono. O que depende da **máquina** (o codificador, o `preset`) fica na imagem. O que é **escolha de quem administra o servidor** (tamanho, ritmo, taxa) fica no site. O caminho do site até aqui está em [Captura](../03-codigo/04-captura.md).
+
+As constantes estão em [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs):
 
 ```csharp
 public const string SegmentNumberPattern = "-%06d.ts";
@@ -207,17 +242,17 @@ public static readonly string[] SegmentArguments = ["-f", "segment", "-segment_f
 E a configuração da imagem, em [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json):
 
 ```json
-"InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "60", "-video_size", "1280x720", "-draw_mouse", "0", "-i", ":0" ],
-"EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p4", "-g", "120", "-forced-idr", "1", "-b:v", "6000k", "-maxrate", "6000k", "-bufsize", "12000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+"InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
+"EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
 ```
 
-Juntando tudo, com os valores padrão, o comando que roda é este (as quebras de linha são só para leitura):
+Juntando tudo, com os padrões do site (1080p a 60 quadros por segundo, taxa automática de 12000 kbit/s), o comando que roda é este (as quebras de linha são só para leitura):
 
 ```bash
 ffmpeg -hide_banner -loglevel warning -nostats \
   -thread_queue_size 1024 -f pulse -i stream.monitor \
-  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0 \
-  -c:v h264_nvenc -preset p4 -g 120 -forced-idr 1 -b:v 6000k -maxrate 6000k -bufsize 12000k -pix_fmt yuv420p \
+  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0 \
+  -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1 -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p \
   -c:a aac -b:a 160k -ar 48000 \
   -force_key_frames "expr:gte(t,n_forced*2)" \
   -f segment -segment_format mpegts -segment_format_options mpegts_flags=+initial_discontinuity -segment_time 2 \
@@ -232,12 +267,12 @@ ffmpeg -hide_banner -loglevel warning -nostats \
 | `-thread_queue_size 1024` | Entrada 0 | Fila maior para a entrada de som |
 | `-f pulse -i stream.monitor` | Entrada 0 | O som que toca no *sink* `stream` |
 | `-thread_queue_size 1024` | Entrada 1 | Fila maior para a entrada de tela |
-| `-f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0` | Entrada 1 | A tela `:0`, 60 vezes por segundo, sem ponteiro |
+| `-f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0` | Entrada 1 | A tela `:0`, 60 vezes por segundo, sem ponteiro. O ritmo e o tamanho vêm do site (`{framesPerSecond}`, `{width}x{height}`) |
 | `-c:v h264_nvenc` | Saída, vídeo | Comprimir em H.264 na placa ([Placa de vídeo](03-placa-de-video-no-conteiner.md#nvenc--libx264-quem-comprime-o-vídeo)) |
-| `-preset p4` | Saída, vídeo | O ponto entre velocidade e qualidade do NVENC. A escala vai de `p1` (mais rápido) a `p7` (melhor qualidade) |
+| `-preset p6` | Saída, vídeo | O ponto entre velocidade e qualidade do NVENC. A escala vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24; o `p6` custou o mesmo à placa e rendeu mais ([a medição](#como-a-qualidade-foi-escolhida-2026-12-24)) |
 | `-g 120` | Saída, vídeo | Quadro-chave a cada 120 quadros |
 | `-forced-idr 1` | Saída, vídeo | Quadro-chave forçado sai como IDR |
-| `-b:v 6000k -maxrate 6000k -bufsize 12000k` | Saída, vídeo | 6 Mbit/s, quase constante |
+| `-b:v 12000k -maxrate 12000k -bufsize 24000k` | Saída, vídeo | 12 Mbit/s, quase constante. A taxa vem do site (`{videoBitrate}`); a janela é sempre dois segundos dela (`{videoBuffer}`) |
 | `-pix_fmt yuv420p` | Saída, vídeo | O formato de cor que os players esperam |
 | `-c:a aac -b:a 160k -ar 48000` | Saída, áudio | AAC, 160 kbit/s, 48 kHz |
 | `-force_key_frames expr:gte(t,n_forced*2)` | Saída, vídeo | Quadro-chave a cada 2 s de **tempo** |
@@ -270,7 +305,7 @@ A lógica de **quando** cada segmento é escrito no *pipe* (a fila, o atraso) es
 
 ## Exemplo concreto
 
-Um minuto de partida na pasta de buffer, com os valores padrão. Os tamanhos são **calculados** a partir das taxas, não medidos:
+Um minuto de partida na pasta de buffer, em 720p a 60 quadros por segundo e 6000 kbit/s (o vídeo de todos os testes até 2026-12-24, e o que o programa usa quando o site não escolhe). Os tamanhos são **calculados** a partir das taxas, não medidos:
 
 | Conta | Resultado |
 |---|---|
@@ -279,6 +314,8 @@ Um minuto de partida na pasta de buffer, com os valores padrão. Os tamanhos sã
 | Segmentos esperando, com atraso de 1 min | 60 ÷ 2 = **30 arquivos** (e mais um, o que está sendo gravado) |
 | Espaço ocupado pelo atraso | 30 × 1,5 MB ≈ **46 MB** |
 | Quadros por segmento | 2 s × 60 = 120: 1 quadro I e 119 quadros P ou B |
+
+A mesma conta com os padrões do site (1080p a 60, 12000 kbit/s): 12.160 kbit/s, cerca de **3 MB** por segmento e cerca de **91 MB** por minuto de atraso. O número de arquivos não muda: ele depende só da duração do segmento.
 
 ```
 /var/lib/match-stream/buffer/
@@ -291,7 +328,114 @@ Um minuto de partida na pasta de buffer, com os valores padrão. Os tamanhos sã
 
 No teste ponta a ponta de 2026-12-23, a captura começou às 23:12:08 e o fluxo de envio abriu às 23:13:11, 63 segundos depois. Ao fim da partida, a transmissão seguiu por cerca de 64 segundos até a fila esvaziar, e a pasta de buffer ficou vazia. A segunda rodada, em 2026-12-24, mediu o mesmo: atraso de cerca de 64 s com `Delay` de 1 min, e 64 s entre o fim da captura e o fim da transmissão.
 
-O atraso de 1 min é o padrão. Desde 2026-12-24 ele pode vir do site, por servidor, entre 60 e 900 s ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#de-onde-vem-o-atraso)); com 900 s, a mesma conta dá 450 arquivos e cerca de 690 MB em disco (calculado, não medido).
+O atraso de 1 min é o padrão. Desde 2026-12-24 ele pode vir do site, por servidor, entre 60 e 900 s ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#de-onde-vem-o-atraso)); com 900 s, a mesma conta dá 450 arquivos e cerca de 690 MB em disco a 6000 kbit/s, ou cerca de 1,4 GB a 12000 kbit/s (calculado, não medido).
+
+## Como a qualidade foi escolhida (2026-12-24)
+
+Até 2026-12-24 tudo era fixo na imagem: tela virtual de 1280x720, jogo em `-w 1280 -h 720`, captura a 60 quadros por segundo e NVENC no `preset p4` a 6000 kbit/s. Nesse dia a qualidade virou **configuração do site**, e os padrões novos saíram de medições, não de palpite. Esta seção guarda as medições. As outras páginas apontam para cá.
+
+> ⚠️ **Estado em 2026-12-24.** A mudança (os três campos no site e o programa que os lê) estava escrita e testada como descrito aqui, **pronta para publicar, ainda não mesclada**. É o passo 5b de [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+
+**O que mudou, em resumo:**
+
+| | Antes | Agora |
+|---|---|---|
+| Tamanho do vídeo | 1280x720, fixo | **No site**: 720p ou 1080p (padrão 1080p) |
+| Quadros por segundo | 60, fixo | **No site**: 30 ou 60 (padrão 60) |
+| Taxa de bits do vídeo | 6000 kbit/s, fixa | **No site**: de 2000 a 20000 kbit/s, ou automática (1080p a 60: 12000) |
+| Tela virtual | 1280x720 | Sempre 1920x1080; a janela do jogo fica no canto superior esquerdo |
+| `preset` do NVENC | `p4` | `p6` |
+| Gráficos do jogo | Os que o jogo tinha: antisserrilhado 2x, sem filtro anisotrópico, granulado de filme ligado | Antisserrilhado 4x e filtro anisotrópico 16x (`GAME_VIDEO_SETTINGS`); granulado de filme desligado ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md)) |
+
+**Por que uma parte está no site e outra na imagem.** Qualidade, quadros por segundo e taxa de bits são escolhas de quem administra o servidor: ficam no site. Os argumentos do codificador, o `preset`, o tamanho da tela e os gráficos do jogo dependem da máquina (da placa de vídeo) e são técnicos: ficam no programa e na imagem.
+
+### Como foi medido
+
+Tudo na máquina do projeto (GTX 1060 de 6 GB, 8 *threads* de processador), em 2026-12-24. O jogo de verdade, num contêiner de teste, num mapa local com bots, uma horda e a câmera girando sem parar: o pior caso para o codificador. A captura usou os argumentos de produção do `ffmpeg`, gravando num arquivo local, por 30 s em cada execução.
+
+### A placa aguenta?
+
+"Quadros / quadros distintos" compara o total gravado com quantos são imagens diferentes entre si. O processador está em % de **um** núcleo (300% são três núcleos).
+
+| Execução | Quadros / quadros distintos | Placa (média / máximo) | Processador (média) | Resultado |
+|---|---|---|---|---|
+| 720p a 60, 6000 kbit/s, `p4` | 1800 / 1768 | 13% / 18% | 266% | Nenhum quadro perdido |
+| 1080p a 60, 12000 kbit/s, `p4` (duas execuções) | 1800 / 1754 e 1800 / 1788 | 26% / 31% e 24% / 28% | 294% e 308% | Nenhum quadro perdido, velocidade 1x |
+| 1080p a 60, 12000 kbit/s, `p6` | 1800 / 1792 | 25% / 28% | 305% | O mesmo custo do `p4`; pico do chip codificador 26% (com `p4`, 27%) |
+| 1080p a 60, 12000 kbit/s, `p7` | 1799 / 1790 | 22% / 27% | 302% | Pico do chip codificador 42% |
+| Configuração final (antisserrilhado 4x, anisotrópico 16x, sem granulado), 1080p a 60, 12000, `p6` | 1800 / 1786 | 26% / 30% | 298% | Nenhum quadro perdido |
+| Configuração final, 1080p a 30, 8000, `p6` | 600 / 600 | 26% / 27% | 161% | Nenhum quadro perdido |
+
+Leitura: passar de 720p para 1080p dobrou o uso da placa, de 13% para cerca de 25%, e sobra muito. O `p6` custou o mesmo que o `p4`. O `p7` fez o chip codificador trabalhar bem mais (42% de pico) por um ganho pequeno, como mostra a tabela dos *presets* abaixo.
+
+> 📝 **Nota.** A última linha foi gravada por 20 s, e não 30: 600 quadros a 30 por segundo.
+
+Um achado no meio do teste: com `STREAM_GPU=0` o jogo desenhou por software e usou cerca de **760%** de processador (as oito *threads*), com a placa em 0%, em 1080p. Com `STREAM_GPU=1`, cerca de 130% com o jogo parado. O `.env` antigo da máquina tinha `STREAM_GPU=0`; o novo não tem a linha ([Pontos de atenção, item 23](../06-pontos-de-atencao.md#23-com-stream_gpu0-o-jogo-de-verdade-fica-lento-demais-e-cai-do-servidor)).
+
+### Quantos bits valem a pena?
+
+A medida é o **SSIM**, um número que compara cada quadro comprimido com o original: quanto mais perto de 1, mais parecido. O original foi uma gravação quase sem perdas dos mesmos 20 s. Nas linhas "720p", o vídeo foi comprimido em 720p e ampliado de volta para 1080p, como vê quem assiste em tela cheia.
+
+**Cena rápida** (câmera girando, horda, borrão de movimento, granulado ligado), `preset p4`:
+
+| Vídeo | SSIM |
+|---|---|
+| 1080p a 4500 kbit/s | 0,9049 |
+| 1080p a 6000 kbit/s | 0,9134 |
+| 1080p a 8000 kbit/s | 0,9207 |
+| 1080p a 9000 kbit/s | 0,9235 |
+| 1080p a 10000 kbit/s | 0,9259 |
+| 1080p a 12000 kbit/s | 0,9296 |
+| 1080p a 15000 kbit/s | 0,9343 |
+| 720p a 4500 kbit/s | 0,9139 |
+| 720p a 6000 kbit/s | 0,9197 |
+| 720p a 8000 kbit/s | 0,9252 |
+
+**Os *presets*, em 1080p, na cena rápida:**
+
+| Taxa | `p4` | `p5` | `p6` | `p7` |
+|---|---|---|---|---|
+| 9000 kbit/s | 0,9235 | 0,9240 | 0,9256 | 0,9261 |
+| 12000 kbit/s | 0,9296 | 0,9300 | 0,9317 | 0,9321 |
+
+O `p6` a 9000 kbit/s (0,9256) empata com o `p4` a 10000 (0,9259): vale cerca de 900 kbit/s de graça.
+
+**Outras opções do codificador, a 9000 kbit/s** (o `p4` puro deu 0,9235):
+
+| Opção | SSIM | Leitura |
+|---|---|---|
+| Quadros B | 0,9242 | Ganho mínimo |
+| *Lookahead* (olhar quadros à frente) | 0,9256 | O mesmo que o `p6` |
+| Quantização adaptativa | 0,9227 | Pior, nesta medida |
+| Modo CBR (taxa constante) | 0,9236 | Igual |
+
+Nenhuma delas entrou: o `p6` sozinho dá o ganho.
+
+**Cena calma** (câmera andando devagar, granulado desligado), `preset p6`:
+
+| Vídeo | SSIM |
+|---|---|
+| 1080p a 6000 kbit/s | 0,9449 |
+| 1080p a 9000 kbit/s | 0,9535 |
+| 1080p a 12000 kbit/s | 0,9595 |
+| 720p a 4000 kbit/s | 0,9420 |
+| 720p a 6000 kbit/s | 0,9488 |
+
+### As conclusões
+
+| Pergunta | Resposta | De onde vem |
+|---|---|---|
+| 720p ou 1080p, com a mesma taxa? | 720p é igual ou melhor. A 6000 kbit/s, o 1080p **perde** para o 720p nas duas cenas | 0,9134 contra 0,9197 (rápida); 0,9449 contra 0,9488 (calma) |
+| A partir de quanto o 1080p compensa? | De cerca de 9000 kbit/s. A 12000 ele é claramente melhor | Por isso a taxa automática de 1080p a 60 é **12000** |
+| Vale trocar o `preset`? | Sim: `p6` no lugar do `p4`, sem custo medido na placa | As duas tabelas acima |
+| E o granulado de filme do jogo? | Desligado. A mesma imagem parada pediu 6804 kbit/s com granulado e 2797 kbit/s sem, em qualidade constante: 2,4 vezes mais | O granulado é ruído novo a cada quadro, e ruído não se comprime |
+| E o antisserrilhado e o filtro anisotrópico? | 4x e 16x. Comparando 8x + 16x com o 2x e nenhum filtro do jogo, no mesmo quadro congelado, a diferença quase não se vê: bordas um pouco mais lisas e a textura da estrada um pouco mais nítida | O jogo já estava em detalhe alto de *shader*, efeitos e textura (`gpu_level 3`, `cpu_level 2`, `gpu_mem_level 2`). O 4x foi escolhido para deixar folga para um segundo jogo na mesma placa |
+
+### O que não foi testado
+
+- **Dois jogos e duas capturas em 1080p a 60 ao mesmo tempo**, na mesma placa. Há uma conta de transmissão só.
+- **1080p no YouTube de verdade.**
+- **O caminho novo do programa dentro do contêiner, com uma partida real.** Os testes unitários cobrem os marcadores e o plano; as linhas de comando exatas do jogo e do `ffmpeg` foram rodadas à mão no contêiner de teste.
 
 ## 🧪 Experimente
 
@@ -354,9 +498,10 @@ docker compose exec servidor-1 ls -l /var/lib/match-stream/buffer
 # medir a captura à mão por 20 s, com a linha de progresso ligada e sem gravar nada
 docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hide_banner \
   -thread_queue_size 1024 -f pulse -i stream.monitor \
-  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0 \
+  -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0 \
   -t 20 -c:v h264_nvenc -c:a aac -f null -
 # na última linha: fps=60 e nenhum "dup=" ou "drop=" (quadros repetidos ou descartados)
+# -video_size é o tamanho escolhido no site; em 720p, use 1280x720
 ```
 
 ## E se...?
@@ -369,8 +514,10 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
 | **A máquina não tem placa NVIDIA** | `h264_nvenc` não abre. Troque os `EncoderArguments` por `libx264`, como faz o teste do contêiner ([`tests/container/appsettings.json`](../../tests/container/appsettings.json)) |
 | **O `ffmpeg` da captura morre** | O programa vê que o processo saiu, para e inicia outro. O prefixo dos arquivos sobe (`0002-`), e o envio abre um `ffmpeg` novo, porque as marcas de tempo recomeçam |
 | **O `ffmpeg` trava sem morrer** | O programa confere se apareceu um arquivo novo. Quinze segundos sem nenhum, e ele trata a captura como parada e a reinicia |
-| **O disco enche** | O `ffmpeg` não consegue gravar e cai num dos dois casos acima. Com 46 MB por minuto de atraso, é improvável |
-| **Quero 1080p** | Quatro lugares mudam juntos: a tela virtual (`SCREEN_WIDTH`/`SCREEN_HEIGHT`), a janela do jogo (`-w`/`-h`), a captura (`-video_size`) e a taxa de bits. **Não testado** |
+| **O disco enche** | O `ffmpeg` não consegue gravar e cai num dos dois casos acima. Com 46 a 91 MB por minuto de atraso, é improvável |
+| **Quero 1080p** | Escolha no site: **Qualidade do vídeo**, na aba **Transmissão** do servidor de jogo (é o padrão). O programa leva o tamanho à janela do jogo e à captura; a tela virtual já tem 1920x1080. Vale a partir da próxima transmissão. Medido na máquina com o jogo de verdade; **não testado** no YouTube real nem numa partida real ([Como a qualidade foi escolhida](#como-a-qualidade-foi-escolhida-2026-12-24)) |
+| **Mudar a qualidade no site com uma transmissão no ar** | Nada muda nela. O vídeo é escolhido uma vez, quando o jogo é aberto para a partida: a janela do jogo e a captura precisam concordar no tamanho. A mudança vale na transmissão seguinte |
+| **O site for mais antigo e não mandar o vídeo** | O programa usa `Stream:Capture:Video` das próprias configurações: 1280x720, 60 quadros por segundo, 6000 kbit/s |
 | **Abrir um `.ts` da pasta de buffer num player** | Toca. Cada segmento é um vídeo completo de 2 s. É um bom jeito de ver o que está indo para a live |
 
 ## Onde isso aparece no projeto
@@ -382,9 +529,11 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
 | `CaptureEncoder.IsCapturing` | Processo vivo **e** arquivo novo nos últimos 15 s | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) |
 | `SegmentDirectory` | O molde do nome (`0001-%06d.ts`), a lista ordenada dos arquivos, a limpeza da pasta | [`SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) |
 | `AppConsts.Capture.cs` | Os argumentos fixos do corte e do envio | [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs) |
-| `deploy/docker/appsettings.json` | Entradas e codificadores da imagem real (NVENC, 60 quadros por segundo, 6 Mbit/s) | [`appsettings.json`](../../deploy/docker/appsettings.json) |
+| `deploy/docker/appsettings.json` | Entradas e codificadores da imagem real (NVENC `p6`, com os marcadores de tamanho, ritmo e taxa) | [`appsettings.json`](../../deploy/docker/appsettings.json) |
+| `VideoFormat` | Largura, altura, quadros por segundo e taxa de bits; `Fill` troca os marcadores | [`VideoFormat.cs`](../../src/L4D2MatchStream/Capture/VideoFormat.cs) |
+| `BroadcastPlan.VideoOr` | Monta o `VideoFormat` com o que veio do site, e completa com o das configurações | [`BroadcastPlan.cs`](../../src/L4D2MatchStream/Hub/Models/BroadcastPlan.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
 | `tests/container/appsettings.json` | Entradas e codificadores do teste (`libx264`, 30 quadros por segundo, com a hora escrita no vídeo) | [`appsettings.json`](../../tests/container/appsettings.json) |
-| `CaptureSettings` | `FfmpegPath`, `InputArguments`, `EncoderArguments`, `SegmentSeconds` (padrão 2), `Directory` | [`CaptureSettings.cs`](../../src/L4D2MatchStream/Settings/CaptureSettings.cs) |
+| `CaptureSettings` | `FfmpegPath`, `InputArguments`, `EncoderArguments`, `Video` (padrão 1280x720, 60, 6000), `SegmentSeconds` (padrão 2), `Directory` | [`CaptureSettings.cs`](../../src/L4D2MatchStream/Settings/CaptureSettings.cs) |
 | `DelayedPublisher` | O segundo `ffmpeg`, que recebe os segmentos por *pipe* e envia | [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) · [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md) |
 
 ## Confusões comuns
@@ -401,6 +550,8 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
 | **`ffmpeg` da captura × `ffmpeg` do envio** | O primeiro comprime e grava em disco, o tempo todo. O segundo só reembala e envia, com um minuto de atraso |
 | **`.ts` de vídeo × `.ts` de TypeScript** | A extensão é a mesma por coincidência |
 | **Segmento × GOP** | No projeto os dois têm 2 s e começam juntos, mas são coisas diferentes: o GOP é do codec, o segmento é do arquivo |
+| **Tela virtual × janela do jogo × retângulo capturado** | A tela tem sempre 1920x1080. A janela do jogo e o retângulo da captura têm o tamanho escolhido no site, e os dois começam no canto superior esquerdo |
+| **Qualidade do vídeo × gráficos do jogo** | A primeira é o tamanho, o ritmo e a taxa do vídeo enviado: fica no site. Os segundos são como o jogo desenha (antisserrilhado, filtro, granulado): ficam na imagem |
 
 ## Veja também
 
@@ -447,5 +598,17 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
 6. Quanto espaço em disco o atraso de um minuto ocupa, aproximadamente, e por que isso é melhor do que segurar o vídeo cru?
    <details><summary>Resposta</summary>
 
-   Cerca de 46 MB: 30 segmentos de 2 s a 6160 kbit/s, uns 1,5 MB cada. O vídeo cru de 1280x720 a 60 quadros por segundo são cerca de 166 MB por **segundo**: um minuto seriam 10 GB.
+   Cerca de 46 MB em 720p a 6000 kbit/s: 30 segmentos de 2 s a 6160 kbit/s, uns 1,5 MB cada. Com os padrões do site (1080p, 12000 kbit/s), cerca de 91 MB. O vídeo cru de 1280x720 a 60 quadros por segundo são cerca de 166 MB por **segundo**: um minuto seriam 10 GB.
+   </details>
+
+7. Por que a taxa automática de 1080p a 60 quadros por segundo é 12000 kbit/s, e não os 6000 de antes?
+   <details><summary>Resposta</summary>
+
+   Porque, na medição de 2026-12-24, o 1080p a 6000 kbit/s perdeu para o 720p a 6000 nas duas cenas. O 1080p só compensa a partir de cerca de 9000 kbit/s e é claramente melhor a 12000.
+   </details>
+
+8. O tamanho do vídeo é mudado no site no meio de uma transmissão. O que acontece?
+   <details><summary>Resposta</summary>
+
+   Nada, nessa transmissão. O vídeo é escolhido uma vez, quando o jogo é aberto para a partida, e vale para o jogo, para a captura e para cada reinício dos dois. A mudança entra na transmissão seguinte.
    </details>

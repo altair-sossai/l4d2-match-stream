@@ -22,6 +22,7 @@ public class StreamDirector(
     BroadcastJournal journal,
     HubSettings hubSettings,
     GameSettings gameSettings,
+    CaptureSettings captureSettings,
     TimeProvider time,
     ILogger<StreamDirector> logger)
 {
@@ -35,6 +36,7 @@ public class StreamDirector(
     private DateTimeOffset nextJoin;
     private DateTimeOffset deadline;
     private string address = string.Empty;
+    private VideoFormat video = captureSettings.Video;
     private TimeSpan delay;
     private GameState gameState;
 
@@ -91,15 +93,18 @@ public class StreamDirector(
 
     private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!detector.IsActive || live is null || !live.Server.HasAddress())
+        if (!detector.IsActive || live is null || plan is null || !live.Server.HasAddress())
             return;
 
         server = live.Server;
         address = live.Server.Address;
 
+        // The picture is chosen once for the whole broadcast: the game and the capture have to agree on its size.
+        video = plan.VideoOr(captureSettings.Video);
+
         await game.StopAsync(cancellationToken);
 
-        game.Start(address);
+        game.Start(address, video);
 
         deadline = now + gameSettings.StartTimeout;
         nextCheck = now + gameSettings.CheckInterval;
@@ -173,7 +178,7 @@ public class StreamDirector(
         await publisher.StopAsync(cancellationToken);
 
         publisher.Start(broadcast.IngestUrl, delay);
-        encoder.Start();
+        encoder.Start(video);
 
         gameState = GameState.Playing;
         nextCheck = now;
@@ -207,7 +212,7 @@ public class StreamDirector(
         {
             await encoder.StopAsync(cancellationToken);
 
-            encoder.Start();
+            encoder.Start(video);
         }
 
         var state = await game.StateAsync(cancellationToken);
@@ -238,7 +243,7 @@ public class StreamDirector(
 
         if (!game.IsRunning)
         {
-            game.Start(address);
+            game.Start(address, video);
 
             return;
         }

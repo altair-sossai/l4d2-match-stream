@@ -1,4 +1,5 @@
 using L4D2MatchStream.Broadcasts.Enums;
+using L4D2MatchStream.Capture;
 
 namespace L4D2MatchStream.Hub.Models;
 
@@ -19,4 +20,23 @@ public class BroadcastPlan
     public required int StopAfterSeconds { get; init; }
 
     public required int DelayInSeconds { get; init; }
+
+    public int? VideoWidth { get; init; }
+
+    public int? VideoHeight { get; init; }
+
+    public int? FramesPerSecond { get; init; }
+
+    public int? VideoBitrateInKbps { get; init; }
+
+    public VideoFormat VideoOr(VideoFormat fallback)
+    {
+        return new VideoFormat
+        {
+            Width = VideoWidth ?? fallback.Width,
+            Height = VideoHeight ?? fallback.Height,
+            FramesPerSecond = FramesPerSecond ?? fallback.FramesPerSecond,
+            BitrateInKbps = VideoBitrateInKbps ?? fallback.BitrateInKbps
+        };
+    }
 }

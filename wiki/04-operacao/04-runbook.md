@@ -67,7 +67,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | O que está na tela? | O retrato da tela (abaixo) | Sem ligar a tela remota |
 | O jogo está no servidor? Já carregou o mapa? | `status` e `getpos` pelo console do jogo (abaixo) | São as mesmas perguntas que o programa faz |
 | A placa está sendo usada? | `nvidia-smi`, no host | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
-| Quanto há na fila do atraso? | `docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer` | Perto de 46 MB com um minuto de atraso |
+| Quanto há na fila do atraso? | `docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer` | Com um minuto de atraso: perto de 46 MB a 6000 kbit/s, perto de 91 MB a 12000 (o padrão do site desde a qualidade do vídeo configurável) |
 | O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê para saber quem está jogando. É a API pública: não pede chave e não traz nada da transmissão |
 | Como o site manda transmitir este servidor? A chave de transmissão vale? | O comando do plano (abaixo) | É o que o programa lê ao iniciar e uma vez por minuto |
 | Que partidas o site já publicou? | `curl -s "<Url>/api/v1/matches?server=<identificador>"` | É de onde saem o placar do título e a descrição |
@@ -82,7 +82,7 @@ docker compose exec servidor-1 sh -c 'curl -s -w "\n%{http_code}\n" -H "Authoriz
 
 | Resposta | O que quer dizer |
 |---|---|
-| `200` e um JSON com `server`, `enabled`, `title`, `privacy`, `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` e `delayInSeconds` | A chave vale, e esse é o plano. `"enabled":false` é a transmissão desligada no site |
+| `200` e um JSON com `server`, `enabled`, `title`, `privacy`, `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` e `delayInSeconds` (e, com a qualidade do vídeo no site, `videoWidth`, `videoHeight`, `framesPerSecond` e `videoBitrateInKbps`) | A chave vale, e esse é o plano. `"enabled":false` é a transmissão desligada no site |
 | `401` e `{"error":"MissingToken"}` | `Stream__Hub__Key` está vazia ou não tem a forma `<id público do servidor>:<segredo>` |
 | `401` e `{"error":"UnknownServer"}` | O identificador que vem antes dos dois-pontos não é de nenhum servidor do site |
 | `401` e `{"error":"InvalidKey"}` | O segredo não confere: a chave foi trocada por uma nova no site, foi copiada pela metade, ou é a chave do **servidor de jogo** (aba Chave) no lugar da de transmissão |
@@ -90,7 +90,7 @@ docker compose exec servidor-1 sh -c 'curl -s -w "\n%{http_code}\n" -H "Authoriz
 | `404` | O site não tem esse endereço: `Stream__Hub__Url` errado, ou o site ainda não recebeu a versão com a transmissão |
 | `000` | O contêiner não chega ao site |
 
-As respostas `200` e `401` vêm do código e dos testes do site. O comando, nesta forma, **não foi executado** na máquina: na rodada de contêiner de 2026-12-24 o site era um substituto, que serve um arquivo e não confere a chave, e fora dessa rodada o contêiner roda a imagem de antes da mudança.
+As respostas `200` e `401` vêm do código e dos testes do site. O comando, nesta forma, **não foi executado** na máquina: na rodada de contêiner de 2026-12-24 o site era um substituto, que serve um arquivo e não confere a chave. Desde o fim desse dia o site está publicado, e o que se sabe do site de produção é que ele responde `401` a esse endereço sem chave; com uma chave de verdade, o comando ainda não foi executado.
 
 ## Comandos de rotina
 
@@ -123,7 +123,7 @@ docker compose exec servidor-1 ffmpeg -loglevel error -f x11grab -video_size 128
 docker compose cp servidor-1:/tmp/tela.png tela.png
 ```
 
-`-f x11grab -i :0` lê a tela virtual `:0`; `-frames:v 1` grava um quadro só; `-y` sobrescreve o arquivo anterior. O segundo comando copia a imagem do contêiner para a pasta atual da máquina. Para abri-la, traga-a para o seu computador:
+`-f x11grab -i :0` lê a tela virtual `:0`; `-video_size 1280x720` lê o retângulo desse tamanho a partir do canto superior esquerdo, que é onde a janela do jogo fica. Com a tela de 1920x1080 e o jogo em 1080p (a qualidade do vídeo configurável), use `-video_size 1920x1080` para ver a janela inteira; `-frames:v 1` grava um quadro só; `-y` sobrescreve o arquivo anterior. O segundo comando copia a imagem do contêiner para a pasta atual da máquina. Para abri-la, traga-a para o seu computador:
 
 ```powershell
 scp <usuario>@<ip-da-maquina>:l4d2-match-stream/tela.png .
@@ -243,10 +243,10 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 
 | Linha | Quem escreve | O que significa |
 |---|---|---|
-| `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado |
+| `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado. Com a qualidade do vídeo configurável, a linha diz o tamanho: `The game was started at 1920x1080 to join ...` |
 | `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo dos **Segundos antes de a transmissão começar**, com a transmissão ligada no site |
 | `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | O jogo terminou de carregar o mapa e a transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido). O tempo no fim é o atraso que vale para esta transmissão: o do site, ou o da configuração |
-| `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos |
+| `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos. Com a qualidade do vídeo configurável, a linha diz o vídeo: `The capture was started at 1920x1080, 60 frames per second and 12000 kbps.` É o jeito mais rápido de saber com que qualidade uma transmissão foi ao ar |
 | `The title of the broadcast became "..."` | `BroadcastJournal` | O título e a descrição foram reescritos (no YouTube; com `Kind=Rtmp`, só a linha aparece) |
 | `The stream was opened.` | `DelayedPublisher` | O `ffmpeg` do envio abriu. Aparece cerca de um minuto depois da captura, e de novo a cada reinício da captura |
 | `The capture was stopped.` | `CaptureEncoder` | A captura parou: fim da partida, ou reinício por travamento |
@@ -287,7 +287,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | Sintoma | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
 | Há partida no servidor e o log não diz nada | A transmissão está **desligada no site**. É como todo servidor começa, e é o freio da fase de preparação | O comando do plano: `"enabled":false` | Ligar **Transmitir as partidas deste servidor**, na aba Transmissão do servidor. O programa lê em até um minuto |
-| Idem | Menos humanos nos times que os **Jogadores necessários para transmitir** (6 por padrão), ou ainda não passaram os **Segundos antes de a transmissão começar** (30 por padrão) | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected`. O comando do plano: `minimumPlayers` e `startAfterSeconds` | Esperar, ou ajustar os dois campos no site |
+| Idem | Menos humanos nos times que os **Jogadores necessários para transmitir** (4 por padrão; eram 6 até 2026-12-24), ou ainda não passaram os **Segundos antes de a transmissão começar** (30 por padrão) | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected`. O comando do plano: `minimumPlayers` e `startAfterSeconds` | Esperar, ou ajustar os dois campos no site |
 | `The site answered Unauthorized for .../api/broadcast/settings.`, a cada 10 s desde que o contêiner subiu; nada começa | A chave de transmissão do `.env` não vale, e o programa nunca leu um plano | O comando do plano: o campo `error` diz o motivo | [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão) |
 | A mesma linha, uma vez por minuto, num contêiner que funcionava | Alguém gerou outra chave de transmissão no site, ou desativou o servidor. O programa segue com o último plano que leu, mas não consegue mais o acesso ao YouTube | Idem | Idem |
 | Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
@@ -389,6 +389,8 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 > ```bash
 > docker compose exec servidor-1 ffmpeg -hide_banner -thread_queue_size 1024 -f pulse -i stream.monitor -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1280x720 -draw_mouse 0 -i :0 -t 20 -c:v h264_nvenc -f null -
 > ```
+>
+> (O comando mede 1280x720, o tamanho em que o problema foi achado. Para o tamanho de 1080p, troque por `-video_size 1920x1080`.)
 >
 > A última linha de progresso mostra `frame=` perto de 1200 e `fps=` perto de 60. Os campos `dup=` e `drop=` só aparecem quando houve quadros repetidos ou perdidos. Depois inverta as duas entradas (o bloco do `x11grab` antes do bloco do `pulse`) e compare.
 
@@ -533,10 +535,10 @@ Cada reinício da captura abre uma numeração nova de arquivos (`0001-000000.ts
 
 O atraso é uma fila de arquivos em disco, em `/var/lib/match-stream/buffer`, dentro do contêiner. A conta, pelos valores do `appsettings.json`:
 
-- vídeo a 6000 kbit/s mais som a 160 kbit/s dão perto de **46 MB por minuto**;
+- vídeo a 6000 kbit/s mais som a 160 kbit/s dão perto de **46 MB por minuto**; a 12000 kbit/s (o padrão do site com a qualidade do vídeo configurável), perto de **91 MB por minuto**;
 - com um minuto de atraso e segmentos de 2 segundos, a fila saudável tem cerca de 30 arquivos e **fica nesse tamanho**: cada segmento enviado é apagado.
 
-O buffer só cresce quando a captura grava e o envio não consegue enviar. Nesse caso o log repete `The stream stopped taking data and will be opened again`, e o disco perde perto de 2,8 GB por hora.
+O buffer só cresce quando a captura grava e o envio não consegue enviar. Nesse caso o log repete `The stream stopped taking data and will be opened again`, e o disco perde perto de 2,8 GB por hora a 6000 kbit/s (perto de 5,5 GB a 12000).
 
 ```bash
 docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer
@@ -617,7 +619,7 @@ Se o jogo não usa a placa, confira nesta ordem:
    <details><summary>Resposta</summary>Porque o envio só abre quando o primeiro segmento completa a idade do atraso. No teste de 2026-12-23 foram 63 segundos: o minuto de atraso mais o tempo de fechar o primeiro segmento. Não é defeito.</details>
 
 4. O buffer tem 46 MB numa hora e 3 GB na seguinte. O que mudou?
-   <details><summary>Resposta</summary>O envio parou de conseguir enviar. A fila saudável fica em cerca de um minuto de vídeo (perto de 46 MB), porque cada segmento enviado é apagado. Se cresce, a captura segue gravando e o destino recusa os dados: o log deve estar repetindo <code>The stream stopped taking data and will be opened again</code>.</details>
+   <details><summary>Resposta</summary>O envio parou de conseguir enviar. A fila saudável fica em cerca de um minuto de vídeo (perto de 46 MB a 6000 kbit/s; o dobro a 12000), porque cada segmento enviado é apagado. Se cresce, a captura segue gravando e o destino recusa os dados: o log deve estar repetindo <code>The stream stopped taking data and will be opened again</code>.</details>
 
 5. A imagem está aos trancos. Como você distingue "captura ruim" de "jogo desenhando por software"?
    <details><summary>Resposta</summary>Pelo <code>nvidia-smi</code> do host e pelo <code>docker stats</code>. Desenho por software: <code>GPU-Util</code> em 0%, o jogo fora da lista de processos da placa e CPU perto de 270%. Com a placa em uso (13% a 34%, cerca de 880 MiB) e a imagem ainda ruim, o suspeito é a captura: a ordem das entradas do <code>ffmpeg</code> (caso 7).</details>

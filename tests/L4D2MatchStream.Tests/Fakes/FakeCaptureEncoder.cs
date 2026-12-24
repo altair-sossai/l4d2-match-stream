@@ -8,6 +8,8 @@ public class FakeCaptureEncoder : ICaptureEncoder
 
     public int Starts { get; private set; }
 
+    public List<VideoFormat> Videos { get; } = [];
+
     public bool FailsToStart { get; set; }
 
     public bool IsCapturing()
@@ -15,12 +17,13 @@ public class FakeCaptureEncoder : ICaptureEncoder
         return Capturing;
     }
 
-    public void Start()
+    public void Start(VideoFormat video)
     {
         if (FailsToStart)
             throw new IOException("The capture could not be started.");
 
         Starts++;
+        Videos.Add(video);
         Capturing = true;
     }
 

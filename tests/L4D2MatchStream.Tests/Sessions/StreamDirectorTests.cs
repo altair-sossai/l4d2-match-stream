@@ -474,6 +474,64 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheGameAndTheCaptureUseThePictureOfThePlan()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Filming(1920, 1080, 30, 9000);
+
+        await scenario.GoLiveAsync();
+
+        var game = scenario.Game.Videos.Single();
+        var capture = scenario.Encoder.Videos.Single();
+
+        Assert.AreEqual(1920, game.Width);
+        Assert.AreEqual(1080, game.Height);
+        Assert.AreSame(game, capture);
+        Assert.AreEqual(30, capture.FramesPerSecond);
+        Assert.AreEqual(9000, capture.BitrateInKbps);
+    }
+
+    [TestMethod]
+    public async Task APlanWithNoPictureUsesTheOneOfTheSettings()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        var capture = scenario.Encoder.Videos.Single();
+
+        Assert.AreEqual(DirectorScenario.Video.Width, capture.Width);
+        Assert.AreEqual(DirectorScenario.Video.Height, capture.Height);
+        Assert.AreEqual(DirectorScenario.Video.FramesPerSecond, capture.FramesPerSecond);
+        Assert.AreEqual(DirectorScenario.Video.BitrateInKbps, capture.BitrateInKbps);
+    }
+
+    [TestMethod]
+    public async Task APictureChangedOnTheSiteWaitsForTheNextBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Filming(1280, 720, 60, 6000);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Hub.Plan = Plans.Filming(1920, 1080, 60, 12000);
+
+        await scenario.RunAsync(DirectorScenario.SettingsInterval);
+
+        scenario.Encoder.Capturing = false;
+        scenario.Game.IsRunning = false;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.IsTrue(scenario.Encoder.Videos.All(video => video.Height == 720));
+        Assert.IsTrue(scenario.Game.Videos.All(video => video.Height == 720));
+        Assert.HasCount(2, scenario.Encoder.Videos);
+        Assert.HasCount(2, scenario.Game.Videos);
+    }
+
+    [TestMethod]
     public async Task ACaptureThatStoppedIsStartedAgain()
     {
         var scenario = new DirectorScenario();

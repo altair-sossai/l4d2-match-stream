@@ -51,7 +51,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 115` (o número foi contado no código dos testes em 2026-12-24; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 125` (o número foi contado no código dos testes em 2026-12-24; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -138,7 +138,7 @@ flowchart LR
   docker compose cp stream:/tmp/tela.png .
   ```
 
-  Abra `tela.png`: são as engrenagens do `glxgears`, o substituto do jogo. Ninguém ligou um monitor.
+  Abra `tela.png`: são as engrenagens do `glxgears`, o substituto do jogo. Ninguém ligou um monitor. (Desde 2026-12-24 a tela virtual tem 1920x1080; o comando fotografa só o retângulo de 1280x720 do canto superior esquerdo, o mesmo que o teste de contêiner captura.)
 - [ ] No `entrypoint.sh`, ache: o laço que espera a tela ficar pronta (e quanto tempo ele espera no máximo); as duas linhas que criam o dispositivo de som falso; a condição que liga a tela remota.
 - [ ] No `Dockerfile`, liste os pacotes que terminam em `:i386` e explique, com as suas palavras, por que estão ali.
 - [ ] (Só na máquina real.) Durante uma transmissão, rode `nvidia-smi` na máquina e ache o jogo e o `ffmpeg` na lista de processos.
@@ -246,7 +246,7 @@ flowchart LR
 2. Por que o arquivo mais novo da pasta não entra na fila?
    <details><summary>Resposta</summary>Porque o <code>ffmpeg</code> ainda está escrevendo nele. <code>Accept</code> considera prontos todos menos o último, até a captura ser dada como encerrada (<code>finished</code>).</details>
 3. O que `-c copy` significa no envio, e o que isso diz sobre o custo do atraso?
-   <details><summary>Resposta</summary>Que o vídeo e o som não são recodificados, só reempacotados de MPEG-TS para FLV. O atraso custa disco (cerca de 46 MB por minuto), não processador nem placa.</details>
+   <details><summary>Resposta</summary>Que o vídeo e o som não são recodificados, só reempacotados de MPEG-TS para FLV. O atraso custa disco (cerca de 46 MB por minuto a 6000 kbit/s; cerca de 91 MB a 12000, o padrão do site), não processador nem placa.</details>
 4. Por que o som vem antes do vídeo nos argumentos da captura?
    <details><summary>Resposta</summary>Com o vídeo antes, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros. Com o som antes e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados a 60 quadros por segundo.</details>
 5. Qual a diferença entre a chave de stream e a live, na API do YouTube?

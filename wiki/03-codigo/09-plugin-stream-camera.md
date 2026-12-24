@@ -690,6 +690,8 @@ Para instalar:
 2. Acrescente `exec stream_camera.cfg` no fim do `cfg/server.cfg`.
 3. Os modos de partida descarregam todo plugin que não está na lista deles. No `l4d2-zone-server`, a linha `sm plugins load l4d2_stream_camera.smx` está em `cfg/cfgogl/zonemod/shared_plugins.cfg` e em `cfg/cfgogl/neomod/shared_plugins.cfg` desde 2026-12-23.
 
+Nos servidores da comunidade ninguém copia a pasta à mão: desde 2026-12-24 o pipeline do `l4d2-zone-server` tem um passo que instala este plugin e as traduções a partir da `main` deste repositório. A versão `1.2.0` chegou à `main` nesse dia (pull request #2). Uma mudança posterior só chega aos servidores quando aquele pipeline roda de novo (push na branch padrão dele, *release* do site ou execução manual): um commit só de `plugins/` aqui não constrói imagem nem dispara deploy.
+
 ## E se...?
 
 | Pergunta | Resposta |

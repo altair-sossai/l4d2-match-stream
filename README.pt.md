@@ -234,7 +234,7 @@ Este repositório é público, então o runner nunca pode rodar o código de um 
 
 ### No hub
 
-Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba **Transmissão** do servidor de jogo, na administração. O programa lê isso com a chave de transmissão quando inicia e uma vez por minuto, então uma mudança não pede reinício. Uma transmissão que já está no ar fica com o atraso, o título e a privacidade com que começou.
+Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba **Transmissão** do servidor de jogo, na administração. O programa lê isso com a chave de transmissão quando inicia e uma vez por minuto, então uma mudança não pede reinício. Uma transmissão que já está no ar fica com o atraso, o título, a privacidade e o vídeo com que começou.
 
 | Configuração | O que é |
 | --- | --- |
@@ -245,6 +245,9 @@ Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba 
 | Segundos para começar | Tempo com jogadores suficientes antes de a transmissão começar. |
 | Segundos para parar | Tempo sem jogadores suficientes antes de a transmissão terminar. |
 | Atraso | Com quanto atraso o público vê a partida. O programa sempre o mantém entre 1 e 15 minutos. |
+| Qualidade do vídeo | `720p` (1280x720) ou `1080p` (1920x1080). O site usa 1080p quando nada é escolhido. |
+| Quadros por segundo | `30` ou `60`. O site usa 60 quando nada é escolhido. |
+| Taxa de bits do vídeo | Em kbps. Vazia, o site usa 4000 para 720p a 30, 6000 para 720p a 60, 8000 para 1080p a 30 e 12000 para 1080p a 60. |
 | Conta de transmissão | SteamID64 da conta que transmite, que os plugins do servidor de jogo leem. |
 
 O acesso ao YouTube se define em **Administração > Configurações > Transmissões** (passo 3.6 de [Instalação](#instalação)), e a chave de transmissão de cada servidor de jogo é gerada na aba **Chave de transmissão** dele e vai em `Stream__Hub__Key`.
@@ -260,7 +263,7 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub sobre o estado ao vivo do servidor. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras das configurações da transmissão no hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das partidas do servidor, de onde saem o título e a descrição da transmissão. |
-| `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}` e `{consolePort}` são substituídos. |
+| `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}`, `{consolePort}`, `{width}` e `{height}` são substituídos. |
 | `Stream:Game:ProcessName` | | Nome do processo do jogo, para saber que ele está aberto e para fechá-lo. |
 | `Stream:Game:ConsolePort` | `27999` | Porta do console do jogo (`-netconport`). |
 | `Stream:Game:ConnectedCommands` | | Comandos de console enviados assim que o jogo está no servidor e de novo a cada verificação enquanto ele está lá, porque o servidor pode abrir a janela de boas-vindas depois. |
@@ -268,13 +271,14 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Game:CheckInterval` | `00:00:15` | Tempo entre duas verificações do jogo e da captura. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Tempo entre duas tentativas de entrar de novo durante uma transmissão. |
 | `Stream:Capture:InputArguments` | | Argumentos do `ffmpeg` das entradas de tela e de som. |
-| `Stream:Capture:EncoderArguments` | | Argumentos do `ffmpeg` dos codificadores. O intervalo entre quadros-chave precisa ser `SegmentSeconds`. |
+| `Stream:Capture:EncoderArguments` | | Argumentos do `ffmpeg` dos codificadores. O intervalo entre quadros-chave precisa ser `SegmentSeconds`. Nas duas listas, `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` (kbps) e `{videoBuffer}` (dois segundos da taxa de bits, em kbps) são substituídos pelo que o site escolheu. |
+| `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | O vídeo usado quando o site não o escolhe, como um hub anterior a estas configurações. |
 | `Stream:Capture:SegmentSeconds` | `2` | Duração de cada pedaço. |
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API, com a chave de stream do canal que tem como nome o identificador público do servidor de jogo, que o programa encontra ou cria. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
 
-O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa) e `STREAM_STEAM` (`0` não inicia a Steam).
+O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede.
 
 ## O plugin
 

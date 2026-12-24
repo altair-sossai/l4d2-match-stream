@@ -410,7 +410,7 @@ private async Task<bool> TryWriteAsync(Segment segment, byte[] bytes, Cancellati
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| 1 | `ReadAllBytesAsync` | Carrega o segmento inteiro na memória | Um segmento por vez (cerca de 1,5 MB com os valores da imagem). É o único vídeo que o programa segura em memória |
+| 1 | `ReadAllBytesAsync` | Carrega o segmento inteiro na memória | Um segmento por vez (cerca de 1,5 MB a 6000 kbit/s; cerca de 3 MB a 12000, o padrão do site). É o único vídeo que o programa segura em memória |
 | 2 | `while (!await TryWriteAsync(...))` | Tenta até conseguir, esperando 2 s entre as tentativas | `PublisherRetryInterval`. Não há limite de tentativas |
 | 3 | `File.Delete` | Apaga o arquivo | **Só depois** de o segmento inteiro ter sido entregue ao `ffmpeg` publicador |
 | 4 | `OutputAsync(segment.Run())` | Obtém a entrada padrão do `ffmpeg` publicador | Abre um, se não houver, ou se a execução da captura mudou |
@@ -625,7 +625,7 @@ Enquanto isso:
 | O que | Acontece |
 |---|---|
 | A captura | Continua normalmente. Ela nem fica sabendo |
-| A pasta de buffer | **Cresce**: entram arquivos e não sai nenhum. Pela conta da página anterior, cerca de 46 MB por minuto |
+| A pasta de buffer | **Cresce**: entram arquivos e não sai nenhum. Pela conta da página anterior, cerca de 46 MB por minuto a 6000 kbit/s (91 MB a 12000) |
 | O arquivo do segmento em envio | Continua no disco. Só é apagado depois de entregue por inteiro |
 | Quando a conexão volta | Há vários segmentos vencidos: as pausas são puladas e a fila acumulada é enviada em velocidade máxima, até o envio voltar a ficar em dia |
 
@@ -677,8 +677,8 @@ Porque o disco **já é** o ponto de encontro dos dois processos. O `ffmpeg` da 
 
 | Em memória | Em disco |
 |---|---|
-| A `SegmentQueue`: uns 30 pares (caminho, carimbo) | Os cerca de 30 segmentos que esperam (uns 46 MB) |
-| Um segmento por vez, enquanto é enviado (cerca de 1,5 MB) | |
+| A `SegmentQueue`: uns 30 pares (caminho, carimbo) | Os cerca de 30 segmentos que esperam (uns 46 MB a 6000 kbit/s; uns 91 MB a 12000) |
+| Um segmento por vez, enquanto é enviado (cerca de 1,5 MB; cerca de 3 MB a 12000 kbit/s) | |
 
 O que esse desenho dá, olhando o código:
 

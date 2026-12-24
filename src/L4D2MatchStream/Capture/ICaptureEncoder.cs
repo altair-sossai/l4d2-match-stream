@@ -4,7 +4,7 @@ public interface ICaptureEncoder
 {
     bool IsCapturing();
 
-    void Start();
+    void Start(VideoFormat video);
 
     Task StopAsync(CancellationToken cancellationToken);
 }

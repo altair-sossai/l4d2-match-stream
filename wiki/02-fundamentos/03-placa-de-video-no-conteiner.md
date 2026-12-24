@@ -10,7 +10,7 @@
 
 A [página anterior](02-tela-virtual-som-e-tela-remota.md) deu ao jogo uma tela. Falta dar a ele quem desenhe. Um jogo 3D manda dezenas de milhares de triângulos por quadro para uma **GPU** (*Graphics Processing Unit*, o processador da placa de vídeo), 60 vezes por segundo. Sem ela, a CPU faz esse trabalho, e faz mal.
 
-Isso foi medido no projeto. Com o jogo desenhando por software, a CPU ficava em cerca de **270%** (quase três núcleos inteiros) e a placa em **0%**. E ainda faltava comprimir 60 quadros de 1280x720 por segundo para o vídeo, outro trabalho pesado.
+Isso foi medido no projeto. Com o jogo desenhando por software, a CPU ficava em cerca de **270%** (quase três núcleos inteiros) e a placa em **0%**. E ainda faltava comprimir 60 quadros de 1280x720 por segundo para o vídeo, outro trabalho pesado. Em 1920x1080, o padrão desde 2026-12-24, a conta piora: o desenho por software ocupou as oito *threads* da máquina.
 
 São três problemas separados, cada um com a sua peça:
 
@@ -142,7 +142,7 @@ sequenceDiagram
         E->>P: a placa desenha
         J->>V: glXSwapBuffers ("quadro pronto")
         V->>P: lê os pixels do quadro pronto
-        P-->>V: imagem 1280x720
+        P-->>V: imagem do tamanho da janela (1920x1080 no padrão)
         V->>X: entrega a imagem à janela, como um desenho 2D comum
     end
     X-->>F: pixels da tela
@@ -202,7 +202,7 @@ Comprimir vídeo em H.264 é procurar, quadro a quadro, o que mudou em relação
 | | **libx264** | **NVENC** (`h264_nvenc`) |
 |---|---|---|
 | Onde roda | Na CPU | Num circuito da placa NVIDIA feito só para comprimir vídeo, separado da parte que desenha 3D |
-| Custo | Vários núcleos de CPU a 720p e 60 quadros por segundo | Quase nada de CPU |
+| Custo | Vários núcleos de CPU a 720p e 60 quadros por segundo, e mais em 1080p | Quase nada de CPU |
 | Precisa de | Nada | A placa visível no contêiner e a parte `video` do driver |
 | No projeto | Usado no teste do contêiner (`tests/container`), que roda em qualquer máquina | Usado na imagem real |
 
@@ -230,7 +230,19 @@ O que foi medido no projeto, na GTX 1060 de 6 GB:
 | Jogo aberto pela Steam, sem VirtualGL (desenho por software) | ~270% | 0% | | |
 | Jogo aberto direto, com `vglrun` | | ~13% a 34% | ~880 MiB | 60 |
 
-As células vazias não foram anotadas.
+As células vazias não foram anotadas. As duas linhas são de 1280x720.
+
+Em 2026-12-24 a medição foi refeita para escolher a qualidade do vídeo, com o jogo e a captura juntos, por 30 s, na cena mais pesada que se conseguiu montar (horda e câmera girando):
+
+| Situação | Processador (média, em % de um núcleo) | Uso da placa (média / máximo) | Quadros perdidos |
+|---|---|---|---|
+| 720p a 60, 6000 kbit/s, `preset p4` | 266% | 13% / 18% | Nenhum |
+| 1080p a 60, 12000 kbit/s, `preset p6` | 305% | 25% / 28% | Nenhum |
+| A configuração final: 1080p a 60, 12000 kbit/s, `p6`, antisserrilhado 4x, anisotrópico 16x, sem granulado | 298% | 26% / 30% | Nenhum |
+| 1080p, jogo desenhando por software (`STREAM_GPU=0`) | Cerca de 760% (as oito *threads*) | 0% | Não medido |
+| 1080p, jogo na placa (`STREAM_GPU=1`), parado | Cerca de 130% | Não anotado | Não medido |
+
+Passar de 720p para 1080p dobrou o uso da placa, e a média ficou em cerca de um quarto dela. As tabelas completas, com os outros *presets* e a qualidade por taxa de bits, estão em [Como a qualidade foi escolhida](05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 ## Exemplo concreto
 
@@ -268,7 +280,7 @@ docker compose exec servidor-1 sh -c 'ls /usr/lib/i386-linux-gnu | grep -i nvidi
 
 # 4. O ffmpeg tem o NVENC, e ele funciona?
 docker compose exec servidor-1 sh -c 'ffmpeg -hide_banner -encoders | grep -E "h264_nvenc|libx264"'
-docker compose exec servidor-1 ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=60 -t 5 -c:v h264_nvenc -f null -
+docker compose exec servidor-1 ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=60 -t 5 -c:v h264_nvenc -f null -
 #   sem nenhuma mensagem = cinco segundos de vídeo de teste comprimidos na placa
 
 # 5. Durante uma partida, na máquina (fora do contêiner)
@@ -289,7 +301,8 @@ O `glxinfo` vem do pacote `mesa-utils`, que a imagem instala. O passo 2 é o mai
 | **O driver da máquina é atualizado** | As bibliotecas foram montadas na **criação** do contêiner. Depois de atualizar o driver, recrie os contêineres, para que recebam as da versão nova |
 | **Rodar a Steam com `vglrun`** | O caso 2: tela preta depois do login |
 | **Pedir à Steam para abrir o jogo** | O caso 5: desenho por software e uma janela esperando clique |
-| **Dois jogos na mesma placa** | Um jogo ocupou cerca de 880 MiB dos 6 GB. Dois ao mesmo tempo **não foram testados** |
+| **Dois jogos na mesma placa** | Um jogo ocupou cerca de 880 MiB dos 6 GB em 720p. Em 1080p a 60, um jogo e uma captura usaram cerca de um quarto da placa. Dois ao mesmo tempo **não foram testados**: há uma conta de transmissão só. O antisserrilhado ficou em 4x, e não em 8x, para deixar folga para o segundo jogo |
+| **Subir os gráficos do jogo** | `GAME_VIDEO_SETTINGS`, no `ENV` da imagem, leva antisserrilhado e filtro anisotrópico ao arquivo de vídeo do jogo. É configuração da imagem, e não do site, porque depende da placa ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
 
 ## Onde isso aparece no projeto
 
@@ -297,11 +310,11 @@ O `glxinfo` vem do pacote `mesa-utils`, que a imagem instala. O passo 2 é o mai
 |---|---|---|
 | `Dockerfile`, `curl ... virtualgl*.deb` | Instala o VirtualGL 3.1.5 de 64 e de 32 bits | [`Dockerfile`](../../Dockerfile) |
 | `Dockerfile`, pacotes `libgl1`, `libegl1`, `libglx-mesa0`... e `:i386` | As bibliotecas genéricas de OpenGL e o Mesa, nas duas arquiteturas | [`Dockerfile`](../../Dockerfile) |
-| `Dockerfile`, `ENV` | `STREAM_GPU=1`, `VGL_DISPLAY=egl`, `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all` | [`Dockerfile`](../../Dockerfile) |
+| `Dockerfile`, `ENV` | `STREAM_GPU=1`, `VGL_DISPLAY=egl`, `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all`, `GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16"` | [`Dockerfile`](../../Dockerfile) |
 | `docker-compose.yml` | `runtime: nvidia` | [`docker-compose.yml`](../../deploy/docker-compose.yml) |
 | `game.sh` | `vglrun` na frente do jogo quando `STREAM_GPU=1` | [`game.sh`](../../deploy/docker/game.sh) |
 | `entrypoint.sh` | `steam -silent`, **sem** `vglrun` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
-| `deploy/docker/appsettings.json` | `-c:v h264_nvenc -preset p4 ...` | [`appsettings.json`](../../deploy/docker/appsettings.json) |
+| `deploy/docker/appsettings.json` | `-c:v h264_nvenc -preset p6 ...`, com a taxa de bits vinda do site | [`appsettings.json`](../../deploy/docker/appsettings.json) |
 | `tests/container` | `STREAM_GPU=0` e `libx264`: a mesma imagem sem placa | [`tests/container`](../../tests/container/docker-compose.yml) |
 | A máquina | Driver 580, bibliotecas de 32 bits, Toolkit 1.20 em modo `legacy` | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 

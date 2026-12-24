@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Settings;
 
@@ -23,7 +24,7 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
         }
     }
 
-    public void Start(string address)
+    public void Start(string address, VideoFormat video)
     {
         var start = new ProcessStartInfo
         {
@@ -45,13 +46,14 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
         {
             var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
             var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+            var withVideo = video.Fill(withPort);
 
-            start.ArgumentList.Add(withPort);
+            start.ArgumentList.Add(withVideo);
         }
 
         using var process = Process.Start(start);
 
-        logger.LogInformation("The game was started to join {Address}.", address);
+        logger.LogInformation("The game was started at {Width}x{Height} to join {Address}.", video.Width, video.Height, address);
     }
 
     public async Task<GameState> StateAsync(CancellationToken cancellationToken)

@@ -28,7 +28,7 @@ public class CaptureEncoder(CaptureSettings settings, SegmentDirectory directory
         return now - progressedAt < AppConsts.CaptureStallTimeout;
     }
 
-    public void Start()
+    public void Start(VideoFormat video)
     {
         process?.Dispose();
 
@@ -38,8 +38,8 @@ public class CaptureEncoder(CaptureSettings settings, SegmentDirectory directory
         string[] arguments =
         [
             .. AppConsts.FfmpegQuietArguments,
-            .. settings.InputArguments,
-            .. settings.EncoderArguments,
+            .. settings.InputArguments.Select(video.Fill),
+            .. settings.EncoderArguments.Select(video.Fill),
             "-force_key_frames",
             keyFrames,
             .. AppConsts.SegmentArguments,
@@ -61,7 +61,7 @@ public class CaptureEncoder(CaptureSettings settings, SegmentDirectory directory
         progressedAt = time.GetUtcNow();
         lastSegment = string.Empty;
 
-        logger.LogInformation("The capture was started.");
+        logger.LogInformation("The capture was started at {Width}x{Height}, {FramesPerSecond} frames per second and {Bitrate} kbps.", video.Width, video.Height, video.FramesPerSecond, video.BitrateInKbps);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
