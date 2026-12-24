@@ -104,6 +104,8 @@ public class BroadcastJournal(
         scheduled.Clear();
 
         wanted = writer.Write(plan, server, startedAt, Newest());
+
+        // No server means the journal is closed: nothing is followed or closed again until it is opened.
         server = null;
 
         if (wanted != sent)
