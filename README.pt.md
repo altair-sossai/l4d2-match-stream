@@ -143,7 +143,7 @@ Toda configuração pode ser passada como variável de ambiente, com `__` entre 
 | `Stream:Capture:SegmentSeconds` | `2` | Duração de cada pedaço. |
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API. `Rtmp` envia para `RtmpUrl`. |
-| `Stream:Broadcast:Delay` | `00:01:00` | Com quanto atraso o público vê a partida. |
+| `Stream:Broadcast:Delay` | `00:01:00` | Com quanto atraso o público vê a partida. O atraso definido para o servidor no hub, quando existe, é usado no lugar. Fica sempre entre 1 e 15 minutos. |
 | `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Título da transmissão. |
 | `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Acesso ao canal. |
 | `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Nome da chave de transmissão deste contêiner no canal. O programa encontra a chave com esse nome ou a cria. Cada contêiner que compartilha um canal precisa da sua. |

@@ -143,7 +143,7 @@ Every setting can be given as an environment variable, with `__` between the lev
 | `Stream:Capture:SegmentSeconds` | `2` | Length of each piece. |
 | `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API. `Rtmp` sends to `RtmpUrl`. |
-| `Stream:Broadcast:Delay` | `00:01:00` | How late the viewers see the match. |
+| `Stream:Broadcast:Delay` | `00:01:00` | How late the viewers see the match. The delay set for the server on the hub, when there is one, is used instead. Always kept between 1 and 15 minutes. |
 | `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Title of the broadcast. |
 | `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Access to the channel. |
 | `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Name of the stream key of this container on the channel. The program finds the key with this name or creates it. Each container that shares a channel needs its own. |

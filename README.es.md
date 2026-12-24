@@ -143,7 +143,7 @@ Cada ajuste se puede dar como variable de entorno, con `__` entre los niveles (`
 | `Stream:Capture:SegmentSeconds` | `2` | Duración de cada fragmento. |
 | `Stream:Capture:Directory` | | Carpeta de los fragmentos que esperan el retraso. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` crea la transmisión a través de la API. `Rtmp` envía a `RtmpUrl`. |
-| `Stream:Broadcast:Delay` | `00:01:00` | Con cuánto retraso ve el público la partida. |
+| `Stream:Broadcast:Delay` | `00:01:00` | Con cuánto retraso ve el público la partida. El retraso definido para el servidor en el hub, cuando existe, se usa en su lugar. Queda siempre entre 1 y 15 minutos. |
 | `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Título de la transmisión. |
 | `Stream:Broadcast:YouTube:ClientId`, `ClientSecret`, `RefreshToken` | | Acceso al canal. |
 | `Stream:Broadcast:YouTube:StreamTitle` | `l4d2-match-stream` | Nombre de la clave de transmisión de este contenedor en el canal. El programa encuentra la clave con este nombre o la crea. Cada contenedor que comparte un canal necesita la suya. |

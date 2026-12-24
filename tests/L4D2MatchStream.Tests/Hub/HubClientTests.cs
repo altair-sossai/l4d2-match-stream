@@ -57,6 +57,19 @@ public class HubClientTests
     }
 
     [TestMethod]
+    public async Task TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne()
+    {
+        handler.Answer(HttpStatusCode.OK, Live);
+        handler.Answer(HttpStatusCode.OK, """{ "server": { "name": "Competitive 1", "state": "Online" }, "broadcast": { "delayInSeconds": 120 } }""");
+
+        var without = await Client().LiveAsync(CancellationToken.None);
+        var with = await Client().LiveAsync(CancellationToken.None);
+
+        Assert.IsNull(without?.Broadcast);
+        Assert.AreEqual(120, with?.Broadcast?.DelayInSeconds);
+    }
+
+    [TestMethod]
     public async Task ASiteThatCannotBeReachedIsNoServer()
     {
         var live = await Client().LiveAsync(CancellationToken.None);

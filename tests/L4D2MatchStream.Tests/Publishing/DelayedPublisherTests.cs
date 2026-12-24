@@ -28,16 +28,11 @@ public class DelayedPublisherTests
             Directory = folder.FullName
         };
 
-        var broadcast = new BroadcastSettings
-        {
-            Delay = TimeSpan.Zero
-        };
-
         var time = new FakeTimeProvider();
         var directory = new SegmentDirectory(capture);
-        var publisher = new DelayedPublisher(capture, broadcast, directory, time, NullLogger<DelayedPublisher>.Instance);
+        var publisher = new DelayedPublisher(capture, directory, time, NullLogger<DelayedPublisher>.Instance);
 
-        publisher.Start(IngestUrl);
+        publisher.Start(IngestUrl, TimeSpan.Zero);
 
         await File.WriteAllBytesAsync(Path.Combine(folder.FullName, Segment), [0]);
 

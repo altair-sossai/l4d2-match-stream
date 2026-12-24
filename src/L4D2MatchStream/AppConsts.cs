@@ -15,6 +15,8 @@ public static partial class AppConsts
     public const string TitleOpeningBracket = "<";
     public const string TitleClosingBracket = ">";
     public const int TitleMaxLength = 100;
+    public const double MinimumDelaySeconds = 60;
+    public const double MaximumDelaySeconds = 900;
 
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);

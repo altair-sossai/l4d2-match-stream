@@ -8,13 +8,16 @@ public class FakeStreamPublisher : IStreamPublisher
 
     public string? IngestUrl { get; private set; }
 
+    public TimeSpan Delay { get; private set; }
+
     public bool IsComplete { get; private set; }
 
     public bool IsStopped { get; private set; }
 
-    public void Start(string ingestUrl)
+    public void Start(string ingestUrl, TimeSpan delay)
     {
         IngestUrl = ingestUrl;
+        Delay = delay;
         IsComplete = false;
         IsStopped = false;
     }

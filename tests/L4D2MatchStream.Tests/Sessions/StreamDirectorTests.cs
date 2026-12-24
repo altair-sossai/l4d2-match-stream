@@ -126,6 +126,35 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheBroadcastIsAsLateAsTheSettingsSayWhenTheSiteHasNoDelay()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(DirectorScenario.Delay, scenario.Publisher.Delay);
+    }
+
+    [TestMethod]
+    [DataRow(300, 300)]
+    [DataRow(5, 60)]
+    [DataRow(100000, 900)]
+    public async Task TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits(int asked, int expected)
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Live = Servers.LiveWithDelay(asked);
+
+        await scenario.RunAsync(Second);
+
+        scenario.Game.IsConnected = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual(TimeSpan.FromSeconds(expected), scenario.Publisher.Delay);
+    }
+
+    [TestMethod]
     public async Task TheTitleFitsWhatYouTubeTakes()
     {
         var scenario = new DirectorScenario();

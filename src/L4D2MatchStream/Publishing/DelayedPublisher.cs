@@ -6,12 +6,11 @@ namespace L4D2MatchStream.Publishing;
 
 public class DelayedPublisher(
     CaptureSettings capture,
-    BroadcastSettings broadcast,
     SegmentDirectory directory,
     TimeProvider time,
     ILogger<DelayedPublisher> logger) : IStreamPublisher
 {
-    private SegmentQueue queue = new(broadcast.Delay);
+    private SegmentQueue queue = new(TimeSpan.Zero);
     private CancellationTokenSource? stopping;
     private Task? publishing;
     private Process? process;
@@ -22,14 +21,14 @@ public class DelayedPublisher(
 
     public bool IsDrained => drained;
 
-    public void Start(string url)
+    public void Start(string url, TimeSpan delay)
     {
         directory.Clear();
 
         ingestUrl = url;
         finished = false;
         drained = false;
-        queue = new SegmentQueue(broadcast.Delay);
+        queue = new SegmentQueue(delay);
         stopping = new CancellationTokenSource();
 
         var token = stopping.Token;

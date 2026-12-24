@@ -34,6 +34,7 @@ public class StreamDirector(
     private DateTimeOffset nextJoin;
     private DateTimeOffset deadline;
     private string address = string.Empty;
+    private TimeSpan delay;
     private GameState gameState;
 
     public SessionState State { get; private set; }
@@ -144,11 +145,17 @@ public class StreamDirector(
 
         await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
 
-        broadcast ??= await broadcasts.StartAsync(description, cancellationToken);
+        if (broadcast is null)
+        {
+            var seconds = live?.Broadcast?.DelayInSeconds ?? broadcastSettings.Delay.TotalSeconds;
+
+            delay = TimeSpan.FromSeconds(Math.Clamp(seconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+            broadcast = await broadcasts.StartAsync(description, cancellationToken);
+        }
 
         await publisher.StopAsync(cancellationToken);
 
-        publisher.Start(broadcast.IngestUrl);
+        publisher.Start(broadcast.IngestUrl, delay);
         encoder.Start();
 
         gameState = GameState.Playing;
@@ -156,7 +163,7 @@ public class StreamDirector(
         nextJoin = now;
         State = SessionState.Live;
 
-        logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, broadcastSettings.Delay);
+        logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
     }
 
     private async Task LiveAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -168,7 +175,7 @@ public class StreamDirector(
 
             publisher.Complete();
 
-            deadline = now + broadcastSettings.Delay + AppConsts.DrainGrace;
+            deadline = now + delay + AppConsts.DrainGrace;
             State = SessionState.Draining;
 
             logger.LogInformation("The match ended. The broadcast goes on until what was captured is sent.");
