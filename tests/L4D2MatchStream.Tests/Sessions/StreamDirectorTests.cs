@@ -272,6 +272,23 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.GoLiveAsync();
+
+        scenario.Broadcasts.TimesOut = true;
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second + Second);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+    }
+
+    [TestMethod]
     public async Task ANewMatchGetsANewBroadcast()
     {
         var scenario = new DirectorScenario();

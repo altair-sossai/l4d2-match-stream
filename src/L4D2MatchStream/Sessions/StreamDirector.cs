@@ -237,6 +237,10 @@ public class StreamDirector(
         {
             logger.LogWarning("The broadcast could not be ended: {Message}", exception.Message);
         }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The broadcast could not be ended: the answer took too long.");
+        }
 
         broadcast = null;
     }

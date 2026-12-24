@@ -13,9 +13,14 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool FailsToEnd { get; set; }
 
+    public bool TimesOut { get; set; }
+
     public Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken)
     {
         Titles.Add(description.Title);
+
+        if (TimesOut)
+            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         var broadcast = new Broadcast
         {
@@ -30,6 +35,9 @@ public class FakeBroadcastService : IBroadcastService
     {
         if (FailsToEnd)
             throw new HttpRequestException("YouTube answered 403.");
+
+        if (TimesOut)
+            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         Ended++;
 
