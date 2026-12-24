@@ -261,6 +261,10 @@ public class StreamDirector(
         var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server?.Name);
         var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server?.Campaign);
 
-        return withCampaign.Replace(AppConsts.DatePlaceholder, date);
+        var withDate = withCampaign.Replace(AppConsts.DatePlaceholder, date);
+        var withoutOpening = withDate.Replace(AppConsts.TitleOpeningBracket, string.Empty);
+        var title = withoutOpening.Replace(AppConsts.TitleClosingBracket, string.Empty);
+
+        return title.Length > AppConsts.TitleMaxLength ? title[..AppConsts.TitleMaxLength] : title;
     }
 }

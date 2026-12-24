@@ -126,6 +126,27 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheTitleFitsWhatYouTubeTakes()
+    {
+        var scenario = new DirectorScenario();
+        var name = "<b>" + new string((char)65, 200) + "</b>";
+
+        scenario.Hub.Live = Servers.LiveOf(name, Servers.Address);
+
+        await scenario.RunAsync(Second);
+
+        scenario.Game.IsConnected = true;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        var title = scenario.Broadcasts.Titles.Single();
+
+        Assert.AreEqual(100, title.Length);
+        Assert.DoesNotContain("<", title);
+        Assert.DoesNotContain(">", title);
+    }
+
+    [TestMethod]
     public async Task TheConnectedCommandsAreSentOnceTheGameIsOnTheServer()
     {
         var scenario = new DirectorScenario();

@@ -11,6 +11,9 @@ public static partial class AppConsts
     public const string CampaignPlaceholder = "{campaign}";
     public const string DatePlaceholder = "{date}";
     public const string TitleDateFormat = "yyyy-MM-dd HH:mm";
+    public const string TitleOpeningBracket = "<";
+    public const string TitleClosingBracket = ">";
+    public const int TitleMaxLength = 100;
 
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);
