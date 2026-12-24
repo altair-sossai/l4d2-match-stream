@@ -81,7 +81,7 @@ public class StreamDirector(
 
     private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!detector.IsActive || live?.Server.Address is null)
+        if (!detector.IsActive || live is null || !live.Server.HasAddress())
             return;
 
         server = live.Server;

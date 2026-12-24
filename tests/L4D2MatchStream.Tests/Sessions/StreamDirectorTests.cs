@@ -36,6 +36,38 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    [DataRow("203.0.113.10:27015;quit")]
+    [DataRow("203.0.113.10:27015\nquit")]
+    [DataRow("203.0.113.10:27015\n")]
+    [DataRow("203.0.113.10:27015 +quit")]
+    [DataRow("203.0.113.10:27015\"")]
+    [DataRow("203.0.113.10")]
+    [DataRow("")]
+    public async Task AnAddressThatIsNotAHostAndAPortNeverReachesTheGame(string address)
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Live = Servers.LiveOf(Servers.Name, address);
+
+        await scenario.RunAsync(TimeSpan.FromMinutes(1));
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsEmpty(scenario.Game.Starts);
+    }
+
+    [TestMethod]
+    public async Task AnAddressWithAHostNameStartsTheGame()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Live = Servers.LiveOf(Servers.Name, "play.example.com:27015");
+
+        await scenario.RunAsync(Second);
+
+        CollectionAssert.AreEqual(new[] { "play.example.com:27015" }, scenario.Game.Starts);
+    }
+
+    [TestMethod]
     public async Task TheBroadcastWaitsForTheGameToJoinTheServer()
     {
         var scenario = new DirectorScenario();
