@@ -92,6 +92,7 @@ La imagen tiene el programa, `ffmpeg`, una pantalla virtual, el servidor de soni
 - Las bibliotecas de 32 bits del controlador de NVIDIA (`libnvidia-gl-<version>:i386`): el juego es un programa de 32 bits.
 - `mode = "legacy"` en `/etc/nvidia-container-runtime/config.toml`. En el modo por defecto el contenedor recibe solo las bibliotecas de 64 bits del controlador, y el juego no sería dibujado por la tarjeta de video. Por el mismo motivo el archivo de Compose usa `runtime: nvidia`, y no `gpus`.
 - Ubuntu 24.04 no deja que un programa dentro de un contenedor cree user namespaces, que Steam necesita. El archivo de Compose apaga los perfiles de seccomp y de AppArmor de Docker para el contenedor y libera sus rutas de sistema (`security_opt`), y Steam pasa a ejecutarse bajo el perfil de AppArmor `steam` que Ubuntu ya tiene. No hay que cambiar nada en la máquina.
+- Nada tiene que llegar a la máquina desde internet: el juego se conecta hacia afuera al servidor de juego y el video sale hacia YouTube, así que no se redirige ningún puerto en el router. Como el contenedor ejecuta un juego antiguo con esos perfiles apagados, mantenlo lejos del resto de tu red: una regla de firewall en la máquina que descarta lo que las redes de Docker envían a direcciones privadas (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) le deja al contenedor internet y nada más. Un servidor de juego en la misma red necesita entonces tener su dirección y su puerto permitidos.
 
 ### 2. El plugin, en cada servidor de juego
 

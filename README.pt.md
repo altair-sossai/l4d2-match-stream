@@ -92,6 +92,7 @@ A imagem tem o programa, o `ffmpeg`, uma tela virtual, o servidor de som e o ins
 - As bibliotecas de 32 bits do driver da NVIDIA (`libnvidia-gl-<version>:i386`): o jogo é um programa de 32 bits.
 - `mode = "legacy"` em `/etc/nvidia-container-runtime/config.toml`. No modo padrão o contêiner recebe só as bibliotecas de 64 bits do driver, e o jogo não seria desenhado pela placa de vídeo. Pelo mesmo motivo o arquivo do Compose usa `runtime: nvidia`, e não `gpus`.
 - O Ubuntu 24.04 não deixa um programa dentro de um contêiner criar user namespaces, de que a Steam precisa. O arquivo do Compose desliga os perfis de seccomp e de AppArmor do Docker para o contêiner e libera os caminhos de sistema dele (`security_opt`), e a Steam passa a rodar sob o perfil de AppArmor `steam` que o Ubuntu já tem. Nada precisa mudar na máquina.
+- Nada precisa chegar à máquina vindo da internet: o jogo conecta para fora no servidor de jogo e o vídeo sai para o YouTube, então nenhuma porta é redirecionada no roteador. Como o contêiner roda um jogo antigo com esses perfis desligados, mantenha-o longe do resto da sua rede: uma regra de firewall na máquina que descarta o que as redes do Docker enviam para endereços privados (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) deixa ao contêiner a internet e mais nada. Um servidor de jogo na mesma rede precisa então ter o endereço e a porta liberados.
 
 ### 2. O plugin, em cada servidor de jogo
 

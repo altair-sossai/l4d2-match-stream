@@ -452,6 +452,35 @@ Existe um ajuste que **parece** necessário e não é. A Steam atual roda dentro
 
 Não é preciso. O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) resolve dentro do contêiner, com três opções em `security_opt`, e a Steam passa a rodar sob o perfil AppArmor `steam` que o próprio Ubuntu traz. A história completa está no [Runbook](04-runbook.md), e o preço dessas opções está em [Pontos de atenção](../06-pontos-de-atencao.md).
 
+## Isolar o contêiner da rede de casa
+
+Nada precisa **entrar** na máquina vindo da internet: o jogo conecta para fora no servidor de jogo, o vídeo sai para o YouTube e o runner é quem liga para o GitHub. Não crie redirecionamento de porta no roteador para ela.
+
+O risco está no sentido contrário. O contêiner roda um jogo de 2009, com os perfis de seccomp e AppArmor do Docker desligados (a Steam exige), e conversa com um servidor de jogo. Sem nenhuma regra, um contêiner alcança **toda a rede em que a máquina está**: o roteador, os computadores, os celulares. Se o jogo for explorado, essa rede é o próximo passo.
+
+A proteção é uma regra de firewall **na máquina**, na passagem (*forward*) do tráfego dos contêineres:
+
+| Tráfego | Regra |
+|---|---|
+| Contêiner → internet | Passa |
+| Contêiner → endereço privado (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local) | Descartado |
+| Contêiner ↔ contêiner na mesma rede do Docker | Não é afetado |
+| Rede → contêiner (conexão nova) | Descartado: a tela remota fica em `127.0.0.1` e é vista por túnel SSH |
+
+Em nftables, a ideia cabe em duas linhas de uma cadeia `forward` (as interfaces `docker0` e `br-*` são as redes do Docker):
+
+```
+iifname { "docker0", "br-*" } oifname != { "docker0", "br-*" } ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } drop
+iifname != { "docker0", "br-*" } oifname { "docker0", "br-*" } ct state new drop
+```
+
+Duas consequências para saber antes de ligar:
+
+- **Servidor de jogo na mesma rede** (o de testes, por exemplo): o jogo dentro do contêiner deixa de alcançá-lo. Libere o endereço e a porta dele antes da regra que descarta.
+- **DNS no roteador:** um contêiner numa rede criada pelo Compose consulta o DNS da rede de dentro dele. Se o servidor DNS da rede for o roteador, libere a porta 53 dele, ou os contêineres deixam de resolver nomes.
+
+> ⚠️ **Atenção.** Na máquina do projeto esta proteção foi escrita e testada em contêineres de teste em 2026-12-24 (o que passa e o que não passa, entre redes de teste), mas **ainda não foi aplicada na máquina**: depende de um comando com a senha do dono. Com o jogo de verdade ela não foi exercitada.
+
 ## Wake on LAN (ideia, não testado)
 
 Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à toa. **Wake on LAN** é um recurso das placas de rede: com o computador desligado, a placa continua escutando e liga a máquina quando recebe um "pacote mágico" endereçado ao seu MAC.
