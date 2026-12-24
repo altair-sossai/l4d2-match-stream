@@ -14,7 +14,7 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 |---|---|
 | Canal criado, como conta de marca sob um Gmail | **Feito** |
 | Verificação por telefone do canal | **Feito** (no canal novo; a primeira tentativa caiu no canal pessoal, que era o canal ativo no navegador) |
-| Pedido de transmissões ao vivo | **Feito.** A liberação leva até 24 horas; estava prevista para cerca das 22:00 de 2026-12-24 |
+| Pedido de transmissões ao vivo | **Feito** em 2026-12-23, às 22:00. A liberação leva 24 horas: o YouTube Studio do canal mostra uma contagem regressiva que termina às **22:00 de 2026-12-24** (e não às 20:00) |
 | Identidade do canal (banner, foto, descrição, links, país, palavras-chave) | **Feito.** Publicado pelo YouTube Studio; o e-mail de contato ficou vazio de propósito, porque seria público |
 | Projeto no Google Cloud com a YouTube Data API v3 | **Feito** em 2026-12-24. Sem organização e **sem conta de faturamento** |
 | Tela de consentimento OAuth publicada e cliente OAuth | **Feito** em 2026-12-24. App **Em produção**, não verificado (o esperado); cliente do tipo "App para computador" |
@@ -22,7 +22,8 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Pendente.** O destino mudou no mesmo dia: o código do programa e o do site já esperam os valores no site, mas a mudança ainda não foi publicada no site de produção nem aplicada à máquina. Não há registro de que algum desses passos tenha sido feito |
 | Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Pendente**, pelo mesmo motivo |
 | Política de privacidade no endereço público | **Pendente.** O link aponta para o `PRIVACY.md` da branch `main`, e o arquivo só chega lá no merge |
-| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina continua em modo de espera, com a imagem e o `.env` de antes da mudança (`Kind=Rtmp`, `MinimumPlayers=99`) |
+| Revisão do app do Google e do canal | **Feita** em 2026-12-24, no navegador: veja [a revisão](#revisão-do-app-do-google-e-do-canal-2026-12-24). Três achados, nenhum que impeça a transmissão |
+| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina continua em modo de espera, com a imagem de antes da mudança. Um `.env` novo já está preparado ao lado do Compose, à espera da chave de transmissão. A lista do que falta, em ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) |
 | Duas transmissões ao mesmo tempo no mesmo canal | **Não testado** |
 
 ⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova está **pendente**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**: o programa ainda não fez nenhuma chamada ao YouTube, e o site ainda não trocou o *refresh token* no Google de verdade. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
@@ -118,9 +119,9 @@ Uma conta Google com conta de marca tem dois canais no seletor de contas: o pess
 
 ### 5. O pedido de transmissões ao vivo e as 24 horas
 
-Com o canal verificado, falta pedir o recurso: ao abrir a opção de transmitir ao vivo pela primeira vez, o YouTube registra o pedido e avisa que a liberação leva **até 24 horas**. O pedido foi feito, e a liberação estava prevista para cerca das 22:00 de 2026-12-24.
+Com o canal verificado, falta pedir o recurso: ao abrir a opção de transmitir ao vivo pela primeira vez, o YouTube registra o pedido e avisa que a liberação leva **até 24 horas**. O pedido foi feito em 2026-12-23, às 22:00. Na revisão de 2026-12-24, o YouTube Studio do canal mostrava a data do pedido e uma **contagem regressiva** que termina às 22:00 de 2026-12-24 (não às 20:00, como se chegou a pensar).
 
-Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela tela nem pela API. Depois da primeira liberação, não há mais espera.
+Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela tela nem pela API. Se o programa tentar antes da hora, a criação é recusada e ele tenta de novo de minuto em minuto, com o jogo dentro do servidor ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto)); a resposta exata do YouTube nesse caso **não foi observada**. Depois da primeira liberação, não há mais espera.
 
 **Como conferir.** No canal da comunidade, a opção de transmitir ao vivo abre o painel de transmissão em vez do aviso de espera.
 
@@ -240,7 +241,7 @@ Por que colar à mão, e por que esse escopo: a lista do console não o oferece 
 
 O app foi publicado: o status ficou **Em produção**.
 
-Daí em diante o console passa a mostrar **"Seu aplicativo precisa ser verificado"**. É o esperado, e não é um erro:
+Daí em diante o console passa a mostrar **"Seu aplicativo precisa ser verificado"** (na revisão do mesmo dia, o aviso lido foi "Sua marca precisa ser verificada antes de ser mostrada aos usuários"). É o esperado, e não é um erro:
 
 | O que o console diz | Por quê | O que isso muda aqui |
 |---|---|---|
@@ -533,9 +534,11 @@ A privacidade é um campo do site: **Quem pode assistir à transmissão**, na ab
 | Não listada | `Unlisted` | Só quem tem o link | Mostrar a alguém antes de abrir ao público |
 | Privada | `Private` | Só o dono do canal | O primeiro teste real |
 
-O que um servidor novo usa é **Pública**. Como o programa ainda não criou nenhuma transmissão no YouTube, o caminho prudente é a primeira sair como **Privada**. A escolha vale para as transmissões criadas depois dela: a que já está no ar não muda.
+O que um servidor novo usa é **Pública**, e a [revisão dos parâmetros](02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24) de 2026-12-24 manteve assim: é o que o dono do projeto quer. Como o programa ainda não criou nenhuma transmissão no YouTube, quem preferir cautela pode fazer a primeira sair como **Privada**; é opcional. A escolha vale para as transmissões criadas depois dela: a que já está no ar não muda.
 
 ### 15. Roteiro do primeiro teste real (sugerido, ainda não executado)
+
+Este roteiro é o passo 6 da lista [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão): os passos 1 a 5 dela (publicar o site, os plugins, salvar as chaves, gerar a chave de transmissão, atualizar a máquina) vêm antes. Os itens 3, 8 e 9 abaixo tratam a privacidade com cautela (primeiro **Privada**, depois **Pública**); o padrão do site e a decisão do dono do projeto é **Pública** desde a primeira, então eles são opcionais.
 
 1. Espere a liberação das transmissões ao vivo (passo 5).
 2. Conclua o passo 11 na forma nova: os três valores salvos no site, o `.env` da máquina só com as cinco linhas de hoje e a chave de transmissão do servidor em `Stream__Hub__Key`, com `Stream__Broadcast__Kind=YouTube`. Aplique com `docker compose up -d servidor-1`.
@@ -551,6 +554,61 @@ Se em vez da linha `The broadcast "..." started.` vier `The broadcast step faile
 
 Anote o resultado em [O que foi testado](../05-testes/01-o-que-foi-testado.md): esta página deixa de dizer "não testado" quando esse roteiro passar.
 
+## Revisão do app do Google e do canal (2026-12-24)
+
+Depois de tudo configurado, o app e o canal foram revistos no navegador, tela por tela, com uma pergunta: **está bem apresentado para quem chegar?** O que segue é o que as telas mostravam nesse dia.
+
+### Google Auth Platform > Branding
+
+| Campo | O que estava lá | Veredito |
+|---|---|---|
+| Nome do app | `l4d2-match-stream`, o nome do repositório | Funciona. Achado (b), abaixo |
+| E-mail de suporte ao usuário | Preenchido, com o do dono do projeto | Certo |
+| Dados de contato do desenvolvedor | Preenchido, com o do dono do projeto | Certo |
+| Logotipo | Enviado: o quadrado verde com o nome do canal | Certo |
+| Página inicial | O site da comunidade | Certo |
+| Link da política de privacidade | O `PRIVACY.md` da branch `main` deste repositório | Achado (a), abaixo |
+| Link dos termos de serviço | Vazio | Certo: é opcional |
+| Domínios autorizados | O domínio do site e `github.com` | Certo: um para cada link |
+
+### Google Auth Platform > Público-alvo
+
+| Item | O que estava lá |
+|---|---|
+| Status de publicação | **Em produção** |
+| Tipo de usuário | Externo |
+| Usuários | **2 de 100** usados: as duas autorizações dadas em 2026-12-24, uma por engano com a conta pessoal e uma com o canal (passo 10) |
+
+### A verificação da marca
+
+O console mostra o aviso **"Sua marca precisa ser verificada antes de ser mostrada aos usuários"**. Aqui ela **não é necessária**:
+
+| Pergunta | Resposta |
+|---|---|
+| Quem vê a tela de consentimento? | Só o dono do canal, uma vez, ao autorizar. Nenhum espectador e nenhum jogador passa por ela |
+| O que muda sem a verificação? | A tela mostra o aviso "O Google não verificou este app", **não mostra o logotipo**, e o app fica limitado a 100 usuários |
+| O que a verificação pediria? | Um domínio verificado e uma política de privacidade publicada nele |
+| Então o logotipo foi enviado à toa? | Ele não aparece no consentimento enquanto a marca não for verificada. Mas foi junto com ele que o botão **Publicar app** destravou (achado do passo 8.2) |
+
+### Os três achados
+
+| # | Achado | Gravidade | O que fazer |
+|---|---|---|---|
+| a | O link da política de privacidade responde **404** | Baixa: só o dono do canal vê a tela onde ele aparece | Nada à mão. Ele passa a abrir quando `feature/game-in-container` chegar à `main` (passo 4 da [lista do que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)) |
+| b | O nome do app é o nome do repositório, `l4d2-match-stream`. Poderia ser um nome de gente, como "L4D2 Match Stream" | Cosmética | **Sugerido** ao dono do projeto; **não foi alterado** |
+| c | A autorização dada por engano com a conta pessoal continua contando como um dos 2 usuários | Baixa | Opcional: removê-la na página de apps e serviços de terceiros da conta Google pessoal. A ficha não diz se foi removida |
+
+### O canal
+
+| Item | Estado |
+|---|---|
+| Banner, foto, descrição (em português) | No lugar, e com boa aparência |
+| Links | O site e mais quatro |
+| Vídeos | Nenhum ainda |
+| Transmissões ao vivo | Pedidas em 2026-12-23 às 22:00; a contagem regressiva do YouTube Studio termina às **22:00 de 2026-12-24** |
+
+> 📌 **O que esta revisão não fez.** Ela olhou telas; não criou transmissão nenhuma. O primeiro pedido do programa ao YouTube continua **não testado**. E a página não escreve o nome do canal, os e-mails nem o identificador do cliente OAuth: o repositório é público.
+
 ## E se...?
 
 As três primeiras linhas são da configuração do Google e **foram observadas** em 2026-12-24. As outras combinam o que o **código** faz diante de um erro com os erros que a **documentação do Google** descreve: como o programa ainda não chamou a API, nenhuma delas foi observada.
@@ -561,7 +619,7 @@ As três primeiras linhas são da configuração do Google e **foram observadas*
 | O console diz "Seu aplicativo precisa ser verificado" | O app pede um escopo confidencial e tem logotipo | A página de Público-alvo | Nada. Para o canal do próprio dono a verificação não é necessária |
 | O *refresh token* é do canal **pessoal** | Na escolha de conta, foi escolhida a conta pessoal em vez do canal (conta de marca) | `channels?part=snippet&mine=true` devolve o título do canal errado ([passo E](#10-obter-o-refresh-token)) | Refazer o passo 10 escolhendo o canal. Remover o acesso dado por engano em Apps e serviços de terceiros, na conta Google |
 
-O que é certo, pelo código: há dois lugares onde a criação pode falhar. **No pedido do token ao site**, o programa registra `The site answered <estado> for .../api/broadcast/youtube-token.` e a exceção `The site gave no access to YouTube.` **Na API do YouTube**, qualquer resposta de erro vira uma exceção com o texto `YouTube answered <código>: <corpo>`. Nos dois casos o laço principal registra `The broadcast step failed and will be tried again.`, e, enquanto a partida durar e o jogo estiver conectado, o programa tenta criar a transmissão de novo a cada 15 segundos (`CheckInterval`).
+O que é certo, pelo código: há dois lugares onde a criação pode falhar. **No pedido do token ao site**, o programa registra `The site answered <estado> for .../api/broadcast/youtube-token.` e a exceção `The site gave no access to YouTube.` **Na API do YouTube**, qualquer resposta de erro vira uma exceção com o texto `YouTube answered <código>: <corpo>`. Nos dois casos o laço principal registra `The broadcast step failed and will be tried again.`, e, enquanto a partida durar e o jogo estiver conectado, o programa tenta criar a transmissão de novo **uma vez por minuto** (`AppConsts.BroadcastRetryInterval`). Até 2026-12-24 eram 15 segundos; a pausa existe porque cada tentativa gasta pedidos da cota diária ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto)). O jogo fica no servidor enquanto isso.
 
 | Sintoma no log | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
@@ -570,7 +628,7 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
 | `The site answered BadGateway for .../api/broadcast/youtube-token.` | O site respondeu `502 Refused`: o Google recusou os valores salvos, ou não respondeu a tempo | O log **do site**: `Google refused the YouTube keys saved in the settings: <código> <erro>`, ou `Google could not be asked for the access to the YouTube channel: ...` | Depende do erro do Google: as duas linhas seguintes |
 | No log do site, `400 invalid_grant` | O *refresh token* não vale mais (tela de consentimento em teste, acesso revogado, seis meses sem uso) | O `curl.exe` de conferência do passo 10 dá o mesmo erro | Publicar a tela de consentimento, refazer o passo 10 e salvar o token novo no site |
 | No log do site, `401 invalid_client` | *Client ID* ou *client secret* errados | Comparar com o cliente OAuth no Google Cloud | Corrigir em Configurações > Transmissões. Não há contêiner a recriar |
-| `The site could not be reached: ...` ou `The site took too long to answer.` na hora de criar a transmissão | O site está fora do ar ou lento | Abrir o site no navegador | Esperar: o programa tenta de novo a cada 15 s. Sem o site não há token, e sem token não há transmissão |
+| `The site could not be reached: ...` ou `The site took too long to answer.` na hora de criar a transmissão | O site está fora do ar ou lento | Abrir o site no navegador | Esperar: o programa tenta de novo a cada minuto. Sem o site não há token, e sem token não há transmissão |
 | `YouTube answered 403` dizendo que a API não foi usada ou está desativada no projeto | A YouTube Data API v3 não foi ativada | A biblioteca de APIs do projeto | Passo 7 |
 | `YouTube answered 403` com `liveStreamingNotEnabled` | O canal autorizado não tem transmissões ao vivo liberadas: ainda dentro das 24 horas, ou o consentimento foi dado com o canal errado | Abrir a opção de transmitir ao vivo no canal da comunidade | Esperar a liberação; refazer o passo 10 com o canal certo |
 | `YouTube answered 403` com `quotaExceeded` | A cota diária do projeto acabou | O painel de cotas da API no Google Cloud | Esperar a virada da cota e descobrir o que estava repetindo chamadas |

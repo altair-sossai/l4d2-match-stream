@@ -179,11 +179,11 @@ public class BroadcastPlan
 | Campo do plano | No site (aba **Transmissão** do servidor de jogo) | Vazio vale | O que é |
 |---|---|---|---|
 | `Enabled` | Transmitir as partidas deste servidor | Desligado | Desligado, nenhuma partida desse servidor é transmitida |
-| `MinimumPlayers` | Jogadores necessários para transmitir | 6 | Humanos, somando sobreviventes e infectados. Bots e espectadores não contam |
+| `MinimumPlayers` | Jogadores necessários para transmitir | 4 | Humanos, somando sobreviventes e infectados. Bots e espectadores não contam |
 | `StartAfterSeconds` | Segundos antes de a transmissão começar | 30 | É preciso ficar com o mínimo por esse tempo antes de a transmissão começar |
 | `StopAfterSeconds` | Segundos antes de a transmissão terminar | 300 | É preciso ficar abaixo do mínimo por esse tempo (5 minutos) antes de ela terminar |
 
-Até 2026-12-24 esses números eram configurações do programa (`Stream:Match:*`), com os mesmos padrões.
+Até 2026-12-24 esses números eram configurações do programa (`Stream:Match:*`), com os mesmos padrões, menos um: os jogadores eram **6**. O dono do projeto baixou para **4** no mesmo dia: com quatro jogadores nos times a transmissão já começa, e quem está esperando vê no YouTube que tem gente entrando. O preço é ter mais vídeos, e mais curtos, no canal. A revisão dos padrões, um por um, está em [Primeira configuração](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24).
 
 Essa diferença entre o tempo de ligar e o de desligar chama-se **histerese**. Ela evita que a live abra e feche a cada troca de mapa, a cada jogador que cai e volta, ou a cada falha passageira do site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md).
 
@@ -239,7 +239,7 @@ sequenceDiagram
 | O site passou a ser necessário também para o YouTube | Antes, com o site fora do ar, o programa ainda conseguia falar com o YouTube. Agora, sem o site, não há token: não dá para criar, renomear nem encerrar uma transmissão |
 | Uma transmissão no ar não muda de atraso, de título-molde nem de privacidade | Ela fica com o que valia quando começou. A mudança vale para a próxima |
 
-> ⚠️ **Estado em 2026-12-24.** A mudança está implementada nos dois repositórios, mas **ainda não foi publicada no site de produção nem chegou ao contêiner da máquina**. Foi testada com testes unitários dos dois lados, com as três telas conferidas no navegador num site local, com o programa de verdade, no Windows, lendo o plano de um site local com uma chave gerada, e com uma rodada no contêiner da máquina (imagem construída do código de trabalho, jogo de verdade, um site substituto e RTMP local), em que desligar a transmissão no plano a encerrou e ligar começou outra. Depois dessa rodada a máquina voltou à imagem de antes. O pedido do token contra o Google de verdade **não foi testado**. Os três valores do YouTube, que em 2026-12-24 tinham sido gravados no `.env` da máquina, ainda precisam ser levados para o site. A lista do que falta está em [Pontos de atenção](../06-pontos-de-atencao.md).
+> ⚠️ **Estado em 2026-12-24.** A mudança está implementada nos dois repositórios, mas **ainda não foi publicada no site de produção nem chegou ao contêiner da máquina**. Foi testada com testes unitários dos dois lados, com as três telas conferidas no navegador num site local, com o programa de verdade, no Windows, lendo o plano de um site local com uma chave gerada, e com uma rodada no contêiner da máquina (imagem construída do código de trabalho, jogo de verdade, um site substituto e RTMP local), em que desligar a transmissão no plano a encerrou e ligar começou outra. Depois dessa rodada a máquina voltou à imagem de antes. O pedido do token contra o Google de verdade **não foi testado**. Os três valores do YouTube, que em 2026-12-24 tinham sido gravados no `.env` da máquina, ainda precisam ser levados para o site. A lista do que falta, em ordem e com quem faz cada passo, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md); o passo a passo nas telas, em [Primeira configuração](../04-operacao/02-primeira-configuracao.md) e [Canal do YouTube](../04-operacao/03-canal-do-youtube.md).
 
@@ -277,7 +277,7 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 
 | Parte | Situação |
 |---|---|
-| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição | **114 testes unitários** (eram 42 em 2026-12-23 e 90 antes de as configurações irem para o site) |
+| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição | **115 testes unitários** (eram 42 em 2026-12-23 e 90 antes de as configurações irem para o site) |
 | Configurações da transmissão lidas do site com a chave de transmissão | Testado em 2026-12-24 no Windows, com o programa de verdade e um site local: o plano foi lido com uma chave gerada e relido a cada intervalo, e o estado ao vivo foi pedido com o identificador que veio no plano. No mesmo dia, no contêiner da máquina, o plano foi lido de um site substituto: a partida virou transmissão (RTMP local), e desligar a transmissão no plano a encerrou. **Não testado** contra o site de produção |
 | Acesso ao YouTube pedido ao site (`POST api/broadcast/youtube-token`) | Testes unitários dos dois lados. Contra o Google de verdade: **não testado** |
 | Imagem do contêiner: tela, som, captura, atraso | Testada com um substituto no lugar do jogo ([`tests/container`](../../tests/container)) |
@@ -306,7 +306,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 > dotnet test
 > ```
 >
-> São 114 testes, contados no código (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
+> São 115 testes, contados no código (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
 
 ## Confusões comuns
 
@@ -329,7 +329,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
    <details><summary>Resposta</summary>Porque o SourceTV do L4D2 é limitado e porque a comunidade já conhece a visão do espectador real: o HUD de espectador do ZoneMod e a câmera em primeira e terceira pessoa.</details>
 3. Dois servidores de jogo transmitidos ao mesmo tempo precisam de quantas contas Steam, quantos canais do YouTube, quantas chaves de stream e quantas chaves de transmissão?
    <details><summary>Resposta</summary>Duas contas (uma conta não abre o jogo em dois lugares), um canal (ele aguenta várias lives), duas chaves de stream (uma por servidor de jogo, com o identificador público dele como nome; o programa a encontra ou cria) e duas chaves de transmissão (uma por servidor, gerada no site e colada no <code>.env</code> do contêiner dele). Duas lives simultâneas ainda não foram testadas.</details>
-4. O servidor está com 6 humanos. Um cai e volta em 40 s. A live é interrompida?
+4. O servidor está com 4 humanos, o mínimo padrão. Um cai e volta em 40 s. A live é interrompida?
    <details><summary>Resposta</summary>Não. Para a partida "acabar" é preciso ficar abaixo do mínimo pelos "Segundos antes de a transmissão terminar" do site (<code>StopAfterSeconds</code> no plano; 300 por padrão, 5 minutos). É a histerese: ligar exige 30 s, desligar exige 5 min.</details>
 
 5. O que o atraso custa em processamento? E em disco?

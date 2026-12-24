@@ -10,7 +10,7 @@ Um projeto como este não cabe num `dotnet test`. O programa depende de um jogo,
 
 ```mermaid
 flowchart TB
-    N1["1. Testes unitários<br/>114 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
+    N1["1. Testes unitários<br/>115 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
     N2["2. Contêiner com substitutos<br/>a imagem de verdade; jogo, site e YouTube de mentira<br/>qualquer máquina com Docker"]
     N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
     N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
@@ -41,14 +41,14 @@ A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o
 
 ## Nível 1: testes unitários
 
-Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **114 testes** em 10 classes (eram 42 em 5 classes em 2026-12-23, e 90 antes de as configurações irem para o site). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
+Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **115 testes** em 10 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site e 114 antes da pausa depois de uma criação recusada). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
 
-> 📌 **De onde vem o 114.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). O registro da mudança diz que os 114 passam; esta página não guarda a saída dessa execução, e ninguém os rodou de novo para escrevê-la.
+> 📌 **De onde vem o 115.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). O registro da última mudança conta 115 testes; esta página não guarda a saída dessa execução, e ninguém os rodou de novo para escrevê-la.
 
 | Classe | Testes | O que cobre |
 |---|---|---|
 | `MatchDetectorTests` | 12 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano |
-| `StreamDirectorTests` | 48 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 39 métodos; dois deles rodam com vários valores (`[DataRow]`): 7 endereços que não são `host:porta` e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que demora a encerrar. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
+| `StreamDirectorTests` | 49 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 40 métodos; o mais novo (2026-12-24) prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 7 endereços que não são `host:porta` e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que demora a encerrar. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
 | `SegmentQueueTests` | 6 | A regra do atraso: o arquivo mais novo ainda está sendo escrito, um segmento é segurado pelo atraso inteiro, o atraso conta de quando o segmento ficou completo, um arquivo só é aceito uma vez |
 | `DelayedPublisherTests` | 1 | Um segmento que não pode ser enviado é deixado de fora e o publicador segue. O teste usa um `ffmpeg` que não existe |
 | `HubClientTests` | 16 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). São 14 métodos |
@@ -58,7 +58,7 @@ Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), co
 | `YouTubeBroadcastServiceTests` | 10 | As **requisições** ao YouTube: usar a chave de stream do canal que tem o nome do servidor, criar uma com esse nome quando não há, a privacidade do plano, o token de acesso **do site** em cada chamada, não pedir nada ao YouTube quando o site não dá o acesso, criar a transmissão com título e descrição, mudar os dois na transmissão que está no ar, não mudar uma transmissão que não é do YouTube, encerrar, dizer o que o YouTube respondeu num erro |
 | `StreamWorkerTests` | 1 | Uma transmissão que o YouTube demora demais para criar é tentada de novo, em vez de derrubar o programa |
 
-A conta: 12 + 48 + 6 + 1 + 16 + 4 + 8 + 8 + 10 + 1 = **114**.
+A conta: 12 + 49 + 6 + 1 + 16 + 4 + 8 + 8 + 10 + 1 = **115**.
 
 Os nomes dos testes são frases. Alguns, de `StreamDirectorTests`:
 
@@ -286,7 +286,7 @@ As configurações do teste ligam os pontos: `Executable` é `python3`, os argum
 | Quadros por segundo | 60, `-g 120` | 30, `-g 60 -keyint_min 60 -sc_threshold 0` | Mais leve; o quadro-chave continua a cada 2 s |
 | Filtro de vídeo | — | `drawtext` com `captured %{localtime...}` | **Escreve no vídeo a hora em que cada quadro foi capturado.** Comparar com o relógio da parede mostra o atraso |
 | Chave de transmissão | A gerada no site, no `.env` | `servidor-test:container-test`, no `appsettings.json` | Ninguém a confere |
-| Jogadores mínimos | 6 (no site) | 4 (no plano de mentira) | O `playing.json` tem 4 |
+| Jogadores mínimos | 4 (no site; eram 6 até 2026-12-24) | 4 (no plano de mentira) | O `playing.json` tem 4 |
 | Esperas | 30 s para começar, 5 min para acabar (no site) | 5 s e 20 s (no plano de mentira) | Para o teste não demorar |
 | Destino | YouTube | `Rtmp`, `rtmp://rtmp:1935/live/servidor-test` | — |
 | Atraso | 60 s (no site) | 60 s (no plano de mentira) | Igual: é o que se quer medir |
@@ -455,11 +455,11 @@ Depois da rodada, a máquina voltou ao modo de espera, com a imagem de antes. Na
 |---|---|
 | O que apareceu | Numa execução (a primeira abertura do jogo num contêiner novo), o painel de boas-vindas do servidor (MOTD) estava aberto **por cima do jogo** cerca de 100 s depois de a transmissão começar, embora o programa tivesse mandado `hidepanel info` ao ir ao ar. Em outra execução ele nunca apareceu |
 | O que mudou | O programa passou a mandar os `Stream:Game:ConnectedCommands` **a cada verificação** (`CheckInterval`) enquanto o jogo está no servidor, e não só na chegada ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
-| O teste | `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` tomou o lugar do teste que dizia "uma vez só". O total continua 114 |
+| O teste | `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` tomou o lugar do teste que dizia "uma vez só". O total continuou 114 nessa troca (hoje são 115, com o teste da pausa) |
 | Depois da correção | Uma execução em contêiner novo, com a tela amostrada a cada 5 s por 150 s, nunca mostrou o painel |
 | O limite, dito com honestidade | O painel nunca foi pego **abrindo e sendo fechado**. A correção se apoia em uma execução ruim antes e uma limpa depois, não numa reprodução |
 
-> ⚠️ **Atenção.** A mudança está **implementada e não publicada**: em 2026-12-24 ela não estava no site de produção, e o contêiner da máquina voltou à imagem de antes depois da rodada. O que falta fazer está em [Pontos de atenção](../06-pontos-de-atencao.md).
+> ⚠️ **Atenção.** A mudança está **implementada e não publicada**: em 2026-12-24 ela não estava no site de produção, e o contêiner da máquina voltou à imagem de antes depois da rodada. O que falta fazer está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 ---
 
@@ -555,7 +555,7 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 6. Cite três coisas que ainda não foram testadas.
    <details><summary>Resposta</summary>Entre outras: a API do YouTube contra o serviço real, incluída a mudança de título e descrição; duas transmissões simultâneas no mesmo canal; o workflow de deploy; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster.</details>
 
-7. Os testes unitários passaram de 42 para 90 (e depois para 114). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
+7. Os testes unitários passaram de 42 para 90 (e depois para 114 e 115). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
    <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio) e <code>StreamWorkerTests</code> (o YouTube que demora não derruba o programa).</details>
 
 8. A leitura do plano de transmissão foi testada de três jeitos. Quais, e o que nenhum deles cobre?

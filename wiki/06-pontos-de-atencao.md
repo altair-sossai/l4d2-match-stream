@@ -10,6 +10,48 @@ Esta página não lista defeitos a corrigir amanhã. Ela lista **limites**: esco
 
 Em 2026-12-24 vários pontos desta página viraram correção no código. Eles **não foram apagados**: cada um diz o que mudou e o que sobrou, para a história ficar inteira. Os que continuam abertos estão marcados como abertos.
 
+## O que falta para a primeira transmissão
+
+> Estado em 2026-12-24, à noite. Esta é a **única** lista de pendências da wiki: as outras páginas apontam para cá. Quando um passo for feito, risque-o aqui.
+
+**O que já está pronto.** O canal e a API do YouTube ([Canal do YouTube](04-operacao/03-canal-do-youtube.md)), o código do programa e o do site com testes, os plugins do servidor de jogo escritos e testados num servidor local, a máquina com a imagem anterior em modo de espera, e um `.env` novo já preparado nela (passo 5).
+
+**O que falta**, na ordem em que precisa ser feito:
+
+| # | Passo | Onde | Quem | Por que nesta ordem |
+|---|---|---|---|---|
+| 1 | Fazer o merge e publicar o **site** (a branch `feature/broadcast-accounts` do repositório `l4d2-playstats-hub`) e rodar o workflow **Databases**, que aplica as migrações nos bancos | Repositório do site | Publicar em produção só com a palavra do **dono do projeto**; a execução pode ser do assistente | Sem as telas e as duas rotas novas (`GET /api/broadcast/settings` e `POST /api/broadcast/youtube-token`), o programa novo não recebe plano nenhum e nunca transmite |
+| 2 | Publicar no **servidor de jogo** os plugins dessa branch e da branch do `l4d2-zone-server`: `l4d2_broadcast_accounts` 1.2.0, `l4d2_shared_queue` 1.2.0 e `l4d2_server_redirect` 1.3.0 | Servidor de jogo | Com a palavra do dono do projeto | É o que mantém a conta entre os espectadores, fora da fila e a salvo de expulsão ([página 10](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md), [página 11](03-codigo/11-plugins-que-ignoram-a-conta.md)). Depende do passo 1: o plugin pergunta ao site qual é a conta |
+| 3a | No site de produção, em **Administração > Configurações > Transmissões**: digitar o *client ID*, o *client secret* e o *refresh token* | Site | **O dono do projeto digita cada segredo.** Ninguém mais os vê | Sem eles o pedido de token responde `409` e nenhuma live é criada. ⚠️ O *refresh token* só existe hoje no `.env` antigo da máquina: copie-o de lá **antes** do passo 5 |
+| 3b | Na página do servidor, aba **Transmissão**: a conta de transmissão, ligar **Transmitir as partidas deste servidor** e conferir os padrões (4 jogadores, Pública, 30 s, 300 s, 60 s) | Site | O dono do projeto | Os padrões estão em [Revisão dos parâmetros](04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24). Ligar aqui não transmite nada sozinho: o programa só lê o plano com a chave de transmissão, que chega à máquina no passo 5 |
+| 3c | Na página do servidor, aba **Chave de transmissão**: gerar a chave e copiá-la na hora | Site | O dono do projeto | Ela é mostrada **uma única vez**, e é o que o passo 5 vai colar |
+| 4 | Fazer o merge de `feature/game-in-container` na `main` deste repositório | Este repositório | Com a palavra do dono do projeto | Publica a imagem nova, o pipeline atualiza a máquina ([Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md)) e o link da política de privacidade passa a abrir (item 24) |
+| 5 | Na máquina, na pasta do Compose: colar a chave do passo 3c em `Stream__Hub__Key`, no arquivo `servidor-1.env.real`; fazer dele o `servidor-1.env`; apagar o `docker-compose.override.yml`; recriar o contêiner | Máquina de transmissão | **O dono do projeto cola a chave**; o resto pode ser do assistente | O `servidor-1.env.real` já foi preparado (veja abaixo). O arquivo de *override* é o que segura a máquina em modo de espera; sem ele vale o Compose do repositório |
+| 6 | Depois das **22:00 de 2026-12-24** (quando o YouTube libera as lives): esperar 4 jogadores nos times, ou baixar **Jogadores necessários** no site para um teste, e assistir à primeira transmissão | Site, YouTube Studio e o log | O dono do projeto, com o [roteiro do primeiro teste](04-operacao/03-canal-do-youtube.md#15-roteiro-do-primeiro-teste-real-sugerido-ainda-não-executado) | É o primeiro teste de verdade do token e da API do YouTube (item 5). Antes das 22:00 o YouTube recusa a criação, e o programa tenta de novo de minuto em minuto |
+| 7 | Mais tarde: a segunda conta Steam e o segundo servidor, com duas lives ao mesmo tempo | Site e máquina | O dono do projeto | Duas transmissões simultâneas no mesmo canal nunca foram testadas |
+
+**O `.env` preparado na máquina.** O arquivo `servidor-1.env.real` está ao lado do arquivo do Compose, com quatro linhas:
+
+| Linha | Valor |
+|---|---|
+| `TZ` | O fuso horário |
+| `Stream__Hub__Url` | O endereço do site |
+| `Stream__Hub__Key` | **Vazio**: espera a chave do passo 3c |
+| `Stream__Broadcast__Kind` | `YouTube` |
+
+| O que ele **não** tem | Por quê |
+|---|---|
+| `STREAM_GPU` | Sem a linha vale o `1` da imagem. Com `0`, o jogo de verdade fica lento e cai do servidor (item 23) |
+| `VNC_PASSWORD` | Sem a linha, a tela remota fica desligada ([Primeira configuração](04-operacao/02-primeira-configuracao.md#10-tirar-a-senha-do-vnc)) |
+| Qualquer valor do YouTube | Eles moram no site (item 25) |
+| As configurações antigas (`Stream__Match__*`, o atraso, o título) | O programa novo não as lê: vêm no plano de transmissão |
+
+Esta página não viu os dois arquivos da máquina (`servidor-1.env.real` e `docker-compose.override.yml`): o que está aqui vem do relato de 2026-12-24.
+
+**O risco do meio do caminho.** As duas metades não combinam entre si. Um contêiner novo com o site antigo não transmite; um contêiner antigo com o site novo continua lendo o próprio `.env` e ignora o que for mudado na tela. Por isso o site vem antes (passos 1 a 3) e a máquina depois (passos 4 e 5).
+
+**Sobre a privacidade da primeira transmissão.** O padrão é **Pública**, e é o que o dono do projeto pediu. Quem preferir ver a primeira sem público pode pôr **Privada** só para ela, na aba Transmissão, e voltar para Pública depois: é uma cautela opcional, não um passo da lista.
+
 ## Resumo
 
 | # | Tema | Tipo | Impacto |
@@ -126,7 +168,7 @@ Em 2026-12-24 vários pontos desta página viraram correção no código. Eles *
 | Um **modo de partida sem o plugin na lista** | Ao carregar, o modo descarrega o `l4d2_broadcast_accounts`: somem a native, a imunidade, a volta aos espectadores e o limite de tempo sozinha |
 | O **próprio plugin**, quando a conta fica sozinha (desde a 1.2.0) | De propósito: depois de `l4d2_broadcast_alone_timeout` segundos (600 por padrão, `0` nunca) sem nenhum outro humano no servidor, ele desconecta a conta com `The server has no players`, para o servidor esvaziar e hibernar. Testado num servidor local em 2026-12-24 |
 
-- **A ConVar precisa ficar acima do tempo do programa.** O programa sai sozinho 5 minutos depois de a partida ficar com menos de 6 jogadores (os padrões de "Segundos antes de a transmissão terminar" e de "Jogadores necessários para transmitir", na aba **Transmissão** do servidor, no site; se o site tiver outro tempo, a conta é com ele). Com `l4d2_broadcast_alone_timeout` abaixo disso, o plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado.
+- **A ConVar precisa ficar acima do tempo do programa.** O programa sai sozinho 5 minutos depois de a partida ficar com menos de 4 jogadores (os padrões de "Segundos antes de a transmissão terminar" e de "Jogadores necessários para transmitir", na aba **Transmissão** do servidor, no site; se o site tiver outro tempo, a conta é com ele). Com `l4d2_broadcast_alone_timeout` abaixo disso, o plugin desconecta a conta e o programa a reconecta, até a partida ser dada como encerrada. Leitura do código; não observado.
 - **A conta também não fica mais num time.** Desde a 1.2.0, se um comando (`sm_swapto`) ou outro plugin a move, ela volta para os espectadores no frame seguinte. Testado em 2026-12-24 num servidor local; não num servidor de produção nem numa partida real ([Plugin da conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120)).
 
 - **Se acontecer:** o programa nota em até 15 s, espera mais uma conferência e manda `connect` de novo; repete a cada 90 s. Se a conta foi **banida**, ele tenta enquanto a partida durar, e a live mostra o que estiver na tela do jogo.
@@ -179,12 +221,12 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 
 - **Chamadas por partida.** No começo: um pedido de token de acesso ao site (é o site que troca o *refresh token* no Google), uma listagem das chaves de stream, a criação da chave (só na primeira vez), a criação da live e a ligação das duas. No fim: outro pedido de token e o encerramento. São **3 ou 4 chamadas** à YouTube Data API no começo e **1** no fim. Desde 2026-12-24 há mais uma a cada mudança de título e descrição, com outro pedido de token: no máximo uma a cada 30 s, e só quando o texto muda (o site publicou um resultado, ou a campanha no ar mudou).
 - **A cota.** A API tem uma cota diária por projeto, de 10.000 unidades por padrão. Pela tabela oficial de custos, consultada em 2026-12-24, cada método de `liveBroadcasts` e de `liveStreams` usado aqui custa **1 unidade**. Uma partida gasta poucas unidades; a conta está em [RTMP, YouTube e OAuth](02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api). O consumo real **não foi medido**.
-- **Repetição de erro.** Se a criação falha, o programa tenta de novo a cada 15 s **enquanto a partida durar** (ver [E se o YouTube recusa?](01-visao-geral/03-jornada-de-uma-transmissao.md#o-youtube-recusa-criar-a-transmissão)). Um erro permanente (cota esgotada, permissão negada) vira uma chamada falha a cada 15 s por horas. Um título longo demais ou com `<` e `>` era um desses erros permanentes: desde 2026-12-24 o título perde esses caracteres e é cortado em 100.
+- **Repetição de erro.** Se a criação falha, o programa tenta de novo **enquanto a partida durar**, uma vez por minuto (ver [E se o YouTube recusa?](01-visao-geral/03-jornada-de-uma-transmissao.md#o-youtube-recusa-criar-a-transmissão)). Um erro permanente (cota esgotada, permissão negada, canal ainda sem liberação) vira uma tentativa falha por minuto, por horas. Até 2026-12-24 eram quatro por minuto (uma a cada 15 s): a pausa de `AppConsts.BroadcastRetryInterval` foi posta em `StreamDirector.GoLiveAsync` para poupar a cota, e é provada pelo teste `ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause`. Contra o YouTube de verdade, não observada. Um título longo demais ou com `<` e `>` era um desses erros permanentes: desde 2026-12-24 o título perde esses caracteres e é cortado em 100.
 - **Resposta que demora.** Uma chamada que estourava o tempo limite derrubava o programa. Corrigido em 2026-12-24: vira uma falha comum, registrada e tentada de novo (risco A, abaixo).
 - **O acesso expira em modo de teste.** Com a tela de consentimento OAuth em modo de teste, o refresh token vale 7 dias. Ela precisa estar "Em produção".
 - **O canal.** A liberação das lives leva até 24 h; a verificação por telefone vale para o canal ativo no navegador; um nome de canal com `|` ou com domínio foi recusado.
 - **Limite do canal.** Até 10 fluxos ativos ao mesmo tempo.
-- **A live nasce pública.** O padrão de "Quem pode assistir à transmissão" é **Pública**. Para o primeiro teste real, vale escolher **Privada** ou **Não listada** na aba **Transmissão** do servidor, no site. A escolha vale para a próxima transmissão; a que já está no ar fica como começou.
+- **A live nasce pública.** O padrão de "Quem pode assistir à transmissão" é **Pública**, e a revisão de 2026-12-24 o manteve: é o que o dono do projeto quer. Para o primeiro teste real, quem preferir pode escolher **Privada** ou **Não listada** na aba **Transmissão** do servidor, no site. A escolha vale para a próxima transmissão; a que já está no ar fica como começou.
 - **Cada chamada passa antes pelo site.** O programa não guarda o token de acesso: pede um ao site antes de criar, renomear e encerrar. Com o site fora do ar, nenhuma dessas três coisas acontece (item 8).
 - **Início e fim automáticos.** A live é criada com `enableAutoStart` e `enableAutoStop`. Entre a criação e o primeiro vídeo passa pelo menos 1 minuto (o atraso), e o envio pode ser fechado e reaberto no meio (captura reiniciada). Como o YouTube trata esses dois casos: **não testado**.
 
@@ -198,7 +240,7 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 | Site fora por menos que o tempo de terminar (5 min por padrão) | Para a detecção, nenhum. Mas, enquanto ele está fora, não há token: uma mudança de título nesse intervalo falha e é tentada de novo |
 | Site fora por mais que o tempo de terminar, com a partida rolando | A captura para e o jogo fecha. Quando o site volta, começa **outra** live |
 | Site fora na hora de **encerrar** a live | O encerramento precisa de um token e falha: o log mostra `The broadcast could not be ended: ...`. A live foi criada para terminar sozinha quando o vídeo para (`enableAutoStop`); se o YouTube faz isso mesmo, **não foi testado** |
-| Site fora na hora de **criar** a live | Sem token, a criação falha e é tentada de novo a cada 15 s, enquanto a partida durar |
+| Site fora na hora de **criar** a live | Sem token, a criação falha e é tentada de novo uma vez por minuto, enquanto a partida durar |
 | Site fora só para a leitura das partidas | A live segue com o título e a descrição que tinha |
 | Site fora só para a leitura do plano | O programa fica com o **último plano** lido. O que foi mudado no site não chega até ele voltar |
 | O programa inicia (ou reinicia) com o site fora | Não há plano nenhum: **nada começa**, mesmo com uma partida acontecendo. O programa pergunta de novo a cada 10 s |
@@ -266,7 +308,7 @@ Tudo neste item é leitura do código e do que se aprendeu configurando o canal.
 ### 15. Uma falha na ligação com a chave deixa uma live órfã
 
 - **Onde:** [`YouTubeBroadcastService.StartAsync`](../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs).
-- **Realidade:** a live é criada e, em seguida, ligada à chave de stream. Se a criação dá certo e a ligação falha, o erro sobe, o programa tenta tudo de novo em 15 s e cria **outra** live. A primeira fica no canal, sem vídeo.
+- **Realidade:** a live é criada e, em seguida, ligada à chave de stream. Se a criação dá certo e a ligação falha, o erro sobe, o programa tenta tudo de novo e cria **outra** live. A primeira fica no canal, sem vídeo. Desde 2026-12-24 a tentativa seguinte vem 1 minuto depois, e não mais em 15 s (a pausa de uma criação recusada, item 7): o defeito continua, quatro vezes mais devagar.
 - **O que foi corrigido em 2026-12-24:** o caso vizinho, em que a live era criada **e ligada** e depois a captura ou o envio falhavam ao iniciar. Ali, cada tentativa criava outra live; agora a tentativa seguinte reaproveita a que já existe, e uma partida que acaba nesse estado encerra a live em vez de deixá-la aberta.
 - **O que continua aberto:** a falha entre a criação e a ligação, dentro do serviço do YouTube. O diretor não chega a receber a live, então não tem o que reaproveitar.
 - **Lido do código;** nunca observado, porque o programa ainda não chamou a API real.
@@ -355,7 +397,7 @@ As correções de 2026-12-24 trataram do que tinha correção direta (itens 3, 1
 
 - **Onde:** a configuração do Google Auth Platform, feita em 2026-12-24 ([Canal do YouTube](04-operacao/03-canal-do-youtube.md#8-a-tela-de-consentimento-no-google-auth-platform)).
 - **A política de privacidade:** o link cadastrado aponta para o [`PRIVACY.md`](../PRIVACY.md) na branch `main`. O arquivo só chega lá no merge; até então o endereço não abre.
-- **O app não verificado:** o console mostra "Seu aplicativo precisa ser verificado" (escopo confidencial e logotipo). Para o canal do próprio dono isso não é necessário: a tela "O Google não verificou este app" aparece uma vez, no consentimento. Um app não verificado serve até 100 contas; aqui é uma.
+- **O app não verificado:** o console mostra "Seu aplicativo precisa ser verificado" (escopo confidencial e logotipo); na revisão de 2026-12-24 o aviso lido foi "Sua marca precisa ser verificada antes de ser mostrada aos usuários" ([a revisão](04-operacao/03-canal-do-youtube.md#revisão-do-app-do-google-e-do-canal-2026-12-24)). Para o canal do próprio dono isso não é necessário: a tela "O Google não verificou este app" aparece uma vez, no consentimento. Um app não verificado serve até 100 contas; aqui é uma.
 - **O acesso dado por engano:** a primeira autorização foi dada com a conta pessoal em vez do canal. O token foi refeito; o acesso da conta pessoal pode ser removido em Apps e serviços de terceiros, na conta Google. Se foi removido, a ficha do projeto não diz.
 - **O arquivo JSON do cliente OAuth:** traz o segredo do cliente e fica fora de qualquer repositório. É mais um lugar onde o segredo mora, além do site (item 25) e, enquanto a transição não termina, do `.env` da máquina (item 26).
 
@@ -391,16 +433,7 @@ flowchart LR
 - **Onde:** os dois repositórios. No programa, o `.env` de exemplo ([`deploy/server.env.example`](../deploy/server.env.example)) já tem só cinco linhas; no site, as telas e as duas rotas (`GET /api/broadcast/settings` e `POST /api/broadcast/youtube-token`).
 - **Realidade, em 2026-12-24:** o código dos dois lados está escrito e tem testes, mas **não estava no site de produção**. No contêiner da máquina ele rodou uma vez, numa rodada de teste: imagem construída do código de trabalho, jogo de verdade, um site substituto servindo o plano e RTMP local. Ali o plano foi lido, a partida virou transmissão, e desligar a transmissão no plano a encerrou ([O que foi testado](05-testes/01-o-que-foi-testado.md)). Depois a máquina voltou ao modo de espera, com a imagem de antes. Nenhum dos passos abaixo tem registro de ter sido feito.
 
-| # | O que falta | Por que nessa ordem |
-|---|---|---|
-| 1 | Publicar a mudança do site | Sem as rotas novas, o programa novo não recebe o plano e nunca transmite |
-| 2 | No site de produção, digitar o *client ID*, o *client secret* e o *refresh token* em **Administração > Configurações > Transmissões** | Sem eles, o pedido de token responde `409` e nenhuma live é criada |
-| 3 | Na aba **Transmissão** do servidor, conferir os valores e deixar a transmissão **desligada** até a hora do teste | "Transmitir as partidas deste servidor" é o freio que antes era o `MinimumPlayers` alto no `.env` |
-| 4 | Na aba **Chave de transmissão**, gerar a chave e copiá-la na hora | Ela é mostrada uma única vez |
-| 5 | No `.env` da máquina, pôr `Stream__Hub__Key` e **apagar** os três valores do YouTube, as variáveis antigas (o identificador do servidor, as da partida, o atraso e o título) e a linha `STREAM_GPU=0` (item 23) | Os valores antigos não são mais lidos, e os três do YouTube deixados ali são um segredo sem uso (item 3) |
-| 6 | Atualizar a imagem do contêiner e recriá-lo | O contêiner antigo não conhece a chave; o novo não conhece as configurações antigas |
-| 7 | A primeira transmissão de verdade, **Privada** | É o primeiro teste do token e da API do YouTube (item 5) |
-
+- **O que falta:** os passos, na ordem e com quem faz cada um, estão na lista única do começo desta página: [O que falta para a primeira transmissão](#o-que-falta-para-a-primeira-transmissão). O `.env` antigo da máquina (com os três valores do YouTube, as variáveis antigas e a linha `STREAM_GPU=0` do item 23) sai inteiro no passo 5: um arquivo novo, já preparado, toma o lugar dele. Os três valores do YouTube deixados no arquivo antigo seriam um segredo sem uso (item 3).
 - **O risco do meio do caminho:** as duas metades não combinam entre si. Um contêiner novo com o site antigo não transmite; um contêiner antigo com o site novo continua lendo o próprio `.env` e ignora o que for mudado na tela. Enquanto a transição não termina, o que vale na máquina é o que está no `.env` dela.
 - **O passo a passo** está em [Primeira configuração](04-operacao/02-primeira-configuracao.md) e em [Canal do YouTube](04-operacao/03-canal-do-youtube.md).
 
@@ -425,7 +458,7 @@ Em 2026-12-24, **quatro viraram correção**, um foi corrigido pela metade e um 
 |---|---|---|---|---|---|
 | A | Tempo limite do YouTube derruba o programa | `YouTubeBroadcastService`, `StreamWorker` | Uma chamada HTTP que estoura o tempo (100 s) vira `TaskCanceledException`, que não é tratada como erro de rede. O filtro do `StreamWorker` deixava passar e o host encerrava. No contêiner o programa reiniciava sozinho (`restart: unless-stopped`), mas a sessão era cortada | ✅ **Corrigido.** O `StreamWorker` só deixa passar o cancelamento do próprio desligamento; o resto é registrado e tentado de novo. Uma live que demora a encerrar não segura a próxima. Há um teste para cada caso | [Transmissões](03-codigo/06-transmissoes-youtube-e-rtmp.md), [Inicialização](03-codigo/01-inicializacao-e-configuracao.md#o-filtro-do-catch-uma-correção-de-2026-12-24) |
 | B | A tarefa do publicador não tem vigia | `DelayedPublisher` | Uma exceção que não seja cancelamento nem erro de escrita (por exemplo, um segmento apagado antes de ser lido) encerrava a tarefa em silêncio. No fim da partida, a parada relançava a exceção a cada passo e o diretor ficava preso até o contêiner reiniciar | ✅ **Corrigido.** O publicador registra o erro (`A part of what was captured could not be sent and was left out.`), deixa aquele segmento de fora, espera e segue com o próximo. Há um teste | [Atraso e publicação](03-codigo/05-atraso-e-publicacao.md) |
-| C | Entrar no ar não é atômico | `StreamDirector` | Se a ligação com a chave ou o início da captura falha depois de a transmissão ser criada, cada nova tentativa (a cada 15 s) cria outra transmissão no canal, que fica órfã | ⚠️ **Corrigido pela metade.** Captura ou envio que falham ao iniciar: a tentativa seguinte reaproveita a transmissão, e a partida que acaba nesse estado a encerra (dois testes). A falha **na ligação com a chave**, dentro do serviço do YouTube, continua criando outra transmissão (item 15) | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md#uma-transmissão-por-partida) |
+| C | Entrar no ar não é atômico | `StreamDirector` | Se a ligação com a chave ou o início da captura falha depois de a transmissão ser criada, cada nova tentativa (a cada 15 s) cria outra transmissão no canal, que fica órfã | ⚠️ **Corrigido pela metade.** Captura ou envio que falham ao iniciar: a tentativa seguinte reaproveita a transmissão, e a partida que acaba nesse estado a encerra (dois testes). A falha **na ligação com a chave**, dentro do serviço do YouTube, continua criando outra transmissão (item 15), agora uma por minuto e não mais uma a cada 15 s | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md#uma-transmissão-por-partida) |
 | D | Jogo aberto mas sem conectar | `StreamDirector` | Com o processo vivo e fora do servidor, o programa só manda `connect` a cada `JoinTimeout`; não reabre o jogo | **Aberto.** O que mudou por perto: um jogo que está só **carregando** um mapa deixou de receber `connect` | [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) |
 | E | Parar o contêiner pode não encerrar a transmissão | `StreamDirector`, Compose | O desligamento limpo pode levar cerca de 30 s e o Docker mata o contêiner em 10 s por padrão; o Compose não definia `stop_grace_period` | ✅ **Corrigido.** `stop_grace_period: 45s` no Compose. Medido com destino RTMP: 3,7 s, código de saída 0. Com o YouTube: não medido | [Imagem e scripts](03-codigo/08-imagem-e-scripts.md#o-prazo-da-parada) |
 | F | Configuração não é validada | `Program.cs`, classes de `Settings` | Endereço do site vazio só dá erro quando a partida começa; uma chave com o nome errado é ignorada; `Kind` `Rtmp` sem `RtmpUrl` vira tentativa sem fim | **Aberto.** Dois valores passaram a ser ajustados em vez de aceitos como vêm: o atraso (sempre entre 1 e 15 min) e o título (sem `<` e `>`, até 100 caracteres). Os jogadores, os tempos, o atraso e o molde do título saíram da configuração do programa: quem os valida agora é a tela do site, que recusa um valor fora da faixa | [Inicialização](03-codigo/01-inicializacao-e-configuracao.md) |

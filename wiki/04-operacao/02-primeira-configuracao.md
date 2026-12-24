@@ -115,7 +115,7 @@ O resto da aba é para o programa. O site guarda os valores e o programa os lê 
 | **Transmitir as partidas deste servidor** | Desligado | — | Ligado, o programa entra no servidor e vai ao ar quando uma partida começa. Desligado, nenhuma partida deste servidor é transmitida |
 | **Título da transmissão (opcional)** | `{campaign} {score} \| {server}` | Até 100 caracteres | O molde do título no YouTube. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor e `{date}` a data e a hora do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
 | **Quem pode assistir à transmissão** | Pública | Pública, Não listada, Privada | Pública aparece no canal; Não listada fica para quem tem o link; Privada, para o dono do canal |
-| **Jogadores necessários para transmitir (opcional)** | 6 | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar |
+| **Jogadores necessários para transmitir (opcional)** | 4 (eram 6 até 2026-12-24) | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar. Bots e espectadores não contam |
 | **Segundos antes de a transmissão começar (opcional)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
 | **Segundos antes de a transmissão terminar (opcional)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
 | **Atraso da transmissão, em segundos (opcional)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
@@ -132,9 +132,58 @@ Três coisas que valem saber desde já:
 | E a transmissão que já está no ar? | Fica com o **atraso**, o **molde do título** e a **privacidade** com que começou. A mudança vale para a próxima |
 | E se eu desligar a transmissão no meio de uma partida? | Ela termina como quando os jogadores saem: depois dos "segundos antes de terminar", com a fila de vídeo esvaziada |
 
-Como o programa usa cada campo está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md).
+Como o programa usa cada campo está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) e em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md). Por que cada padrão tem o valor que tem está logo abaixo, em [Revisão dos parâmetros](#revisão-dos-parâmetros-2026-12-24).
 
 > **Um registro de antes da mudança.** Num teste de 2026-12-24, feito quando o atraso ainda chegava ao programa pela API pública, um site de mentira respondeu 90 segundos: o log disse `It reaches the viewers 00:01:30 late.` e o vídeo começou a sair 93 s depois da captura. Com o desenho de hoje, o atraso vem no plano de transmissão; o caminho novo foi conferido em testes unitários e com o programa lendo um site local de verdade, não numa transmissão inteira.
+
+### Revisão dos parâmetros (2026-12-24)
+
+Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada linha foi a mesma: **este valor serve a quem espera para jogar e a quem assiste?** Um padrão mudou. Os outros foram conferidos e mantidos.
+
+| Configuração | Padrão | Veredito | Por quê |
+|---|---|---|---|
+| Quem pode assistir à transmissão | Pública | Mantido | É o que o dono do projeto quer: a transmissão existe para ser achada no canal |
+| Jogadores necessários para transmitir | **4** (eram 6) | **Mudou** | Com 4 jogadores nos times a transmissão já começa. Quem está esperando vê no YouTube que tem gente entrando, e entra também |
+| Segundos antes de a transmissão começar | 30 | Mantido | Só filtra uma visita rápida: quatro pessoas que entram e saem em seguida não abrem o jogo nem criam um vídeo |
+| Segundos antes de a transmissão terminar | 300 | Mantido | Com o mínimo em 4, é o que segura **uma** transmissão só durante as pausas, as trocas de mapa e o intervalo entre duas partidas |
+| Atraso da transmissão | 60 s | Mantido | É o mínimo combinado contra *ghosting*. Nunca menos: o site recusa, e o programa confere de novo |
+| Título da transmissão | `{campaign} {score} \| {server}` | Mantido | A campanha, o placar que o site já publicou e o servidor. O título acompanha o jogo ([página 12](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
+
+> 📌 **Dois valores que não são padrão.** Numa captura de tela desse dia aparecem **8** jogadores e **Não listada**. Eram valores digitados só para conferir a tela no navegador. O padrão é 4 e Pública.
+
+**Quem conta como jogador.** A conta é de [`ServerLive`](../../src/L4D2MatchStream/Hub/Models/ServerLive.cs): os humanos dos sobreviventes mais os humanos dos infectados.
+
+| Quem está no servidor | Conta para os 4? |
+|---|---|
+| Um humano nos sobreviventes ou nos infectados | Sim |
+| Um bot num dos times | Não |
+| Um espectador | Não |
+| Quem está na fila esperando vaga | Não: está entre os espectadores |
+| A conta de transmissão | Não: é espectadora, sempre |
+
+**De 4 jogadores nos times até o vídeo no YouTube.** A soma abaixo é uma **estimativa**, não uma medição da cadeia inteira (o YouTube de verdade ainda não foi usado):
+
+| Etapa | Tempo |
+|---|---|
+| A espera de "segundos antes de começar" | 30 s |
+| O jogo abre, entra no servidor e carrega o mapa | cerca de 50 s |
+| O atraso da transmissão | 60 s |
+| O processamento do próprio YouTube | alguns segundos a algumas dezenas |
+| **Total** | **cerca de 2,5 a 3 minutos** |
+
+**O que o programa pede ao YouTube**, revisto e mantido. Cada valor está no código de [`YouTubeBroadcastService`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), explicado em [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md):
+
+| Pedido | Valor | O que significa para quem assiste |
+|---|---|---|
+| `enableAutoStart` | `true` | A transmissão entra no ar sozinha quando o vídeo chega |
+| `enableAutoStop` | `true` | E termina sozinha quando o vídeo para de chegar |
+| `enableDvr` | `true` | Dá para voltar o vídeo durante a live |
+| `latencyPreference` | `normal` | Latência normal: melhor qualidade, sem pressa. O atraso de 1 minuto já existe de propósito |
+| `frameRate`, `resolution` da chave de stream | `variable` | O YouTube aceita o que o `ffmpeg` enviar |
+| `selfDeclaredMadeForKids` | `false` | Não é conteúdo feito para crianças |
+| `isReusable` da chave de stream, com o nome do servidor | `true` | Uma chave de stream por servidor de jogo, reaproveitada a cada transmissão |
+
+> ⚠️ **O preço do mínimo mais baixo.** Com 4 em vez de 6, o canal ganha **mais vídeos, e mais curtos**. Um servidor que enche até 4 e esvazia cinco minutos depois deixa um vídeo público no canal. O que limita isso é a espera de 300 s: enquanto os jogadores voltam dentro de cinco minutos, a transmissão é a mesma. Se o canal ficar poluído, o ajuste é subir **Jogadores necessários** na aba Transmissão, sem tocar na máquina.
 
 ### A chave de transmissão
 
@@ -420,7 +469,7 @@ docker compose logs -f servidor-1
 
 O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o contêiner). Na próxima partida com jogadores suficientes, as linhas `A match started on ...` e `The game was started to join ...` aparecem. O que cada linha significa está no [Runbook](04-runbook.md).
 
-> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa. E a primeira transmissão de verdade merece **Privada** em "Quem pode assistir à transmissão". Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
+> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa (uma por minuto). O padrão de "Quem pode assistir à transmissão" é **Pública**, e é o que o dono do projeto quer; quem preferir ver a primeira transmissão de verdade sem público pode escolher **Privada** só para ela. Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
 
 ## Um segundo servidor de jogo
 

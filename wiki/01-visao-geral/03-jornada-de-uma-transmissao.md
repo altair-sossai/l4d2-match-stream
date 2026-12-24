@@ -26,7 +26,7 @@ Os horários são os do **teste ponta a ponta de 2026-12-23**, feito na máquina
 | `Stream:Broadcast:Kind` | `Rtmp` no código; `YouTube` no `.env` de exemplo | `Rtmp`, apontando para um servidor RTMP local (mediamtx) |
 | Atraso | 1 min | 1 min |
 | Tempo sem jogadores para terminar | 5 min | **20 s** |
-| Jogadores necessários | 6 | Reduzido (havia um jogador humano); o valor exato não ficou registrado |
+| Jogadores necessários | 6 no dia do teste; 4 desde 2026-12-24 | Reduzido (havia um jogador humano); o valor exato não ficou registrado |
 | Site | O L4D2 PlayStats Hub | Um "site de mentira": um servidor de arquivos devolvendo um JSON no caminho da API |
 
 > ⚠️ **Atenção: de onde esses valores vêm mudou depois do teste.** Em 2026-12-23 o atraso, os jogadores e os tempos eram configurações do programa (`Stream:Broadcast:Delay`, `Stream:Match:*`), e foi por elas que o teste os encurtou. Desde 2026-12-24 eles vêm **do site**, no **plano de transmissão** que o programa lê com a chave de transmissão (passo 1). A jornada é a mesma; o que mudou é o primeiro pedido e de onde saem os números. Com o plano, esta jornada só foi vista em testes unitários e com o programa no Windows lendo um site local; **no contêiner, não**.
@@ -201,7 +201,7 @@ if (now >= nextPoll)
 **A primeira pergunta: como transmitir.** `hub.PlanAsync` faz `GET api/broadcast/settings`, mandando no cabeçalho `Authorization` a **chave de transmissão** (`Stream:Hub:Key`, no formato `<id público do servidor>:<segredo>`). O site reconhece, pela chave, **qual** servidor de jogo é, e devolve o **plano de transmissão** dele (valores do exemplo; o formato é o de [`tests/container/hub/api/broadcast/settings`](../../tests/container/hub/api/broadcast/settings)):
 
 ```json
-{ "server": "servidor-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 6, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60 }
+{ "server": "servidor-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Public", "minimumPlayers": 4, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60 }
 ```
 
 | Campo | O que é | Onde é usado nesta jornada |
@@ -893,11 +893,11 @@ Acontece em três casos, e para o programa os três são iguais: `YouTubeTokenAs
 | `409` (`NotConfigured`) | O site não tem os três valores do YouTube | Digitar em **Administração > Configurações > Transmissões** |
 | `502` (`Refused`) | O Google recusou, ou não respondeu | Conferir o *refresh token* ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)) |
 
-Na criação, o efeito é o do caso seguinte: nova tentativa a cada 15 s. Teste: `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`. Contra o site e o Google de verdade, **não testado**.
+Na criação, o efeito é o do caso seguinte: nova tentativa um minuto depois. Teste: `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`. Contra o site e o Google de verdade, **não testado**.
 
 ### ...o YouTube recusa criar a transmissão?
 
-`broadcasts.StartAsync` lança um erro com o que o YouTube respondeu. O erro sobe até o `StreamWorker`, que registra `The broadcast step failed and will be tried again.` O estado continua `Starting` e o jogo continua aberto. A cada 15 s o programa tenta de novo, enquanto a partida durar. O mesmo vale quando o YouTube **não responde** em 100 s: até 2026-12-23 esse caso parava o programa; hoje é tratado como qualquer outra falha (teste `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain`).
+`broadcasts.StartAsync` lança um erro com o que o YouTube respondeu. O erro sobe até o `StreamWorker`, que registra `The broadcast step failed and will be tried again.` O estado continua `Starting` e o jogo continua aberto, dentro do servidor. O programa tenta de novo **um minuto depois** (`AppConsts.BroadcastRetryInterval`), e assim de minuto em minuto enquanto a partida durar. Até 2026-12-24 a nova tentativa vinha a cada 15 s, e cada uma gastava pedidos da cota diária do YouTube; a pausa está explicada em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) e é provada pelo teste `ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause` (contra o YouTube de verdade, não observada). O mesmo vale quando o YouTube **não responde** em 100 s: até 2026-12-23 esse caso parava o programa; hoje é tratado como qualquer outra falha (teste `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain`).
 
 O título não é mais um motivo de recusa: ele sai sempre com no máximo 100 caracteres e sem `<` nem `>`.
 
@@ -969,7 +969,7 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 48 casos em 39 métodos de teste, contados no código (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 49 casos em 40 métodos de teste, contados no código (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 

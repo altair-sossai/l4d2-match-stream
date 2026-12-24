@@ -545,7 +545,7 @@ O que vai para o log é a **resposta**. A requisição, com o token de acesso, n
 | Onde falhou | Exceção | Quem pega | Efeito |
 |---|---|---|---|
 | Qualquer um dos três, o site não deu o token | `HttpRequestException` (`The site gave no access to YouTube.`) | O mesmo de cada linha abaixo, conforme o método | O mesmo efeito de uma resposta sem sucesso do YouTube, sem nenhuma requisição ao YouTube |
-| `StartAsync`, resposta sem sucesso (401, 403, 500...) | `HttpRequestException` | O `StreamWorker` | Erro no log. O diretor continua em `Starting` e tenta de novo na verificação seguinte (15 s) |
+| `StartAsync`, resposta sem sucesso (401, 403, 500...) | `HttpRequestException` | O `StreamWorker` | Erro no log. O diretor continua em `Starting` e tenta de novo **1 minuto depois** (`BroadcastRetryInterval`; eram 15 s até 2026-12-24). Veja [Diretor da sessão](07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) |
 | `StartAsync`, resposta sem um campo esperado | `JsonException` | O `StreamWorker` | Idem |
 | `StartAsync`, sem resposta em 100 s | `TaskCanceledException` (tempo limite padrão do `HttpClient`) | O `StreamWorker` | Erro no log; **o programa continua** e tenta de novo na verificação seguinte |
 | `UpdateAsync`, resposta sem sucesso | `HttpRequestException` | O `BroadcastJournal` | Aviso `The title and the description of the broadcast could not be changed: ...`. Nova tentativa 30 s depois |
@@ -692,9 +692,9 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 
 | E se... | Resposta |
 |---|---|
-| O refresh token for revogado ou vencer? | O Google recusa o pedido **do site**, que responde `502` (`Refused`) ao programa e registra o motivo no log **dele**. No programa, `The site answered BadGateway for ...` e `The site gave no access to YouTube.` a cada 15 s enquanto houver partida. Nenhuma transmissão é criada. O jogo fica aberto no servidor, sem captura. O conserto é no site: gravar um refresh token novo em **Administração > Configurações > Transmissões** |
+| O refresh token for revogado ou vencer? | O Google recusa o pedido **do site**, que responde `502` (`Refused`) ao programa e registra o motivo no log **dele**. No programa, `The site answered BadGateway for ...` e `The site gave no access to YouTube.` uma vez por minuto enquanto houver partida. Nenhuma transmissão é criada. O jogo fica aberto no servidor, sem captura. O conserto é no site: gravar um refresh token novo em **Administração > Configurações > Transmissões** |
 | Ninguém preencheu as credenciais do YouTube no site? | `409` (`NotConfigured`): o mesmo efeito no programa, com `Conflict` no log |
-| A chave de transmissão for trocada no site e o `.env` ficar com a antiga? | `401` no pedido de token (e na leitura do plano). O programa segue detectando partidas com o último plano que leu, abre o jogo, e falha ao criar a transmissão a cada 15 s. Reiniciado, não lê plano nenhum e fica parado |
+| A chave de transmissão for trocada no site e o `.env` ficar com a antiga? | `401` no pedido de token (e na leitura do plano). O programa segue detectando partidas com o último plano que leu, abre o jogo, e falha ao criar a transmissão uma vez por minuto. Reiniciado, não lê plano nenhum e fica parado |
 | O site estiver fora do ar na hora de encerrar a live? | `EndAsync` lança, o diretor registra `The broadcast could not be ended` e segue para `Idle`. Se a live estava no ar, o `enableAutoStop` deve encerrá-la quando o vídeo parar |
 | Alguém tiver a chave de transmissão? | Pode ler o plano e pedir tokens de acesso ao canal, de uma hora cada, enquanto a chave valer. Não consegue o refresh token nem o client secret. Gerar outra chave no site invalida a anterior na hora |
 | O canal não tiver lives liberadas? | O YouTube recusa com 403, e a mensagem aparece no log (teste `AnErrorSaysWhatYouTubeAnswered`). A liberação de lives num canal novo leva até 24 h |

@@ -83,7 +83,7 @@ O site de mentira responde a duas perguntas do programa. A primeira é **como tr
 |---|---|---|---|
 | `server` | O identificador público do servidor de jogo | `servidor-test` | É com ele que o programa monta a segunda pergunta |
 | `enabled` | "Transmitir as partidas deste servidor" | `true` | Desligada, nada começa |
-| `minimumPlayers` | 6 | 4 | O `playing.json` abaixo tem 4 |
+| `minimumPlayers` | 4 (era 6 até 2026-12-24) | 4 | O `playing.json` abaixo tem 4 |
 | `startAfterSeconds`, `stopAfterSeconds` | 30 e 300 | 5 e 20 | Para o teste não demorar |
 | `delayInSeconds` | 60 | 60 | Igual: é o que se quer medir |
 

@@ -206,7 +206,7 @@ var now = time.GetUtcNow();
 await Task.Delay(AppConsts.TickInterval, time, stoppingToken);
 ```
 
-Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (39 métodos, 48 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
+Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (40 métodos, 49 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
 
 ### 5. Interface para o que toca o mundo externo, classe concreta para a lógica
 
@@ -239,10 +239,10 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 | `Broadcasts/YouTubeBroadcastServiceTests.cs` | 10 | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `Broadcasts/BroadcastWriterTests.cs` | 8 | O título (com o molde do plano), a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `Broadcasts/BroadcastJournalTests.cs` | 8 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |
-| `Sessions/StreamDirectorTests.cs` | 48 (39 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano | [07](07-diretor-da-sessao.md) |
+| `Sessions/StreamDirectorTests.cs` | 49 (40 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano | [07](07-diretor-da-sessao.md) |
 | `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a um tempo limite do YouTube | [01](01-inicializacao-e-configuracao.md) |
 
-São **114** casos de teste, contados no código-fonte de 2026-12-24 (eram 42 em 2026-12-23). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e o tempo limite); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
+São **115** casos de teste, contados no código-fonte de 2026-12-24 (eram 42 em 2026-12-23). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e o tempo limite); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
 
 > 🧪 **Experimente.** Na raiz do repositório:
 >
@@ -250,7 +250,7 @@ São **114** casos de teste, contados no código-fonte de 2026-12-24 (eram 42 em
 > dotnet test
 > ```
 >
-> São 114 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (12 testes).
+> São 115 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (12 testes).
 
 ## ✅ Autoavaliação
 

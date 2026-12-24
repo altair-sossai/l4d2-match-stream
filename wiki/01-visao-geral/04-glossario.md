@@ -133,9 +133,10 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 1 s | Intervalo entre dois passos do programa (`TickInterval`) | [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) |
 | 10 s | Intervalo entre duas perguntas ao site (`PollInterval`) e tempo limite de cada uma (`Timeout`) | [`HubSettings.cs`](../../src/L4D2MatchStream/Settings/HubSettings.cs) |
 | 1 min | Intervalo entre duas leituras do plano de transmissão (`SettingsInterval`); 10 s enquanto o site ainda não respondeu nenhuma vez | `HubSettings.cs`, `StreamDirector.cs` |
-| 6 (de 1 a 30) | Jogadores humanos nos dois times para contar como partida ("Jogadores necessários para transmitir"; `MinimumPlayers` no plano) | O site: aba **Transmissão** do servidor de jogo |
+| 4 (de 1 a 30; eram 6 até 2026-12-24) | Jogadores humanos nos dois times para contar como partida ("Jogadores necessários para transmitir"; `MinimumPlayers` no plano) | O site: aba **Transmissão** do servidor de jogo |
 | 30 s (de 0 a 600) / 300 s (de 30 a 3600) | Tempo para a partida "começar" (`StartAfterSeconds`) / "acabar" (`StopAfterSeconds`) | O site: aba **Transmissão** |
 | ≈ 1 hora | Validade do token de acesso que o site entrega ao programa | A resposta do Google, repassada pelo site |
+| 1 min | Pausa depois de uma criação de transmissão recusada, antes da tentativa seguinte (`BroadcastRetryInterval`) | `AppConsts.cs` |
 | 3 min | Prazo para o jogo entrar no servidor na primeira vez (`StartTimeout`) | [`GameSettings.cs`](../../src/L4D2MatchStream/Settings/GameSettings.cs) |
 | 15 s | Intervalo das conferências do jogo e da captura (`CheckInterval`) | `GameSettings.cs` |
 | 90 s | Espera entre duas tentativas de entrar de novo (`JoinTimeout`) | `GameSettings.cs` |

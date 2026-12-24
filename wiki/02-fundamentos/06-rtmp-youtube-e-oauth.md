@@ -224,7 +224,7 @@ A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projet
 
 > ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usa.
 
-Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo a cada 15 s enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. O consumo real **não foi medido**, e nenhuma dessas chamadas rodou contra a API real.
+Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**, e nenhuma dessas chamadas rodou contra a API real.
 
 A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site, uma vez a cada pedido do programa: uma no início, uma por mudança de título e uma no fim de cada transmissão.
 
@@ -508,7 +508,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | **O canal não tem lives liberadas** | O YouTube recusa a criação da transmissão, e o texto da recusa aparece no log |
 | **A cota do dia acabou** | As chamadas passam a ser recusadas até a cota ser renovada. As partidas desse intervalo não são transmitidas |
 | **Dois contêineres com a chave de transmissão do mesmo servidor de jogo** | Os dois recebem o mesmo identificador, acham o mesmo fluxo e enviam vídeo com a mesma chave de stream |
-| **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa, e cada uma gasta cota |
+| **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa (uma por minuto, desde 2026-12-24), e cada uma gasta cota |
 | **A mudança de título e descrição falha** | O programa registra `The title and the description of the broadcast could not be changed: ...`, a transmissão segue com o título anterior e a mudança é tentada de novo (no mínimo 30 s depois) |
 | **O YouTube demora demais para responder** | Vale como uma falha comum: registrada e tentada de novo. Até 2026-12-23, uma resposta que estourava o tempo limite derrubava o programa |
 | **O pedido de encerramento falha** | O programa registra um aviso e segue. Pela documentação, o `enableAutoStop` encerra a transmissão quando o vídeo para de chegar |

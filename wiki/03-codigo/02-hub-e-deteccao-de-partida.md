@@ -196,12 +196,12 @@ O exemplo é o do teste `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`. Ca
 | `enabled` | Transmitir as partidas deste servidor | Desligado | `MatchDetector` |
 | `title` | Título da transmissão | `{campaign} {score} \| {server}` | `BroadcastWriter` ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | `privacy` | Quem pode assistir à transmissão (Pública, Não listada, Privada) | Sempre tem um valor; começa em `Public` | `YouTubeBroadcastService` ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
-| `minimumPlayers` | Jogadores necessários para transmitir (1 a 30) | `6` | `MatchDetector` |
+| `minimumPlayers` | Jogadores necessários para transmitir (1 a 30) | `4` (era `6` até 2026-12-24) | `MatchDetector` |
 | `startAfterSeconds` | Segundos antes de a transmissão começar (0 a 600) | `30` | `MatchDetector` |
 | `stopAfterSeconds` | Segundos antes de a transmissão terminar (30 a 3600) | `300` | `MatchDetector` |
 | `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync` ([página 07](07-diretor-da-sessao.md)) |
 
-Os padrões e as faixas são do **site** (estão no código dele e no manual de administração). O programa não tem padrão nenhum para esses valores: sem plano, ele não transmite.
+Os padrões e as faixas são do **site** (estão no código dele e no manual de administração). Por que cada padrão tem o valor que tem está em [Revisão dos parâmetros](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24). O programa não tem padrão nenhum para esses valores: sem plano, ele não transmite.
 
 **A chave de transmissão.** A requisição leva o cabeçalho `Authorization` com o valor de `Stream:Hub:Key`, sem prefixo (`Bearer` ou outro): é o texto `<id público do servidor>:<segredo>` inteiro. A chave é gerada na aba **Chave de transmissão** do servidor de jogo, na administração do site, e mostrada uma única vez; o site guarda só o *hash* dela. É ela que diz ao site **qual** servidor este contêiner transmite. Por isso o programa não tem mais uma configuração com o identificador do servidor: ele usa o `server` que volta no plano.
 
@@ -249,7 +249,7 @@ sequenceDiagram
 
 Desligar **Transmitir as partidas deste servidor** durante uma transmissão não a corta na hora: para o detector é uma observação "sem partida", e a transmissão termina depois de `stopAfterSeconds`, como quando os jogadores saem (testes `AMatchEndsAfterTheWaitWhenTheBroadcastIsTurnedOffOnTheSite` e `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir`).
 
-> 💡 **Analogia.** O plano é a **ordem de serviço** que a equipe de transmissão pega na recepção: "transmitam a sala 1, com este título, só com 6 pessoas ou mais, um minuto atrasado". A equipe passa na recepção de minuto em minuto para ver se a ordem mudou. A analogia deixa de valer num ponto: se a recepção estiver fechada, a equipe **continua com a última ordem**; só não começa a trabalhar se nunca recebeu ordem nenhuma.
+> 💡 **Analogia.** O plano é a **ordem de serviço** que a equipe de transmissão pega na recepção: "transmitam a sala 1, com este título, só com 4 pessoas ou mais, um minuto atrasado". A equipe passa na recepção de minuto em minuto para ver se a ordem mudou. A analogia deixa de valer num ponto: se a recepção estiver fechada, a equipe **continua com a última ordem**; só não começa a trabalhar se nunca recebeu ordem nenhuma.
 
 > ⚠️ **Estado em 2026-12-24.** Isto está implementado no código de hoje dos dois repositórios, **ainda não publicado** no site de produção nem atualizado no contêiner da máquina. O que foi exercitado: os testes unitários dos dois lados e, pelo relato do dia, o programa de verdade no Windows lendo o plano de um site local de verdade com uma chave gerada (resposta 200, releitura a cada intervalo, estado ao vivo pedido com o identificador que veio no plano). Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Depois a máquina voltou à imagem de antes. O site de produção e o YouTube de verdade: **não testados**.
 
@@ -299,7 +299,7 @@ Como o programa lê isso:
 | `live.HumanPlayers()` | | **3** |
 | `round`, `spectators`, `map`, `players`, `health`... | Ignorados | |
 
-Com `minimumPlayers = 6` no plano, este servidor **não** tem partida: são 3 humanos. O bot Rochelle não conta, e o espectador `Stream` nem é lido.
+Com `minimumPlayers = 4` no plano (o padrão do site), este servidor **não** tem partida: são 3 humanos. O bot Rochelle não conta, e o espectador `Stream` nem é lido.
 
 ## `HubClient` completo
 
@@ -505,21 +505,21 @@ E `playing` é `false` em qualquer um destes casos:
 | A transmissão está desligada no plano (`Enabled` é `false`) | **Transmitir as partidas deste servidor** desmarcado no site |
 | O site não respondeu ao estado ao vivo (`live` é `null`) | Queda de rede, 404, tempo limite |
 | O servidor não está `Online` | `Offline`, `Waiting`, `InvalidKey` |
-| Humanos abaixo do mínimo | 5 humanos e 3 bots, com mínimo 6 |
+| Humanos abaixo do mínimo | 3 humanos e 5 bots, com o mínimo 4 do site |
 
 ### Linha do tempo: uma noite de jogo
 
-Com os padrões do site no plano (`minimumPlayers = 6`, `startAfterSeconds = 30`, `stopAfterSeconds = 300`), a transmissão ligada e a consulta a cada 10 s. Os horários são fictícios.
+Com os padrões do site no plano (`minimumPlayers = 4`, `startAfterSeconds = 30`, `stopAfterSeconds = 300`), a transmissão ligada e a consulta a cada 10 s. Os horários são fictícios.
 
 | Hora | O site diz | `playing` | Cronômetro | `IsActive` | O que aconteceu |
 |---|---|---|---|---|---|
 | 20:00:00 | 2 humanos | não | — | `false` | Servidor quase vazio |
 | 20:03:10 | 8 humanos | **sim** | ligado às 20:03:10 | `false` | Encheu. Ainda não é partida |
 | 20:03:20 | 8 humanos | sim | 10 s | `false` | |
-| 20:03:30 | 5 humanos | não | **zerado** | `false` | Três saíram. A contagem recomeça do zero |
+| 20:03:30 | 3 humanos | não | **zerado** | `false` | Cinco saíram. A contagem recomeça do zero |
 | 20:03:40 | 8 humanos | sim | ligado às 20:03:40 | `false` | |
 | 20:04:10 | 8 humanos | sim | 30 s | **`true`** | **Partida.** O diretor abre o jogo |
-| 20:31:00 | 3 humanos | **não** | ligado às 20:31:00 | `true` | Metade caiu. A transmissão continua |
+| 20:31:00 | 3 humanos | **não** | ligado às 20:31:00 | `true` | Mais da metade caiu. A transmissão continua |
 | 20:34:00 | 8 humanos | sim | **zerado** | `true` | Voltaram em 3 minutos. Ninguém percebeu nada |
 | 21:15:00 | 0 humanos | não | ligado às 21:15:00 | `true` | Acabou de verdade |
 | 21:20:00 | 0 humanos | não | 5 min | **`false`** | **Fim.** O diretor para a captura e fecha o jogo |
@@ -532,8 +532,8 @@ Sem eles, o diretor reagiria a cada resposta do site. Veja o que cada tempo evit
 
 | Sem... | O que aconteceria | Custo |
 |---|---|---|
-| `StartAfter` | O programa abriria o jogo no instante em que o sexto jogador entrasse | Abrir o jogo, entrar no servidor e criar uma transmissão no YouTube para um grupo que talvez se desfaça em 20 segundos. Cada falso começo deixaria uma transmissão vazia no canal |
-| `StopAfter` | A transmissão terminaria na primeira resposta com menos de 6 humanos | Uma queda de dois jogadores, uma resposta do site que falhou, e a live acabaria. A volta criaria **outra** transmissão, com outro endereço |
+| `StartAfter` | O programa abriria o jogo no instante em que o quarto jogador entrasse | Abrir o jogo, entrar no servidor e criar uma transmissão no YouTube para um grupo que talvez se desfaça em 20 segundos. Cada falso começo deixaria uma transmissão vazia no canal |
+| `StopAfter` | A transmissão terminaria na primeira resposta com menos de 4 humanos | Uma queda de alguns jogadores, uma resposta do site que falhou, e a live acabaria. A volta criaria **outra** transmissão, com outro endereço |
 
 Os dois tempos são **assimétricos de propósito**: é barato esperar meio minuto para começar, e é caro encerrar por engano. Uma transmissão cortada ao meio vira duas lives no canal, e o público perde o endereço.
 
@@ -543,7 +543,7 @@ O teste `AMatchEndsWhenTheSiteStopsAnsweringForTooLong` deixa explícito o caso 
 
 O detector só "vê" o mundo quando o diretor o chama, a cada `PollInterval`. Isso acrescenta um arredondamento:
 
-- **Para começar:** entre `StartAfter` e `StartAfter + PollInterval` depois da **primeira consulta** que viu jogadores suficientes. Com os padrões: de 30 a 40 s. E a primeira consulta pode ter acontecido até 10 s depois de o sexto jogador entrar.
+- **Para começar:** entre `StartAfter` e `StartAfter + PollInterval` depois da **primeira consulta** que viu jogadores suficientes. Com os padrões: de 30 a 40 s. E a primeira consulta pode ter acontecido até 10 s depois de o quarto jogador entrar.
 - **Para terminar:** a mesma conta com `StopAfter`.
 
 O teste ponta a ponta mostra esse arredondamento: com 20 s para terminar, a captura parou **25 s** depois de a partida sair do JSON ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)); essa medição é de quando o tempo era `StopAfter`, no arquivo de configuração. No teste do contêiner, a consulta é a cada 5 s: até 5 s para a primeira consulta notar, mais os 20 s, que hoje estão no plano servido pelo site de mentira (`stopAfterSeconds: 20`).
@@ -567,7 +567,7 @@ Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 7`. Hoje a classe tem *
 **3. Veja as consultas acontecendo, com um site de mentira.** Em um terminal PowerShell, na raiz do repositório, sirva um plano **desligado** para a rota do plano e o arquivo de exemplo do teste do contêiner para o resto (o laço atende 8 consultas e termina sozinho):
 
 ```powershell
-$plan = '{ "server": "servidor-test", "enabled": false, "title": "{campaign} {score} | {server}", "privacy": "Private", "minimumPlayers": 6, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60 }'
+$plan = '{ "server": "servidor-test", "enabled": false, "title": "{campaign} {score} | {server}", "privacy": "Private", "minimumPlayers": 4, "startAfterSeconds": 30, "stopAfterSeconds": 300, "delayInSeconds": 60 }'
 $listener = [Net.HttpListener]::new()
 $listener.Prefixes.Add('http://localhost:8080/')
 $listener.Start()
@@ -629,10 +629,10 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 | O site cair por 2 minutos durante uma partida? | Nada visível. O cronômetro de parada liga, o site volta, a primeira resposta com jogadores zera o cronômetro. No log ficam os avisos `The site could not be reached` |
 | O site cair por 6 minutos durante uma partida? | Aos 5 minutos `IsActive` vira `false`: o diretor para a captura, fecha o jogo e encerra a transmissão. Quando o site voltar, depois de `StartAfter`, começa **outra** transmissão |
 | O site cair **antes** de a partida começar? | Cada resposta `null` zera a contagem de `StartAfter`. A partida só é detectada 30 s depois de o site voltar a responder com jogadores |
-| A partida tiver 5 humanos e 3 bots? | Não é partida com o mínimo 6 (teste `BotsDoNotCountAsPlayers`). Para transmitir jogos menores, baixe **Jogadores necessários para transmitir**, no site; vale em até um minuto |
+| A partida tiver 3 humanos e 5 bots? | Não é partida com o mínimo 4 do site: os bots não contam. O teste `BotsDoNotCountAsPlayers` prova a regra com um plano de mínimo 6 (5 humanos e 3 bots). Para transmitir jogos menores, baixe **Jogadores necessários para transmitir**, no site; vale em até um minuto |
 | A chave de transmissão estiver errada, ou for trocada no site? | O plano responde `401` e vira `null`. Se o programa **nunca** leu um plano, nada começa, e a pergunta se repete a cada 10 s. Se já tinha lido, ele segue com o plano antigo e tenta de novo a cada minuto; o que para de funcionar é o pedido de acesso ao YouTube ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
 | Alguém desligar a transmissão no site no meio de uma partida? | O detector passa a ver "sem partida" e a transmissão termina depois de `stopAfterSeconds`, como quando os jogadores saem. Não é um corte imediato |
-| Alguém mudar o mínimo de 6 para 8 com 6 jogadores no servidor e a transmissão no ar? | Na leitura seguinte do plano a observação vira "sem partida"; se ninguém mais entrar, a transmissão termina depois de `stopAfterSeconds` |
+| Alguém mudar o mínimo de 4 para 8 com 6 jogadores no servidor e a transmissão no ar? | Na leitura seguinte do plano a observação vira "sem partida"; se ninguém mais entrar, a transmissão termina depois de `stopAfterSeconds` |
 | O site mandar um plano sem um dos campos? | A leitura falha (`required`), vira `null` e um aviso. Vale a regra do plano que falhou: o anterior continua |
 | O servidor estiver `Offline` no site, mas a lista de jogadores vier cheia? | Não é partida (teste `AnOfflineServerHasNoMatch`). O estado vem antes da contagem |
 | O site passar a devolver um `state` novo, que o enum não conhece? | A leitura falha com `JsonException`, vira `null` e um aviso por consulta. Com isso, nunca há partida até o enum ser atualizado |
@@ -671,7 +671,7 @@ O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de den
 
 ### `MatchDetectorTests` — 12 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs`](../../tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs). Quase todos usam um plano de mentira com os padrões do site (`Plans.Detecting(true, 6, 30, 300)`: ligado, 6 jogadores, 30 s, 300 s) e o construtor de cenários `Servers.Live(humanos, bots, estado)`.
+Arquivo: [`tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs`](../../tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs). Quase todos usam um plano de mentira (`Plans.Detecting(true, 6, 30, 300)`: ligado, 6 jogadores, 30 s, 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) e o construtor de cenários `Servers.Live(humanos, bots, estado)`.
 
 | Teste | O que prova |
 |---|---|

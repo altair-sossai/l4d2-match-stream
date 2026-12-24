@@ -541,7 +541,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **114** casos, contados no código-fonte (esta página não registrou uma execução nova). (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **115** casos, contados no código-fonte (esta página não registrou uma execução nova). (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -587,7 +587,7 @@ O que segue sai da leitura do código.
 
 | Situação | O que acontece |
 |---|---|
-| **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo |
+| **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo. Quando o que falhou foi a criação da transmissão, o diretor espera 1 minuto antes da tentativa seguinte, para não gastar a cota do YouTube |
 | **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois da espera de parada do plano (300 s, pelo padrão do site), e o último plano lido continua valendo: uma queda curta do site não encerra a live |
 | **O site está fora do ar quando o programa inicia** | Sem plano, nada começa. O programa repete a leitura do plano a cada `PollInterval` até o site responder |
 | **A chave de transmissão (`Stream:Hub:Key`) está vazia ou errada** | O site responde `401` à leitura do plano; vira aviso e `null`, como qualquer falha. O programa fica rodando sem transmitir. Não há validação de configuração na partida |
@@ -612,7 +612,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 114 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 115 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 
