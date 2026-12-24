@@ -205,7 +205,13 @@ public class DelayedPublisher(
 
         if (!process.HasExited)
         {
-            process.StandardInput.Close();
+            try
+            {
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+            }
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             waiting.CancelAfter(AppConsts.FfmpegExitTimeout);
