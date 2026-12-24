@@ -7,6 +7,8 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ou
 
 FROM ubuntu:24.04
 ARG VIRTUALGL_VERSION=3.1.5
+ARG VIRTUALGL_SHA256=df3f7788ce41b182a47c0d298e5cd6d2d63579522cb41825970b7726e825485e
+ARG VIRTUALGL32_SHA256=7dc63ecb47d7ab9cb486bb21a9a968dee853380da760cc7f36f616d09ec62b9e
 ENV DEBIAN_FRONTEND=noninteractive
 RUN dpkg --add-architecture i386 \
     && apt-get update \
@@ -21,6 +23,8 @@ RUN dpkg --add-architecture i386 \
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl_${VIRTUALGL_VERSION}_amd64.deb" \
     && curl --fail --silent --show-error --location --output /tmp/virtualgl32.deb \
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl32_${VIRTUALGL_VERSION}_amd64.deb" \
+    && echo "${VIRTUALGL_SHA256}  /tmp/virtualgl.deb" | sha256sum --check \
+    && echo "${VIRTUALGL32_SHA256}  /tmp/virtualgl32.deb" | sha256sum --check \
     && apt-get install --yes --no-install-recommends /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --force /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --recursive --force /var/lib/apt/lists/* \
