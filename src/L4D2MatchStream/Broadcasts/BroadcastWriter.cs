@@ -45,18 +45,18 @@ public class BroadcastWriter(HubSettings hubSettings)
 
         for (var detailed = matches.Count; detailed > 0; detailed--)
         {
-            var text = Text(header, blocks.Take(detailed), lines.Skip(detailed));
+            var text = Join(header, blocks.Take(detailed), lines.Skip(detailed));
 
             if (text.Length <= AppConsts.DescriptionMaxLength)
                 return text;
         }
 
-        var summary = Text(header, [], lines);
+        var summary = Join(header, [], lines);
 
         return summary.Length > AppConsts.DescriptionMaxLength ? summary[..AppConsts.DescriptionMaxLength] : summary;
     }
 
-    private static string Text(string header, IEnumerable<string> blocks, IEnumerable<string> lines)
+    private static string Join(string header, IEnumerable<string> blocks, IEnumerable<string> lines)
     {
         var summary = string.Join(AppConsts.LineBreak, lines);
 
