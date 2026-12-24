@@ -22,4 +22,7 @@ while True:
         if "status" in commands:
             connection.sendall(b"hostname: stand-in\n")
 
+        if "getpos" in commands:
+            connection.sendall(b"setpos 100.000000 200.000000 300.000000;setang 0.000000 90.000000 0.000000\n")
+
 gears.terminate()
