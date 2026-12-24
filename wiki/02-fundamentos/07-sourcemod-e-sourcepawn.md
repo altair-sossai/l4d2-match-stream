@@ -2,7 +2,7 @@
 
 [← RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md) · [Início](../README.md) · Próximo: [Um worker em .NET →](08-dotnet-worker.md)
 
-> Conferida contra o código em 2026-12-23 (`l4d2_broadcast_accounts` 1.1.0, `l4d2_stream_camera` 1.0.0).
+> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.1.0, `l4d2_stream_camera` 1.1.0).
 
 > **Em uma frase:** o **SourceMod** é a plataforma de plugins que roda dentro do servidor de jogo, e **SourcePawn** é a linguagem deles; é com plugins que o servidor descobre qual conta é a de transmissão, escolhe o que ela filma e a trata "como se não existisse", e a peça que amarra tudo é uma **native** exposta como **biblioteca opcional**: os outros plugins perguntam "este cliente é a conta de transmissão?" e continuam funcionando se ninguém souber responder.
 
@@ -414,15 +414,17 @@ Duas consequências para o projeto:
 
 ## Exemplo concreto
 
-O que foi testado num servidor local, com a conta de transmissão real conectada e `sm_immunity_mode 1`:
+O que foi testado num servidor local, com a conta de transmissão real conectada e `sm_immunity_mode 1` (em 2026-12-23 e de novo em 2026-12-24):
 
 | Quem tenta | O quê | Resultado |
 |---|---|---|
 | `sm_who` | Listar os admins conectados | A conta aparece como "Broadcast account", com permissões "none" |
 | Admin com *flags* de expulsar e banir e imunidade **50** | `sm_kick` na conta | "You cannot target this player" |
 | O mesmo admin | `sm_ban` na conta | "You cannot target this player" |
+| O mesmo admin, também com a *flag* de votação (2026-12-24) | `sm_votekick` e `sm_voteban` na conta | "You cannot target this player" nos dois |
 | Um admin | `sm_kickspecs` (limpar os espectadores, do `caster_system`) | A conta continuou no servidor: esse comando pula admins e casters |
-| Um jogador | `callvote Kick <userid da conta>` | O *listener* estava carregado, mas o bloqueio **não foi observado em jogo**: nesses servidores a votação de expulsão do jogo já é desligada (`sv_vote_issue_kick_allowed 0`) |
+| Um jogador | `callvote Kick <userid da conta>` | A votação **não começou** (2026-12-24). Qual das duas travas a parou não dá para dizer: nesses servidores a votação de expulsão do jogo já é desligada (`sv_vote_issue_kick_allowed 0`), e o *listener* também estava carregado |
+| Um admin (2026-12-24) | `sm_forcestart` e `changelevel` | A conta continuou conectada, como espectadora, sem reconectar, com a câmera nos jogadores |
 | Admin *root* ou o console do servidor | `sm_kick` na conta | Conseguem, por desenho do SourceMod |
 
 A conta por trás de "50 não alcança 101": com `sm_immunity_mode 1`, o alvo está protegido de quem tem imunidade **menor** que a dele. 50 < 101, protegido. O máximo que o site dá é 100, e 100 < 101: protegido também.
@@ -610,7 +612,7 @@ plugins/build.sh --check
 6. O `sm_kick` já respeita a imunidade. Para que serve o *listener* de `callvote`, e o que se pode afirmar sobre ele?
    <details><summary>Resposta</summary>
 
-   A votação de expulsão `callvote Kick` é do jogo, não do SourceMod, e não conhece imunidade. O *listener* vê o comando antes e devolve `Plugin_Handled` quando o alvo é a conta de transmissão. Ele foi carregado, mas o bloqueio não foi observado em jogo, porque nesses servidores a votação de expulsão do jogo já é desligada por `sv_vote_issue_kick_allowed 0`.
+   A votação de expulsão `callvote Kick` é do jogo, não do SourceMod, e não conhece imunidade. O *listener* vê o comando antes e devolve `Plugin_Handled` quando o alvo é a conta de transmissão. No teste, a votação contra a conta não começou, mas não dá para atribuir isso ao *listener*: nesses servidores a votação de expulsão do jogo já é desligada por `sv_vote_issue_kick_allowed 0`.
    </details>
 
 7. O que acontece com a transmissão se as linhas `sm plugins load` não forem postas na lista do modo de partida?

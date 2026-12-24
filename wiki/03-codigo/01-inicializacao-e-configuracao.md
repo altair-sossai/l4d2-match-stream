@@ -4,7 +4,7 @@
 
 Arquivos: [`Program.cs`](../../src/L4D2MatchStream/Program.cs) · [`Settings/`](../../src/L4D2MatchStream/Settings/) · [`Sessions/StreamWorker.cs`](../../src/L4D2MatchStream/Sessions/StreamWorker.cs) · [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o `Program.cs` junta a configuração de três lugares (padrões do código, um arquivo JSON da imagem e variáveis de ambiente), entrega cada pedaço dela à classe que precisa e liga um laço que chama o diretor **uma vez por segundo**.
 
@@ -20,7 +20,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 
 ## `Program.cs` completo
 
-São 55 linhas, sem classe e sem `Main` (instruções de nível superior):
+São 58 linhas, sem classe e sem `Main` (instruções de nível superior):
 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);                          // (1)
@@ -49,6 +49,7 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>             // (
 {
     client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
     client.Timeout = settings.Hub.Timeout;
+    client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)                       // (10)
@@ -61,6 +62,8 @@ builder.Services.AddSingleton<SegmentDirectory>();
 builder.Services.AddSingleton<IGameClient, GameClient>();
 builder.Services.AddSingleton<ICaptureEncoder, CaptureEncoder>();
 builder.Services.AddSingleton<IStreamPublisher, DelayedPublisher>();
+builder.Services.AddSingleton<BroadcastWriter>();
+builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();                          // (12)
 
@@ -81,9 +84,9 @@ host.Run();                                                                 // (
 | 6 | `section.Bind(settings)` | Copia a seção `Stream` da configuração para o objeto | Só sobrescreve o que a configuração traz; o resto fica com o padrão |
 | 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `MatchDetector(MatchSettings settings)` |
 | 8 | `AddSingleton(TimeProvider.System)` | O relógio de verdade | Nos testes, as classes recebem um `FakeTimeProvider` no lugar |
-| 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que o caminho relativo `api/v1/servers/...` seja **acrescentado** e não substitua o caminho do site |
+| 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que o caminho relativo `api/v1/servers/...` seja **acrescentado** e não substitua o caminho do site. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
 | 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso |
-| 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner |
+| 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner. `BroadcastWriter` e `BroadcastJournal`, que escrevem o título e a descrição, entraram em 2026-12-24 ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | É o único serviço em segundo plano registrado |
 | 13 | `host.Run()` | Sobe o host e bloqueia até o processo receber o sinal de parar | Ao parar, o host chama `StreamWorker.StopAsync` |
 
@@ -187,10 +190,11 @@ Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; c
 |---|---|---|---|
 | `Stream:Hub:Url` | vazio | Endereço do site (L4D2 PlayStats Hub) | `Program.cs`, no endereço base do `HttpClient` |
 | `Stream:Hub:ServerPublicId` | vazio | Identificador público do servidor de jogo no site. É o final da URL consultada | `HubClient` |
-| `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas consultas ao site | `StreamDirector.TickAsync` |
+| `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas consultas ao site ("como está o servidor agora?") | `StreamDirector.TickAsync` |
+| `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das **partidas** do servidor, de onde saem o placar e a descrição da transmissão | `BroadcastJournal` |
 | `Stream:Hub:Timeout` | `00:00:10` | Tempo máximo de espera por uma resposta do site | `Program.cs`, no `HttpClient` |
 
-`Url` e `ServerPublicId` não têm padrão útil: sem eles o programa não tem o que vigiar. Vêm do `.env`. `Timeout` existe no código mas não aparece na tabela do README.
+`Url` e `ServerPublicId` não têm padrão útil: sem eles o programa não tem o que vigiar. Vêm do `.env`. Desde 2026-12-24 os dois também aparecem **na descrição da transmissão**, formando o endereço da página do servidor e de cada partida no site. `Timeout` existe no código mas não aparece na tabela do README.
 
 ### `MatchSettings` — o que conta como partida
 
@@ -237,9 +241,20 @@ Detalhes em [Cliente do jogo](03-cliente-do-jogo.md) e [Diretor da sessão](07-d
 | Chave | Padrão | Efeito | Quem usa |
 |---|---|---|---|
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API. `Rtmp` envia para `RtmpUrl` | `Program.cs` |
-| `Stream:Broadcast:Delay` | `00:01:00` | Quanto tempo depois o público vê a partida | `DelayedPublisher` (a fila), `StreamDirector` (prazo da drenagem) |
-| `Stream:Broadcast:Title` | `{server} - {campaign} - {date}` | Título da transmissão. Aceita [placeholders](#os-placeholders) | `StreamDirector.Title()` |
+| `Stream:Broadcast:Delay` | `00:01:00` | Quanto tempo depois o público vê a partida, **quando o site não define um atraso** para o servidor | `StreamDirector.GoLiveAsync` |
+| `Stream:Broadcast:Title` | `{campaign} {score} \| {server}` | Molde do título da transmissão. Aceita [placeholders](#os-placeholders) | `BroadcastWriter` |
 | `Stream:Broadcast:RtmpUrl` | vazio | Para onde enviar quando `Kind` é `Rtmp` | `RtmpBroadcastService` |
+
+#### O atraso: o site manda, a configuração é a reserva
+
+Desde 2026-12-24 o atraso tem **duas** fontes, e a ordem é fixa:
+
+| Fonte | Onde se define | Quando vale |
+|---|---|---|
+| O site | Na aba de transmissão do servidor, no painel de administração: um número de **60 a 900** segundos, ou vazio | Sempre que estiver preenchido. Chega em `broadcast.delayInSeconds` na resposta de `GET /api/v1/servers/{publicId}` |
+| `Stream:Broadcast:Delay` | No `.env` do contêiner | Só quando o site não define um atraso |
+
+O valor escolhido é **limitado** a ficar entre 1 e 15 minutos (`MinimumDelaySeconds = 60`, `MaximumDelaySeconds = 900`) e é **fixado quando a transmissão começa**: mudar o atraso no site durante uma partida só vale para a próxima. Um `Stream__Broadcast__Delay=00:00:10` no `.env`, por exemplo, vira 1 minuto. O porquê e o código estão em [Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso).
 
 > ⚠️ **Atenção.** O padrão de `Kind` é `Rtmp` e o de `RtmpUrl` é vazio. Um contêiner sem nenhuma das duas configurações captura normalmente e não tem para onde enviar. O modelo [`server.env.example`](../../deploy/server.env.example) já traz `Stream__Broadcast__Kind=YouTube`.
 
@@ -270,7 +285,7 @@ Stream__Hub__ServerPublicId=servidor-1
 
 Stream__Broadcast__Kind=YouTube
 Stream__Broadcast__Delay=00:01:00
-Stream__Broadcast__Title={server} - {campaign} - {date}
+Stream__Broadcast__Title={campaign} {score} | {server}
 Stream__Broadcast__YouTube__ClientId=
 Stream__Broadcast__YouTube__ClientSecret=
 Stream__Broadcast__YouTube__RefreshToken=
@@ -278,21 +293,26 @@ Stream__Broadcast__YouTube__StreamTitle=servidor-1
 Stream__Broadcast__YouTube__Privacy=Public
 ```
 
-`TZ` e `VNC_PASSWORD` não começam com `Stream__`: não são lidas pelo `Bind`. `VNC_PASSWORD` é do `entrypoint.sh` ([Imagem e scripts](08-imagem-e-scripts.md)). `TZ` é do sistema, mas **afeta o programa**: é ela que define o fuso da data que entra no título (`{date}`).
+`TZ` e `VNC_PASSWORD` não começam com `Stream__`: não são lidas pelo `Bind`. `VNC_PASSWORD` é do `entrypoint.sh` ([Imagem e scripts](08-imagem-e-scripts.md)), que a apaga do ambiente logo depois de usar. `TZ` é do sistema, mas **afeta o programa**: é ela que define o fuso da data que entra no título, quando o molde usa `{date}`.
+
+> ⚠️ **Atenção.** As variáveis `Stream__...` carregam segredos (o refresh token do YouTube, por exemplo). Só o programa precisa delas. Desde 2026-12-24 nem o Steam nem o jogo as recebem: o `entrypoint.sh` as tira do ambiente do Steam, e o `GameClient` as tira do ambiente do jogo ([Cliente do jogo](03-cliente-do-jogo.md)).
 
 ## Os placeholders
 
-São textos entre chaves que o programa troca por um valor na hora de usar. Existem cinco, em dois lugares:
+São textos entre chaves que o programa troca por um valor na hora de usar. Existem seis, em dois lugares:
 
 | Placeholder | Onde vale | Trocado por | Quem troca |
 |---|---|---|---|
 | `{address}` | `Stream:Game:Arguments` | Endereço do servidor de jogo (`ip:porta`), como veio do site | `GameClient.Start` |
 | `{consolePort}` | `Stream:Game:Arguments` | `Stream:Game:ConsolePort` | `GameClient.Start` |
-| `{server}` | `Stream:Broadcast:Title` | Nome do servidor, como veio do site | `StreamDirector.Title()` |
-| `{campaign}` | `Stream:Broadcast:Title` | Campanha em jogo quando a partida foi detectada | `StreamDirector.Title()` |
-| `{date}` | `Stream:Broadcast:Title` | Data e hora locais, no formato `yyyy-MM-dd HH:mm` | `StreamDirector.Title()` |
+| `{campaign}` | `Stream:Broadcast:Title` | Campanha que o servidor joga **agora**, como o site informa. O título é reescrito quando ela muda | `BroadcastWriter` |
+| `{score}` | `Stream:Broadcast:Title` | Placar do jogo que está no ar (`812 x 640`). Vazio até o primeiro mapa dele terminar | `BroadcastWriter` |
+| `{server}` | `Stream:Broadcast:Title` | Nome do servidor, como veio do site | `BroadcastWriter` |
+| `{date}` | `Stream:Broadcast:Title` | Data e hora locais do começo da transmissão, no formato `yyyy-MM-dd HH:mm` | `BroadcastWriter` |
 
-Os nomes estão em `AppConsts` (`AddressPlaceholder`, `ServerPlaceholder`...). Um placeholder usado no lugar errado (`{server}` nos argumentos do jogo, por exemplo) não é trocado: chega ao destino como texto literal.
+Os nomes estão em `AppConsts` (`AddressPlaceholder`, `ServerPlaceholder`, `ScorePlaceholder`...). Um placeholder usado no lugar errado (`{server}` nos argumentos do jogo, por exemplo) não é trocado: chega ao destino como texto literal.
+
+O título pronto nunca passa de 100 caracteres nem leva `<` ou `>`, e um placeholder vazio não deixa separador sobrando. As regras estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
 ## O que **não** é configuração
 
@@ -309,6 +329,11 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 | `FfmpegExitTimeout` | 10 s | Espera o `ffmpeg` sair antes de matá-lo | [04](04-captura.md), [05](05-atraso-e-publicacao.md) |
 | `PublisherScanInterval` | 250 ms | Pausa do publicador quando não há nada a enviar | [05](05-atraso-e-publicacao.md) |
 | `PublisherRetryInterval` | 2 s | Espera antes de reabrir o fluxo que caiu | [05](05-atraso-e-publicacao.md) |
+| `MinimumDelaySeconds` / `MaximumDelaySeconds` | 60 / 900 | Os limites do atraso, venha ele do site ou da configuração | [07](07-diretor-da-sessao.md) |
+| `DescriptionSendInterval` | 30 s | Intervalo mínimo entre duas mudanças de título e descrição | [12](12-titulo-e-descricao-da-transmissao.md) |
+| `TitleMaxLength` / `DescriptionMaxLength` | 100 / 5000 | Os limites do YouTube para o título e a descrição | [12](12-titulo-e-descricao-da-transmissao.md) |
+| `HubResponseMaxBytes` | 1 MB | Tamanho máximo de uma resposta do site | [02](02-hub-e-deteccao-de-partida.md) |
+| `AddressPattern` | `host:porta` | O formato que o endereço do servidor precisa ter para chegar ao jogo | [02](02-hub-e-deteccao-de-partida.md) |
 
 ## O registro de serviços, visto de perto
 
@@ -316,10 +341,11 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 |---|---|---|
 | `settings.Hub`, `.Match`, `.Game`, `.Capture`, `.Broadcast` | Singleton (o objeto já criado) | `YouTubeSettings` não é registrada: quem precisa dela recebe `BroadcastSettings` e lê `settings.YouTube` |
 | `TimeProvider.System` | Singleton | |
-| `IHubClient` → `HubClient` | Transitório (padrão do `AddHttpClient`) | Na prática só é criado **uma vez**: quem o pede é o `StreamDirector`, que é singleton |
-| `IBroadcastService` → `YouTubeBroadcastService` | Transitório (idem) | Só se `Kind` for `YouTube`. Sem `Timeout` configurado: vale o padrão do `HttpClient`, 100 s |
+| `IHubClient` → `HubClient` | Transitório (padrão do `AddHttpClient`) | Na prática são criados **dois**, uma vez cada: um para o `StreamDirector` e um para o `BroadcastJournal`, que são singleton. O `HubClient` não guarda estado, então tanto faz |
+| `IBroadcastService` → `YouTubeBroadcastService` | Transitório (idem) | Só se `Kind` for `YouTube`. Também dois, pelo mesmo motivo; a classe não guarda estado (pede um token novo a cada operação). Sem `Timeout` configurado: vale o padrão do `HttpClient`, 100 s |
 | `IBroadcastService` → `RtmpBroadcastService` | Singleton | Só se `Kind` não for `YouTube` |
-| `MatchDetector`, `SegmentDirectory`, `IGameClient`, `ICaptureEncoder`, `IStreamPublisher`, `StreamDirector` | Singleton | Guardam estado (o processo do `ffmpeg`, o estado da sessão, o contador de execuções da captura) |
+| `MatchDetector`, `SegmentDirectory`, `IGameClient`, `ICaptureEncoder`, `IStreamPublisher`, `BroadcastJournal`, `StreamDirector` | Singleton | Guardam estado (o processo do `ffmpeg`, o estado da sessão, o contador de execuções da captura, os jogos da transmissão) |
+| `BroadcastWriter` | Singleton | Não guarda estado: só monta texto |
 | `StreamWorker` | Serviço hospedado | Criado quando o host sobe |
 
 Dois detalhes:
@@ -342,7 +368,7 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
             {
                 await director.TickAsync(stoppingToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(exception, "The broadcast step failed and will be tried again.");
             }
@@ -364,13 +390,26 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
 | `: BackgroundService` | Classe base do .NET para um serviço que roda enquanto o host vive | O host chama `ExecuteAsync` ao subir e `StopAsync` ao descer |
 | `while (!stoppingToken.IsCancellationRequested)` | O laço principal | `stoppingToken` é cancelado quando o processo recebe o sinal de parar (`docker stop`, Ctrl+C) |
 | `await director.TickAsync(stoppingToken)` | **Um passo** da máquina de estados | Todo o trabalho do programa acontece dentro dessa chamada. Veja [Diretor da sessão](07-diretor-da-sessao.md) |
-| `catch (...) when (exception is not OperationCanceledException)` | Qualquer erro num passo vira uma linha de log, e o laço continua | O filtro deixa passar o cancelamento, que é como o laço termina na parada |
+| `catch (...) when (!stoppingToken.IsCancellationRequested)` | Qualquer erro num passo vira uma linha de log, e o laço continua | O filtro pergunta **"o programa está parando?"**, e não "que tipo de exceção é esta?". Enquanto o programa não está parando, toda exceção é segurada, as de cancelamento inclusive |
 | `Task.Delay(AppConsts.TickInterval, time, stoppingToken)` | Espera 1 segundo | A pausa é contada **depois** que o passo termina: um passo que leva 2 s faz o ciclo durar 3 s. Os passos nunca se sobrepõem |
 | `base.StopAsync` e depois `director.StopAsync` | Primeiro para o laço, depois manda o diretor fechar tudo | A ordem garante que nenhum `TickAsync` esteja rodando enquanto o diretor fecha jogo, captura e transmissão |
 
 > 💡 **Analogia.** O `try/catch` é o disjuntor de uma casa: um curto num cômodo (um erro num passo) desarma só aquele circuito, e um segundo depois a luz volta. A analogia deixa de valer num ponto: o disjuntor não conserta nada. Se a causa do erro continuar (o `ffmpeg` não existe, por exemplo), o mesmo erro vai para o log a cada tentativa.
 
-> ⚠️ **Atenção.** Há um tipo de erro que o filtro **não** segura: `OperationCanceledException` que não veio da parada do programa. Um tempo limite de HTTP no `HttpClient` é exatamente isso (`TaskCanceledException`). O `HubClient` trata o seu ([página 02](02-hub-e-deteccao-de-partida.md)). O `YouTubeBroadcastService` não trata: se o YouTube demorar mais de 100 s para responder, a exceção atravessa o `StreamDirector` e o `StreamWorker` e encerra o `ExecuteAsync`. O host do .NET, por padrão, reage a isso **parando o programa**. Essa reação foi reproduzida em 2026-12-23 num programa de teste à parte, com o mesmo filtro de `catch` e um tempo limite de HTTP: o host registrou `BackgroundService failed` e `the IHost instance is stopping`. No programa real, contra o YouTube, o caso **não foi testado**. No contêiner, o `restart: unless-stopped` do Compose subiria o programa de novo. Está anotado em [Pontos de atenção](../06-pontos-de-atencao.md).
+### O filtro do `catch`: uma correção de 2026-12-24
+
+Até 2026-12-23 o filtro era `when (exception is not OperationCanceledException)`. A ideia era deixar passar o cancelamento da parada do programa. Só que um **tempo limite de HTTP** no `HttpClient` também é um cancelamento (`TaskCanceledException`, que é uma `OperationCanceledException`), e não tem nada a ver com a parada.
+
+| | Filtro antigo | Filtro de hoje |
+|---|---|---|
+| Código | `when (exception is not OperationCanceledException)` | `when (!stoppingToken.IsCancellationRequested)` |
+| Pergunta que faz | "É uma exceção de cancelamento?" | "O programa está parando?" |
+| O YouTube demora mais de 100 s para responder | A exceção **passava**, o `ExecuteAsync` terminava e o host do .NET **parava o programa** | A exceção é segurada: erro no log, e o passo é tentado de novo 1 s depois |
+| `docker stop` | O cancelamento passa e o laço termina | Igual |
+
+A reação do host ao filtro antigo foi reproduzida em 2026-12-23 num programa de teste à parte: o host registrou `BackgroundService failed` e `the IHost instance is stopping`. A correção tem um teste unitário, `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain`. Contra o YouTube de verdade, o caso **não foi testado**.
+
+Três lugares tratam o tempo limite antes de ele chegar aqui, cada um do seu jeito: o `HubClient` ([página 02](02-hub-e-deteccao-de-partida.md)), o `EndBroadcastAsync` do diretor ([página 07](07-diretor-da-sessao.md)) e o `BroadcastJournal` ([página 12](12-titulo-e-descricao-da-transmissao.md)). O filtro do `StreamWorker` é a rede de segurança para o que sobrar.
 
 ## 🧪 Experimente
 
@@ -433,20 +472,33 @@ A ficha de fatos do projeto não registra alternativas avaliadas para esta parte
 | `Stream:Game:Executable` estiver vazio (rodando sem o arquivo da imagem)? | O programa sobe e funciona até a primeira partida. Aí `Process.Start` lança uma exceção, o `StreamWorker` registra o erro e tenta de novo a cada segundo (leitura do código, não testado) |
 | O arquivo do `--SettingsFile` não existir? | `AddJsonFile(..., false)` lança `FileNotFoundException` e o programa não inicia |
 | Um passo do diretor demorar 30 s (uma chamada lenta ao YouTube)? | O laço espera. Nada roda em paralelo: nem consulta ao site, nem verificação do jogo. A exceção é o publicador, que tem a sua própria tarefa ([página 05](05-atraso-e-publicacao.md)) |
-| O contêiner receber `docker stop` no meio de uma transmissão? | O host cancela o laço e chama `director.StopAsync`: para a captura, fecha o jogo, para o publicador (**sem** esperar a fila esvaziar) e encerra a transmissão. Cada uma dessas etapas pode levar até 10 s, e o Docker, por padrão, mata o contêiner 10 s depois do pedido; o Compose do projeto não define `stop_grace_period`. Se o processo for morto antes do fim, a transmissão do YouTube fica sem o pedido de encerramento. Não testado |
+| O contêiner receber `docker stop` no meio de uma transmissão? | O host cancela o laço e chama `director.StopAsync`: para a captura, fecha o jogo, para o publicador (**sem** esperar a fila esvaziar) e encerra a transmissão. Cada uma dessas etapas pode levar até 10 s. O Docker, por padrão, mata o contêiner 10 s depois do pedido; por isso o Compose do projeto define `stop_grace_period: 45s` desde 2026-12-24. No teste de 2026-12-24, com destino RTMP, a parada levou **3,7 s** e o programa saiu com código 0. Com o YouTube, onde o encerramento são duas chamadas de rede a mais, não testado |
+| O YouTube demorar mais de 100 s para responder à criação da transmissão? | O tempo limite vira uma exceção que o `StreamWorker` segura: erro no log e nova tentativa. Até 2026-12-23 isso **parava o programa** |
+| O site definir um atraso de 5 minutos para o servidor e o `.env` disser 1 minuto? | Vale o do site: 5 minutos. O `.env` só vale quando o site não define nada |
 
 ## Testes do módulo
 
-Não há teste unitário para `Program.cs`, para as classes de `Settings` nem para o `StreamWorker`. O que os exercita:
+Não há teste unitário para `Program.cs` nem para as classes de `Settings`. O `StreamWorker` ganhou o seu em 2026-12-24.
+
+### `StreamWorkerTests` — 1 teste
+
+Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs)
+
+| Teste | Cenário | O que prova |
+|---|---|---|
+| `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` | Um `StreamWorker` de verdade sobre o diretor do `DirectorScenario`; o serviço de transmissão de mentira lança `TaskCanceledException` (um tempo limite) a cada criação | A criação é tentada **duas** vezes: o laço sobreviveu à primeira. Com o filtro antigo, o laço terminaria na primeira e o teste falharia |
+
+### O resto
 
 | O quê | Como é exercitado |
 |---|---|
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings`, `MatchSettings`, `GameSettings` e `BroadcastSettings`; `MatchDetectorTests` cria `MatchSettings` com os padrões de produção (6 jogadores, 30 s, 5 min) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `PollInterval`, `StartAfter`, `Kind`, listas de argumentos |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | Nos dois testes acima e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 19 testes ([página 07](07-diretor-da-sessao.md)) |
+| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 32 métodos de teste, 40 casos ([página 07](07-diretor-da-sessao.md)) |
+| O atraso vindo do site e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsTheSettingsSayWhenTheSiteHasNoDelay` e `TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits` ([página 07](07-diretor-da-sessao.md)) |
 
-Os testes do diretor **não** usam o `StreamWorker`: o `DirectorScenario.RunAsync` faz o papel dele, chamando `TickAsync` e avançando o relógio de mentira de 1 em 1 segundo.
+Os outros testes do diretor **não** usam o `StreamWorker`: o `DirectorScenario.RunAsync` faz o papel dele, chamando `TickAsync` e avançando o relógio de mentira de 1 em 1 segundo.
 
 ## ✅ Autoavaliação
 
@@ -455,10 +507,14 @@ Os testes do diretor **não** usam o `StreamWorker`: o `DirectorScenario.RunAsyn
 2. Por que `Stream__Game__Arguments__0=-insecure` não substitui a lista de argumentos do jogo?
    <details><summary>Resposta</summary>Porque cada item da lista é uma chave separada (<code>Stream:Game:Arguments:0</code>, <code>:1</code>...). A variável troca só o índice 0; os outros itens do arquivo da imagem continuam valendo.</details>
 3. O `.env` tem `TZ=America/Sao_Paulo`. Isso muda algo no programa?
-   <details><summary>Resposta</summary>Sim, uma coisa: a data do título da transmissão. O <code>{date}</code> é a hora <strong>local</strong> (<code>time.GetLocalNow()</code>), e o fuso local vem de <code>TZ</code>.</details>
+   <details><summary>Resposta</summary>Sim, uma coisa: a data do título da transmissão, quando o molde usa <code>{date}</code> (o padrão de hoje não usa). O <code>{date}</code> é a hora <strong>local</strong> (<code>time.GetLocalNow()</code>), e o fuso local vem de <code>TZ</code>.</details>
 4. Um passo do diretor lança `HttpRequestException`. O programa cai?
    <details><summary>Resposta</summary>Não. O <code>catch</code> do <code>StreamWorker</code> registra o erro (<code>The broadcast step failed and will be tried again.</code>), espera 1 segundo e chama <code>TickAsync</code> de novo.</details>
 5. Quantos objetos `StreamDirector` existem num contêiner? E quantos contêineres são necessários para dois servidores de jogo?
    <details><summary>Resposta</summary>Um <code>StreamDirector</code> (singleton). Dois servidores exigem dois contêineres, cada um com a sua configuração (e a sua conta Steam).</details>
+6. O site define 300 s de atraso para o servidor e o `.env` tem `Stream__Broadcast__Delay=00:01:00`. Qual vale? E se o site não definir nada e o `.env` disser `00:00:10`?
+   <details><summary>Resposta</summary>No primeiro caso, 5 minutos: o site vence a configuração. No segundo, 1 minuto: sem valor no site vale a configuração, mas o atraso é limitado a ficar entre 60 e 900 segundos.</details>
+7. Por que o filtro do `catch` do `StreamWorker` pergunta se o programa está parando, em vez de olhar o tipo da exceção?
+   <details><summary>Resposta</summary>Porque um tempo limite de HTTP também é uma exceção de cancelamento. Com o filtro pelo tipo, ele passava, o laço terminava e o host parava o programa. Perguntando se o programa está parando, só o cancelamento da parada passa.</details>
 6. Onde é decidido se o programa fala com a API do YouTube ou só envia para um endereço RTMP?
    <details><summary>Resposta</summary>No <code>Program.cs</code>, pelo valor de <code>Stream:Broadcast:Kind</code>, uma única vez, na partida. Ele registra <code>YouTubeBroadcastService</code> ou <code>RtmpBroadcastService</code> como <code>IBroadcastService</code>.</details>

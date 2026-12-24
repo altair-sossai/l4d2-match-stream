@@ -2,18 +2,18 @@
 
 [← ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md) · [Início](../README.md) · Próximo: [SourceMod e SourcePawn →](07-sourcemod-e-sourcepawn.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (a chave de transmissão), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, autorizado por um **refresh token** do **OAuth 2.0**, sem nunca conhecer a senha da conta Google.
 
-> ⚠️ **Atenção.** A parte do YouTube **ainda não foi testada contra o serviço real**. O que existe são seis testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
+> ⚠️ **Atenção.** A parte do YouTube **ainda não foi testada contra o serviço real**. O que existe são nove testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
 
 ## O problema que isso resolve
 
 Depois da [página anterior](05-ffmpeg-captura-e-segmentos.md), o vídeo existe: segmentos de 2 segundos numa pasta. Faltam três coisas para ele virar uma live:
 
 1. **Levar o vídeo até o YouTube.** Não é um upload de arquivo: é um fluxo contínuo, que não tem fim conhecido.
-2. **Criar a live.** Cada partida é uma transmissão nova, com título próprio ("servidor - campanha - data"). No uso normal, alguém abre o YouTube Studio e clica. Aqui ninguém clica.
+2. **Criar a live.** Cada partida é uma transmissão nova, com título próprio ("campanha placar | servidor") e uma descrição, e os dois são reescritos enquanto ela está no ar. No uso normal, alguém abre o YouTube Studio e clica. Aqui ninguém clica.
 3. **Agir em nome do canal.** Criar uma live é uma ação do dono do canal. O programa precisa dessa permissão sem guardar a senha da conta Google, e sem poder fazer mais do que precisa.
 
 | Problema | Tecnologia |
@@ -46,7 +46,7 @@ rtmps://a.rtmps.youtube.com/live2/<chave-de-transmissão>
 protocolo     servidor     aplicação   nome do fluxo (a chave)
 ```
 
-A **chave** é um segredo: quem a conhece pode transmitir no canal. Ela nunca deve aparecer em log, print ou documentação.
+A **chave** é um segredo: quem a conhece pode transmitir no canal. Ela nunca deve aparecer em log, print ou documentação. O `ffmpeg` do envio escreve o endereço inteiro, com a chave, quando não consegue abrir o destino; por isso, desde 2026-12-24, o programa lê as mensagens dele e troca o endereço e a chave por `<hidden>` antes de pôr no log ([Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md)).
 
 O RTMP só cobre o caminho **até** a plataforma. O público não assiste por RTMP: o YouTube recebe, recomprime em várias qualidades e distribui por HTTP.
 
@@ -71,7 +71,7 @@ No YouTube Studio, "criar uma live" parece uma coisa só. Na API são três:
 
 | Recurso da API | Nome nesta wiki | O que é | Vive quanto tempo |
 |---|---|---|---|
-| `liveBroadcast` | **Transmissão** | O evento que o público vê: título, privacidade, horário, a página com o player e o chat | Uma por partida |
+| `liveBroadcast` | **Transmissão** | O evento que o público vê: título, descrição, privacidade, horário, a página com o player e o chat | Uma por partida |
 | `liveStream` | **Fluxo** (ou chave de transmissão) | O ponto de entrada do vídeo: um endereço de ingestão e uma chave | Reutilizável: o mesmo para todas as partidas de um contêiner |
 | `bind` | **Vínculo** | A ligação "esta transmissão recebe o vídeo deste fluxo" | Enquanto durar a transmissão |
 
@@ -84,9 +84,9 @@ flowchart TB
         subgraph F2["Fluxo 'servidor-2' (reutilizável)"]
             K2["endereço de ingestão + chave"]
         end
-        B1["Transmissão<br/>'Servidor 1 - Dark Carnival - 2026-12-23 20:00'"]
-        B2["Transmissão<br/>'Servidor 1 - No Mercy - 2026-12-23 21:10'"]
-        B3["Transmissão<br/>'Servidor 2 - The Parish - 2026-12-23 20:30'"]
+        B1["Transmissão<br/>'Dark Carnival 812 x 640 | Servidor 1'"]
+        B2["Transmissão<br/>'No Mercy | Servidor 1'"]
+        B3["Transmissão<br/>'The Parish 420 x 388 | Servidor 2'"]
     end
     C1["Contêiner servidor-1"] -- "RTMP" --> K1
     C2["Contêiner servidor-2"] -- "RTMP" --> K2
@@ -187,18 +187,23 @@ Mesmo publicado, um refresh token deixa de valer se o dono revogar o acesso na c
 
 ### Cotas da API
 
-A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projeto**, medida em unidades. O valor padrão é de 10.000 unidades por dia. Cada operação custa um número de unidades; pela tabela oficial de custos, as leituras custam 1 e as escritas usadas aqui custam 50. A conta de uma partida, por essa tabela (confira os valores atuais no link do fim da página):
+A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projeto**, medida em unidades. O valor padrão é de 10.000 unidades por dia para os métodos usados aqui. Cada operação custa um número de unidades. Pela tabela oficial de custos, consultada em 2026-12-24, **todos os métodos de `liveBroadcasts` e de `liveStreams` custam 1 unidade**, leitura ou escrita. A conta de uma partida, por essa tabela (confira os valores atuais no link do fim da página):
 
 | Chamada | Quando | Custo |
 |---|---|---|
 | `liveStreams.list` | Toda partida | 1 |
-| `liveStreams.insert` | Só na primeira vez (o fluxo é reutilizável) | 50 |
-| `liveBroadcasts.insert` | Toda partida | 50 |
-| `liveBroadcasts.bind` | Toda partida | 50 |
-| `liveBroadcasts.transition` | Toda partida, no fim | 50 |
-| **Total por partida** | | **151** |
+| `liveStreams.insert` | Só na primeira vez (o fluxo é reutilizável) | 1 |
+| `liveBroadcasts.insert` | Toda partida | 1 |
+| `liveBroadcasts.bind` | Toda partida | 1 |
+| `liveBroadcasts.update` | A cada mudança de título e descrição: no máximo uma a cada 30 s, e só quando o texto muda | 1 por mudança |
+| `liveBroadcasts.transition` | Toda partida, no fim | 1 |
+| **Total por partida** | | **4, mais 1 por mudança de título** (5 na primeira partida de um fluxo) |
 
-Isso dá cerca de 66 partidas por dia, somando todos os contêineres que usam o mesmo projeto do Google Cloud. A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota.
+> ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usa.
+
+Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo a cada 15 s enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. O consumo real **não foi medido**, e nenhuma dessas chamadas rodou contra a API real.
+
+A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota.
 
 ### O que o código chama
 
@@ -209,7 +214,8 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
 {
     var token = await TokenAsync(cancellationToken);
     var stream = await FindStreamAsync(token, cancellationToken) ?? await CreateStreamAsync(token, cancellationToken);
-    var id = await CreateBroadcastAsync(token, description, cancellationToken);
+    var scheduledAt = time.GetUtcNow();
+    var id = await CreateBroadcastAsync(token, description, scheduledAt, cancellationToken);
     var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
     await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
@@ -217,6 +223,7 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
     return new Broadcast
     {
         Id = id,
+        ScheduledAt = scheduledAt,
         IngestUrl = stream.IngestUrl
     };
 }
@@ -224,11 +231,14 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
 
 | Linha | O que faz |
 |---|---|
-| `TokenAsync` | Troca o refresh token por um access token. Acontece em **toda** chamada de `StartAsync` e de `EndAsync`: o programa não guarda o access token |
+| `TokenAsync` | Troca o refresh token por um access token. Acontece em **toda** chamada de `StartAsync`, de `UpdateAsync` e de `EndAsync`: o programa não guarda o access token |
 | `FindStreamAsync(...) ?? CreateStreamAsync(...)` | Procura, entre os fluxos do canal, o que tem o título de `StreamTitle`. Se não houver, cria um, marcado como reutilizável |
-| `CreateBroadcastAsync` | Cria a transmissão com o título da partida e o horário de agora |
+| `scheduledAt = time.GetUtcNow()` | O horário de agora, guardado numa variável porque vai ser usado de novo |
+| `CreateBroadcastAsync` | Cria a transmissão com o título e a descrição da partida e esse horário |
 | `bindUrl` + `SendAsync` | Vincula a transmissão ao fluxo |
-| `return new Broadcast` | Devolve ao resto do programa o identificador (para encerrar depois) e o **endereço de ingestão** (para o `ffmpeg` do envio) |
+| `return new Broadcast` | Devolve ao resto do programa o identificador (para mudar o título e encerrar depois), o **horário agendado** e o **endereço de ingestão** (para o `ffmpeg` do envio) |
+
+Por que guardar o horário: para mudar o título e a descrição de uma transmissão, a API exige que o pedido repita o `scheduledStartTime` dela. O `UpdateAsync` manda o mesmo horário da criação, com o título e a descrição novos, num `PUT liveBroadcasts?part=id,snippet`. Quando e com que texto isso acontece está em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 
 A troca de token:
 
@@ -283,12 +293,17 @@ sequenceDiagram
     opt não existe
         P->>Y: POST liveStreams (cria o fluxo reutilizável)
     end
-    P->>Y: POST liveBroadcasts (título, privacidade, auto start/stop)
+    P->>Y: POST liveBroadcasts (título, descrição, privacidade, auto start/stop)
     Y-->>P: id da transmissão
     P->>Y: POST liveBroadcasts/bind (transmissão + fluxo)
     Note over P: captura começa; 1 min depois, o envio
     P->>I: RTMP(S): vídeo com atraso
     Note over Y: a transmissão entra no ar sozinha (enableAutoStart)
+    opt o título ou a descrição mudaram
+        P->>G: POST /token
+        G-->>P: access token
+        P->>Y: PUT liveBroadcasts (id, título, descrição, scheduledStartTime)
+    end
     Note over P: a partida acaba e a fila esvazia
     P->>G: POST /token
     G-->>P: access token
@@ -300,8 +315,9 @@ sequenceDiagram
 | Token | `POST https://oauth2.googleapis.com/token` | Formulário: `client_id`, `client_secret`, `refresh_token`, `grant_type` |
 | Achar o fluxo | `GET .../youtube/v3/liveStreams?part=id,snippet,cdn,contentDetails&mine=true&maxResults=50` | |
 | Criar o fluxo | `POST .../youtube/v3/liveStreams?part=id,snippet,cdn,contentDetails` | `snippet.title`, `cdn` (`ingestionType: rtmp`, resolução e taxa de quadros `variable`), `contentDetails.isReusable: true` |
-| Criar a transmissão | `POST .../youtube/v3/liveBroadcasts?part=id,snippet,status,contentDetails` | `snippet` (título, `scheduledStartTime`), `status` (privacidade), `contentDetails` (auto start/stop, DVR, latência) |
+| Criar a transmissão | `POST .../youtube/v3/liveBroadcasts?part=id,snippet,status,contentDetails` | `snippet` (título, descrição, `scheduledStartTime`), `status` (privacidade), `contentDetails` (auto start/stop, DVR, latência) |
 | Vincular | `POST .../youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id=<transmissão>&streamId=<fluxo>` | |
+| Mudar o título e a descrição | `PUT .../youtube/v3/liveBroadcasts?part=id,snippet` | `id`, `snippet` (título, descrição e o mesmo `scheduledStartTime` da criação) |
 | Encerrar | `POST .../youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id=<transmissão>` | |
 
 Qualquer resposta que não seja de sucesso vira uma exceção com o código e o texto que o YouTube mandou (`YouTube answered 403: ...`), que aparece no log do contêiner.
@@ -348,7 +364,8 @@ E o corpo que o programa manda para criar a transmissão, com um título **fict�
 ```json
 {
   "snippet": {
-    "title": "Competitive 1 - Dark Carnival - 2026-12-23 20:00",
+    "title": "Dark Carnival 812 x 640 | Competitive 1",
+    "description": "Competitive 1\nhttps://stats.example.com/servers/competitive-1",
     "scheduledStartTime": "2026-12-23T20:00:00.0000000+00:00"
   },
   "status": {
@@ -364,7 +381,7 @@ E o corpo que o programa manda para criar a transmissão, com um título **fict�
 }
 ```
 
-O título vem do modelo `Stream:Broadcast:Title` (`{server} - {campaign} - {date}`): o nome e a campanha são os que o site informa, e a data é a hora local do contêiner (a variável `TZ`).
+O título vem do modelo `Stream:Broadcast:Title` (padrão `{campaign} {score} | {server}`): a campanha e o nome do servidor são os que o site informa, e o placar é o que o site já publicou do jogo que está no ar (vazio no começo). O modelo também aceita `{date}`, a hora local do contêiner (a variável `TZ`) no começo da transmissão. O título é cortado em 100 caracteres e perde os sinais `<` e `>`, que o YouTube recusa; a descrição vai até 5000 caracteres.
 
 ## 🧪 Experimente
 
@@ -374,7 +391,7 @@ O título vem do modelo `Stream:Broadcast:Title` (`{server} - {campaign} - {date
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São seis testes. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
+São nove testes. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
 
 **RTMP de verdade, sem YouTube** (precisa de Docker e do `ffmpeg`). Suba um servidor RTMP local, envie uma imagem de teste e assista:
 
@@ -401,6 +418,8 @@ docker compose up --build
 ffplay rtmp://localhost:1936/live/servidor-test
 ```
 
+A porta 1936 é publicada só em `127.0.0.1`: o `ffplay` precisa rodar na mesma máquina. Em 2026-12-24, com o programa de hoje, essa montagem foi rodada até o começo da captura; o que chega ao servidor RTMP não foi conferido nessa execução ([O que foi testado](../05-testes/01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos)).
+
 O vídeo tem escrita a hora em que foi capturado. Compare com o relógio: a diferença é o atraso.
 
 **A troca de token à mão**, quando você tiver as credenciais (não cole os valores em lugar nenhum além do terminal):
@@ -426,17 +445,19 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | **A cota do dia acabou** | As chamadas passam a ser recusadas até a cota ser renovada. As partidas desse intervalo não são transmitidas |
 | **Dois contêineres com o mesmo `StreamTitle`** | Os dois acham o mesmo fluxo e enviam vídeo com a mesma chave |
 | **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa, e cada uma gasta cota |
+| **A mudança de título e descrição falha** | O programa registra `The title and the description of the broadcast could not be changed: ...`, a transmissão segue com o título anterior e a mudança é tentada de novo (no mínimo 30 s depois) |
+| **O YouTube demora demais para responder** | Vale como uma falha comum: registrada e tentada de novo. Até 2026-12-23, uma resposta que estourava o tempo limite derrubava o programa |
 | **O pedido de encerramento falha** | O programa registra um aviso e segue. Pela documentação, o `enableAutoStop` encerra a transmissão quando o vídeo para de chegar |
 | **O programa é morto no meio de uma live** (queda de energia, `SIGKILL`) | Ao voltar, ele não lembra da transmissão que tinha criado (ela fica só na memória): não pede o encerramento dela e, ao detectar a partida de novo, cria **outra**. Num encerramento normal é diferente: ele para a captura e o envio e pede o encerramento antes de sair |
-| **A conexão RTMP cai** | O `ffmpeg` do envio morre, o programa percebe ao escrever nele, abre outro e tenta de novo a cada 2 s, a partir do segmento em que parou. Como o YouTube trata a reconexão não foi testado |
+| **A conexão RTMP cai** | O `ffmpeg` do envio morre, o programa percebe ao escrever nele, abre outro e tenta de novo a cada 2 s, a partir do segmento em que parou. Testado em 2026-12-24 com um servidor RTMP local reiniciado no meio da transmissão: o envio abriu de novo 2 s depois, sem deixar segmento de fora (o teste achou e corrigiu um defeito que deixava um de fora). Como o YouTube trata a reconexão não foi testado |
 | **`Kind=Rtmp` com `RtmpUrl` vazio** | O `ffmpeg` do envio não tem para onde enviar e falha a cada tentativa |
 
 ## Onde isso aparece no projeto
 
 | Onde | O que faz | Link |
 |---|---|---|
-| `IBroadcastService` | O contrato: `StartAsync` devolve onde enviar; `EndAsync` encerra | [`IBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/IBroadcastService.cs) |
-| `YouTubeBroadcastService` | Token, fluxo, transmissão, vínculo, encerramento | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) |
+| `IBroadcastService` | O contrato: `StartAsync` devolve onde enviar; `UpdateAsync` muda o título e a descrição; `EndAsync` encerra | [`IBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/IBroadcastService.cs) |
+| `YouTubeBroadcastService` | Token, fluxo, transmissão, vínculo, mudança de título e descrição, encerramento | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) |
 | `RtmpBroadcastService` | O endereço fixo dos testes | [`RtmpBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/RtmpBroadcastService.cs) |
 | `YouTubeStream.From` | Lê o endereço de ingestão e a chave da resposta | [`YouTubeStream.cs`](../../src/L4D2MatchStream/Broadcasts/Models/YouTubeStream.cs) |
 | `AppConsts.YouTube.cs` | Os endereços da API e os valores fixos | [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) |
@@ -478,7 +499,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em seis testes unitários com respostas de mentira. Não testado: a API real do YouTube (OAuth, criação, vínculo, encerramento) e duas lives simultâneas num canal.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em nove testes unitários com respostas de mentira. Não testado: a API real do YouTube (OAuth, criação, vínculo, mudança de título e descrição, encerramento) e duas lives simultâneas num canal.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?
@@ -496,7 +517,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 4. O programa guarda o refresh token, e não o access token. Por quê? E o que ele faz a cada partida?
    <details><summary>Resposta</summary>
 
-   O access token dura cerca de uma hora; o refresh token dura até ser revogado. A cada início e a cada fim de transmissão, o programa manda o refresh token (com o client id e o client secret) ao servidor de autorização do Google e recebe um access token novo, que usa nas chamadas à API.
+   O access token dura cerca de uma hora; o refresh token dura até ser revogado. A cada início, a cada mudança de título e a cada fim de transmissão, o programa manda o refresh token (com o client id e o client secret) ao servidor de autorização do Google e recebe um access token novo, que usa nas chamadas à API.
    </details>
 
 5. Por que a tela de consentimento precisa estar "In production"?

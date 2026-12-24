@@ -4,42 +4,46 @@
 
 Arquivos: [`Broadcasts/IBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/IBroadcastService.cs) · [`Broadcasts/RtmpBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/RtmpBroadcastService.cs) · [`Broadcasts/YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) · [`Broadcasts/Models/`](../../src/L4D2MatchStream/Broadcasts/Models/) · [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** antes de enviar vídeo, o programa pergunta a um `IBroadcastService` "para onde eu mando?"; a versão `Rtmp` devolve um endereço fixo, e a versão `YouTube` cria uma transmissão nova no canal pela API, liga a ela a chave deste contêiner e devolve o endereço de ingestão.
+> **Em uma frase:** antes de enviar vídeo, o programa pergunta a um `IBroadcastService` "para onde eu mando?"; a versão `Rtmp` devolve um endereço fixo, e a versão `YouTube` cria uma transmissão nova no canal pela API, liga a ela a chave deste contêiner, devolve o endereço de ingestão e, durante a partida, **reescreve o título e a descrição** quando o programa pede.
 
-> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Nenhuma requisição deste programa chegou ao YouTube de verdade até 2026-12-23. O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
+> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Nenhuma requisição deste programa chegou ao YouTube de verdade até 2026-12-24, e isso inclui a mudança de título e descrição. O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
 
 ## Para que serve
 
-O [publicador](05-atraso-e-publicacao.md) só sabe enviar vídeo para um endereço RTMP. Alguém precisa lhe dar esse endereço, e, no caso do YouTube, alguém precisa **criar a live** (com título e privacidade) antes e **encerrá-la** depois. Esse alguém é o `IBroadcastService`.
+O [publicador](05-atraso-e-publicacao.md) só sabe enviar vídeo para um endereço RTMP. Alguém precisa lhe dar esse endereço, e, no caso do YouTube, alguém precisa **criar a live** (com título, descrição e privacidade) antes, **mudar o título e a descrição** enquanto ela acontece e **encerrá-la** depois. Esse alguém é o `IBroadcastService`.
 
 ```csharp
 public interface IBroadcastService
 {
     Task<Broadcast> StartAsync(BroadcastDescription description, CancellationToken cancellationToken);
+    Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken);
     Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken);
 }
 ```
 
-| Método | Quando o diretor chama | O que devolve ou faz |
+| Método | Quem chama, e quando | O que devolve ou faz |
 |---|---|---|
-| `StartAsync` | O jogo entrou no servidor (`GoLiveAsync`) | Um `Broadcast`: o endereço para onde enviar e, se houver, o identificador da live |
-| `EndAsync` | A fila esvaziou (`DrainingAsync`) ou o programa está parando | Encerra a live |
+| `StartAsync` | O diretor, quando o jogo está no servidor com o mapa carregado (`GoLiveAsync`) | Um `Broadcast`: o endereço para onde enviar e, se houver, o identificador da live |
+| `UpdateAsync` | O `BroadcastJournal`, quando o título ou a descrição mudou e o atraso já passou ([página 12](12-titulo-e-descricao-da-transmissao.md)) | Troca o título e a descrição da live que está no ar |
+| `EndAsync` | O diretor, quando a fila esvaziou (`DrainingAsync`) ou o programa está parando | Encerra a live |
 
 > 💡 **Analogia.** Pense num salão de festas. A versão `Rtmp` é ter a chave de um salão que é sempre o mesmo: você chega e entra. A versão `YouTube` é ligar para a administração a cada festa: "abra um evento com este nome, no meu salão de sempre", e no fim "pode fechar o evento". A analogia deixa de valer num ponto: no YouTube, o **evento** (a transmissão) e o **salão** (a chave de transmissão) são duas coisas separadas, criadas por chamadas separadas e ligadas por uma terceira.
 
 ## Tipos
 
 ```csharp
-public class BroadcastDescription              // o pedido
+public record BroadcastDescription             // o pedido
 {
     public required string Title { get; init; }
+    public required string Text { get; init; }
 }
 
 public class Broadcast                         // a resposta
 {
     public string? Id { get; init; }
+    public DateTimeOffset? ScheduledAt { get; init; }
     public required string IngestUrl { get; init; }
 }
 
@@ -58,9 +62,15 @@ public class YouTubeStream                     // uma chave de transmissão do c
 
 | Campo | Significado |
 |---|---|
-| `BroadcastDescription.Title` | O título já pronto, com os placeholders trocados |
+| `BroadcastDescription.Title` | O título já pronto, com os placeholders trocados, sem `<` nem `>` e com no máximo 100 caracteres |
+| `BroadcastDescription.Text` | A descrição já pronta, com no máximo 5000 caracteres |
 | `Broadcast.IngestUrl` | O endereço completo para o `ffmpeg` publicador, **incluindo a chave**. É um segredo |
-| `Broadcast.Id` | O identificador da live no YouTube. `null` na versão `Rtmp`, que não tem live para encerrar |
+| `Broadcast.Id` | O identificador da live no YouTube. `null` na versão `Rtmp`, que não tem live para encerrar nem para mudar |
+| `Broadcast.ScheduledAt` | O horário de início que foi enviado ao criar a live. O YouTube exige o mesmo horário de volta a cada mudança de título. `null` na versão `Rtmp` |
+
+`BroadcastDescription` é um **`record`**, e não uma `class`, por um motivo prático: dois `record` com o mesmo título e o mesmo texto são **iguais** para o `==`. O `BroadcastJournal` compara descrições o tempo todo ("o que eu quero escrever é diferente do que já escrevi?"), e com `record` essa comparação é por conteúdo, sem código a mais.
+
+Quem **monta** o título e o texto não é esta pasta de serviços, e sim duas classes vizinhas, `BroadcastWriter` e `BroadcastJournal`, que têm uma página própria: [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
 ## Qual das duas é usada
 
@@ -93,6 +103,11 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
         return Task.FromResult(broadcast);
     }
 
+    public Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
@@ -100,7 +115,9 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
 }
 ```
 
-Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o título. `EndAsync` não faz nada: num servidor RTMP comum, a transmissão termina quando o envio para.
+Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o título e a descrição. `UpdateAsync` e `EndAsync` não fazem nada: um servidor RTMP comum não tem título para mudar, e a transmissão termina quando o envio para.
+
+> ⚠️ **Atenção.** Com `Kind = Rtmp`, o título e a descrição continuam sendo **calculados**: o `BroadcastJournal` chama `UpdateAsync`, que não faz nada, e registra no log `The title of the broadcast became "..."`. É assim que dá para ver o título funcionando sem YouTube: só o log o mostra.
 
 Serve para qualquer destino que aceite RTMP com um endereço fixo. Foi o que permitiu medir o atraso de ponta a ponta contra um servidor RTMP local, sem depender do YouTube.
 
@@ -125,7 +142,8 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
 {
     var token = await TokenAsync(cancellationToken);                                                   // 1
     var stream = await FindStreamAsync(token, cancellationToken) ?? await CreateStreamAsync(token, cancellationToken);   // 2 (e 3)
-    var id = await CreateBroadcastAsync(token, description, cancellationToken);                        // 4
+    var scheduledAt = time.GetUtcNow();
+    var id = await CreateBroadcastAsync(token, description, scheduledAt, cancellationToken);           // 4
     var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
     await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);                         // 5
@@ -133,10 +151,13 @@ public async Task<Broadcast> StartAsync(BroadcastDescription description, Cancel
     return new Broadcast
     {
         Id = id,
+        ScheduledAt = scheduledAt,
         IngestUrl = stream.IngestUrl
     };
 }
 ```
+
+O horário de início (`scheduledAt`) é lido **uma vez**, aqui, e guardado no `Broadcast` devolvido. Ele vai no corpo da criação e, depois, no corpo de cada mudança de título.
 
 ```mermaid
 sequenceDiagram
@@ -156,7 +177,7 @@ sequenceDiagram
     Y-->>P: id da transmissão
     P->>Y: 5. POST liveBroadcasts/bind (liga chave e transmissão)
     Y-->>P: ok
-    Note over P: devolve Broadcast { Id, IngestUrl }
+    Note over P: devolve Broadcast { Id, ScheduledAt, IngestUrl }
 ```
 
 Com a chave já existente são **4** requisições; na primeira vez de um contêiner, **5**. Os testes conferem essa contagem (`Assert.HasCount(4, handler.Requests)`).
@@ -311,7 +332,6 @@ Com os dados do teste (fictícios): `rtmps://a.rtmps.youtube.com/live2` + `/` + 
 ### 4. Criar a transmissão
 
 ```csharp
-var now = time.GetUtcNow();
 var privacy = settings.YouTube.Privacy.ToString();
 
 var body = new JsonObject
@@ -319,7 +339,8 @@ var body = new JsonObject
     ["snippet"] = new JsonObject
     {
         ["title"] = description.Title,
-        ["scheduledStartTime"] = now.ToString("O", CultureInfo.InvariantCulture)
+        ["description"] = description.Text,
+        ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
     },
     ["status"] = new JsonObject
     {
@@ -345,17 +366,22 @@ Authorization: Bearer <access token>
 Content-Type: application/json
 
 {
-  "snippet": { "title": "Competitive 1 - Dark Carnival - 2026-12-23 20:00", "scheduledStartTime": "2026-12-23T20:00:00.0000000+00:00" },
+  "snippet": {
+    "title": "Dark Carnival | Competitive 1",
+    "description": "Competitive 1\nhttps://stats.example.com/servers/competitive-1",
+    "scheduledStartTime": "2026-12-23T20:00:00.0000000+00:00"
+  },
   "status": { "privacyStatus": "public", "selfDeclaredMadeForKids": false },
   "contentDetails": { "enableAutoStart": true, "enableAutoStop": true, "enableDvr": true, "latencyPreference": "normal" }
 }
 ```
 
-(Título e horário fictícios, os mesmos do teste.)
+(Título, descrição e horário fictícios. No começo de uma transmissão ainda não há partida terminada: o título tem só a campanha e o servidor, e a descrição tem só o nome do servidor e o endereço da página dele no site.)
 
 | Campo | Valor | Significado, segundo a documentação da API |
 |---|---|---|
 | `snippet.title` | O título pronto | O nome da live |
+| `snippet.description` | A descrição pronta | O texto abaixo do vídeo |
 | `snippet.scheduledStartTime` | Agora, em UTC, no formato ISO 8601 | A API exige um horário de início. "Agora" = começa já |
 | `status.privacyStatus` | `public`, `unlisted` ou `private` | Quem pode ver. Vem de `Stream:Broadcast:YouTube:Privacy`, em minúsculas |
 | `status.selfDeclaredMadeForKids` | `false` | Declaração obrigatória: o conteúdo não é feito para crianças |
@@ -376,6 +402,67 @@ Authorization: Bearer <access token>
 ```
 
 Sem corpo: tudo vai na URL. A partir daqui, o que chegar pela chave pertence a esta transmissão. O teste `TheBroadcastUsesTheStreamOfTheChannelWithTheConfiguredTitle` confere os dois identificadores na URL.
+
+## `UpdateAsync`: duas requisições
+
+Esta é a chamada nova de 2026-12-24. Ela troca o título e a descrição de uma transmissão que já existe.
+
+```csharp
+public async Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken)
+{
+    if (broadcast.Id is null || broadcast.ScheduledAt is null)      // (1)
+        return;
+
+    var token = await TokenAsync(cancellationToken);                // (2)
+    var scheduledAt = broadcast.ScheduledAt.Value;
+
+    var body = new JsonObject
+    {
+        ["id"] = broadcast.Id,                                      // (3)
+        ["snippet"] = new JsonObject
+        {
+            ["title"] = description.Title,
+            ["description"] = description.Text,
+            ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)   // (4)
+        }
+    };
+
+    await SendAsync(HttpMethod.Put, AppConsts.YouTubeSnippetUrl, token, body, cancellationToken);   // (5)
+}
+```
+
+```http
+POST https://oauth2.googleapis.com/token                    (um token novo, como no passo 1)
+
+PUT https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet
+Authorization: Bearer <access token>
+Content-Type: application/json
+
+{
+  "id": "<id da transmissão>",
+  "snippet": {
+    "title": "Dark Carnival 812 x 640 | Competitive 1",
+    "description": "Competitive 1\nhttps://stats.example.com/servers/competitive-1\n\nDark Carnival | 812 x 640\n...",
+    "scheduledStartTime": "2026-12-23T20:00:00.0000000+00:00"
+  }
+}
+```
+
+| # | Trecho | O que faz | Detalhe que importa |
+|---|---|---|---|
+| 1 | `if (broadcast.Id is null \|\| broadcast.ScheduledAt is null) return` | Uma transmissão que não é do YouTube não tem o que mudar | É o teste `ABroadcastThatIsNotOfYouTubeIsNotChanged`: nenhuma requisição é feita |
+| 2 | `TokenAsync` | Um access token novo | A mudança pode acontecer horas depois da criação; o token do começo já venceu |
+| 3 | `["id"] = broadcast.Id` | Diz **qual** transmissão mudar | Numa atualização, o identificador vai no corpo |
+| 4 | `scheduledStartTime` | O **mesmo** horário enviado na criação | A API de atualização exige esse campo sempre que a parte `snippet` é enviada. Sem ele, o YouTube recusa. Por isso o `Broadcast` guarda `ScheduledAt` |
+| 5 | `PUT ...liveBroadcasts?part=id,snippet` | Atualiza só a parte `snippet` | `part=id,snippet` diz ao YouTube que só o título, a descrição e o horário estão no corpo. Privacidade e demais opções ficam como estavam |
+
+| Pergunta | Resposta |
+|---|---|
+| Quanto custa em cota? | Pela tabela oficial de custos consultada em 2026-12-24, `liveBroadcasts.update` custa **1 unidade** (das 10.000 por dia do projeto). Veja [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api) |
+| Com que frequência é chamada? | No máximo **uma vez a cada 30 segundos**, e só quando o que há para escrever é diferente do que já foi escrito. Na prática: quando um mapa termina ou a campanha muda |
+| O que acontece se o YouTube recusar? | `SendAsync` lança `HttpRequestException`. Quem pega é o `BroadcastJournal`: vira um aviso no log, e a mesma mudança é tentada de novo 30 s depois. A live e o envio do vídeo não são afetados |
+| O título ainda pode "contar o que o público não viu"? | Não: quem decide **quando** chamar é o `BroadcastJournal`, que segura cada mudança pelo atraso da transmissão |
+| Foi testado contra o YouTube? | **Não.** Só contra o servidor HTTP de mentira |
 
 ## `EndAsync`: duas requisições
 
@@ -442,10 +529,15 @@ O que vai para o log é a **resposta**. A requisição, com os segredos, nunca �
 |---|---|---|---|
 | `StartAsync`, resposta sem sucesso (401, 403, 500...) | `HttpRequestException` | O `StreamWorker` | Erro no log. O diretor continua em `Starting` e tenta de novo na verificação seguinte (15 s) |
 | `StartAsync`, resposta sem um campo esperado | `JsonException` | O `StreamWorker` | Idem |
+| `StartAsync`, sem resposta em 100 s | `TaskCanceledException` (tempo limite padrão do `HttpClient`) | O `StreamWorker` | Erro no log; **o programa continua** e tenta de novo na verificação seguinte |
+| `UpdateAsync`, resposta sem sucesso | `HttpRequestException` | O `BroadcastJournal` | Aviso `The title and the description of the broadcast could not be changed: ...`. Nova tentativa 30 s depois |
+| `UpdateAsync`, sem resposta em 100 s | `TaskCanceledException` | O `BroadcastJournal` | Aviso `... could not be changed: the answer took too long.`. Nova tentativa 30 s depois |
 | `EndAsync`, resposta sem sucesso | `HttpRequestException` | O `StreamDirector` (`EndBroadcastAsync`) | Aviso `The broadcast could not be ended` e a sessão segue para `Idle`. Não trava a próxima partida |
-| Qualquer chamada, sem resposta em 100 s | `TaskCanceledException` (tempo limite padrão do `HttpClient`) | **Ninguém** | Veja o aviso em [Inicialização — `StreamWorker`](01-inicializacao-e-configuracao.md): encerra o laço, e o host do .NET para o programa. A reação do host foi reproduzida num programa de teste à parte; no programa real, contra o YouTube, não testado |
+| `EndAsync`, sem resposta em 100 s | `TaskCanceledException` | O `StreamDirector` (`EndBroadcastAsync`) | Aviso `The broadcast could not be ended: the answer took too long.` e a sessão segue para `Idle` |
 
-> ⚠️ **Atenção (leitura do código, não testado).** `StartAsync` não é "tudo ou nada". Se a transmissão for criada (passo 4) e a ligação (passo 5) falhar, a exceção sobe e, 15 s depois, o diretor chama `StartAsync` de novo, que cria **outra** transmissão. A primeira fica no canal, sem vídeo. O mesmo vale se o `ffmpeg` da captura falhar ao iniciar logo depois.
+Até 2026-12-23, as linhas de "sem resposta em 100 s" tinham outro fim: o `TaskCanceledException` do tempo limite passava pelo laço do `StreamWorker` como se fosse a parada do programa, e o host do .NET parava. Hoje o laço só deixa passar o cancelamento da própria parada ([Diretor da sessão](07-diretor-da-sessao.md#quem-chama-o-diretor-o-streamworker-e-os-cancelamentos)). O caminho tem teste unitário; contra o YouTube real, não foi testado.
+
+> ⚠️ **Atenção (leitura do código, não testado).** `StartAsync` não é "tudo ou nada". Se a transmissão for criada (passo 4) e a **ligação** (passo 5) falhar, a exceção sobe antes de o diretor receber o `Broadcast`. Quinze segundos depois, o diretor chama `StartAsync` de novo, que cria **outra** transmissão; a primeira fica no canal, sem vídeo. Já a falha **depois** de `StartAsync` devolver (a captura ou o publicador que não sobe) foi corrigida em 2026-12-24: o diretor guarda a transmissão e a reaproveita na tentativa seguinte ([Diretor da sessão](07-diretor-da-sessao.md#uma-transmissão-por-partida)).
 
 ## O ciclo de vida de uma transmissão
 
@@ -454,6 +546,7 @@ stateDiagram-v2
     [*] --> Criada: 4. liveBroadcasts (insert)
     Criada --> Ligada: 5. bind com a chave
     Ligada --> NoAr: o vídeo chega pela chave (enableAutoStart)
+    NoAr --> NoAr: liveBroadcasts (update): título e descrição novos
     NoAr --> Encerrada: transition complete (EndAsync)
     NoAr --> Encerrada: o vídeo para de chegar (enableAutoStop)
     Encerrada --> [*]
@@ -471,47 +564,30 @@ Na linha do tempo de uma sessão:
 
 | Momento | O programa | A transmissão no YouTube |
 |---|---|---|
-| O jogo entra no servidor | `StartAsync`: 4 ou 5 requisições | Criada e ligada à chave |
+| O jogo está no servidor, com o mapa carregado | `StartAsync`: 4 ou 5 requisições | Criada e ligada à chave |
 | Cerca de 1 min depois | O publicador envia o primeiro segmento | Entra no ar sozinha (esperado; não testado) |
-| Durante a partida | Só vídeo; **nenhuma** chamada à API | No ar |
+| Durante a partida | Vídeo o tempo todo. `UpdateAsync` (2 requisições) quando um mapa termina ou a campanha muda, com o atraso da transmissão e no máximo uma vez a cada 30 s | No ar; o título e a descrição acompanham o jogo |
 | A partida acaba | Para a captura; a fila drena por cerca de 1 min | No ar, mostrando o último minuto |
-| A fila esvaziou | Fecha o publicador; `EndAsync`: 2 requisições | Encerrada |
+| A fila esvaziou | Fecha o publicador; `UpdateAsync` com o último resultado, se ainda não foi escrito; `EndAsync`: 2 requisições | Encerrada |
 
-Durante a partida inteira, o programa não fala com a API do YouTube. Uma falha da API no meio da live não afeta o envio do vídeo.
+Até 2026-12-23 o programa não falava com a API do YouTube durante a partida. Agora fala, mas pouco, e uma falha da API no meio da live continua **sem afetar o envio do vídeo**: a mudança de título que falha vira um aviso e é tentada de novo.
 
-## O título e os placeholders
+## O título e a descrição
 
-O título não é montado nesta pasta, e sim no `StreamDirector`, logo antes de chamar `StartAsync`:
+Até 2026-12-23 o título era montado uma vez, no `StreamDirector`, com o molde `{server} - {campaign} - {date}`, e a transmissão não tinha descrição. Desde 2026-12-24 o título e a descrição são escritos **a partir do jogo que está no ar** e reescritos durante a transmissão. O assunto ganhou uma página inteira: [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md). O resumo:
 
-```csharp
-private string Title()
-{
-    var localNow = time.GetLocalNow();
-    var date = localNow.ToString(AppConsts.TitleDateFormat, CultureInfo.InvariantCulture);
-    var withServer = broadcastSettings.Title.Replace(AppConsts.ServerPlaceholder, server?.Name);
-    var withCampaign = withServer.Replace(AppConsts.CampaignPlaceholder, server?.Campaign);
-
-    return withCampaign.Replace(AppConsts.DatePlaceholder, date);
-}
-```
-
-Com o molde padrão `{server} - {campaign} - {date}`:
-
-| Placeholder | Trocado por | Exemplo (fictício) |
-|---|---|---|
-| `{server}` | `Server.Name`, como veio do site | `Competitive 1` |
-| `{campaign}` | `Server.Campaign` | `Dark Carnival` |
-| `{date}` | A hora **local** no formato `yyyy-MM-dd HH:mm` | `2026-12-23 20:00` |
-
-Resultado: `Competitive 1 - Dark Carnival - 2026-12-23 20:00`.
-
-| Detalhe | Explicação |
+| Item | Como é hoje |
 |---|---|
-| O servidor e a campanha são os do **momento em que a partida foi detectada** | O diretor guarda o `ServerSummary` ao sair de `Idle`. Se a campanha mudar durante a live, o título não muda: ele é enviado uma vez, na criação |
-| A hora é **local** | `time.GetLocalNow()`. O fuso vem da variável `TZ` do contêiner (`America/Sao_Paulo` no modelo). Sem `TZ`, a data sai em UTC |
-| A data usa cultura invariante | O formato não muda com o idioma do sistema |
-| Um valor ausente apaga o placeholder | Se o site não mandar a campanha, `{campaign}` vira vazio: `Competitive 1 -  - 2026-12-23 20:00` |
-| Já o `scheduledStartTime` é em **UTC** | São dois relógios para dois usos: um para pessoas lerem, outro para a API |
+| Molde padrão do título | `{campaign} {score} \| {server}` (`Stream:Broadcast:Title`) |
+| Placeholders | `{campaign}`, `{score}`, `{server}` e `{date}` |
+| Exemplo no começo | `Dark Carnival \| Competitive 1` |
+| Exemplo depois do primeiro mapa | `Dark Carnival 812 x 640 \| Competitive 1` |
+| Limites | Título: 100 caracteres, sem `<` nem `>`. Descrição: 5000 caracteres, sem `<` nem `>` |
+| Descrição | O servidor e a página dele no site; depois, cada jogo da transmissão, do mais novo ao mais antigo: campanha, placar, quem jogou em cada time, MVP e o endereço da partida no site |
+| Quem monta | `BroadcastWriter` |
+| Quem decide quando escrever | `BroadcastJournal`, com o atraso da transmissão |
+| `{date}` | Continua existindo: a hora **local** de início da transmissão, no formato `yyyy-MM-dd HH:mm`. O fuso vem da variável `TZ` do contêiner |
+| `scheduledStartTime` | Em **UTC**. São dois relógios para dois usos: um para pessoas lerem, outro para a API |
 
 ## Privacidade
 
@@ -555,7 +631,7 @@ Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 6`.
+São 9 testes (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`).
 
 **2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatency`, e só ele. Desfaça a mudança.
 
@@ -568,10 +644,12 @@ Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 6`.
 | Decisão (visível no código ou na ficha do projeto) | O que ela traz |
 |---|---|
 | Uma interface com duas implementações | O programa inteiro pôde ser testado de ponta a ponta sem YouTube. O `StreamDirector` não sabe qual está em uso |
-| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São seis tipos de chamada, todos visíveis em 150 linhas |
+| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São sete tipos de chamada, todos visíveis em cerca de 170 linhas |
 | Um canal para vários servidores, uma chave por contêiner | Está na ficha: um canal aguenta várias lives ao mesmo tempo |
 | Chave **reutilizável**, achada pelo nome | Nenhum identificador do YouTube precisa ser guardado em arquivo: o contêiner pode ser recriado do zero e reencontra a sua chave |
 | Transmissão nova a cada partida | Cada partida vira um vídeo próprio no canal, com o seu título |
+| Título e descrição reescritos pela mesma interface (`UpdateAsync`) | Quem decide o texto e a hora (`BroadcastJournal`) não sabe se o destino é o YouTube ou um RTMP: chama a interface, e a versão `Rtmp` não faz nada |
+| O horário de início guardado no `Broadcast` | A atualização exige o mesmo `scheduledStartTime`; guardá-lo evita uma leitura a mais no YouTube antes de cada mudança |
 | `enableAutoStart` e `enableAutoStop` | Ninguém precisa "apertar o botão" de entrar no ar; e, se o programa morrer sem encerrar, a live não fica aberta para sempre |
 | Token novo a cada uso | Nunca há token vencido para tratar |
 | Erro ao **encerrar** vira aviso | Uma live que o YouTube se recusa a encerrar não pode impedir a partida seguinte |
@@ -591,18 +669,20 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 | Houver duas chaves com o mesmo nome no canal? | Vale a primeira que o YouTube listar |
 | O canal tiver mais de 50 chaves? | Só a primeira página é lida. Se a chave deste contêiner não estiver nela, o programa cria outra a cada partida |
 | Uma das chaves listadas vier sem endereço ou sem nome? | `YouTubeStream.From` lança `JsonException` ao ler esse item, e a busca inteira falha, mesmo que a chave certa esteja na lista (os itens depois da chave encontrada não chegam a ser lidos) |
-| A partida durar 3 horas? | Nada muda: não há chamada à API durante a partida, e o `EndAsync` pede um token novo |
+| A partida durar 3 horas? | Nada muda: cada `UpdateAsync` e o `EndAsync` pedem um token novo |
+| O YouTube recusar a mudança de título? | Aviso no log e nova tentativa 30 s depois, até dar certo ou a transmissão terminar. O vídeo não é afetado |
 | O YouTube recusar o encerramento? | Aviso no log, sessão encerrada do lado do programa (teste `ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`). Se a live chegou a entrar no ar, o `enableAutoStop` deve encerrá-la quando o vídeo parar |
 | O publicador não conseguir enviar nada (rede fora)? | A transmissão foi criada e ligada, mas nunca recebe vídeo. No fim, o programa pede o encerramento de uma live que nunca entrou no ar; o que o YouTube responde a isso não foi testado |
 | O programa for morto sem chance de encerrar? | A live fica como estava. Se estava no ar, depende do `enableAutoStop` |
 | `Kind` for `Rtmp` e `RtmpUrl` estiver vazio? | `StartAsync` devolve um endereço vazio. O `ffmpeg` publicador falha ao abrir e o publicador tenta de novo a cada 2 s, com um aviso por tentativa |
-| O título passar do tamanho que o YouTube aceita? | O programa não valida o título. O YouTube responderia com erro no passo 4, tratado como qualquer falha de `StartAsync` |
+| O título passar do tamanho que o YouTube aceita? | Não passa: o `BroadcastWriter` tira `<` e `>` e corta em 100 caracteres. Antes de 2026-12-24, um nome de servidor comprido fazia **toda** tentativa de criar a transmissão falhar, a partida inteira |
+| A descrição passar de 5000 caracteres numa noite com muitos jogos? | Não passa: os jogos mais antigos viram uma linha cada, e em último caso o texto é cortado ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 
 ## Testes do módulo
 
-### `YouTubeBroadcastServiceTests` — 6 testes
+### `YouTubeBroadcastServiceTests` — 9 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler`, credenciais fictícias (`client-1`, `secret-1`, `refresh-1`), privacidade `Unlisted` e um relógio parado em 2026-12-23 20:00 UTC.
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler`, credenciais fictícias (`client-1`, `secret-1`, `refresh-1`), privacidade `Unlisted` e um relógio parado em 2026-12-23 20:00 UTC. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas.
 
 | Teste | Respostas enfileiradas | O que prova |
 |---|---|---|
@@ -610,6 +690,9 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.c
 | `AStreamIsCreatedWhenTheChannelHasNone` | token; lista vazia; chave criada; transmissão; ligação | A terceira requisição é um `POST` com o título `l4d2-match-stream` e `isReusable: true` |
 | `TheBroadcastStartsAndStopsByItselfWithNormalLatency` | token; lista; transmissão; ligação | O corpo da criação: título, `scheduledStartTime` = `2026-12-23T20:00:00.0000000+00:00`, `privacyStatus` = `unlisted`, `enableAutoStart` e `enableAutoStop` verdadeiros, `latencyPreference` = `normal` |
 | `EveryCallCarriesTheAccessTokenOfTheRefreshToken` | idem | O pedido de token leva `refresh_token=refresh-1` e `client_id=client-1` no corpo e **não** leva `Authorization`. As outras chamadas levam `Bearer token-1` |
+| `TheBroadcastIsCreatedWithItsTitleAndItsDescription` | idem | O corpo da criação leva o título em `snippet.title` e o texto em `snippet.description` |
+| `TheTitleAndTheDescriptionAreChangedOnTheBroadcastThatIsOnAir` | as quatro da criação; token; resposta da atualização | A sexta requisição é um `PUT` em `liveBroadcasts?part=id,snippet`, com `Bearer token-1`, o `id` da transmissão, o título, a descrição e o **mesmo** `scheduledStartTime` da criação |
+| `ABroadcastThatIsNotOfYouTubeIsNotChanged` | nenhuma | `UpdateAsync` numa transmissão sem `Id` não faz nenhuma requisição |
 | `EndingCompletesTheBroadcast` | token; resposta do encerramento | A URL tem `liveBroadcasts/transition`, `broadcastStatus=complete` e `id=broadcast-1` |
 | `AnErrorSaysWhatYouTubeAnswered` | 403 com uma mensagem de erro | `StartAsync` lança `HttpRequestException` cuja mensagem contém `403` e o texto do YouTube |
 
@@ -619,9 +702,10 @@ O que esses testes garantem: **o programa envia o que o código diz que envia**.
 
 | O quê | Como é exercitado |
 |---|---|
-| `RtmpBroadcastService` | Sem teste unitário (são 22 linhas sem lógica). Usado no teste do contêiner e no teste ponta a ponta |
-| O título | `StreamDirectorTests.TheTitleHasTheServerTheCampaignAndTheDate`: o título começa com `Competitive 1 - Dark Carnival - 2026-12-23 ` (a hora depende do fuso da máquina que roda o teste) |
-| O encerramento que falha | `StreamDirectorTests.ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`, com o `FakeBroadcastService` configurado para lançar `HttpRequestException("YouTube answered 403.")` |
+| `RtmpBroadcastService` | Sem teste unitário (são 27 linhas sem lógica). Usado no teste do contêiner e no teste ponta a ponta |
+| O título e a descrição | `BroadcastWriterTests` (7) e `BroadcastJournalTests` (7), descritos na [página 12](12-titulo-e-descricao-da-transmissao.md); e `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`: o primeiro título é `Dark Carnival \| Competitive 1` |
+| O encerramento que falha | `StreamDirectorTests.ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`, com o `FakeBroadcastService` configurado para lançar `HttpRequestException("YouTube answered 403.")`; e `...TakesTooLongToEndDoesNotHoldTheNextOne`, com `TaskCanceledException` |
+| A criação que demora demais | `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` |
 | Uma transmissão por partida | `StreamDirectorTests.ANewMatchGetsANewBroadcast`: duas partidas, dois títulos registrados |
 
 ## ✅ Autoavaliação
@@ -640,3 +724,7 @@ O que esses testes garantem: **o programa envia o que o código diz que envia**.
    <details><summary>Resposta</summary>Não. O <code>StreamDirector</code> captura a <code>HttpRequestException</code>, registra um aviso e volta para <code>Idle</code>, pronto para a próxima partida.</details>
 7. O que, nesta página, foi verificado contra o YouTube de verdade?
    <details><summary>Resposta</summary>Nada. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. O teste contra o serviço real ainda não foi feito.</details>
+8. Por que o `Broadcast` guarda `ScheduledAt`?
+   <details><summary>Resposta</summary>Porque a atualização de uma transmissão (<code>liveBroadcasts.update</code> com <code>part=id,snippet</code>) exige o <code>scheduledStartTime</code> de novo. O programa envia de volta o mesmo horário usado na criação, sem precisar ler a transmissão antes.</details>
+9. Com `Kind = Rtmp`, o que acontece com o título e a descrição?
+   <details><summary>Resposta</summary>São calculados do mesmo jeito, mas <code>RtmpBroadcastService.UpdateAsync</code> não faz nada. O único lugar em que o título aparece é o log: <code>The title of the broadcast became "..."</code>.</details>

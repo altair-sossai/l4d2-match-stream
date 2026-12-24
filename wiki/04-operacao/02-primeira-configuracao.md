@@ -2,7 +2,7 @@
 
 [← Preparar a máquina](01-preparar-a-maquina.md) · [Início](../README.md) · Próximo: [Canal do YouTube →](03-canal-do-youtube.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** para cada servidor de jogo transmitido, você cria uma conta Steam só para isso, registra a conta no site, sobe o contêiner com um freio de mão (`MinimumPlayers=99`), entra na Steam uma única vez pela tela remota, instala o jogo, e só então tira a senha da tela remota e solta o freio.
 
@@ -94,6 +94,15 @@ O que esse campo muda:
 - a conta não aparece entre os espectadores da página ao vivo do servidor nem na resposta da API pública;
 - num jogo de campeonato com "só os participantes entram", a conta é liberada junto com a equipe do campeonato.
 
+Na mesma aba, logo abaixo, fica o campo **Atraso da transmissão, em segundos (opcional)**, salvo pelo mesmo botão. Aceita um número inteiro de **60 a 900**, ou vazio:
+
+| Campo | O que acontece |
+|---|---|
+| Vazio | O atraso é o do `.env` (`Stream__Broadcast__Delay`, padrão 1 minuto) |
+| Com um número | Esse número vale para as transmissões **deste** servidor e vence o `.env`. O programa lê o valor quando a transmissão começa: mudar o campo no meio de uma partida só vale para a próxima |
+
+Como o programa chega a esse número está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#de-onde-vem-o-atraso). No teste de 2026-12-24, com um site de mentira respondendo 90 segundos, o log disse `It reaches the viewers 00:01:30 late.` e o vídeo começou a sair 93 s depois da captura. O campo do site de verdade não foi usado nesse teste.
+
 O **identificador público** do servidor (o texto que aparece na aba de detalhes e que nunca muda) é o valor que vai em `Stream__Hub__ServerPublicId`, na etapa 4. Anote-o.
 
 ## 3. Os plugins no servidor de jogo
@@ -135,21 +144,23 @@ Os dois plugins devem aparecer na lista. O `l4d2_broadcast_accounts` guarda a re
 Na máquina, crie uma pasta e leve para ela dois arquivos da pasta [`deploy/`](../../deploy) do repositório. **No seu computador**, a partir da raiz do repositório:
 
 ```powershell
-ssh <usuario>@<ip-da-maquina> "mkdir -p ~/match-stream"
-scp deploy/docker-compose.yml deploy/server.env.example <usuario>@<ip-da-maquina>:match-stream/
+ssh <usuario>@<ip-da-maquina> "mkdir -p ~/l4d2-match-stream"
+scp deploy/docker-compose.yml deploy/server.env.example <usuario>@<ip-da-maquina>:l4d2-match-stream/
 ```
 
 **Na máquina:**
 
 ```bash
-cd ~/match-stream
+cd ~/l4d2-match-stream
 cp server.env.example servidor-1.env
 chmod 600 servidor-1.env
 ```
 
 O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e, mais tarde, o token do YouTube.
 
-> ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
+> ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`l4d2-match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
+>
+> `~/l4d2-match-stream` é também a pasta em que o [deploy por pipeline](06-deploy-por-pipeline.md) procura a instalação. Para usar outra pasta, existe a variável `STREAM_DIRECTORY`.
 
 ### O que o Compose descreve
 
@@ -173,12 +184,12 @@ Toda configuração do programa pode vir como variável de ambiente. A regra é 
 | Variável | Exemplo | O que é |
 |---|---|---|
 | `TZ` | `America/Sao_Paulo` | O fuso horário do contêiner. Vale para o horário dos logs e para a `{date}` do título da transmissão |
-| `VNC_PASSWORD` | (vazio) | Com valor, liga a tela remota com essa senha (até 8 caracteres; o protocolo VNC ignora o resto). Vazio, a tela remota **não é iniciada** |
+| `VNC_PASSWORD` | (vazio) | Com valor, liga a tela remota com essa senha (até 8 caracteres; o protocolo VNC ignora o resto). Vazio, a tela remota **não é iniciada**. O script de entrada apaga a variável do ambiente depois de usá-la: o programa, a Steam e o jogo não a enxergam |
 | `Stream__Hub__Url` | `https://l4d2.com.br` | O endereço do site |
 | `Stream__Hub__ServerPublicId` | `<identificador-do-servidor>` | O identificador público do servidor de jogo no site (etapa 2) |
 | `Stream__Broadcast__Kind` | `YouTube` | `YouTube` cria a transmissão pela API. `Rtmp` envia para um endereço fixo (`Stream__Broadcast__RtmpUrl`), usado nos testes |
-| `Stream__Broadcast__Delay` | `00:01:00` | O atraso com que o público vê a partida. Um minuto é o mínimo combinado contra *ghosting* |
-| `Stream__Broadcast__Title` | `{server} - {campaign} - {date}` | O título da transmissão. `{server}` é o nome do servidor no site, `{campaign}` a campanha em jogo e `{date}` a data e a hora locais |
+| `Stream__Broadcast__Delay` | `00:01:00` | O atraso com que o público vê a partida, **quando o site não define outro**. O administrador pode definir o atraso de cada servidor no site (aba **Transmissão** do servidor, de 60 a 900 segundos), e esse valor vence o do `.env`. De um jeito ou de outro, o programa não aceita menos de 1 minuto nem mais de 15. Um minuto é o mínimo combinado contra *ghosting* |
+| `Stream__Broadcast__Title` | `{campaign} {score} \| {server}` | O molde do título da transmissão. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor no site e `{date}` a data e a hora locais do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
 | `Stream__Broadcast__YouTube__ClientId` | (vazio) | O cliente OAuth ([Canal do YouTube](03-canal-do-youtube.md)) |
 | `Stream__Broadcast__YouTube__ClientSecret` | (vazio) | O segredo do cliente OAuth |
 | `Stream__Broadcast__YouTube__RefreshToken` | (vazio) | O token que dá ao programa acesso ao canal |
@@ -369,7 +380,7 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 | A página `vnc.html` não abre | Túnel SSH fechado, ou `VNC_PASSWORD` vazio | Na máquina, o `curl` da etapa 10 responde `000` | Reabrir o túnel; preencher a senha e rodar `up -d servidor-1` |
 | O VNC recusa a senha | A senha tem mais de 8 caracteres e o que vale são os 8 primeiros | Tente só os 8 primeiros | Usar uma senha de até 8 caracteres |
 | Mudei o `.env` e nada mudou | Foi usado `restart`, que não relê o arquivo | `docker compose exec servidor-1 env \| grep Stream__` mostra os valores antigos | `docker compose up -d servidor-1` |
-| O log repete `The site answered NotFound for the server ...` | `Stream__Hub__ServerPublicId` errado | `curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>` responde `404` | Corrigir o identificador (etapa 2) |
+| O log repete `The site answered NotFound for api/v1/servers/<identificador>.` | `Stream__Hub__ServerPublicId` errado | `curl -s -o /dev/null -w '%{http_code}\n' <Url>/api/v1/servers/<identificador>` responde `404` | Corrigir o identificador (etapa 2) |
 | A Steam pede login de novo depois de recriar o contêiner | **Remember me** desmarcado, ou a pasta do Compose mudou de nome (volume novo) | `docker volume ls` mostra dois volumes `..._servidor-1-home` | Refazer as etapas 6 e 7; manter o nome da pasta |
 
 ## Checklist final

@@ -4,13 +4,13 @@
 
 Pasta: [`src/L4D2MatchStream/`](../../src/L4D2MatchStream/)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o programa é um **worker .NET** pequeno (39 arquivos C#, menos de 1.500 linhas) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão.
+> **Em uma frase:** o programa é um **worker .NET** pequeno (51 arquivos C#, cerca de 2.000 linhas) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo.
 
 Esta seção percorre o código C# do repositório, uma pasta por página. Cada página mostra o código real, explica linha a linha, diz o que foi testado e termina com perguntas para você conferir se entendeu.
 
-> 💡 **Analogia.** Pense numa pequena equipe de TV sem ninguém na sala. O **diretor** (`StreamDirector`) olha o relógio uma vez por segundo e dá as ordens. O **olheiro** (`HubClient` + `MatchDetector`) avisa se há partida. O **operador de câmera** (`GameClient`) abre o jogo e entra no servidor. O **gravador** (`CaptureEncoder`) grava em fitas de 2 segundos. O **arquivista** (`DelayedPublisher`) guarda cada fita por um minuto antes de colocá-la no ar. O **produtor** (`IBroadcastService`) abre e fecha a transmissão no YouTube. A analogia deixa de valer num ponto: aqui ninguém trabalha em paralelo por conta própria. Só o arquivista tem uma tarefa em segundo plano; todos os outros só agem quando o diretor chama.
+> 💡 **Analogia.** Pense numa pequena equipe de TV sem ninguém na sala. O **diretor** (`StreamDirector`) olha o relógio uma vez por segundo e dá as ordens. O **olheiro** (`HubClient` + `MatchDetector`) avisa se há partida. O **operador de câmera** (`GameClient`) abre o jogo e entra no servidor. O **gravador** (`CaptureEncoder`) grava em fitas de 2 segundos. O **arquivista** (`DelayedPublisher`) guarda cada fita por um minuto antes de colocá-la no ar. O **produtor** (`IBroadcastService`) abre e fecha a transmissão no YouTube. O **redator** (`BroadcastJournal` + `BroadcastWriter`) escreve o título e a descrição, e os reescreve quando um mapa termina. A analogia deixa de valer num ponto: aqui ninguém trabalha em paralelo por conta própria. Só o arquivista tem uma tarefa em segundo plano; todos os outros só agem quando o diretor chama.
 
 ## A árvore de pastas
 
@@ -18,8 +18,8 @@ Esta seção percorre o código C# do repositório, uma pasta por página. Cada 
 src/L4D2MatchStream/
 ├── Program.cs                  ← monta a configuração e registra os serviços
 ├── appsettings.json            ← só o formato do log
-├── AppConsts.cs                ← constantes gerais (seção "Stream", intervalo do tick, placeholders do título)
-├── AppConsts.Game.cs           ← constantes do jogo (comandos do console, tempos de escuta)
+├── AppConsts.cs                ← constantes gerais (seção "Stream", intervalo do tick, caminhos do site, placeholders e limites do título e da descrição, limites do atraso)
+├── AppConsts.Game.cs           ← constantes do jogo (comandos do console, marcadores das respostas, formato do endereço, tempos de escuta)
 ├── AppConsts.Capture.cs        ← constantes da captura e da publicação (nomes dos segmentos, argumentos fixos do ffmpeg)
 ├── AppConsts.YouTube.cs        ← constantes do YouTube (endereços da API)
 ├── Settings/                   ← as classes que recebem a configuração (uma por assunto)
@@ -27,14 +27,16 @@ src/L4D2MatchStream/
 │   ├── StreamWorker.cs         ← o laço de 1 segundo
 │   ├── StreamDirector.cs       ← a máquina de estados
 │   └── Enums/SessionState.cs   ← Idle | Starting | Live | Draining
-├── Hub/                        ← a pergunta ao site: "como está o servidor agora?"
+├── Hub/                        ← as perguntas ao site: "como está o servidor agora?" e "que partidas ele jogou?"
 │   ├── IHubClient.cs, HubClient.cs
 │   ├── Enums/ServerState.cs
-│   └── Models/                 ← ServerLive, ServerSummary, LivePlayer
+│   └── Models/                 ← ServerLive, ServerSummary, LivePlayer, LiveBroadcast (o atraso definido no site),
+│                                 MatchPage, MatchSummary, MatchDetails, MatchTeam, MatchTeamPlayer, MatchPlayer, MatchPlayerStatistics
 ├── Matches/
 │   └── MatchDetector.cs        ← "isso é uma partida?" (com histerese)
 ├── Game/
-│   └── IGameClient.cs, GameClient.cs       ← abre o jogo, fala com ele pela porta de console, fecha
+│   ├── IGameClient.cs, GameClient.cs       ← abre o jogo, fala com ele pela porta de console, fecha
+│   └── Enums/GameState.cs      ← Offline | Loading | Playing
 ├── Capture/
 │   ├── ICaptureEncoder.cs, CaptureEncoder.cs   ← o ffmpeg que grava tela e som em segmentos
 │   └── SegmentDirectory.cs     ← a pasta dos segmentos (nomes, listagem, limpeza)
@@ -45,9 +47,11 @@ src/L4D2MatchStream/
 └── Broadcasts/                 ← "para onde o vídeo vai"
     ├── IBroadcastService.cs
     ├── RtmpBroadcastService.cs     ← um endereço RTMP fixo
-    ├── YouTubeBroadcastService.cs  ← cria e encerra a transmissão pela API do YouTube
+    ├── YouTubeBroadcastService.cs  ← cria, atualiza e encerra a transmissão pela API do YouTube
+    ├── BroadcastWriter.cs          ← escreve o título e a descrição a partir do jogo no ar
+    ├── BroadcastJournal.cs         ← lê as partidas no site e decide quando o título e a descrição mudam
     ├── Enums/                  ← BroadcastKind, BroadcastPrivacy
-    └── Models/                 ← Broadcast, BroadcastDescription, YouTubeStream
+    └── Models/                 ← Broadcast, BroadcastDescription, ScheduledDescription, YouTubeStream
 ```
 
 Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.Tests/), com a mesma divisão de pastas, mais `Fakes/` (as peças de mentira que os testes do diretor usam).
@@ -57,18 +61,19 @@ Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.
 | # | Página | O que você aprende |
 |---|---|---|
 | 01 | [Inicialização e configuração](01-inicializacao-e-configuracao.md) | `Program.cs` linha a linha, todas as configurações, de onde vem cada valor, o `StreamWorker` |
-| 02 | [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md) | A chamada ao site, o JSON de resposta, a histerese do `MatchDetector` |
-| 03 | [Cliente do jogo](03-cliente-do-jogo.md) | Como o programa abre o jogo, conversa com ele por TCP e o fecha |
+| 02 | [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md) | A chamada ao site, o JSON de resposta, o endereço conferido, o atraso que vem do site, a histerese do `MatchDetector` |
+| 03 | [Cliente do jogo](03-cliente-do-jogo.md) | Como o programa abre o jogo, conversa com ele por TCP, sabe se o mapa já carregou e o fecha |
 | 04 | [Captura](04-captura.md) | A linha de comando do `ffmpeg` montada peça a peça, os segmentos, a captura travada |
 | 05 | [Atraso e publicação](05-atraso-e-publicacao.md) | O coração do requisito de 1 minuto: a fila em disco e o segundo `ffmpeg` |
-| 06 | [Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md) | Cada requisição feita ao YouTube, o título, a chave de transmissão |
+| 06 | [Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md) | Cada requisição feita ao YouTube, a chave de transmissão, a mudança de título e descrição |
 | 07 | [Diretor da sessão](07-diretor-da-sessao.md) | A máquina de estados completa e o que acontece em cada falha |
 | 08 | [Imagem e scripts](08-imagem-e-scripts.md) | O Dockerfile, o `entrypoint.sh` e o `stream-game` |
 | 09 | [Plugin da câmera](09-plugin-stream-camera.md) | O plugin `l4d2_stream_camera` |
 | 10 | [Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` e a imunidade da conta |
 | 11 | [Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) | Os plugins que tratam a conta de transmissão "como se não existisse" |
+| 12 | [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md) | Como o título segue a campanha e o placar, o que vai na descrição, o MVP, e por que tudo chega tão atrasado quanto o vídeo |
 
-Ordem sugerida para a primeira leitura: 01 → 02 → 07 (para ter o mapa de estados na cabeça) → 03 → 04 → 05 → 06. Se preferir seguir o caminho do vídeo, leia na ordem numérica.
+Ordem sugerida para a primeira leitura: 01 → 02 → 07 (para ter o mapa de estados na cabeça) → 03 → 04 → 05 → 06 → 12. Se preferir seguir o caminho do vídeo, leia na ordem numérica.
 
 ## Quem depende de quem
 
@@ -86,6 +91,11 @@ flowchart TB
     D --> IC["ICaptureEncoder"]
     D --> IP["IStreamPublisher"]
     D --> IB["IBroadcastService"]
+    D --> BJ["BroadcastJournal<br/>(título e descrição)"]
+
+    BJ --> IH
+    BJ --> IB
+    BJ --> BW["BroadcastWriter"]
 
     IH -.implementada por.-> H["HubClient"]
     IG -.-> G["GameClient"]
@@ -108,7 +118,7 @@ flowchart TB
 
 Três coisas para reparar:
 
-- **Só o `StreamDirector` conhece todo mundo.** `HubClient` não sabe que existe jogo; `CaptureEncoder` não sabe que existe YouTube. Nenhuma peça chama outra peça: quem liga uma à outra é o diretor.
+- **Só o `StreamDirector` conhece todo mundo.** `HubClient` não sabe que existe jogo; `CaptureEncoder` não sabe que existe YouTube. Quem liga uma peça à outra é o diretor. A exceção, desde 2026-12-24, é o `BroadcastJournal`: ele fala com o site e com o serviço de transmissão por conta própria, mas só quando o diretor o chama.
 - **A única ligação "por baixo" é a pasta de buffer.** `CaptureEncoder` e `DelayedPublisher` nunca se falam. Um escreve arquivos, o outro lê. O `SegmentDirectory` é o único objeto que os dois compartilham.
 - **As configurações não aparecem no diagrama** para não poluir, mas todas as classes recebem a sua (`HubSettings`, `GameSettings`...) no construtor. A tabela de quem usa cada uma está na [página 01](01-inicializacao-e-configuracao.md).
 
@@ -122,22 +132,26 @@ Três coisas para reparar:
 | `DelayedPublisher` | Outro processo `ffmpeg` e os arquivos dos segmentos | `Process` (escreve os segmentos no stdin), `File` | `IStreamPublisher` |
 | `YouTubeBroadcastService` | A API do YouTube | `HttpClient` | `IBroadcastService` |
 | `SegmentDirectory` | A pasta de buffer | `Directory`, `File` | Não (só é usada pelas duas classes acima) |
-| `MatchDetector`, `SegmentQueue`, `StreamDirector` | Nada | Lógica pura | Não precisam |
+| `MatchDetector`, `SegmentQueue`, `BroadcastWriter`, `BroadcastJournal`, `StreamDirector` | Nada (o diário e o diretor só por interfaces) | Lógica pura | Não precisam |
 
-A última linha é a que torna o projeto testável: as três classes que **decidem** não tocam em nada. Elas recebem a hora como parâmetro ou por `TimeProvider`, e os testes as exercitam com um relógio de mentira e peças de mentira.
+A última linha é a que torna o projeto testável: as classes que **decidem** não tocam em nada. Elas recebem a hora como parâmetro ou por `TimeProvider`, e os testes as exercitam com um relógio de mentira e peças de mentira.
 
 ## Quero entender X → leia Y
 
 | Quero entender... | Leia | Arquivo principal |
 |---|---|---|
 | Por que o programa não abre o jogo assim que alguém entra no servidor | [02 — histerese](02-hub-e-deteccao-de-partida.md) | [`Matches/MatchDetector.cs`](../../src/L4D2MatchStream/Matches/MatchDetector.cs) |
-| Como o programa sabe que o jogo **entrou** no servidor | [03 — `status` e `hostname:`](03-cliente-do-jogo.md) | [`Game/GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
+| Como o programa sabe que o jogo **entrou** no servidor e que o mapa **já carregou** | [03 — `StateAsync`: `status` + `getpos`](03-cliente-do-jogo.md) | [`Game/GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
+| Por que um endereço estranho vindo do site não chega ao jogo | [02 — `host:porta`](02-hub-e-deteccao-de-partida.md) | [`Hub/Models/ServerSummary.cs`](../../src/L4D2MatchStream/Hub/Models/ServerSummary.cs) |
+| De onde vem o atraso de cada transmissão | [07 — de onde vem o atraso](07-diretor-da-sessao.md) e [01](01-inicializacao-e-configuracao.md) | [`Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) |
 | De onde vem o `-netconport 27999` | [03](03-cliente-do-jogo.md) e [01 — placeholders](01-inicializacao-e-configuracao.md) | [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) |
 | O que exatamente o `ffmpeg` da captura recebe | [04](04-captura.md) | [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) |
 | Onde está o **minuto de atraso** | [05](05-atraso-e-publicacao.md) | [`Publishing/SegmentQueue.cs`](../../src/L4D2MatchStream/Publishing/SegmentQueue.cs) |
 | O que acontece se a conexão com o YouTube cair no meio | [05 — reconexão](05-atraso-e-publicacao.md) | [`Publishing/DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | Que requisições o programa faz ao YouTube | [06](06-transmissoes-youtube-e-rtmp.md) | [`Broadcasts/YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) |
-| Como o título da live é montado | [06 — título](06-transmissoes-youtube-e-rtmp.md) e [07](07-diretor-da-sessao.md) | [`Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) |
+| Como o título e a descrição da live são montados | [12](12-titulo-e-descricao-da-transmissao.md) | [`Broadcasts/BroadcastWriter.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastWriter.cs) |
+| Por que o placar demora a aparecer no título | [12 — do mapa ao título](12-titulo-e-descricao-da-transmissao.md) | [`Broadcasts/BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) |
+| Por que a chave de transmissão não aparece no log | [05 — a chave fora do log](05-atraso-e-publicacao.md) | [`Publishing/DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | O que acontece se o jogo fechar sozinho durante a live | [07 — falhas](07-diretor-da-sessao.md) | [`Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) |
 | Por que a live continua um minuto depois que a partida acaba | [07 — `Draining`](07-diretor-da-sessao.md) e [05 — drenagem](05-atraso-e-publicacao.md) | os dois acima |
 | Qual variável de ambiente muda o quê | [01 — tabela completa](01-inicializacao-e-configuracao.md) | [`Settings/`](../../src/L4D2MatchStream/Settings/) |
@@ -165,8 +179,8 @@ Nenhuma classe guarda texto ou número "mágico". Tudo que é fixo mora em `AppC
 
 | Arquivo | Exemplos |
 |---|---|
-| [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) | `SettingsSection = "Stream"`, `TickInterval` (1 s), `DrainGrace` (2 min), `{server}`, `{campaign}`, `{date}` |
-| [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) | `StatusCommand = "status"`, `ConnectedMarker = "hostname:"`, `GameQuitTimeout` (10 s) |
+| [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) | `SettingsSection = "Stream"`, `TickInterval` (1 s), `DrainGrace` (2 min), `{server}`, `{campaign}`, `{score}`, `{date}`, `TitleMaxLength` (100), `DescriptionMaxLength` (5000), `MinimumDelaySeconds` (60), `MaximumDelaySeconds` (900) |
+| [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) | `StatusCommand = "status"`, `PositionCommand = "getpos"`, `ConnectedMarker = "hostname:"`, `AddressPattern`, `GameQuitTimeout` (10 s) |
 | [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs) | `SegmentNumberPattern = "-%06d.ts"`, `CaptureStallTimeout` (15 s), os argumentos fixos do `ffmpeg` |
 | [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) | Os endereços da API e o `grant_type` |
 
@@ -174,7 +188,7 @@ A divisão entre **constante** e **configuração** é: o que o operador pode qu
 
 ### 3. Enum em vez de texto para conjuntos fechados
 
-`SessionState`, `ServerState`, `BroadcastKind` e `BroadcastPrivacy` são enums. O texto só existe na borda: no JSON do site (lido com `JsonStringEnumConverter`), na configuração (`Stream__Broadcast__Kind=YouTube`, convertido pelo .NET) e no corpo enviado ao YouTube (`privacy.ToLowerInvariant()`).
+`SessionState`, `ServerState`, `GameState`, `BroadcastKind` e `BroadcastPrivacy` são enums. O texto só existe na borda: no JSON do site (lido com `JsonStringEnumConverter`), na configuração (`Stream__Broadcast__Kind=YouTube`, convertido pelo .NET) e no corpo enviado ao YouTube (`privacy.ToLowerInvariant()`).
 
 ### 4. O relógio é sempre o `TimeProvider`
 
@@ -185,7 +199,7 @@ var now = time.GetUtcNow();
 await Task.Delay(AppConsts.TickInterval, time, stoppingToken);
 ```
 
-Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os 19 testes do diretor simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
+Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (32 métodos, 40 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
 
 ### 5. Interface para o que toca o mundo externo, classe concreta para a lógica
 
@@ -197,10 +211,11 @@ Veja a tabela [O que toca o mundo externo](#o-que-toca-o-mundo-externo). A regra
 |---|---|
 | **Construtor primário**: as dependências viram parâmetros da classe | `public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient> logger)` |
 | **Configuração como objeto simples**, com `init` e valor padrão, sem `IOptions<T>` | `public int ConsolePort { get; init; } = 27999;` |
-| **Método assíncrono termina em `Async`** e recebe o `CancellationToken` por último | `Task<bool> IsConnectedAsync(CancellationToken cancellationToken)` |
-| **Resultado intermediário ganha nome**, em vez de chamadas encadeadas | `var localNow = time.GetLocalNow();` e, na linha seguinte, `var date = localNow.ToString(...)` |
+| **Método assíncrono termina em `Async`** e recebe o `CancellationToken` por último | `Task<GameState> StateAsync(CancellationToken cancellationToken)` |
+| **Resultado intermediário ganha nome**, em vez de chamadas encadeadas | `var number = id.ToString(CultureInfo.InvariantCulture);` e, na linha seguinte, `GetAsync<MatchDetails>(... + number, ...)` em `HubClient.MatchAsync` |
 | **Inicializador de objeto com uma propriedade por linha** | Veja `new ProcessStartInfo { ... }` em `GameClient.Start` |
-| **Sem comentários**: o código não tem nenhum; os nomes carregam a intenção | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself` é o nome de um teste |
+| **Pequenos métodos no tipo dono do dado**, em vez de funções auxiliares soltas | `ServerSummary.HasAddress()`, `MatchDetails.Score()`, `MatchDetails.Mvp()` |
+| **Quase sem comentários**: o código inteiro tem **um**, que diz um porquê que os nomes não dizem (em `BroadcastJournal.FollowAsync`); no resto, os nomes carregam a intenção | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself` é o nome de um teste |
 | **Mensagens de log em inglês, frases inteiras** | `"The game was started to join {Address}."` |
 
 ## Testes do módulo
@@ -210,12 +225,17 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 | Arquivo de teste | Testes | O que cobre | Página |
 |---|---|---|---|
 | `Matches/MatchDetectorTests.cs` | 7 | A histerese | [02](02-hub-e-deteccao-de-partida.md) |
-| `Hub/HubClientTests.cs` | 4 | A chamada ao site e os erros | [02](02-hub-e-deteccao-de-partida.md) |
+| `Hub/HubClientTests.cs` | 8 | As três chamadas ao site, o atraso definido no site e os erros | [02](02-hub-e-deteccao-de-partida.md) |
+| `Game/GameClientTests.cs` | 4 | Os três estados do jogo, contra um console de mentira numa porta TCP de verdade | [03](03-cliente-do-jogo.md) |
 | `Publishing/SegmentQueueTests.cs` | 6 | O atraso | [05](05-atraso-e-publicacao.md) |
-| `Broadcasts/YouTubeBroadcastServiceTests.cs` | 6 | As requisições ao YouTube (contra um servidor HTTP de mentira) | [06](06-transmissoes-youtube-e-rtmp.md) |
-| `Sessions/StreamDirectorTests.cs` | 19 | A máquina de estados, com peças de mentira | [07](07-diretor-da-sessao.md) |
+| `Publishing/DelayedPublisherTests.cs` | 1 | O publicador sobrevive a um segmento que não pôde ser enviado | [05](05-atraso-e-publicacao.md) |
+| `Broadcasts/YouTubeBroadcastServiceTests.cs` | 9 | As requisições ao YouTube (contra um servidor HTTP de mentira) | [06](06-transmissoes-youtube-e-rtmp.md) |
+| `Broadcasts/BroadcastWriterTests.cs` | 7 | O título, a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
+| `Broadcasts/BroadcastJournalTests.cs` | 7 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |
+| `Sessions/StreamDirectorTests.cs` | 40 (32 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira | [07](07-diretor-da-sessao.md) |
+| `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a um tempo limite do YouTube | [01](01-inicializacao-e-configuracao.md) |
 
-São **42** testes unitários. Não têm teste unitário as classes que só fazem sentido com o mundo real: `GameClient`, `CaptureEncoder`, `SegmentDirectory`, `DelayedPublisher`, `RtmpBroadcastService`, `StreamWorker` e `Program.cs`. Elas foram exercitadas no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
+São **90** testes unitários (eram 42 em 2026-12-23). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e o tempo limite); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
 
 > 🧪 **Experimente.** Na raiz do repositório:
 >
@@ -223,12 +243,12 @@ São **42** testes unitários. Não têm teste unitário as classes que só faze
 > dotnet test
 > ```
 >
-> Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`. Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (7 testes).
+> São 90 testes (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (7 testes).
 
 ## ✅ Autoavaliação
 
 1. Qual é a única classe que conhece todas as outras peças?
-   <details><summary>Resposta</summary>O <code>StreamDirector</code>. Ele recebe as cinco interfaces e o <code>MatchDetector</code> no construtor. Nenhuma das peças chama outra.</details>
+   <details><summary>Resposta</summary>O <code>StreamDirector</code>. Ele recebe as cinco interfaces, o <code>MatchDetector</code> e o <code>BroadcastJournal</code> no construtor. As peças não se chamam entre si; a exceção é o <code>BroadcastJournal</code>, que usa o cliente do site e o serviço de transmissão.</details>
 2. `CaptureEncoder` e `DelayedPublisher` nunca se chamam. Como o vídeo passa de um para o outro?
    <details><summary>Resposta</summary>Pela pasta de buffer. O <code>ffmpeg</code> da captura escreve arquivos <code>.ts</code>; o publicador lista a pasta, espera o atraso e envia cada arquivo. O objeto que os dois compartilham é o <code>SegmentDirectory</code>.</details>
 3. Por que `MatchDetector` não tem interface e `GameClient` tem?
@@ -236,4 +256,4 @@ São **42** testes unitários. Não têm teste unitário as classes que só faze
 4. Onde você procura o valor `15 s` do "tempo sem segmento novo para considerar a captura travada"? E os `15 s` entre duas verificações do jogo?
    <details><summary>Resposta</summary>O primeiro é detalhe de implementação: <code>AppConsts.CaptureStallTimeout</code>, em <code>AppConsts.Capture.cs</code>. O segundo é configuração: <code>GameSettings.CheckInterval</code> (<code>Stream:Game:CheckInterval</code>).</details>
 5. Quais partes do código **não** têm teste unitário, e por quê?
-   <details><summary>Resposta</summary><code>GameClient</code>, <code>CaptureEncoder</code>, <code>SegmentDirectory</code>, <code>DelayedPublisher</code>, <code>RtmpBroadcastService</code>, <code>StreamWorker</code> e <code>Program.cs</code>. Elas iniciam processos, abrem portas e mexem em arquivos; foram exercitadas no teste do contêiner e no teste ponta a ponta.</details>
+   <details><summary>Resposta</summary><code>CaptureEncoder</code>, <code>SegmentDirectory</code>, <code>RtmpBroadcastService</code> e <code>Program.cs</code> não têm nenhum. <code>GameClient</code>, <code>DelayedPublisher</code> e <code>StreamWorker</code> têm teste só para uma parte (a leitura do estado do jogo, a falha de um segmento, o tempo limite). O que inicia processos e envia vídeo de verdade foi exercitado no teste do contêiner e no teste ponta a ponta.</details>

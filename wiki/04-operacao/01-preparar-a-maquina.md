@@ -1,6 +1,6 @@
 # Preparar a máquina
 
-[← Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
+[← Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
 
 > Conferida contra o código em 2026-12-23.
 

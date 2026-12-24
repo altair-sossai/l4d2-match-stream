@@ -2,7 +2,7 @@
 
 [← Primeira configuração](02-primeira-configuracao.md) · [Início](../README.md) · Próximo: [Runbook →](04-runbook.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o canal já existe e já pediu a liberação de transmissões ao vivo; falta o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token*), que é o que deixa o programa criar e encerrar as transmissões sozinho, e essa parte **ainda não foi testada** contra o YouTube de verdade.
 
@@ -31,7 +31,7 @@ Referências no repositório: [`README.md`](../../README.md) (seções *What you
 | **Canal** | O "perfil" no YouTube onde os vídeos e as transmissões aparecem | Um canal basta para todos os servidores de jogo |
 | **Conta de marca** | Um canal com nome próprio, separado do nome da pessoa, que pertence a uma conta Google e pode ter vários administradores | O canal da comunidade, criado sob um Gmail |
 | **YouTube Studio** | O painel de administração do canal | Onde se confere a identidade e as transmissões |
-| **Transmissão** (`liveBroadcast`) | O evento que o público assiste: título, privacidade, início e fim | Uma por partida, criada pelo programa |
+| **Transmissão** (`liveBroadcast`) | O evento que o público assiste: título, descrição, privacidade, início e fim | Uma por partida, criada pelo programa, que reescreve o título e a descrição enquanto ela está no ar |
 | **Fluxo** (`liveStream`) | O "cano" por onde o vídeo entra no YouTube: um endereço de envio mais uma chave | Um por contêiner, reaproveitado em todas as partidas |
 | **Chave de transmissão** | O segredo que identifica um fluxo. Quem tem a chave envia vídeo para o canal | O programa a recebe da API; ninguém a digita |
 | **RTMP** | O protocolo com que o vídeo é enviado ao YouTube | O segundo `ffmpeg` envia os segmentos por ele |
@@ -155,7 +155,7 @@ Um **projeto** é a caixa onde o Google guarda as APIs ligadas, as credenciais e
 
 Uma API só responde a um projeto que a **ativou**. Na biblioteca de APIs do projeto, procure **YouTube Data API v3** e ative. As transmissões ao vivo fazem parte dela (os recursos `liveBroadcasts` e `liveStreams`).
 
-A API tem uma **cota diária** por projeto. O programa faz poucas chamadas por partida (veja [o que o programa faz](#12-o-que-o-programa-faz-com-esses-valores)), mas uma falha repetida gasta cota a cada tentativa. O consumo real **não foi medido**.
+A API tem uma **cota diária** por projeto (10.000 unidades, por padrão). O programa faz poucas chamadas por partida (veja [o que o programa faz](#12-o-que-o-programa-faz-com-esses-valores)), e cada uma custa 1 unidade pela tabela oficial; a conta está em [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api). Uma falha repetida gasta cota a cada tentativa. O consumo real **não foi medido**.
 
 📚 [YouTube Live Streaming API: visão geral](https://developers.google.com/youtube/v3/live/getting-started) · [Cota da YouTube Data API](https://developers.google.com/youtube/v3/getting-started#quota)
 
@@ -271,7 +271,7 @@ No `servidor-1.env` da máquina ([Primeira configuração](02-primeira-configura
 ```ini
 Stream__Broadcast__Kind=YouTube
 Stream__Broadcast__Delay=00:01:00
-Stream__Broadcast__Title={server} - {campaign} - {date}
+Stream__Broadcast__Title={campaign} {score} | {server}
 Stream__Broadcast__YouTube__ClientId=<client-id>
 Stream__Broadcast__YouTube__ClientSecret=<client-secret>
 Stream__Broadcast__YouTube__RefreshToken=<refresh-token>
@@ -309,11 +309,15 @@ sequenceDiagram
         P->>Y: POST liveStreams (título = StreamTitle, rtmp, reutilizável)
         Y-->>P: fluxo novo, com endereço e chave
     end
-    P->>Y: POST liveBroadcasts (título, privacidade, início e fim automáticos)
+    P->>Y: POST liveBroadcasts (título, descrição, privacidade, início e fim automáticos)
     Y-->>P: identificador da transmissão
     P->>Y: POST liveBroadcasts/bind (transmissão + fluxo)
     Note over P: a captura começa. Cada segmento espera o atraso
     P->>I: vídeo, a partir de um minuto depois
+    loop quando o título ou a descrição mudam (no máximo a cada 30 s)
+        P->>T: POST refresh_token (um access_token novo)
+        P->>Y: PUT liveBroadcasts (título e descrição novos)
+    end
     Note over P: a partida acabou e a fila esvaziou
     P->>T: POST refresh_token (um access_token novo)
     P->>Y: POST liveBroadcasts/transition (complete)
@@ -326,7 +330,8 @@ O que o código pede em cada criação:
 | Fluxo | `cdn.ingestionType` | `rtmp` | O vídeo entra por RTMP |
 | Fluxo | `cdn.frameRate` e `cdn.resolution` | `variable` | O YouTube aceita a resolução e a taxa de quadros que chegarem |
 | Fluxo | `contentDetails.isReusable` | `true` | A mesma chave serve para todas as partidas |
-| Transmissão | `snippet.title` | O título montado com `{server}`, `{campaign}` e `{date}` | O que o público lê |
+| Transmissão | `snippet.title` | O título montado com o molde de `Title` (`{campaign}`, `{score}`, `{server}`, `{date}`), com no máximo 100 caracteres e sem `<` nem `>` | O que o público lê |
+| Transmissão | `snippet.description` | O texto com o servidor, o endereço dele no site e as partidas da noite, com no máximo 5000 caracteres | O que aparece embaixo do vídeo |
 | Transmissão | `snippet.scheduledStartTime` | A hora atual | A transmissão é "agendada para agora" |
 | Transmissão | `status.privacyStatus` | `public`, `unlisted` ou `private` | Vem de `Privacy` |
 | Transmissão | `status.selfDeclaredMadeForKids` | `false` | Não é conteúdo feito para crianças |
@@ -334,6 +339,18 @@ O que o código pede em cada criação:
 | Transmissão | `contentDetails.enableAutoStop` | `true` | Sai do ar quando o vídeo para de chegar |
 | Transmissão | `contentDetails.enableDvr` | `true` | O público pode voltar no tempo durante a transmissão |
 | Transmissão | `contentDetails.latencyPreference` | `normal` | A latência normal do YouTube |
+
+O título e a descrição **não ficam como foram criados**. Enquanto a transmissão está no ar, o programa lê as partidas do servidor no site e reescreve os dois (um `PUT liveBroadcasts` com `snippet.title`, `snippet.description` e o mesmo `snippet.scheduledStartTime` da criação):
+
+| Momento | Título (com o molde padrão) | Descrição |
+|---|---|---|
+| A transmissão é criada | `Dark Carnival \| Servidor 1` (ainda sem placar) | O nome do servidor e o endereço dele no site |
+| O site publica o resultado de um mapa, e o atraso passa | `Dark Carnival 812 x 640 \| Servidor 1` | Ganha o bloco da partida: campanha, placar, os times, o MVP e o endereço da partida no site |
+| Outras partidas na mesma noite | O placar da partida que está no ar | As mais recentes com detalhes; as mais antigas viram uma linha cada, para caber nos 5000 caracteres |
+
+Os valores da tabela são exemplos. A mudança espera o mesmo atraso do vídeo, para o título não contar o resultado antes de o público vê-lo. As regras completas (de onde vem o placar, quem é o MVP, o que acontece quando não cabe) estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
+
+> ⚠️ **Atenção.** A mudança de título e descrição foi vista funcionar em 2026-12-24 contra um site de mentira e um servidor RTMP local (onde "mudar o título" só aparece no log). **Contra a API real do YouTube ela nunca rodou.**
 
 Três consequências desse desenho:
 
@@ -380,11 +397,12 @@ O padrão do código é `Public`. Como a API real ainda não foi testada, o cami
 1. Espere a liberação das transmissões ao vivo (passo 5).
 2. Faça os passos 6 a 11, com `Stream__Broadcast__YouTube__Privacy=Private`.
 3. Aplique com `docker compose up -d servidor-1` e acompanhe `docker compose logs -f servidor-1`.
-4. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The capture was started.`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` e, cerca de um minuto depois, `The stream was opened.`
+4. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.`
 5. No YouTube Studio, a transmissão aparece assim que é criada e entra no ar quando o vídeo chega.
-6. No fim da partida: `The match ended. ...` e, quando a fila esvazia, `The broadcast ended.`
-7. Confira o canal: a transmissão está no canal **da comunidade**, com o título certo e privada.
-8. Só então troque para `Public`.
+6. Quando o site publicar o resultado do primeiro mapa, espere a linha `The title of the broadcast became "..."` (depois do atraso) e confira no YouTube Studio se o título e a descrição mudaram mesmo. Uma linha `The title and the description of the broadcast could not be changed: ...` diz que a API recusou: anote a mensagem.
+7. No fim da partida: `The match ended. ...` e, quando a fila esvazia, `The broadcast ended.`
+8. Confira o canal: a transmissão está no canal **da comunidade**, com o título e a descrição certos e privada.
+9. Só então troque para `Public`.
 
 Anote o resultado em [O que foi testado](../05-testes/01-o-que-foi-testado.md): esta página deixa de dizer "não testado" quando esse roteiro passar.
 
@@ -402,6 +420,7 @@ O que é certo, pelo código: qualquer resposta de erro do Google vira uma exce�
 | `YouTube answered 403` com `liveStreamingNotEnabled` | O canal autorizado não tem transmissões ao vivo liberadas: ainda dentro das 24 horas, ou o consentimento foi dado com o canal errado | Abrir a opção de transmitir ao vivo no canal da comunidade | Esperar a liberação; refazer o passo 10 com o canal certo |
 | `YouTube answered 403` com `quotaExceeded` | A cota diária do projeto acabou | O painel de cotas da API no Google Cloud | Esperar a virada da cota e descobrir o que estava repetindo chamadas |
 | As transmissões aparecem no canal pessoal | O consentimento foi dado com o canal errado | O YouTube Studio do canal pessoal | Refazer o passo 10, escolhendo o canal da comunidade |
+| `The title and the description of the broadcast could not be changed: ...` | A chamada que muda o título e a descrição falhou, ou demorou demais | A linha traz a resposta do Google | Nada urgente: a transmissão continua com o título anterior, e o programa tenta de novo na próxima leitura (no mínimo 30 s depois). Se repetir sempre, anotar a mensagem: esta chamada nunca rodou contra a API real |
 | `The broadcast could not be ended: ...` no fim da partida | A chamada de encerramento falhou | A linha traz a resposta do Google | Nada urgente: o `enableAutoStop` encerra a transmissão quando o vídeo para. Conferir no YouTube Studio |
 
 ## ✅ Autoavaliação

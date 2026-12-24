@@ -2,7 +2,7 @@
 
 [← SourceMod e SourcePawn](07-sourcemod-e-sourcepawn.md) · [Início](../README.md) · Próximo: [O código, parte por parte →](../03-codigo/README.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o programa é um **worker**: um processo sem tela e sem porta HTTP, sustentado pelo **host genérico** do .NET, com um único `BackgroundService` que a cada segundo pergunta ao diretor "o que fazer agora?"; a configuração vem de JSON e de variáveis `Stream__A__B`, o relógio vem de um `TimeProvider` (para os testes adiantarem o tempo) e o trabalho pesado é de **processos filhos** (o jogo e dois `ffmpeg`), com quem ele fala por argumentos, entrada padrão e um socket TCP.
 
@@ -87,6 +87,7 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
     client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
     client.Timeout = settings.Hub.Timeout;
+    client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
@@ -99,6 +100,8 @@ builder.Services.AddSingleton<SegmentDirectory>();
 builder.Services.AddSingleton<IGameClient, GameClient>();
 builder.Services.AddSingleton<ICaptureEncoder, CaptureEncoder>();
 builder.Services.AddSingleton<IStreamPublisher, DelayedPublisher>();
+builder.Services.AddSingleton<BroadcastWriter>();
+builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
 
@@ -116,9 +119,9 @@ host.Run();
 | `new StreamSettings()` + `section.Bind(settings)` | Preenche o objeto de configurações com a seção `Stream`. O que não vier da configuração fica com o valor padrão escrito na classe |
 | `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor |
 | `AddSingleton(TimeProvider.System)` | Registra o relógio de verdade |
-| `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base e o tempo limite |
+| `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base, o tempo limite e o tamanho máximo de uma resposta (1 MB; uma resposta maior conta como site fora do ar) |
 | `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo |
-| `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada |
+| `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada. `BroadcastWriter` e `BroadcastJournal` são as que escrevem e acompanham o título e a descrição da transmissão ([Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
 | `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para |
 | `host.Run()` | Inicia os serviços hospedados e **bloqueia** até o processo receber `SIGTERM` ou Ctrl+C |
 
@@ -220,7 +223,7 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
             {
                 await director.TickAsync(stoppingToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(exception, "The broadcast step failed and will be tried again.");
             }
@@ -242,10 +245,12 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
 | `: BackgroundService` | A classe base que implementa `IHostedService`. O host chama `StartAsync`, que dispara o `ExecuteAsync` |
 | `stoppingToken` | O aviso de encerramento. O host o cancela quando o processo recebe `SIGTERM` |
 | `await director.TickAsync(...)` | Um passo da máquina de estados. Todo o comportamento do programa está atrás dessa chamada ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
-| `catch ... when (exception is not OperationCanceledException)` | Qualquer erro num passo é registrado e o laço **continua**. O filtro deixa passar o cancelamento |
+| `catch ... when (!stoppingToken.IsCancellationRequested)` | Qualquer erro num passo é registrado e o laço **continua**. O filtro só deixa passar uma exceção quando o **próprio programa** está encerrando |
 | `Task.Delay(AppConsts.TickInterval, time, stoppingToken)` | Espera 1 s. A sobrecarga com `TimeProvider` faz a espera obedecer ao relógio injetado; o token interrompe a espera na hora do encerramento |
 
 Por que o `try/catch` **dentro** do laço? Porque, por padrão, uma exceção que escapa do `ExecuteAsync` **derruba o host inteiro**. Um site fora do ar por dez segundos não pode encerrar o programa. Com o `catch` por passo, a falha vira uma linha no log e uma nova tentativa um segundo depois.
+
+> ⚠️ **Atenção: o filtro mudou em 2026-12-24, e a diferença ensina.** Até 2026-12-23 ele era `when (exception is not OperationCanceledException)`: "registre tudo, menos cancelamentos". Parece certo, e tem uma armadilha. Quando uma chamada HTTP estoura o tempo limite do `HttpClient`, o .NET lança `TaskCanceledException`, que **é** uma `OperationCanceledException`, embora ninguém tenha pedido para o programa parar. O filtro antigo a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa: um YouTube lento derrubava a transmissão. O filtro novo pergunta outra coisa: "o **meu** token de parada foi cancelado?". Um cancelamento que não veio dele é só mais uma falha, registrada e tentada de novo. Há um teste para isso (`StreamWorkerTests`).
 
 > 💡 **Analogia.** É o laço de um jogo: ler o mundo, decidir, agir, dormir, repetir. Onde a analogia deixa de valer: um jogo roda dezenas de vezes por segundo e mede o tempo de cada volta. Aqui uma volta por segundo basta, e uma volta que demora (uma chamada ao site) só atrasa a próxima.
 
@@ -268,12 +273,12 @@ sequenceDiagram
     W->>D: StopAsync
     D->>D: para a captura (q no ffmpeg), fecha o jogo (quit),<br/>para o envio, encerra a transmissão
     H-->>DK: o processo termina
-    Note over DK: se passar do prazo do Docker (10 s por padrão), SIGKILL
+    Note over DK: se passar do prazo do Docker (45 s no Compose do projeto), SIGKILL
 ```
 
 O `StopAsync` sobrescrito existe por causa dos **processos filhos**. Sem ele, o programa sairia e deixaria o jogo e o `ffmpeg` rodando. Com ele, o diretor para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão. O que estava na fila esperando o atraso **não** é enviado: num encerramento, o último minuto capturado se perde.
 
-Dois prazos correm em paralelo: o do host (a opção `HostOptions.ShutdownTimeout`, 30 s por padrão) e o do Docker (10 s por padrão, antes do `SIGKILL`). O Compose do projeto não muda o segundo. Parar o contêiner no meio de uma partida **não foi testado**.
+Dois prazos correm em paralelo: o do host (a opção `HostOptions.ShutdownTimeout`, 30 s por padrão) e o do Docker (10 s por padrão, antes do `SIGKILL`). Com o padrão do Docker, o segundo era menor que o primeiro: o contêiner podia ser morto antes de o programa terminar de encerrar a transmissão. Desde 2026-12-24 o Compose do projeto define `stop_grace_period: 45s`, mais que os 30 s do host. Parar o contêiner no meio de uma transmissão foi testado em 2026-12-24, com destino RTMP: levou 3,7 s e o programa saiu com código 0. Com o YouTube, **não foi medido**.
 
 ### `TimeProvider`: o tempo como dependência
 
@@ -305,7 +310,7 @@ public async Task RunAsync(TimeSpan duration)
 }
 ```
 
-O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Os 42 testes do projeto rodam, juntos, em cerca de um décimo de segundo.
+O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 90; o tempo não foi medido de novo.
 
 Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e decide. Quem tem o laço é o `StreamWorker`. Essa separação é o que torna o diretor testável.
 
@@ -322,6 +327,13 @@ public void Start(string address)
         WorkingDirectory = settings.WorkingDirectory,
         UseShellExecute = false
     };
+
+    var settingsVariables = start.Environment.Keys
+        .Where(name => name.StartsWith(AppConsts.SettingsVariablePrefix, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    foreach (var name in settingsVariables)
+        start.Environment.Remove(name);
 
     var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
 
@@ -343,6 +355,7 @@ public void Start(string address)
 |---|---|
 | `FileName = settings.Executable` | O comando: `stream-game`, achado pelo `PATH` |
 | `UseShellExecute = false` | Inicia o programa **direto**, sem passar por um shell. O filho herda as variáveis de ambiente do pai: é assim que o jogo e o `ffmpeg` recebem `DISPLAY` e `XDG_RUNTIME_DIR` |
+| `start.Environment.Keys ... Remove(name)` | `start.Environment` começa como uma **cópia** do ambiente do programa. O trecho tira dessa cópia toda variável que começa com `Stream__`: as configurações do programa, entre elas os segredos do YouTube. O jogo, que entra em servidores de outras pessoas, é iniciado sem elas (desde 2026-12-24). `DISPLAY` e `XDG_RUNTIME_DIR` ficam |
 | `start.ArgumentList.Add(...)` | Cada argumento é entregue ao programa **separado**, exatamente como está. Com a propriedade `Arguments` (um texto só) seria preciso cuidar de aspas e espaços. Um argumento como `expr:gte(t,n_forced*2)` passa intacto |
 | `Replace("{address}", ...)` / `Replace("{consolePort}", ...)` | Troca os marcadores da configuração pelos valores da vez |
 | `using var process = Process.Start(start)` | Inicia e **descarta o objeto**. Descartar um `Process` não mata o processo: só solta os recursos do lado do .NET. O jogo segue rodando |
@@ -433,7 +446,7 @@ private async Task<string> ConsoleAsync(IReadOnlyList<string> commands, TimeSpan
 | `while (true) ... ReadAsync` | Lê até a conexão fechar (`read == 0`) ou o tempo acabar |
 | `catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)` | Engole o cancelamento **só** se foi o tempo de escuta. Se foi o encerramento do programa, a exceção segue |
 
-Por que ler "até o tempo acabar"? Porque o protocolo não tem marcador de fim de resposta: o jogo escreve a saída do comando e fica esperando o próximo. O programa escuta por 2 s depois de um `status` e por meio segundo depois dos outros comandos, e fica com o que chegou.
+Por que ler "até o tempo acabar"? Porque o protocolo não tem marcador de fim de resposta: o jogo escreve a saída do comando e fica esperando o próximo. O programa escuta por 2 s depois de perguntar `status` e `getpos` (os dois vão juntos, na mesma conexão) e por meio segundo depois dos outros comandos, e fica com o que chegou.
 
 ### `HttpClient`: perguntar ao site
 
@@ -498,10 +511,10 @@ Na raiz do repositório, em qualquer máquina com o SDK do .NET 11.
 
 ```bash
 dotnet test
-# Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42, Duration: 104 ms
+# Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Quarenta e dois testes que simulam minutos de partida, em um décimo de segundo.
+Noventa testes que simulam minutos de partida sem esperar por eles. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; com os 90 de hoje não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; as duas variáveis de ambiente passam por cima dele: um site que não existe e um mínimo de jogadores impossível.
 
@@ -552,8 +565,8 @@ O que segue sai da leitura do código.
 | **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois do tempo configurado (`StopAfter`, 5 min por padrão): uma queda curta do site não encerra a live |
 | **`Stream:Hub:Url` não foi definido** | O endereço base fica inválido e o programa não consegue consultar o site: os erros aparecem logo ao iniciar. Não há validação de configuração na partida |
 | **O arquivo de `--SettingsFile` não existe** | `AddJsonFile(..., false)` lança uma exceção e o programa não sobe |
-| **Uma chamada ao YouTube estoura o tempo limite do `HttpClient`** | O tempo esgotado chega como `TaskCanceledException`, que **é** uma `OperationCanceledException`. O filtro do `StreamWorker` a deixa passar, o `ExecuteAsync` termina com erro e o host encerra o programa. O contêiner reinicia pelo `restart: unless-stopped`. O `HubClient` não tem esse problema, porque trata o próprio tempo esgotado. Conferido num programa de teste com o mesmo laço (.NET 11): o host registra "BackgroundService failed", encerra, e o processo sai com erro. No programa real, com o YouTube, **não testado** |
-| **`docker stop` no meio de uma partida** | O diretor para a captura, fecha o jogo e pede o encerramento da live, sem enviar o que estava na fila. Se isso demorar mais que o prazo do Docker, o processo é morto no meio. **Não testado** |
+| **Uma chamada ao YouTube estoura o tempo limite do `HttpClient`** | O tempo esgotado chega como `TaskCanceledException`, que **é** uma `OperationCanceledException`. Desde 2026-12-24 o filtro do `StreamWorker` a trata como qualquer falha: registra e tenta de novo. **Antes**, o filtro a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa (conferido, na época, num programa de teste com o mesmo laço: o host registrava "BackgroundService failed" e o processo saía com erro). A correção tem um teste unitário; com o YouTube de verdade, **não testado** |
+| **`docker stop` no meio de uma partida** | O diretor para a captura, fecha o jogo e pede o encerramento da live, sem enviar o que estava na fila. O Compose dá 45 s para isso. Testado em 2026-12-24 com destino RTMP: 3,7 s, código de saída 0. Com o YouTube: não medido |
 | **O programa é morto com `SIGKILL`** | Nenhum `StopAsync` roda. O jogo e os `ffmpeg` morrem junto, porque o contêiner inteiro para |
 | **O endereço do site muda de IP** | O `HubClient` é criado uma vez e vive enquanto o programa viver, com o mesmo `HttpClient`. A documentação da Microsoft avisa que, nessa situação, uma mudança de DNS pode não ser percebida. Um reinício do contêiner resolve |
 | **Alguém muda uma variável no `.env`** | Nada, até o contêiner ser recriado: a configuração é lida uma vez, na partida |
@@ -570,7 +583,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 42 testes, com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 90 testes, com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 
@@ -596,7 +609,7 @@ O que segue sai da leitura do código.
 - [Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md): cada configuração e o seu padrão.
 - [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md): o que acontece dentro de `TickAsync`.
 - [Contêineres e Docker](01-conteineres-e-docker.md): o `tini`, o `SIGTERM` e o `env_file`.
-- [O que foi testado](../05-testes/01-o-que-foi-testado.md): os 42 testes, um por um.
+- [O que foi testado](../05-testes/01-o-que-foi-testado.md): os 90 testes, classe por classe.
 
 📚 [Host genérico do .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/generic-host) · [Serviços de trabalho (*worker services*)](https://learn.microsoft.com/pt-br/dotnet/core/extensions/workers) · [Configuração no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration) · [Provedores de configuração (variáveis de ambiente)](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration-providers) · [Injeção de dependência](https://learn.microsoft.com/pt-br/dotnet/core/extensions/dependency-injection) · [`IHttpClientFactory`](https://learn.microsoft.com/pt-br/dotnet/core/extensions/httpclient-factory) · [`TimeProvider`](https://learn.microsoft.com/pt-br/dotnet/standard/datetime/timeprovider-overview) · [`ProcessStartInfo.ArgumentList`](https://learn.microsoft.com/pt-br/dotnet/api/system.diagnostics.processstartinfo.argumentlist) · [Cancelamento em threads gerenciadas](https://learn.microsoft.com/pt-br/dotnet/standard/threading/cancellation-in-managed-threads)
 
@@ -614,16 +627,16 @@ O que segue sai da leitura do código.
    `Stream__Broadcast__YouTube__Privacy` (dois sublinhados no lugar de cada `:`). O segundo argumento do jogo é `Stream__Game__Arguments__1`: vetores usam o índice como último pedaço, começando em 0. Atenção: isso troca **só aquela posição** do vetor do JSON.
    </details>
 
-3. Por que o `try/catch` do `StreamWorker` fica dentro do laço, e o que o filtro `when (exception is not OperationCanceledException)` deixa de fora?
+3. Por que o `try/catch` do `StreamWorker` fica dentro do laço, e o que o filtro `when (!stoppingToken.IsCancellationRequested)` deixa de fora? Por que ele não é mais `when (exception is not OperationCanceledException)`?
    <details><summary>Resposta</summary>
 
-   Porque uma exceção que escapa do `ExecuteAsync` derruba o host. Dentro do laço, um passo que falha vira uma linha no log e é tentado de novo um segundo depois. O filtro deixa passar o cancelamento, para o encerramento do programa não ser tratado como erro.
+   Porque uma exceção que escapa do `ExecuteAsync` derruba o host. Dentro do laço, um passo que falha vira uma linha no log e é tentado de novo um segundo depois. O filtro só deixa passar o que acontece quando o próprio programa está encerrando, para o encerramento não ser tratado como erro. O filtro antigo deixava passar **todo** cancelamento, e o tempo esgotado de uma chamada HTTP também chega como cancelamento (`TaskCanceledException`): um YouTube lento encerrava o programa.
    </details>
 
 4. Por que o programa recebe um `TimeProvider` em vez de usar `DateTimeOffset.UtcNow` e `Task.Delay` direto?
    <details><summary>Resposta</summary>
 
-   Porque o comportamento dele é feito de esperas (30 s, 5 min, 1 min de atraso). Com o relógio injetado, os testes usam um `FakeTimeProvider` e adiantam o tempo com `Advance`: simulam minutos sem esperar. Os 42 testes rodam em cerca de um décimo de segundo.
+   Porque o comportamento dele é feito de esperas (30 s, 5 min, 1 min de atraso). Com o relógio injetado, os testes usam um `FakeTimeProvider` e adiantam o tempo com `Advance`: simulam minutos sem esperar.
    </details>
 
 5. `using var process = Process.Start(start);` no `GameClient.Start` descarta o objeto logo em seguida. O jogo fecha? Como o programa sabe depois se o jogo está aberto?

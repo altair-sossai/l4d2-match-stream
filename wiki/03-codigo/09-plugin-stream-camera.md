@@ -2,15 +2,17 @@
 
 [← Imagem e scripts](08-imagem-e-scripts.md) · [Início](../README.md) · Próximo: [Plugin da conta de transmissão e imunidade →](10-plugin-broadcast-accounts-e-imunidade.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: um sorteio com tempo mínimo e máximo, ou o jogador que alguém pediu com `!cam`.
 
-O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.0.0`, o único que mora neste repositório.
+O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.1.0`, o único que mora neste repositório.
+
+A versão `1.1.0`, de 2026-12-24, mudou duas coisas no comando `!cam`, as duas por segurança: o pedido deixou de revelar se um infectado já nasceu, e `!cam auto` deixou de encher o chat de todos. As duas estão explicadas em [Os pedidos: `!cam`](#os-pedidos-cam).
 
 | Arquivo | O que é |
 |---|---|
-| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (413 linhas) |
+| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (425 linhas) |
 | `plugins/left4dead2/addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin compilado, que o servidor carrega |
 | [`plugins/left4dead2/cfg/stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) | As configurações, com o padrão de cada uma em comentário |
 | `plugins/left4dead2/addons/sourcemod/translations/` | As frases do chat em inglês, português (`pt/`) e espanhol (`es/`) |
@@ -172,7 +174,7 @@ Action Director_Timer(Handle timer)
 |---|---|---|
 | `return Plugin_Continue` | Mantém o timer vivo (`Plugin_Stop` o encerraria) | Com a ConVar desligada o timer continua batendo, só não faz nada |
 | `GetEngineTime()` | Segundos, com fração, desde que o servidor iniciou | Um relógio que só anda para a frente; todos os prazos do plugin são comparados com ele |
-| `RequestedTarget(now)` | O jogador pedido por `!cam`, ou 0 | Calculado **uma vez** por segundo, fora do laço |
+| `RequestedTarget(now)` | O jogador pedido por `!cam`, **se ele pode ser mostrado agora**; senão 0 | Calculado **uma vez** por segundo, fora do laço |
 | `ServerCommand("sm_caster #%d", ...)` | Registra a conta como caster | Seção "Caster e reconexão", abaixo |
 | `ShowVGUIPanel(client, "info", _, false)` | Manda o cliente **esconder** o painel `info`, o de boas-vindas (MOTD) | O painel cobria a imagem. O programa também manda `hidepanel info` pelo console do jogo ([Imagem e scripts](08-imagem-e-scripts.md#gameconnectedcommands)); aqui o servidor repete o pedido a cada segundo |
 | `ChangeClientTeam(client, TEAM_SPECTATOR)` + `continue` | Leva a conta para os espectadores e deixa a câmera para o segundo seguinte | A troca de time não é instantânea; mexer na câmera no mesmo instante seria mexer num jogador que ainda não é espectador |
@@ -243,34 +245,47 @@ void Direct(int client, int requested, float now)
 
 Repare na consequência do `IsWatchable(current)`: quando o jogador mostrado **morre**, a condição falha e a câmera troca no segundo seguinte, sem esperar o tempo acabar. O mesmo quando o jogo, por conta própria, joga o espectador para a câmera livre.
 
-### Quem pode ser mostrado: `IsWatchable` (linhas 226 a 237)
+### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 226 a 242)
 
 ```sourcepawn
-bool IsWatchable(int client)
+bool IsOnATeam(int client)
 {
-    if (client <= 0 || client > MaxClients || !IsClientInGame(client) || !IsPlayerAlive(client))
+    if (client <= 0 || client > MaxClients || !IsClientInGame(client))
         return false;
 
     int team = GetClientTeam(client);
 
-    if (team == TEAM_SURVIVOR)
-        return true;
+    return team == TEAM_SURVIVOR || team == TEAM_INFECTED;
+}
 
-    return team == TEAM_INFECTED && GetEntProp(client, Prop_Send, GHOST_PROPERTY) == 0;
+bool IsWatchable(int client)
+{
+    if (!IsOnATeam(client) || !IsPlayerAlive(client))
+        return false;
+
+    return GetClientTeam(client) == TEAM_SURVIVOR || GetEntProp(client, Prop_Send, GHOST_PROPERTY) == 0;
 }
 ```
 
-| Jogador | Pode ser mostrado? |
-|---|---|
-| Sobrevivente vivo (humano ou bot) | Sim |
-| Sobrevivente morto | Não |
-| Infectado já nascido | Sim |
-| Infectado "fantasma" (escolhendo onde nascer, `m_isGhost` = 1) | **Não** |
-| Espectador | Não |
+São **duas** perguntas diferentes, separadas na versão `1.1.0`:
 
-O efeito de deixar o fantasma de fora: a transmissão nunca mostra onde um infectado pretende nascer. O atraso de um minuto já impede que isso ajude o outro time; esta regra soma a ele.
+| Função | Pergunta | Quem usa |
+|---|---|---|
+| `IsOnATeam` | "É um jogador que está num dos dois times?" | O **pedido** (`!cam`): quem pode ser pedido |
+| `IsWatchable` | "A câmera pode mostrá-lo **agora**?" | A **câmera**: o sorteio e a hora de ir para o jogador pedido |
 
-### O sorteio: `RandomTarget` e `Candidates` (linhas 239 a 279)
+| Jogador | `IsOnATeam` (pode ser pedido) | `IsWatchable` (pode ser mostrado agora) |
+|---|---|---|
+| Sobrevivente vivo (humano ou bot) | Sim | Sim |
+| Sobrevivente morto | Sim | Não |
+| Infectado já nascido | Sim | Sim |
+| Infectado morto, esperando para nascer | Sim | Não |
+| Infectado "fantasma" (escolhendo onde nascer, `m_isGhost` = 1) | Sim | **Não** |
+| Espectador | Não | Não |
+
+O efeito de deixar o fantasma de fora da câmera: a transmissão nunca mostra onde um infectado pretende nascer. O atraso de um minuto já impede que isso ajude o outro time; esta regra soma a ele. O porquê de o **pedido** usar a outra pergunta está em [O pedido que contava onde o infectado estava](#o-pedido-que-contava-onde-o-infectado-estava).
+
+### O sorteio: `RandomTarget` e `Candidates` (linhas 244 a 284)
 
 ```sourcepawn
 int RandomTarget(int current)
@@ -350,7 +365,7 @@ O modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_th
 | `!cam joão` | A câmera vai para o primeiro jogador cujo nome **contém** "joão" |
 | `!cam auto` | Cancela o pedido; o sorteio volta |
 
-### `Camera_Command` (linhas 298 a 365)
+### `Camera_Command` (linhas 303 a 377)
 
 O comando é uma fila de conferências; cada uma responde e sai (`return Plugin_Handled` = "comando tratado").
 
@@ -359,10 +374,40 @@ O comando é uma fila de conferências; cada uma responde e sai (`return Plugin_
 | 1 | Plugin ou pedidos desligados | `RequestsOff` |
 | 2 | Nenhuma conta de transmissão no servidor (`HasBroadcaster`) | `NoStream` |
 | 3 | Sem argumento | `Usage` |
-| 4 | Argumento é `auto` | Cancela e avisa **todos**: `Automatic` |
+| 4a | Argumento é `auto` e **não há pedido valendo** | `Automatic`, **só para quem digitou** |
+| 4b | Argumento é `auto` e há um pedido valendo | Cancela e avisa **todos**: `Automatic` |
 | 5 | Jogador ainda no tempo de espera | `Wait`, com os segundos que faltam |
-| 6 | Ninguém com esse nome ou personagem que possa ser mostrado | `NotFound` |
+| 6 | Ninguém com esse nome ou personagem **num dos dois times** | `NotFound` |
 | 7 | Tudo certo | Grava o pedido e avisa todos: `Requested` |
+
+A conferência 4, no código:
+
+```sourcepawn
+    if (StrEqual(argument, AUTOMATIC_ARGUMENT, false))
+    {
+        if (g_iRequestedUserId == 0)
+        {
+            CReplyToCommand(client, "%t %t", "Tag", "Automatic", requester);
+
+            return Plugin_Handled;
+        }
+
+        g_iRequestedUserId = 0;
+
+        CPrintToChatAll("%t %t", "Tag", "Automatic", requester);
+
+        return Plugin_Handled;
+    }
+```
+
+| Função | Para quem vai a mensagem |
+|---|---|
+| `CReplyToCommand(client, ...)` | Só para quem usou o comando |
+| `CPrintToChatAll(...)` | Para o servidor inteiro |
+
+Na versão `1.0.0`, **todo** `!cam auto` era anunciado a todos. Como `auto` não tem tempo de espera e qualquer cliente pode usar (um espectador inclusive), bastava repetir o comando para encher o chat do servidor no meio de uma partida. Agora o anúncio só sai quando `auto` **encerra um pedido de verdade**: aí é informação útil ("o pedido de fulano acabou"). Sem pedido valendo, a resposta é a mesma frase, só para quem digitou.
+
+Conferido no teste de 2026-12-24 num servidor local: um `!cam auto` sem pedido valendo **não apareceu** para os outros clientes.
 
 ```sourcepawn
     g_iRequestedUserId = GetClientUserId(target);
@@ -380,7 +425,7 @@ Só existe **um** pedido por vez, global. Não é fila: um pedido novo substitui
 
 A frase `Requested` avisa: "*A transmissão tem atraso, então demora um pouco para aparecer lá.*" Quem pede vê o resultado na live um minuto depois.
 
-### Achar o jogador: `FindWatchable` (linhas 367 a 413)
+### Achar o jogador: `FindPlayer` (linhas 379 a 425)
 
 ```sourcepawn
 static const char g_sCharacterModels[CHARACTER_COUNT][] = { "gambler", "producer", "coach", "mechanic", "namvet", "teenangst", "biker", "manager" };
@@ -389,25 +434,90 @@ static const char g_sCharacterNames[CHARACTER_COUNT][] = { "nick", "rochelle", "
 
 Dois vetores paralelos: a posição 0 de um corresponde à posição 0 do outro. Os nomes de baixo são os que o jogador digita; os de cima são pedaços do nome do **modelo 3D** de cada personagem (o Nick é `gambler`, a Rochelle é `producer`...).
 
-1. Se o argumento é o nome de um dos oito personagens, procura um **sobrevivente** que possa ser mostrado e cujo modelo contenha o pedaço correspondente (`GetClientModel` + `StrContains`).
-2. Se não achou, procura o primeiro jogador que possa ser mostrado e cujo **nome** contenha o argumento, sem diferenciar maiúsculas.
+1. Se o argumento é o nome de um dos oito personagens, procura um **sobrevivente** (vivo ou morto) cujo modelo contenha o pedaço correspondente (`GetClientModel` + `StrContains`).
+2. Se não achou, procura o primeiro jogador **num dos dois times** cujo **nome** contenha o argumento, sem diferenciar maiúsculas.
 
 Como o personagem vem antes do nome, `!cam ellis` funciona mesmo sem saber como o jogador se chama, e um nome de jogador igual ao de um personagem perde para o personagem.
 
-### Quando o pedido acaba: `RequestedTarget` (linhas 281 a 296)
+Na versão `1.0.0` esta função se chamava `FindWatchable` e só achava quem podia ser mostrado naquele instante. O nome mudou junto com a regra: hoje ela usa `IsOnATeam`.
+
+### Quando o pedido acaba: `RequestedTarget` (linhas 286 a 301)
 
 ```sourcepawn
+int RequestedTarget(float now)
+{
+    if (g_iRequestedUserId == 0)
+        return 0;
+
     int target = GetClientOfUserId(g_iRequestedUserId);
 
-    if (now >= g_fRequestUntil || !IsWatchable(target))
+    if (now >= g_fRequestUntil || !IsOnATeam(target))
     {
         g_iRequestedUserId = 0;
 
         return 0;
     }
+
+    return IsWatchable(target) ? target : 0;
+}
 ```
 
-O pedido termina sozinho em três casos: o tempo acabou, o jogador saiu do servidor (`GetClientOfUserId` devolve 0) ou ele não pode mais ser mostrado (morreu, foi para espectador). O quarto jeito é alguém digitar `!cam auto`.
+A função agora separa **"o pedido ainda vale?"** de **"dá para mostrar agora?"**:
+
+| Situação do jogador pedido | O pedido | A câmera, neste segundo |
+|---|---|---|
+| Vivo, num time (e, se infectado, já nascido) | Continua | Vai para ele e fica |
+| Morto, ou infectado em fantasma | **Continua** | Segue no sorteio; vai para ele assim que puder mostrá-lo |
+| Saiu do servidor (`GetClientOfUserId` devolve 0) | Termina | Sorteio |
+| Foi para os espectadores | Termina | Sorteio |
+| O tempo do pedido acabou | Termina | Sorteio |
+
+O quarto jeito de terminar é alguém digitar `!cam auto`.
+
+### O pedido que contava onde o infectado estava
+
+Esta é a correção de segurança da versão `1.1.0`, e vale entender o problema, porque ele não tinha nada a ver com a imagem da live.
+
+Na versão `1.0.0`, o pedido só era aceito para quem a câmera podia mostrar **naquele instante**. Parece razoável. Mas olhe do ponto de vista de um sobrevivente esperto:
+
+```mermaid
+sequenceDiagram
+    participant S as Sobrevivente
+    participant P as Plugin 1.0.0
+    Note over S,P: o Hunter do outro time morreu e está esperando para nascer
+    S->>P: !cam NomeDoHunter
+    P-->>S: "não é um jogador que a transmissão possa mostrar agora" (só ele vê)
+    S->>P: !cam NomeDoHunter (alguns segundos depois)
+    P-->>S: a mesma resposta
+    Note over P: o Hunter nasce
+    S->>P: !cam NomeDoHunter
+    P-->>S: pedido aceito
+    Note over S: "ele acabou de nascer"
+```
+
+A **resposta do comando** dizia se o infectado estava morto, em fantasma ou já nascido. Três agravantes:
+
+| Agravante | Por quê |
+|---|---|
+| A resposta chegava **na hora** | O atraso da live protege a **imagem**. A resposta do chat não passa pela live |
+| A resposta de recusa era **só para quem perguntou** | Ninguém mais via o sobrevivente perguntando |
+| A recusa não gastava o tempo de espera | Dava para perguntar de novo quantas vezes quisesse |
+
+Era, na prática, um aviso sem atraso de "o infectado nasceu", que um sobrevivente podia consultar em silêncio. É o tipo de informação que o atraso de um minuto existe para esconder.
+
+A correção muda **o que o pedido confere**, não a câmera:
+
+| | `1.0.0` | `1.1.0` |
+|---|---|---|
+| O pedido é aceito para | Quem pode ser mostrado agora (`IsWatchable`) | Qualquer jogador num dos dois times (`IsOnATeam`) |
+| Resposta para um infectado morto ou em fantasma | Recusa | **A mesma de um infectado nascido**: pedido aceito e anunciado |
+| O que a resposta revela | O estado do infectado | Só que ele está num time, o que o placar já mostra |
+| A câmera | Ia na hora | Vai quando puder mostrá-lo; até lá segue no próprio sorteio |
+| Frase `NotFound` | "...não é um jogador que a transmissão possa mostrar agora." | "...não é um jogador que está em um time." |
+
+A câmera continua **sem** mostrar fantasma: isso é `IsWatchable`, que não mudou de regra. E o momento em que a câmera finalmente vai para o infectado só aparece **na live**, com o atraso.
+
+Conferido no teste de 2026-12-24 num servidor local: o pedido por um sobrevivente **morto** foi aceito, e um nome desconhecido recebeu "is not a player on a team".
 
 ## Caster e reconexão
 
@@ -520,9 +630,11 @@ Para instalar:
 |---|---|
 | ...a conta de transmissão apertar uma tecla e mudar de câmera? | Não há ninguém no teclado do contêiner. Mas se o modo ou o alvo mudarem por qualquer motivo, o segundo seguinte nota (`IsDirectedMode` ou `IsWatchable` falham) e sorteia de novo |
 | ...dois jogadores pedirem ao mesmo tempo? | Vale o último. O primeiro não entra em fila e já gastou o tempo de espera dele |
-| ...alguém usar `!cam auto` para cancelar o pedido de outro? | Consegue. `auto` não tem tempo de espera e qualquer jogador pode usar |
-| ...o jogador pedido morrer no meio dos 60 s? | O pedido termina na hora e o sorteio volta no segundo seguinte |
-| ...o pedido for por um infectado em fantasma? | `NotFound`: fantasma não pode ser mostrado |
+| ...alguém usar `!cam auto` para cancelar o pedido de outro? | Consegue. `auto` não tem tempo de espera e qualquer jogador pode usar. O cancelamento é anunciado a todos |
+| ...alguém repetir `!cam auto` sem parar? | Só a primeira vez (a que encerra um pedido) vai para todos. As outras respondem só a quem digitou |
+| ...o jogador pedido morrer no meio dos 60 s? | O pedido **continua valendo**. A câmera volta ao sorteio no segundo seguinte e retorna ao jogador se ele voltar a poder ser mostrado antes de o tempo acabar |
+| ...o pedido for por um infectado em fantasma ou morto? | É aceito e anunciado, como qualquer outro. A câmera só vai para ele depois que ele nascer; se os 60 s acabarem antes, o pedido termina sem a câmera ter ido |
+| ...o pedido for por um espectador? | `NotFound`: não é um jogador que está em um time |
 | ...um jogador se chamar "Nick" e outro jogar de Nick? | Ganha o personagem: a busca por personagem vem antes da busca por nome |
 | ...`min_seconds` for maior que `max_seconds`? | O plugin não confere. As duas têm mínimo de 3 s, mas nada obriga uma a ser menor que a outra |
 | ...o `caster_system` não existir (fora de um modo de partida)? | A conta não é registrada nem reconectada; o resto funciona igual |
@@ -565,7 +677,10 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
    ```text
    sm_cam ellis
    sm_cam auto
+   sm_cam auto
    ```
+
+   O primeiro `auto` encerra o pedido e é anunciado a todos. O segundo, sem pedido valendo, responde só a quem digitou.
 
 6. No repositório, confira que o `.smx` corresponde ao fonte (precisa do `spcomp` 1.12.0.7260):
 
@@ -592,3 +707,9 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
 
 6. O que foi testado e o que não foi, na parte de caster?
    <details><summary>Resposta</summary>Testado: registro como caster e reconexão, em servidor local no ZoneMod, com a conta real vinda do contêiner. Não testado: o carregamento dos addons depois da reconexão.</details>
+
+7. Na versão `1.0.0`, o que um sobrevivente descobria repetindo `!cam <nome de um infectado>`? Como a `1.1.0` fecha isso?
+   <details><summary>Resposta</summary>Descobria, na hora e sem ninguém ver, se o infectado já tinha nascido: o pedido era recusado enquanto ele estava morto ou em fantasma e aceito assim que nascia. Na <code>1.1.0</code> o pedido é aceito para qualquer jogador num dos dois times, com a mesma resposta; a câmera só vai para ele quando puder mostrá-lo, e isso só aparece na live, com o atraso.</details>
+
+8. Quando `!cam auto` é anunciado ao servidor inteiro?
+   <details><summary>Resposta</summary>Só quando encerra um pedido que estava valendo. Sem pedido, a frase vai só para quem digitou. Antes, todo <code>!cam auto</code> ia para todos, sem tempo de espera, e servia para encher o chat.</details>

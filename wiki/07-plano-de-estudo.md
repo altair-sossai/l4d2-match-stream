@@ -2,7 +2,7 @@
 
 [← Pontos de atenção](06-pontos-de-atencao.md) · [Início](README.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** oito etapas, na ordem em que as coisas dependem umas das outras, para você sair de "sei C#" e chegar a "sei explicar cada peça desta transmissão, do pedido ao site até o vídeo no YouTube".
 
@@ -24,6 +24,8 @@ flowchart LR
     E6 --> E8["Etapa 8: Operação, testes e riscos"]
     E7 --> E8
 ```
+
+> **A montagem de teste.** Várias práticas usam [`tests/container`](../tests/container), com um jogo de mentira que responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24, com o programa de hoje, ela foi rodada até o começo da captura. O site de mentira dela não serve as partidas: ali o título nunca ganha placar ([Pontos de atenção, item 21](06-pontos-de-atencao.md#21-o-teste-de-contêiner-não-exercita-o-título-com-placar)).
 
 > ⚠️ **Atenção.** Em todas as etapas vale a mesma leitura crítica: quando uma página diz "**não testado**", o que vem depois é o que o código pretende fazer, não o que alguém viu acontecer. A lista está em [Pontos de atenção](06-pontos-de-atencao.md#5-o-que-não-foi-testado).
 
@@ -49,7 +51,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 42`.
+  Esperado: `Passed: 90`.
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -174,8 +176,15 @@ flowchart LR
   docker compose exec stream bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo status >&3; head -n 1 <&3'
   ```
 
-  A resposta é `hostname: stand-in`: é o que o substituto do jogo devolve, e é o texto que `IsConnectedAsync` procura.
-- [ ] Leia [`tests/container/stand-in-game.py`](../tests/container/stand-in-game.py) (25 linhas). Liste o que um "jogo" precisa fazer para o programa acreditar nele.
+  A resposta é `hostname: stand-in`: é o que o substituto do jogo devolve, e é o primeiro dos dois textos que `StateAsync` procura. Troque `status` por `getpos` e repita: vem `setpos 100.000000 200.000000 300.000000;setang ...`, o segundo texto. Com os dois, o programa conclui `Playing`.
+- [ ] Leia [`tests/container/stand-in-game.py`](../tests/container/stand-in-game.py) (28 linhas). Liste o que um "jogo" precisa fazer para o programa acreditar nele. Depois abra [`GameClient.cs`](../src/L4D2MatchStream/Game/GameClient.cs), ache `StateAsync` e responda: qual resposta do script leva o programa a concluir `Playing`? Em que estado o programa ficaria se o script respondesse `setpos 0.000000 0.000000 0.000000`, ou não respondesse ao `getpos`?
+- [ ] Rode os testes do cliente do jogo e leia os quatro nomes como a definição dos três estados:
+
+  ```bash
+  dotnet test --filter "FullyQualifiedName~GameClientTests"
+  ```
+
+  Esperado: `Passed: 4`.
 - [ ] Em [`deploy/docker/appsettings.json`](../deploy/docker/appsettings.json), separe os argumentos do jogo em três grupos: janela, console e rede. Diga qual problema cada argumento de rede resolve.
 - [ ] No `game.sh`, ache as duas mensagens de erro e diga o que falta instalar em cada caso.
 
@@ -228,7 +237,7 @@ flowchart LR
   ```
 
 - [ ] Monte no papel as duas linhas de comando do `ffmpeg` a partir de `CaptureEncoder.Start`, `DelayedPublisher.OutputAsync`, [`AppConsts.Capture.cs`](../src/L4D2MatchStream/AppConsts.Capture.cs) e [`deploy/docker/appsettings.json`](../deploy/docker/appsettings.json). Confira com a [jornada, passos 6 e 9](01-visao-geral/03-jornada-de-uma-transmissao.md#passo-6--nasce-a-transmissão-e-começa-a-captura-231208).
-- [ ] Em [`YouTubeBroadcastServiceTests.cs`](../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs), liste as chamadas que o programa faz ao YouTube para começar e para encerrar uma live.
+- [ ] Em [`YouTubeBroadcastServiceTests.cs`](../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs), liste as chamadas que o programa faz ao YouTube para começar uma live, para mudar o título e a descrição e para encerrar.
 
 **Teste de compreensão**
 
@@ -256,6 +265,7 @@ flowchart LR
 - [ ] [Inicialização e configuração](03-codigo/01-inicializacao-e-configuracao.md)
 - [ ] [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md)
 - [ ] [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) ⭐
+- [ ] [Título e descrição da transmissão](03-codigo/12-titulo-e-descricao-da-transmissao.md)
 - [ ] [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md), agora devagar, com [`StreamDirector.cs`](../src/L4D2MatchStream/Sessions/StreamDirector.cs) aberto ao lado
 
 **Prática**
@@ -267,7 +277,16 @@ flowchart LR
   dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
   ```
 
-  Esperado: `Passed: 7` e `Passed: 19`.
+  Esperado: `Passed: 7` e `Passed: 40`.
+- [ ] Rode os testes do título e da descrição. Os de `BroadcastWriterTests` dizem **o que** é escrito; os de `BroadcastJournalTests`, **quando**:
+
+  ```bash
+  dotnet test --filter "FullyQualifiedName~BroadcastWriterTests"
+  dotnet test --filter "FullyQualifiedName~BroadcastJournalTests"
+  ```
+
+  Esperado: `Passed: 7` em cada um. Ache o teste que prova que o placar chega ao título tão atrasado quanto o vídeo.
+- [ ] Em `GoLiveAsync`, ache a linha que decide o atraso. De onde vem o número, e entre quais limites ele fica?
 - [ ] Para cada seção ["E se...?"](01-visao-geral/03-jornada-de-uma-transmissao.md#e-se) da jornada, abra o teste citado em [`StreamDirectorTests.cs`](../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) e ache: o que o teste prepara, quanto tempo ele faz passar e o que afirma.
 - [ ] Leia [`DirectorScenario.cs`](../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs). Explique como um teste faz "passar" 3 minutos em milissegundos.
 - [ ] Sem olhar a wiki, monte a tabela "estado → o que existe → o que faz sair dele" para `Idle`, `Starting`, `Live` e `Draining`. Confira com a jornada.
@@ -299,7 +318,7 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (413 linhas), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (425 linhas), de ponta a ponta
 
 **Prática**
 
@@ -341,6 +360,7 @@ flowchart LR
 - [ ] [Canal do YouTube](04-operacao/03-canal-do-youtube.md)
 - [ ] [Runbook](04-operacao/04-runbook.md)
 - [ ] [Pipelines](04-operacao/05-pipelines.md)
+- [ ] [Deploy por pipeline](04-operacao/06-deploy-por-pipeline.md)
 - [ ] [O que foi testado](05-testes/01-o-que-foi-testado.md)
 - [ ] [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md)
 - [ ] [Pontos de atenção](06-pontos-de-atencao.md), inteira
@@ -357,6 +377,7 @@ flowchart LR
 
   Depois, devolva a "partida": `cp fixtures/playing.json hub/api/v1/servers/servidor-test`.
 - [ ] Leia [`.github/workflows/build.yml`](../.github/workflows/build.yml) e responda: em que situação a imagem é construída mas **não** publicada? Que mudanças não disparam a pipeline?
+- [ ] Leia [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) e [`deploy/update.sh`](../deploy/update.sh) e responda: por que um build de pull request não leva a um deploy? Como o script sabe que um servidor está no ar? Por que ele procura também o `ffmpeg`, e não só o jogo?
 - [ ] Escreva a sua lista de conferência para o **primeiro teste com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live, o `MinimumPlayers`, como saber pelo log se a criação falhou e o que olhar no canal depois.
 - [ ] Escolha três linhas da tabela "O que observar em produção" e, para cada uma, diga qual comando você rodaria primeiro.
 - [ ] (Só na máquina real.) Com `Stream__Match__MinimumPlayers=99` no `.env`, suba o contêiner e confirme no log que o jogo nunca é aberto. É a fase de preparação segura.
@@ -368,11 +389,11 @@ flowchart LR
 2. Quais são os passos da primeira configuração de um contêiner?
    <details><summary>Resposta</summary>Definir <code>VNC_PASSWORD</code> no <code>.env</code>; abrir um túnel SSH para a porta 6081; abrir <code>http://localhost:6081/vnc.html</code>; entrar na Steam (senha e Steam Guard digitados pela pessoa); instalar o jogo; tirar <code>VNC_PASSWORD</code>.</details>
 3. O teste ponta a ponta de 2026-12-23 provou o quê, e não provou o quê?
-   <details><summary>Resposta</summary>Provou, na máquina real: o jogo aberto pelo programa, a conta em espectador com a câmera num jogador, vídeo 1280x720 com som chegando 63 s atrasado a um servidor RTMP local, e o fim limpo (fila esvaziada, jogo fechado). Não provou: o YouTube real, duas lives ao mesmo tempo, uso por muitas horas, uma partida com dois times cheios.</details>
+   <details><summary>Resposta</summary>Provou, na máquina real: o jogo aberto pelo programa, a conta em espectador com a câmera num jogador, vídeo 1280x720 com som chegando 63 s atrasado a um servidor RTMP local, e o fim limpo (fila esvaziada, jogo fechado). Não provou: o YouTube real, duas lives ao mesmo tempo, uso por muitas horas, uma partida com dois times cheios. A segunda rodada, em 2026-12-24, acrescentou: a transmissão só começa com o mapa carregado, o atraso vindo do site, o título com o placar (só no log), os segredos fora do jogo, a chave fora do log e a recuperação de uma queda do destino. E continuou sem provar o YouTube real, duas lives e o workflow de deploy.</details>
 4. Onde você olha primeiro quando a live não entrou?
    <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (site, identificador, mínimo). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
 5. Qual é, na sua avaliação, o maior risco do projeto hoje? Justifique com um item de Pontos de atenção.
-   <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que nunca foi usada de verdade (item 5), e o isolamento afrouxado do contêiner somado aos segredos herdados por todos os processos (itens 1 e 3). O que importa é a justificativa.</details>
+   <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que nunca foi usada de verdade (item 5), e o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não). Desde 2026-12-24 há uma terceira: o runner próprio num repositório público (item 22). O que importa é a justificativa.</details>
 
 ---
 

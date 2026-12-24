@@ -2,7 +2,7 @@
 
 [← Contêineres e Docker](01-conteineres-e-docker.md) · [Início](../README.md) · Próximo: [Placa de vídeo no contêiner →](03-placa-de-video-no-conteiner.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o contêiner não tem monitor, caixa de som nem teclado, então o script de entrada cria uma **tela de mentira** na memória (Xvfb), uma **saída de som de mentira** (um *sink* nulo do PulseAudio) e, só quando você pede, uma **janela para olhar essa tela pelo navegador** (x11vnc + websockify + noVNC); o jogo desenha e toca ali sem saber a diferença, e o `ffmpeg` grava os dois.
 
@@ -215,9 +215,13 @@ if [ -n "${VNC_PASSWORD:-}" ]; then
     x11vnc -display "$DISPLAY" -rfbauth "$XDG_RUNTIME_DIR/vnc.pass" -rfbport 5900 -localhost -forever -shared -quiet -bg
     websockify --web /usr/share/novnc 6080 localhost:5900 > /dev/null 2>&1 &
 fi
+
+unset VNC_PASSWORD
 ```
 
 `[ -n "..." ]` é verdadeiro quando o texto **não** é vazio. O `${VNC_PASSWORD:-}` (padrão vazio) evita que o `set -u` acuse erro quando a variável não existe. Então: **sem `VNC_PASSWORD`, nada de tela remota**.
+
+O `unset VNC_PASSWORD` do fim (desde 2026-12-24) apaga a variável do script. A senha já está gravada no arquivo que o `x11vnc` lê; daí em diante, nenhum processo iniciado pelo script (a Steam, o programa, o jogo) a recebe em texto.
 
 | Parte | O que faz |
 |---|---|
@@ -233,11 +237,17 @@ fi
 
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
-    steam -silent > /dev/null 2>&1 &
+    (
+        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+            unset "$name"
+        done
+
+        exec steam -silent > /dev/null 2>&1
+    ) &
 fi
 ```
 
-Sobe o cliente da Steam em segundo plano, sem janela, com a saída descartada. `STREAM_STEAM=0` pula esta etapa: é o que o teste do contêiner faz, por não ter Steam. Repare que a Steam é iniciada **sem** `vglrun`: ela nunca usa a placa de vídeo ([caso 2](03-placa-de-video-no-conteiner.md#caso-2-a-steam-não-roda-sob-o-virtualgl)).
+Sobe o cliente da Steam em segundo plano, sem janela, com a saída descartada. Os parênteses abrem um subshell, e o laço apaga nele as variáveis `Stream__*` antes de a Steam nascer: ela não precisa das configurações do programa nem dos segredos do YouTube (desde 2026-12-24; o trecho é explicado em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)). `STREAM_STEAM=0` pula esta etapa: é o que o teste do contêiner faz, por não ter Steam. Repare que a Steam é iniciada **sem** `vglrun`: ela nunca usa a placa de vídeo ([caso 2](03-placa-de-video-no-conteiner.md#caso-2-a-steam-não-roda-sob-o-virtualgl)).
 
 ```sh
 exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"
@@ -268,11 +278,12 @@ sequenceDiagram
     opt VNC_PASSWORD definida
         E->>V: inicia a tela remota (5900 e 6080)
     end
+    E->>E: unset VNC_PASSWORD
     opt STREAM_STEAM = 1
-        E->>S: steam -silent, em segundo plano
+        E->>S: steam -silent, em segundo plano, sem as variáveis Stream__*
     end
     E->>D: exec (o shell vira o dotnet)
-    Note over D: daí em diante, o programa abre o jogo<br/>e os ffmpeg, que herdam DISPLAY e XDG_RUNTIME_DIR
+    Note over D: daí em diante, o programa abre o jogo<br/>e os ffmpeg, que herdam DISPLAY e XDG_RUNTIME_DIR<br/>(o jogo, sem as variáveis Stream__*)
 ```
 
 ## Exemplo concreto
@@ -292,7 +303,7 @@ No teste ponta a ponta de 2026-12-23, o vídeo que chegou ao servidor RTMP era H
 
 ## 🧪 Experimente
 
-Na máquina de transmissão, na pasta `deploy`:
+Na máquina de transmissão, na pasta da instalação (`~/l4d2-match-stream`):
 
 ```bash
 # 1. O socket da tela :0 existe?

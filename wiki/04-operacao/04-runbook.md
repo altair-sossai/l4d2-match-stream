@@ -2,13 +2,13 @@
 
 [← Canal do YouTube](03-canal-do-youtube.md) · [Início](../README.md) · Próximo: [Pipelines →](05-pipelines.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o guia do "aconteceu X, o que eu olho?": os comandos do dia a dia, o que cada linha do log quer dizer, uma tabela de sintomas e a história de cada problema já encontrado, com a correção que entrou no código.
 
 Referências no repositório: [`src/L4D2MatchStream/Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) (as reações automáticas), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh), [`deploy/docker/game.sh`](../../deploy/docker/game.sh), [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) e [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml).
 
-⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose (`~/match-stream`, se você seguiu a [Primeira configuração](02-primeira-configuracao.md)). As saídas mostradas são ilustrativas, com `<...>` no lugar de valores reais. As medições citadas (placa, CPU, tempos) são as do teste na máquina real em 2026-12-23. O que **não** foi testado está dito como não testado: a API real do YouTube, duas transmissões ao mesmo tempo, Wake on LAN e o uso por muitas horas seguidas.
+⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose (`~/l4d2-match-stream`, se você seguiu a [Primeira configuração](02-primeira-configuracao.md)). As saídas mostradas são ilustrativas, com `<...>` no lugar de valores reais. As medições citadas (placa, CPU, tempos) são as dos testes na máquina real em 2026-12-23 e 2026-12-24; cada uma diz de qual. O que **não** foi testado está dito como não testado: a API real do YouTube (incluída a mudança de título e descrição), duas transmissões ao mesmo tempo, o workflow de deploy, Wake on LAN e o uso por muitas horas seguidas.
 
 ### Mapa do runbook
 
@@ -21,6 +21,8 @@ flowchart TD
     T -- "entrou, e a transmissão não aparece" --> A4["A transmissão não inicia"]
     T -- "está no ar, com imagem ruim" --> A5{"O que se vê?"}
     A5 -- "um painel por cima" --> A51["MOTD e menus"]
+    A5 -- "tela preta ou tela de carregamento" --> A54["Carregamento do mapa"]
+    T -- "no ar, com título ou descrição errados" --> A8["Título e descrição"]
     A5 -- "aos trancos" --> A52["Captura ou placa"]
     A5 -- "congelada ou caindo" --> A53["Captura travada"]
     T -- "a conta saiu do servidor" --> A6["Conta expulsa"]
@@ -32,7 +34,7 @@ flowchart TD
 ## Antes de tudo: três regras
 
 1. **Olhe antes de mexer.** A ordem é sempre: o log do programa, depois a tela, depois o console do jogo. Reiniciar "para ver se resolve" apaga a evidência.
-2. **Parar ou recriar o contêiner durante uma partida corta a transmissão.** Ao receber o sinal de parada, o programa para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão, **sem** esperar a fila esvaziar: o último minuto capturado não chega ao público. `docker compose up -d` depois de mudar o `.env` também recria. Prefira operar fora de partidas.
+2. **Parar ou recriar o contêiner durante uma partida corta a transmissão.** Ao receber o sinal de parada, o programa para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão, **sem** esperar a fila esvaziar: o último minuto capturado não chega ao público. `docker compose up -d` depois de mudar o `.env` também recria. Prefira operar fora de partidas. O Compose dá 45 s ao contêiner para fazer tudo isso (`stop_grace_period`); no teste de 2026-12-24, um `docker compose stop` no meio de uma transmissão levou 3,7 s e o programa saiu com código 0. O [deploy por pipeline](06-deploy-por-pipeline.md) respeita esta regra sozinho: espera a transmissão acabar.
 3. **Nunca use `docker compose down -v`.** O `-v` apaga os volumes, e o volume guarda o login da Steam e o jogo. `down` sem `-v` é seguro.
 
 ## O que o programa já resolve sozinho
@@ -42,10 +44,15 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | Falha | Reação automática | Ritmo |
 |---|---|---|
 | O site não responde, ou responde com erro | Trata como "sem partida". Uma transmissão no ar só é encerrada se isso durar o `StopAfter` | Pergunta a cada 10 s; `StopAfter` padrão de 5 min |
-| O jogo não entra no servidor na primeira vez | Fecha o jogo e começa de novo | `StartTimeout`: 3 min |
+| O jogo não entra no servidor, ou não termina de carregar o mapa, na primeira vez | Fecha o jogo e começa de novo | `StartTimeout`: 3 min |
+| O jogo está carregando um mapa (no começo, ou numa troca de mapa durante a transmissão) | Espera. Um jogo que só está carregando **não** recebe ordem de conectar de novo. Quando o mapa termina de carregar, os comandos de conexão são enviados outra vez | Conferido a cada 15 s (`CheckInterval`) |
 | O jogo sai do servidor durante a transmissão | Manda `connect <endereço>` pelo console; se o jogo fechou, abre de novo | Primeira tentativa depois de 15 s; as seguintes a cada 90 s (`JoinTimeout`) |
 | A captura morreu, ou ficou 15 s sem gravar um segmento novo | Para e reinicia o `ffmpeg` da captura | Conferido a cada 15 s (`CheckInterval`) |
-| O envio parou de aceitar dados | Fecha e reabre o `ffmpeg` do envio, e reenvia o segmento | A cada 2 s |
+| O envio parou de aceitar dados | Fecha e reabre o `ffmpeg` do envio, e reenvia o segmento. No teste de 2026-12-24 o servidor RTMP foi reiniciado no meio de uma transmissão: o envio reabriu 2 s depois, sem deixar segmento de fora | A cada 2 s |
+| Um segmento não pôde ser lido, ou o `ffmpeg` do envio não pôde ser iniciado | Registra `A part of what was captured could not be sent and was left out.`, deixa aquele segmento de fora e segue com o próximo | A cada 2 s |
+| O YouTube demorou demais para responder | Vale como uma falha comum: o programa registra e tenta de novo, em vez de parar. Uma transmissão que demora a encerrar não segura a próxima | Próximo ciclo |
+| A criação da transmissão deu certo e a captura ou o envio falharam ao iniciar | A tentativa seguinte **reaproveita** a transmissão que já existe, em vez de criar outra | Próximo ciclo |
+| O título ou a descrição não puderam ser mudados | Registra o aviso; a transmissão segue com o título anterior, e o programa tenta de novo | No mínimo 30 s depois |
 | Um passo lançou uma exceção | Registra `The broadcast step failed and will be tried again.` e segue | Próximo ciclo |
 
 ## Onde olhar
@@ -56,10 +63,12 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | O que o programa fez? | `docker compose logs --tail 100 servidor-1` | Com `-f`, acompanha ao vivo |
 | O que o jogo disse? | `docker compose exec servidor-1 tail -n 50 /tmp/runtime-stream/game.log` | Reescrito a cada abertura do jogo |
 | O que está na tela? | O retrato da tela (abaixo) | Sem ligar a tela remota |
-| O jogo está no servidor? | `status` pelo console do jogo (abaixo) | É a mesma pergunta que o programa faz |
+| O jogo está no servidor? Já carregou o mapa? | `status` e `getpos` pelo console do jogo (abaixo) | São as mesmas perguntas que o programa faz |
 | A placa está sendo usada? | `nvidia-smi`, no host | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
 | Quanto há na fila do atraso? | `docker compose exec servidor-1 du -sh /var/lib/match-stream/buffer` | Perto de 46 MB com um minuto de atraso |
-| O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê |
+| O que o site diz do servidor? | `curl -s <Url>/api/v1/servers/<identificador>` | É a mesma resposta que o programa lê. Traz `broadcast.delayInSeconds` quando o atraso foi definido no site |
+| Que partidas o site já publicou? | `curl -s "<Url>/api/v1/matches?server=<identificador>"` | É de onde saem o placar do título e a descrição |
+| Que atraso está valendo? | A linha `The broadcast "..." started. It reaches the viewers <atraso> late.` no log | O valor é fixado quando a transmissão começa |
 | Que configuração o contêiner recebeu? | `docker compose exec servidor-1 env \| grep Stream__` | Mostra segredos: não cole a saída em lugar nenhum |
 
 ## Comandos de rotina
@@ -96,14 +105,14 @@ docker compose cp servidor-1:/tmp/tela.png tela.png
 `-f x11grab -i :0` lê a tela virtual `:0`; `-frames:v 1` grava um quadro só; `-y` sobrescreve o arquivo anterior. O segundo comando copia a imagem do contêiner para a pasta atual da máquina. Para abri-la, traga-a para o seu computador:
 
 ```powershell
-scp <usuario>@<ip-da-maquina>:match-stream/tela.png .
+scp <usuario>@<ip-da-maquina>:l4d2-match-stream/tela.png .
 ```
 
 É o jeito mais rápido de responder "o que está na tela agora?" sem pôr senha no `.env` nem recriar o contêiner.
 
 ### Falar com o console do jogo
 
-O jogo é aberto com `-netconport 27999`: uma porta TCP local, de texto puro, que aceita comandos de console e devolve a saída. O programa usa essa porta para perguntar `status`, enviar os comandos de depois da conexão e mandar `quit`. A imagem não traz uma ferramenta pronta para isso; o comando abaixo usa um recurso do `bash` (`/dev/tcp`) para fazer à mão o que o `GameClient` faz:
+O jogo é aberto com `-netconport 27999`: uma porta TCP local, de texto puro, que aceita comandos de console e devolve a saída. O programa usa essa porta para perguntar `status` e `getpos`, enviar os comandos de depois da conexão e mandar `quit`. A imagem não traz uma ferramenta pronta para isso; o comando abaixo usa um recurso do `bash` (`/dev/tcp`) para fazer à mão o que o `GameClient` faz:
 
 ```bash
 docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "status" >&3; timeout 2 cat <&3'
@@ -115,7 +124,17 @@ docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "
 | `echo "status" >&3` | Envia o comando, com a quebra de linha |
 | `timeout 2 cat <&3` | Lê a resposta por 2 segundos (o mesmo tempo que o programa espera) |
 
-**Como ler a resposta.** Se a saída tiver uma linha `hostname:`, o jogo está num servidor: é exatamente esse texto que o programa procura. `Connection refused` significa que o jogo não está aberto. Troque `status` por outro comando para agir: `hidepanel info`, `gameui_hide`, `connect <endereço>`.
+**Como ler a resposta.** Se a saída tiver uma linha `hostname:`, o jogo está num servidor. `Connection refused` significa que o jogo não está aberto. Troque `status` por outro comando para agir: `hidepanel info`, `gameui_hide`, `connect <endereço>`.
+
+Estar no servidor **não basta** para o programa: ele também quer saber se o mapa terminou de carregar. Para isso, troque `status` por `getpos`:
+
+| Resposta do `getpos` | O que o programa conclui |
+|---|---|
+| Nenhuma linha `setpos` | O jogo ainda está carregando (`Loading`) |
+| `setpos 0.000000 0.000000 0.000000;...` | Idem: a posição zero é a de quem ainda não entrou no mapa |
+| `setpos` com uma posição de verdade | O jogo está dentro do mapa (`Playing`) |
+
+No teste de 2026-12-24, o `hostname:` apareceu 14 s depois de o jogo ser aberto, e a posição só deixou de ser zero aos 33 s. Nesse intervalo, o `status` mostrava o cliente como `spawning`; depois, como `active`. O porquê dessa pergunta dupla está em [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta).
 
 ### Atualizar a imagem
 
@@ -126,6 +145,8 @@ docker image prune -f
 ```
 
 O `pull` baixa a `latest` nova, se houver; o `up -d` recria o contêiner com ela; o `prune` apaga as imagens antigas que ficaram sem uso. O login e o jogo ficam, porque moram no volume. Faça fora de partidas. O caminho de uma mudança até a imagem está em [Pipelines](05-pipelines.md).
+
+Estes três comandos são o caminho manual. Com o runner instalado, o workflow `Deploy to the homelab` faz o mesmo depois da sua aprovação, e espera sozinho a transmissão terminar: veja [Deploy por pipeline](06-deploy-por-pipeline.md).
 
 **Como conferir** qual código está rodando:
 
@@ -149,12 +170,26 @@ O programa escreve uma linha por acontecimento, em inglês, com data e hora no f
 
 O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos depois da captura: o minuto de atraso, mais o tempo de fechar o primeiro segmento.
 
+> ⚠️ **Atenção: a ordem mudou em 2026-12-24.** O trecho acima é do programa de 2026-12-23, que começava a captura assim que o jogo respondia `hostname:`. O programa de hoje espera o mapa terminar de carregar, cria a transmissão e **só então** começa a captura. A ordem das linhas passa a ser:
+>
+> ```text
+> ... GameClient[0] The game was started to join <endereço>.
+> ... StreamDirector[0] A match started on <servidor>. Joining <endereço>.
+> ... StreamDirector[0] The broadcast "<título>" started. It reaches the viewers 00:01:00 late.
+> ... CaptureEncoder[0] The capture was started.
+> ... DelayedPublisher[0] The stream was opened.
+> ... BroadcastJournal[0] The title of the broadcast became "<título com o placar>".
+> ```
+>
+> A última linha só aparece quando o site publica um resultado e o atraso passa. Os horários foram deixados de fora: o trecho mostra a **ordem** das linhas, lida no código, e não uma medição. Os tempos da segunda rodada estão em [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24).
+
 | Linha | Quem escreve | O que significa |
 |---|---|---|
 | `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado |
 | `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo do `StartAfter` |
+| `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | O jogo terminou de carregar o mapa e a transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido). O tempo no fim é o atraso que vale para esta transmissão: o do site, ou o da configuração |
 | `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos |
-| `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | A transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido) |
+| `The title of the broadcast became "..."` | `BroadcastJournal` | O título e a descrição foram reescritos (no YouTube; com `Kind=Rtmp`, só a linha aparece) |
 | `The stream was opened.` | `DelayedPublisher` | O `ffmpeg` do envio abriu. Aparece cerca de um minuto depois da captura, e de novo a cada reinício da captura |
 | `The capture was stopped.` | `CaptureEncoder` | A captura parou: fim da partida, ou reinício por travamento |
 | `The game was closed.` | `GameClient` | O jogo recebeu `quit` (e foi encerrado à força se não saiu em 10 s) |
@@ -162,16 +197,21 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The broadcast ended.` | `StreamDirector` | A fila esvaziou e a transmissão foi encerrada |
 | `The site could not be reached: ...` | `HubClient` | Falha de rede até o site |
 | `The site took too long to answer.` | `HubClient` | O site não respondeu em 10 s |
-| `The site answered <Status> for the server ...` | `HubClient` | O site respondeu com erro. `NotFound` é identificador errado |
+| `The site answered <Status> for <caminho>.` | `HubClient` | O site respondeu com erro. O caminho diz qual chamada: `api/v1/servers/...` (com `NotFound`, é identificador errado) ou `api/v1/matches...` (as partidas, usadas no título e na descrição) |
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
-| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem `hostname:` no `status` |
+| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos` |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
+| `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de transmissão aparece como `<hidden>` |
+| `A part of what was captured could not be sent and was left out.` | `DelayedPublisher` | Um segmento não pôde ser enviado por um erro que não é de rede. Ele foi deixado de fora e o envio seguiu. A causa vem logo abaixo |
+| `The title and the description of the broadcast could not be changed: ...` | `BroadcastJournal` | O YouTube recusou a mudança, ou demorou demais. A transmissão segue com o título anterior |
 | `The broadcast step failed and will be tried again.` | `StreamWorker` | Uma exceção num passo. A causa vem logo abaixo; com YouTube, é `YouTube answered <código>: ...` |
-| `The broadcast could not be ended: ...` | `StreamDirector` | O pedido de encerramento falhou |
+| `The broadcast could not be ended: ...` | `StreamDirector` | O pedido de encerramento falhou, ou demorou demais |
 
-As mensagens de erro do próprio `ffmpeg` e as do `stream-game` (`The game is not installed in ...`, `The Steam Linux Runtime 1.0 is not installed in ...`) aparecem no mesmo log, sem data na frente.
+> **A chave não aparece no log.** O endereço de envio leva a chave de transmissão no fim. Antes de escrever uma linha do `ffmpeg` do envio, o programa troca a chave por `<hidden>`. No teste de 2026-12-24, com um endereço RTMP inalcançável e uma chave de mentira, a chave apareceu **0 vezes** no log do contêiner e `<hidden>` apareceu 42 vezes. Detalhes em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
+
+As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is not installed in ...`, `The Steam Linux Runtime 1.0 is not installed in ...`) aparecem no mesmo log, sem data na frente.
 
 ## Checklist rápido de saúde
 
@@ -191,7 +231,8 @@ As mensagens de erro do próprio `ffmpeg` e as do `stream-game` (`The game is no
 | Idem | Menos humanos nos times que o mínimo (6 por padrão), ou ainda não passaram os 30 s do `StartAfter` | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected` | Esperar, ou ajustar `MinimumPlayers` |
 | Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
 | `The site could not be reached` ou `took too long to answer`, repetidos | **Site fora do ar** ou a máquina sem internet | O `curl` do site, na máquina | Veja [O site fora do ar](#o-site-fora-do-ar) |
-| `The site answered NotFound for the server ...` | `ServerPublicId` errado | O `curl` responde `404` | Corrigir o `.env` |
+| `The site answered NotFound for api/v1/servers/...` | `ServerPublicId` errado | O `curl` responde `404` | Corrigir o `.env` |
+| Idem ao primeiro sintoma: há partida e o log não diz nada | O endereço que o site informa não tem a forma `host:porta` (só letras, números, pontos e hífens, e uma porta) | No `curl` do site, olhar `"address"` | Corrigir o cadastro do servidor no site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta) |
 | `The game is not installed in ...` | **O jogo não abre**: não foi instalado no volume | O teste da etapa 9 da [Primeira configuração](02-primeira-configuracao.md) | Veja [O jogo não abre](#o-jogo-não-abre) |
 | `The Steam Linux Runtime 1.0 is not installed in ...` | O runtime não veio com o jogo, ou a instalação não terminou | Idem | [Caso 6](#caso-6-unable-to-load-module-engineso) |
 | A Steam mostra `Steam now requires user namespaces to be enabled` | Faltam as opções `security_opt` no Compose | `docker inspect --format '{{.HostConfig.SecurityOpt}}' <contêiner>` | [Caso 1](#caso-1-steam-now-requires-user-namespaces-to-be-enabled) |
@@ -200,11 +241,19 @@ As mensagens de erro do próprio `ffmpeg` e as do `stream-game` (`The game is no
 | O jogo é iniciado e morre em seguida, quando aberto pela Steam | `/etc/machine-id` vazio dentro do contêiner da Steam | `game.log` | [Caso 4](#caso-4-o-jogo-abortava-ao-abrir-pela-steam) |
 | Uma janela "Processing Vulkan shaders" fica parada na tela | O jogo foi aberto pela Steam, e não pelo `stream-game` | `docker compose exec servidor-1 env \| grep Stream__Game__Executable` | [Caso 5](#caso-5-processing-vulkan-shaders-e-o-jogo-desenhando-na-cpu) |
 | `game.log` diz `Unable to load module engine.so` | O jogo foi aberto fora do Steam Linux Runtime 1.0 | `game.log` | [Caso 6](#caso-6-unable-to-load-module-engineso) |
-| `The game did not join the server in time ...` a cada 3 minutos | **O jogo não conecta**: a Steam sem login, o servidor inalcançável ou cheio, ou a conta barrada | O retrato da tela; `status` pelo console; `game.log` | Veja [O jogo não conecta](#o-jogo-não-conecta) |
+| `The game did not join the server in time ...` a cada 3 minutos | **O jogo não conecta**: a Steam sem login, o servidor inalcançável ou cheio, ou a conta barrada; ou o mapa não termina de carregar | O retrato da tela; `status` e `getpos` pelo console; `game.log` | Veja [O jogo não conecta](#o-jogo-não-conecta) |
+| A transmissão demora mais para começar do que antes | Nada: desde 2026-12-24 o programa espera o mapa carregar antes de criar a transmissão | `getpos` pelo console responde uma posição de verdade pouco antes de `The broadcast "..." started.` | Esperar |
+| A imagem da transmissão está preta, ou parada na tela de carregamento | Programa antigo (anterior a 2026-12-24), que ia ao ar durante o carregamento | O commit da imagem (`org.opencontainers.image.revision`) | Atualizar a imagem. Veja [Caso 12](#caso-12-a-transmissão-começava-na-tela-de-carregamento-e-ficava-preta) |
+| O atraso não é o que está no `.env` | O atraso foi definido no site, e o do site vence | `curl` do servidor: `broadcast.delayInSeconds`; a linha `It reaches the viewers ... late.` | Mudar o campo na aba **Transmissão** do servidor, no site. Vale na próxima transmissão |
+| O título não mostra o placar, ou mostra um placar antigo | O placar vem das estatísticas do site: só muda quando um mapa termina, e ainda espera o atraso. O resultado do último mapa só chega ao site quando a rodada seguinte começa | O `curl` das partidas (em [Onde olhar](#onde-olhar)) | Esperar. Veja [O título ou a descrição estão errados](#o-título-ou-a-descrição-estão-errados) |
+| `The site answered ... for api/v1/matches...` | O site recusou a leitura das partidas | O `curl` das partidas | A transmissão segue com o título que tinha. Conferir o site |
+| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou a mudança | A linha traz a resposta do Google | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
+| `A part of what was captured could not be sent and was left out.` | Um segmento da fila não pôde ser lido ou o `ffmpeg` do envio não iniciou | A exceção logo abaixo da linha | Se for uma vez, nada: o público perde 2 s. Se repetir, ler a exceção (disco, permissão, `ffmpeg`) |
 | `The broadcast step failed ...` com `YouTube answered ...` a cada 15 s | **A transmissão não inicia**: credenciais, API ou liberação do canal | A linha traz a resposta do Google | Tabela "E se...?" em [Canal do YouTube](03-canal-do-youtube.md) |
 | A captura começou e nada chega ao destino no primeiro minuto | Nada: é o atraso | `The stream was opened.` aparece cerca de um minuto depois de `The capture was started.` | Esperar |
 | `The stream stopped taking data and will be opened again` repetido | O destino recusa o vídeo: endereço RTMP errado, rede, ou o YouTube rejeitando a chave | `du -sh` do buffer cresce | Veja [O disco do buffer](#o-disco-do-buffer) |
 | A imagem tem um painel de boas-vindas por cima | O MOTD do servidor não foi fechado | O retrato da tela | [Caso 8](#caso-8-o-painel-de-boas-vindas-cobrindo-a-imagem) |
+| Ouve-se a voz dos jogadores na transmissão | O espectador recebe o chat de voz dos dois times, e o som do jogo vai inteiro para a captura | Assistir à transmissão | Decisão pendente: veja [Pontos de atenção](../06-pontos-de-atencao.md) |
 | A imagem anda aos trancos, com som | A ordem das entradas do `ffmpeg` foi trocada por uma configuração sua | `env \| grep Stream__Capture` | [Caso 7](#caso-7-quadros-repetidos-e-perdidos-na-captura) |
 | A imagem anda aos trancos, CPU alta, `GPU-Util` em 0% | **A placa não é usada** pelo jogo | `nvidia-smi` e `docker stats` | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
 | `The capture was stopped.` e `The capture was started.` se alternando a cada 15 s | **Captura travada**: o `ffmpeg` morre ou não grava | As linhas de erro do `ffmpeg` no log | Veja [A captura travada](#a-captura-travada) |
@@ -284,6 +333,7 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 - **Sintoma.** A transmissão mostrava o painel de boas-vindas do servidor (o MOTD) por cima do jogo, esperando alguém fechar.
 - **Causa.** Todo cliente que entra recebe esse painel. Um jogador clica em "ok"; o espectador automático não clica em nada.
 - **Correção.** `hidepanel info` entrou no começo dos `ConnectedCommands`, a lista de comandos que o programa envia pelo console assim que o jogo entra no servidor. Os outros três da lista são `gameui_hide` (esconde o console e os menus), `net_graph 0` e `cl_showpos 0`.
+- **Segunda correção (2026-12-24).** Os comandos eram enviados uma conferência **depois** de a captura começar: os primeiros segundos gravados podiam ir ao ar com o painel e o console na frente. Agora eles são enviados **antes** de a transmissão ser criada e de a captura começar, e de novo a cada mapa que termina de carregar. Na segunda rodada de testes, o primeiro quadro capturado já era do jogo, sem tela de carregamento e sem console.
 
 ### Caso 9: "All players idle"
 
@@ -303,6 +353,23 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 - **Sintomas.** O nome do canal foi recusado; a verificação por telefone parecia não ter efeito; a opção de transmitir não liberava na hora.
 - **Causas.** O YouTube recusou o nome com `|` ou com um domínio; a verificação vale para o canal que está ativo no navegador; a liberação de transmissões ao vivo leva até 24 horas.
 - **Correção.** Nada no código. O procedimento certo está em [Canal do YouTube](03-canal-do-youtube.md).
+
+### Caso 12: a transmissão começava na tela de carregamento e ficava preta
+
+- **Sintoma.** A transmissão começava mostrando a tela de carregamento do mapa. Num teste em que o mapa demorou mais a carregar, a imagem do jogo ficou **preta pela partida inteira**.
+- **Investigação.** O programa dava o jogo como "no servidor" assim que o console respondia o `status` com `hostname:`. Só que essa resposta chega cerca de vinte segundos **antes** de o mapa terminar de carregar. Medido em 2026-12-24: `hostname:` aos 14 s, mapa carregado aos 33 s.
+- **Causa.** Duas coisas aconteciam cedo demais. A transmissão e a captura começavam durante o carregamento. E os comandos de conexão eram enviados naquele momento: o `gameui_hide`, que existe para esconder o console e os menus, escondia a tela de carregamento e deixava a vista do jogo preta.
+- **Correção.** O programa passou a distinguir três estados do jogo: fora de um servidor, carregando e jogando. Além do `status`, ele pergunta `getpos`: enquanto o mapa carrega, o console não dá uma posição (ou dá zero). Só com uma posição de verdade o programa envia os comandos e cria a transmissão. Numa troca de mapa, os comandos são enviados de novo quando o mapa novo termina de carregar, e um jogo que só está carregando não recebe ordem de conectar outra vez.
+- **Conferido.** Na segunda rodada de testes, o primeiro quadro capturado já era do jogo. Uma troca de mapa (`changelevel`) e o começo de uma rodada (`sm_forcestart`) mantiveram a conta conectada como espectadora, sem reconectar, com a câmera nos jogadores.
+- **Onde está no código.** [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta) e [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md).
+
+### Caso 13: o envio que perdia um segmento quando o destino caía
+
+- **Sintoma.** O teste de 2026-12-24 com um endereço RTMP inalcançável expôs um defeito no envio: quando a conexão com o destino caía, o segmento que estava sendo enviado não era enviado de novo.
+- **Causa.** Quando a conexão caía, **fechar** a entrada do `ffmpeg` que tinha acabado de falhar levantava um segundo erro de escrita, fora do trecho em que o publicador trata erros de rede. Antes de o publicador aprender a sobreviver a erros, isso o encerrava; depois, o segmento era dado como perdido.
+- **Correção.** Fechar um envio que já está quebrado deixou de ser um erro: o segmento espera e é enviado de novo quando o destino volta.
+- **Conferido.** Depois da correção, o servidor RTMP foi reiniciado no meio de uma transmissão: o envio reabriu 2 s depois, sem nenhum segmento deixado de fora.
+- **Onde está no código.** [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 
 ## Os outros casos
 
@@ -342,7 +409,7 @@ Enquanto o jogo não entra, o programa repete o ciclo a cada 3 minutos: fecha o 
 
 ### O jogo não conecta
 
-O log repete `The game did not join the server in time and will be started again.` a cada 3 minutos. O programa considera o jogo "conectado" quando a resposta do `status` tem `hostname:`.
+O log repete `The game did not join the server in time and will be started again.` a cada 3 minutos. O programa considera o jogo pronto quando duas coisas são verdade: a resposta do `status` tem `hostname:` (está num servidor) **e** a resposta do `getpos` tem uma posição diferente de zero (o mapa terminou de carregar). Use os dois comandos pelo console para saber em qual das duas ele parou.
 
 | Hipótese | Como confirmar |
 |---|---|
@@ -351,6 +418,7 @@ O log repete `The game did not join the server in time and will be started again
 | O endereço que o site informa não é alcançável da rede da máquina | No `curl` do site, veja `"address"`; pelo console do jogo, tente `connect <endereço>` e leia a resposta |
 | O servidor reserva as vagas (jogo de campeonato com "só os participantes entram") e a conta não está cadastrada no site | O campo **Conta de transmissão** na página do servidor |
 | O console do jogo não responde | O comando do console devolve `Connection refused` com o jogo aberto |
+| O jogo entrou no servidor e o mapa não termina de carregar em 3 minutos | `status` responde `hostname:` e `getpos` não dá uma posição; o retrato da tela mostra a tela de carregamento. Situação **não observada** até agora |
 
 ### A transmissão não inicia
 
@@ -358,7 +426,24 @@ Há três situações diferentes com a mesma cara:
 
 1. **Não há partida para o programa.** O log não diz nada. Volte às primeiras linhas da tabela de sintomas.
 2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` a cada 15 segundos. Com `Kind=YouTube`, a causa vem na linha seguinte (`YouTube answered ...`) e a tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) a traduz. Lembre que a API real do YouTube **não foi testada**.
-3. **Tudo certo, e é só o atraso.** `The capture was started.` já apareceu e `The stream was opened.` ainda não. Espere um minuto.
+3. **Tudo certo, e é só o atraso.** `The capture was started.` já apareceu e `The stream was opened.` ainda não. Espere o atraso (um minuto, ou o que o site definiu: a linha `It reaches the viewers ... late.` diz quanto).
+4. **O jogo ainda está carregando o mapa.** `A match started on ...` já apareceu e `The broadcast "..." started.` ainda não. É o esperado por algumas dezenas de segundos (33 s no teste de 2026-12-24). Se passar de 3 minutos, é [O jogo não conecta](#o-jogo-não-conecta).
+
+Se a criação falhou no meio (a transmissão foi criada e a captura ou o envio não iniciaram), a tentativa seguinte usa a **mesma** transmissão. Antes de 2026-12-24, cada tentativa criava outra, e todas ficavam no canal.
+
+### O título ou a descrição estão errados
+
+O título e a descrição são reescritos durante a transmissão, a partir das partidas que o site publicou. As regras estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md); aqui, o que olhar.
+
+| O que se vê | Por quê | O que fazer |
+|---|---|---|
+| O título não tem placar no começo | O site ainda não publicou nenhum mapa desta partida | Esperar o fim do primeiro mapa |
+| O placar do título está um mapa atrasado | O placar segue as estatísticas, não o jogo ao vivo. E o resultado do último mapa só chega ao site quando a rodada seguinte começa | Nada: é um limite conhecido |
+| O placar mudou no site e o título não | A mudança espera o atraso da transmissão, de propósito, para não contar o resultado antes do vídeo. E o programa lê as partidas uma vez por minuto | Esperar. No teste de 2026-12-24, com 90 s de atraso, o título mudou 2 min 34 s depois de a transmissão ir ao ar (1 min até ler as partidas, mais os 90 s) |
+| O título saiu cortado | Passou de 100 caracteres | Encurtar o molde em `Stream__Broadcast__Title` |
+| A descrição mostra as partidas antigas só com uma linha | Com muitas partidas na noite, as mais antigas viram resumo para caber em 5000 caracteres | Nada |
+| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou | Ler a mensagem. Esta chamada **nunca rodou contra a API real** |
+| `The site answered ... for api/v1/matches...` | O site não entregou as partidas | Conferir com o `curl` de [Onde olhar](#onde-olhar) |
 
 ### A captura travada
 
@@ -399,9 +484,9 @@ O log mostra `The game is not on the server. Joining ... again.` O programa volt
 | Quem tentaria tirá-la | O que a protege | Estado |
 |---|---|---|
 | `sm_kick` e `sm_ban` de um admin | A imunidade 101 que o `l4d2_broadcast_accounts` 1.1.0 dá à conta (o site dá no máximo 100), com `sm_immunity_mode 1` | Testado: `You cannot target this player` |
-| `sm_votekick` e `sm_voteban` | A mesma imunidade | Recusam o alvo |
+| `sm_votekick` e `sm_voteban` | A mesma imunidade | Testado em 2026-12-24, com um admin de imunidade 50 e os direitos de kick, ban e votação: `You cannot target this player` |
 | `sm_kickspecs` do `caster_system` | Ele pula admins e casters | Testado: a conta continuou |
-| `callvote Kick` do próprio jogo | Um bloqueio no plugin | Carregado, mas **não observado em jogo**: nesses servidores a votação nativa de kick já é desligada (`sv_vote_issue_kick_allowed 0`) |
+| `callvote Kick` do próprio jogo | Um bloqueio no plugin; e, nesses servidores, a votação nativa de kick já é desligada (`sv_vote_issue_kick_allowed 0`) | Em 2026-12-24 a votação **não começou**. O registro não diz qual das duas travas a segurou |
 | O `confoglcompmod`, que confere os cvars de cada cliente | Desde 2026-12-23 ele não confere os da conta | Era o único kick automático que a atingia |
 | Um jogo de campeonato reservado aos participantes | O site libera a conta junto com a equipe do campeonato | — |
 | Um admin root, ou o console do servidor | Nada: é assim por desenho do SourceMod | — |
@@ -463,8 +548,14 @@ Se o jogo não usa a placa, confira nesta ordem:
 6. Por que `docker compose restart servidor-1` no meio de uma partida é uma decisão cara?
    <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, espera o <code>StartAfter</code>, abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
 
-7. A conta de transmissão foi tirada do servidor por um admin. O que deveria ter impedido, e quem ainda consegue?
+7. A transmissão começou e o log mostra `A match started on ...`, mas trinta segundos depois ainda não há `The broadcast "..." started.` É um defeito?
+   <details><summary>Resposta</summary>Não. O programa espera o jogo terminar de carregar o mapa antes de criar a transmissão: ele pergunta <code>status</code> e <code>getpos</code>, e só segue quando há <code>hostname:</code> e uma posição diferente de zero. No teste de 2026-12-24 isso levou 33 s. Vira problema se passar de 3 minutos (<code>StartTimeout</code>).</details>
+
+8. O placar do site mudou e o título da live continua o mesmo. Cite duas razões normais.
+   <details><summary>Resposta</summary>O programa lê as partidas uma vez por minuto, e a mudança ainda espera o atraso da transmissão, para o título não contar o resultado antes de o vídeo mostrá-lo. Além disso, o resultado do último mapa só chega ao site quando a rodada seguinte começa.</details>
+
+9. A conta de transmissão foi tirada do servidor por um admin. O que deveria ter impedido, e quem ainda consegue?
    <details><summary>Resposta</summary>A imunidade 101 que o <code>l4d2_broadcast_accounts</code> 1.1.0 dá à conta: com <code>sm_immunity_mode 1</code>, <code>sm_kick</code> e <code>sm_ban</code> respondem <code>You cannot target this player</code>. Um admin root e o console do servidor ainda conseguem, por desenho do SourceMod. Se um admin comum conseguiu, confira com <code>sm_who</code> se a conta aparece como <code>Broadcast account</code>.</details>
 
-8. Dos onze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
-   <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>) e 10 (argumentos de rede). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>
+10. Dos treze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
+   <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>, e depois o envio dos comandos antes da captura), 10 (argumentos de rede), 12 (esperar o mapa carregar) e 13 (reenviar o segmento quando o destino cai). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>

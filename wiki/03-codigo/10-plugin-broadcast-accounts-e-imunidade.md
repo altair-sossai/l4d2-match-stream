@@ -2,7 +2,7 @@
 
 [← Plugin da câmera](09-plugin-stream-camera.md) · [Início](../README.md) · Próximo: [Plugins que ignoram a conta →](11-plugins-que-ignoram-a-conta.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** este plugin, do repositório do site, descobre qual conta Steam transmite as partidas do servidor, responde aos outros plugins "este cliente é a conta de transmissão?" e, desde a versão 1.1.0, protege a conta de kicks, bans e votações dando a ela uma entrada de admin **sem nenhuma permissão e com imunidade 101**.
 
@@ -430,21 +430,21 @@ Action Listener_CallVote(int client, const char[] command, int argc)
 | `GetCmdArg(2, ...)` + `GetClientOfUserId` | O segundo argumento é o userid do alvo; converte para o slot. Um userid inválido vira 0 |
 | `Plugin_Handled` | "Este comando já foi tratado": o jogo não chega a vê-lo, e a votação **não começa** |
 
-> ⚠️ **Atenção.** Este bloqueio foi carregado no servidor de teste, mas **não foi observado em jogo**. Nos servidores da comunidade a votação de kick do jogo já é desligada por `sv_vote_issue_kick_allowed 0` (em `l4d2-zone-server: cfg/server.cfg`), então o comando nem chega a iniciar uma votação. O listener é uma segunda trava, para o dia em que essa ConVar estiver ligada.
+> ⚠️ **Atenção.** Na rodada de 2026-12-24 a votação de kick do jogo contra a conta **não começou**, mas o registro do teste não diz se quem a barrou foi este bloqueio ou a ConVar abaixo. Nos servidores da comunidade a votação de kick do jogo já é desligada por `sv_vote_issue_kick_allowed 0` (em `l4d2-zone-server: cfg/server.cfg`), então o comando nem chega a iniciar uma votação. O listener é uma segunda trava, para o dia em que essa ConVar estiver ligada.
 
 ### O que acontece em cada caso
 
-Testes feitos num servidor de jogo local, com a conta real conectada e `sm_immunity_mode 1`:
+Testes feitos num servidor de jogo local, com a conta real conectada e `sm_immunity_mode 1`. A segunda rodada, de 2026-12-24, observou em jogo os casos que em 2026-12-23 estavam só na leitura do código:
 
 | Ação | Quem tenta | O que acontece | Como foi verificado |
 |---|---|---|---|
 | `sm_who` | — | A conta aparece como `Broadcast account`, com acesso `none` | Observado no servidor local |
 | `sm_kick <conta>` | Admin com as flags de kick e ban, imunidade 50 | "You cannot target this player" | Observado |
 | `sm_ban <conta>` | O mesmo admin | "You cannot target this player" | Observado |
-| `sm_votekick`, `sm_voteban` | Admin com as flags de votação e de kick ou ban | Recusado pela mesma regra de alvo (os dois comandos fazem a mesma pergunta ao SourceMod antes de abrir a votação) | Leitura do código; **não observado em jogo** |
+| `sm_votekick`, `sm_voteban` | Admin com as flags de votação e de kick ou ban, imunidade 50 | "You cannot target this player" (os dois comandos fazem a mesma pergunta ao SourceMod antes de abrir a votação) | Observado em 2026-12-24 |
 | `sm_kickspecs` | Admin | A conta continuou no servidor | Observado |
 | `!kickspecs` com votação | Jogadores | A votação termina na mesma função do caso anterior, que pula casters e quem tem entrada de admin | Leitura do código; a votação **não foi observada** |
-| `callvote Kick <conta>` | Qualquer jogador | O listener bloqueia | Plugin carregado; **não observado em jogo** |
+| `callvote Kick <conta>` | Qualquer jogador | A votação de kick do jogo **não começou** | Observado em 2026-12-24. O registro do teste não diz qual das duas travas barrou (o listener ou a ConVar `sv_vote_issue_kick_allowed`) |
 | Qualquer um dos anteriores | Admin **root** | Consegue | Por desenho do SourceMod (regra 3) |
 | `sm_kick`, `kickid`, `banid` | Console do servidor ou rcon | Consegue | Por desenho do SourceMod |
 
@@ -469,7 +469,15 @@ A conta escapa pelas **duas** linhas: é caster (o plugin da câmera a registra)
 | Um admin definido **fora do site** com imunidade acima de 100 | A conta só está acima dos 100 que o site permite | Não dar imunidade acima de 100 nos arquivos de admins |
 | Plugins que expulsam **sem perguntar** | `KickClient` direto não consulta imunidade | Cada um foi tratado à parte ([página 11](11-plugins-que-ignoram-a-conta.md)) |
 | Kicks do **motor** do jogo (arquivos modificados, perda de conexão) | Acontecem abaixo do SourceMod | Ficaram de fora de propósito |
-| A conta passa a ter uma entrada de admin | Um plugin que só pergunta "tem entrada de admin?" a trata como admin, mesmo sem flags | Sem efeito prático: ninguém digita comandos na conta. É o que a faz escapar do `sm_kickspecs` |
+| A conta passa a ter uma entrada de admin | Um plugin que só pergunta "tem entrada de admin?" a trata como admin, mesmo sem flags | É o que a faz escapar do `sm_kickspecs`. O lado ruim conhecido é o `l4d2_setscores`, abaixo |
+
+> ⚠️ **Atenção: a conta conta como admin para o `l4d2_setscores`.** O plugin que muda o placar da partida decide se quem pediu é admin com a mesma pergunta simples (`l4d2-zone-server: addons/sourcemod/scripting/l4d2_setscores.sp`):
+>
+> ```sourcepawn
+> if (!client || GetUserAdmin(client) != INVALID_ADMIN_ID) {
+> ```
+>
+> Um admin, para ele, muda o placar **sem votação** (com `setscore_force_admin_vote 0`, o padrão). A conta de transmissão não tem nenhuma flag, mas tem uma entrada de admin, e isso basta para essa pergunta. Na prática ninguém digita comandos na conta: só quem alcança a tela remota do contêiner ou o console do jogo dele conseguiria. Fica registrado como ponto em aberto em [Pontos de atenção](../06-pontos-de-atencao.md); não foi testado em jogo.
 
 ---
 
@@ -552,7 +560,7 @@ Num servidor de jogo de teste com os plugins do site configurados e uma conta de
    <details><summary>Resposta</summary>Não. Até a Steam confirmar a conta, o SteamID é só o que o cliente diz ser, e <code>GetClientAuthId</code> (com a validação padrão) devolve <code>false</code>. Como ser a conta de transmissão dá vantagens, o plugin só as dá a quem a Steam confirmou. Quem pergunta precisa perguntar de novo depois.</details>
 
 6. O bloqueio do `callvote Kick` foi testado?
-   <details><summary>Resposta</summary>Foi carregado, mas não observado em jogo: nos servidores da comunidade a votação de kick do jogo já está desligada por <code>sv_vote_issue_kick_allowed 0</code>, então não há votação para o listener barrar.</details>
+   <details><summary>Resposta</summary>Em parte. Na rodada de 2026-12-24 a votação de kick do jogo contra a conta não começou. Mas o registro do teste não separa as duas travas: nos servidores da comunidade a votação de kick do jogo já é desligada por <code>sv_vote_issue_kick_allowed 0</code>, e o listener do plugin é a segunda.</details>
 
 7. O site está fora do ar e o servidor de jogo reinicia. A conta fica protegida?
    <details><summary>Resposta</summary>Sim, se já houve uma resposta do site antes. O plugin lê a cópia em <code>data/l4d2_broadcast_accounts_&lt;porta&gt;.txt</code> no início e, como a lista não está vazia, manda refazer o cache de admins na mesma hora.</details>

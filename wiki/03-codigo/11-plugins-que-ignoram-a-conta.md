@@ -1,6 +1,6 @@
 # Plugins que ignoram a conta
 
-[← Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) · [Início](../README.md) · Próximo: [Preparar a máquina →](../04-operacao/01-preparar-a-maquina.md)
+[← Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) · [Início](../README.md) · Próximo: [Título e descrição da transmissão →](12-titulo-e-descricao-da-transmissao.md)
 
 > Conferida contra o código em 2026-12-23.
 

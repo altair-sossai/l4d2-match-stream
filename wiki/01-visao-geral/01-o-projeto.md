@@ -2,7 +2,7 @@
 
 [← Início](../README.md) · Próximo: [Arquitetura →](02-arquitetura.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** um programa abre o Left 4 Dead 2 como espectador quando uma partida começa, grava a tela, segura o vídeo por um minuto numa fila em disco e só então o envia ao YouTube — tudo sem ninguém operando.
 
@@ -142,7 +142,7 @@ O que essa forma entrega:
 
 | Propriedade | Como |
 |---|---|
-| **Atraso exato e configurável** | É um número (`Delay`) comparado com um relógio; mudar de 1 para 5 minutos é mudar uma configuração |
+| **Atraso exato e configurável** | É um número comparado com um relógio. Desde 2026-12-24 ele se define **no site**, por servidor (de 60 a 900 s, na aba de transmissão do servidor); sem valor no site, vale `Stream:Broadcast:Delay`. Em qualquer caso o programa **não aceita menos de 1 minuto** nem mais de 15 |
 | **Sem recodificar** | O envio usa `-c copy`: o vídeo já comprimido só é reempacotado. O atraso não custa CPU nem placa de vídeo |
 | **Visível** | A fila é uma pasta. Dá para listar os arquivos e ver o atraso acumulado |
 | **Testável** | A regra é a classe [`SegmentQueue`](../../src/L4D2MatchStream/Publishing/SegmentQueue.cs), lógica pura, com 6 testes unitários e relógio falso |
@@ -191,20 +191,23 @@ A saída foi um plugin pequeno, o `l4d2_broadcast_accounts`, que responde a uma 
 ## O que o projeto faz
 
 - Acompanha **um servidor de jogo por contêiner** e decide sozinho quando há partida.
-- Abre o jogo com a conta de transmissão, entra no servidor e confere que entrou.
+- Abre o jogo com a conta de transmissão, entra no servidor e confere que entrou **e que o mapa já carregou**, para a live nunca começar numa tela de carregamento.
 - Mantém a conta nos espectadores e **escolhe o jogador mostrado**: troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado (fase 1, câmera automática).
 - Aceita **pedidos dos jogadores** pelo chat: `!cam <jogador>` e `!cam auto` (fase 2, já no plugin).
 - Captura tela e som, codifica na placa de vídeo e corta em segmentos.
 - Segura cada segmento pelo atraso e o envia por RTMP (*Real-Time Messaging Protocol*, o protocolo de envio de vídeo ao vivo).
-- Cria a live no YouTube quando a partida começa, com o título `{server} - {campaign} - {date}`, e a encerra quando o último segmento sai.
+- Cria a live no YouTube quando a partida começa e a encerra quando o último segmento sai.
+- Mantém o **título** e a **descrição** da live em dia com o jogo: o título mostra a campanha, o placar e o servidor (`Dark Carnival 812 x 640 | Competitive 1`), e a descrição lista cada jogo da transmissão com o placar, quem jogou em cada time, o MVP e o endereço das estatísticas no site. O placar muda quando um mapa termina e chega ao título tão atrasado quanto o vídeo. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 - Recupera-se sozinho de alguns tropeços: o jogo fecha, o jogo cai do servidor, a captura trava, o envio cai. Veja as seções ["E se...?"](03-jornada-de-uma-transmissao.md#e-se).
 - Protege a conta de `sm_kick`, `sm_ban`, votações de expulsão do SourceMod e do `sm_kickspecs`, por uma imunidade de admin.
+- Atualiza-se sozinho: quando uma imagem nova é publicada, uma pipeline na própria máquina a baixa e recria cada servidor, **esperando a transmissão terminar** se houver uma no ar. Veja [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md).
 
 ## O que o projeto não faz
 
 - **Não usa SourceTV.** É um cliente real.
 - **Não sabe o que é "partida competitiva".** Ele conta jogadores humanos nos times de um servidor online. Não confere se o ZoneMod está carregado nem se é um jogo de campeonato. Seis humanos brincando no servidor configurado disparam uma live.
 - **Não escolhe "o melhor lance".** A câmera automática é aleatória; a inteligência possível hoje é a dos jogadores pedindo com `!cam`.
+- **Não mostra o placar ao vivo.** O placar do título vem das estatísticas do site: muda quando um mapa termina, não durante a rodada.
 - **Não narra e não monta uma tela própria.** O que vai ao ar é o que o espectador vê no jogo.
 - **Não guarda a gravação.** Cada segmento é apagado da máquina depois de enviado.
 - **Não transmite dois servidores com um contêiner**, nem com uma conta.
@@ -215,20 +218,24 @@ A saída foi um plugin pequeno, o `l4d2_broadcast_accounts`, que responde a uma 
 
 ## Estado atual
 
-O projeto é **experimental**. O que se sabe em 2026-12-23:
+O projeto é **experimental**. O que se sabe em 2026-12-24:
 
 | Parte | Situação |
 |---|---|
-| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site | **42 testes unitários** passando |
+| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site, estado do jogo, título e descrição | **90 testes unitários** (eram 42 em 2026-12-23) |
 | Imagem do contêiner: tela, som, captura, atraso | Testada com um substituto no lugar do jogo ([`tests/container`](../../tests/container)) |
 | Cliente da Steam dentro do contêiner | Testado na máquina real: instala, faz login, guarda o login no volume, baixa o jogo |
 | Jogo dentro do contêiner, desenhando pela placa de vídeo | Testado: 60 quadros por segundo, placa entre 13% e 34% |
 | Codificação pela placa (NVENC) dentro do contêiner | Testada (GTX 1060, driver 580) |
-| **Ponta a ponta** com servidor de jogo de teste e servidor RTMP local | Testado em 2026-12-23: jogo aberto, conta em espectador, câmera no jogador, vídeo 1280x720 com som chegando **63 s** atrasado, fim limpo |
-| Plugin da câmera: espectador, troca de câmera, `!cam` | Testado em servidor local |
-| Imunidade da conta contra `sm_kick`, `sm_ban` e `sm_kickspecs` | Testada em servidor local com a conta real |
-| Bloqueio do `callvote Kick` contra a conta | Carregado, mas **não observado em jogo** (nesses servidores a votação nativa de expulsão já é desligada) |
-| **API do YouTube contra o serviço real** | **Não testado** |
+| **Ponta a ponta** com servidor de jogo de teste e servidor RTMP local | Testado em 2026-12-23: jogo aberto, conta em espectador, câmera no jogador, vídeo 1280x720 com som chegando **63 s** atrasado, fim limpo. Repetido em 2026-12-24 com o código novo: primeiro quadro já dentro do jogo, atraso medido de cerca de **64 s**, troca de mapa sem reconexão, parada em 3,7 s |
+| Título e descrição a partir do jogo no ar | Testado em 2026-12-24 com um site de mentira e destino RTMP: o título mudou no **log**, um atraso depois de as partidas serem lidas. Contra o YouTube: **não testado** |
+| Atraso definido no site | Testado em 2026-12-24 com um site de mentira: 90 s pedidos, `reaches the viewers 00:01:30 late` no log, envio aberto 93 s depois da captura |
+| Segredos fora do alcance da Steam e do jogo; chave de transmissão fora do log | Testado em 2026-12-24 dentro do contêiner |
+| Plugin da câmera: espectador, troca de câmera, `!cam` | Testado em servidor local (a versão 1.1.0, em 2026-12-24) |
+| Imunidade da conta contra `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` e `sm_kickspecs` | Testada em servidor local com a conta real |
+| Votação de kick do jogo (`callvote Kick`) contra a conta | Em 2026-12-24 a votação **não começou** |
+| Atualização da máquina por pipeline | O runner está registrado e o script de atualização foi rodado à mão. O **workflow em si ainda não rodou** |
+| **API do YouTube contra o serviço real** (criar, mudar título e descrição, encerrar) | **Não testado** |
 | **Duas lives ao mesmo tempo** no mesmo canal | **Não testado** |
 | **Wake on LAN** | **Não testado** |
 | **Addons da transmissão** carregando depois do registro como caster | **Não testado** |
@@ -242,7 +249,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 > dotnet test
 > ```
 >
-> Saída esperada (2026-12-23): `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`. Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
+> São 90 testes (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
 
 ## Confusões comuns
 

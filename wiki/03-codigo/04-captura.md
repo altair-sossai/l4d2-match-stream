@@ -4,7 +4,7 @@
 
 Arquivos: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o `CaptureEncoder` inicia **um** `ffmpeg` que grava a tela virtual e o som, comprime na placa de vídeo e corta o resultado em arquivos de 2 segundos numa pasta; o `SegmentDirectory` dá nome a esses arquivos e sabe listá-los em ordem.
 
@@ -37,7 +37,7 @@ public interface ICaptureEncoder
 
 | Membro | Quem chama (no `StreamDirector`) | Quando |
 |---|---|---|
-| `Start()` | `GoLiveAsync` | O jogo entrou no servidor: começa a transmissão |
+| `Start()` | `GoLiveAsync` | O jogo terminou de carregar o mapa: começa a transmissão |
 | `IsCapturing()` | `LiveAsync` | A cada `CheckInterval` (15 s), para detectar captura morta ou travada |
 | `StopAsync` + `Start()` | `LiveAsync` | `IsCapturing()` devolveu `false`: reinicia |
 | `StopAsync` | `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) | |
@@ -422,6 +422,8 @@ docker compose exec stream ls -l /var/lib/match-stream/buffer
 
 Repita o `ls` algumas vezes: os números crescem e, depois do primeiro minuto, os mais antigos somem (foram enviados). O roteiro é o do README; não foi repetido nesta data. Esse teste usa um [arquivo de configuração próprio](../../tests/container/appsettings.json), com `libx264` a 30 quadros por segundo e a hora da captura escrita na imagem. Encerre com `docker compose down`.
 
+Desde 2026-12-24 a captura só começa quando o jogo responde ao `getpos` com uma posição; o jogo de mentira desse teste responde. Na execução daquele dia, com o programa de hoje, o log chegou a `The capture was started.` 15 s depois de o "jogo" ser aberto; a pasta de buffer não foi listada nessa execução ([O que foi testado](../05-testes/01-o-que-foi-testado.md#nível-2-contêiner-com-substitutos)).
+
 ## Por que foi feito assim
 
 | Decisão (visível no código ou na ficha do projeto) | O que ela traz |
@@ -460,7 +462,7 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 | `StreamDirectorTests.ACaptureThatStoppedIsStartedAgain` | Com o dublê: se `IsCapturing()` devolve `false`, o diretor inicia a captura de novo (`Starts` passa de 1 para 2) |
 | `StreamDirectorTests.TheBroadcastStartsWhenTheGameJoinsTheServer` | A captura só é iniciada quando o jogo entra no servidor (`Encoder.Starts == 1`) |
 | `SegmentQueueTests.TheRunOfASegmentIsTheStartOfItsName` | O único teste que toca no **formato do nome**: de `0007-000012.ts`, a execução é `0007` |
-| Teste do contêiner ([`tests/container/`](../../tests/container/)) | A captura de verdade, com `libx264`, tela e som virtuais |
+| Teste do contêiner ([`tests/container/`](../../tests/container/)) | A captura de verdade, com `libx264`, tela e som virtuais (rodado em 2026-12-23; em 2026-12-24, com o programa de hoje, até o começo da captura) |
 | Teste ponta a ponta | A captura de verdade com o jogo e o NVENC: H.264 1280x720 + AAC 48 kHz com o som do jogo ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
 | Desenvolvimento no Windows | "Capture, delay of one minute, end of the match, game or capture that stops: Tested on Windows against a local RTMP server" (README) |
 

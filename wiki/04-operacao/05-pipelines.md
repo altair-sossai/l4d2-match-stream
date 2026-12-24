@@ -1,22 +1,22 @@
 # Pipelines
 
-[← Runbook](04-runbook.md) · [Início](../README.md) · Próximo: [O que foi testado →](../05-testes/01-o-que-foi-testado.md)
+[← Runbook](04-runbook.md) · [Início](../README.md) · Próximo: [Deploy por pipeline →](06-deploy-por-pipeline.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** dois workflows do GitHub Actions cuidam do repositório: um compila o programa, roda os testes e publica a imagem do contêiner; o outro recompila o plugin e reprova o commit se o `.smx` versionado não for, byte a byte, o resultado do fonte. Nenhum dos dois toca na máquina: a imagem nova só chega lá quando você faz o `pull`.
+> **Em uma frase:** três workflows do GitHub Actions cuidam do repositório: um compila o programa, roda os testes e publica a imagem do contêiner; outro recompila o plugin e reprova o commit se o `.smx` versionado não for, byte a byte, o resultado do fonte; e o terceiro, novo, leva a imagem publicada para a máquina. Esta página trata dos dois primeiros; o terceiro tem a sua: [Deploy por pipeline](06-deploy-por-pipeline.md).
 
-Referências no repositório: [`.github/workflows/build.yml`](../../.github/workflows/build.yml), [`.github/workflows/plugins.yml`](../../.github/workflows/plugins.yml), [`plugins/build.sh`](../../plugins/build.sh), [`plugins/build.ps1`](../../plugins/build.ps1), [`Dockerfile`](../../Dockerfile), [`.dockerignore`](../../.dockerignore) e [`tests/container`](../../tests/container).
+Referências no repositório: [`.github/workflows/build.yml`](../../.github/workflows/build.yml), [`.github/workflows/plugins.yml`](../../.github/workflows/plugins.yml), [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml), [`plugins/build.sh`](../../plugins/build.sh), [`plugins/build.ps1`](../../plugins/build.ps1), [`Dockerfile`](../../Dockerfile), [`.dockerignore`](../../.dockerignore) e [`tests/container`](../../tests/container).
 
 ### Os conceitos, do zero
 
 | Termo | O que é | Aqui |
 |---|---|---|
-| **GitHub Actions** | O serviço do GitHub que roda tarefas automáticas quando algo acontece no repositório | Onde os dois workflows rodam |
-| **Workflow** | Um arquivo YAML em `.github/workflows` que descreve quando rodar e o que fazer | `build.yml` e `plugins.yml` |
+| **GitHub Actions** | O serviço do GitHub que roda tarefas automáticas quando algo acontece no repositório | Onde os três workflows rodam |
+| **Workflow** | Um arquivo YAML em `.github/workflows` que descreve quando rodar e o que fazer | `build.yml`, `plugins.yml` e `deploy.yml` |
 | **Gatilho** (`on`) | O acontecimento que dispara o workflow | Um push, um pull request, uma tag, um clique |
 | **Job** | Um grupo de passos que roda numa máquina limpa | `test`, `image` e `check` |
-| **Runner** | A máquina virtual que o GitHub empresta para rodar um job | `ubuntu-latest`. Ela é descartada no fim |
+| **Runner** | A máquina que roda um job. Normalmente é uma máquina virtual que o GitHub empresta | `ubuntu-latest`, descartada no fim. O workflow de deploy é a exceção: roda num runner instalado na própria máquina de transmissão |
 | **Action** | Um passo pronto, feito por terceiros, usado com `uses:` | `actions/checkout`, `docker/build-push-action` |
 | **Registry** | Um servidor que guarda imagens de contêiner | O GHCR (GitHub Container Registry), e opcionalmente o Docker Hub |
 | **Tag de imagem** | O rótulo depois dos dois pontos no nome de uma imagem | `latest`, `sha-<commit>`, `<versão>` |
@@ -44,21 +44,23 @@ flowchart LR
         H["Docker Hub<br/>(opcional)"]
     end
     subgraph M["A máquina"]
-        D["docker compose pull<br/>docker compose up -d"]
+        D["Deploy to the homelab<br/>(runner na máquina)<br/>docker compose pull e up -d"]
     end
     C -- "programa, Dockerfile, deploy" --> B1
     C -- "pasta plugins" --> P
     B2 -- "só na main e em tags v*" --> G
     B2 -. "se configurado" .-> H
-    G -- "manual, quando você decide" --> D
+    B2 -. "build da main terminou:<br/>pede a sua aprovação" .-> D
+    G -- "a máquina busca a imagem" --> D
 ```
 
 | Workflow | Arquivo | Dispara com | O que faz |
 |---|---|---|---|
 | **Build and publish** | `build.yml` | Pull requests, commits na `main`, tags `v*` e execução manual; ignora mudanças só em `.md` ou em `plugins/` | Compila o programa, roda os testes e constrói a imagem. Na `main` e em tags, publica a imagem |
 | **Plugins** | `plugins.yml` | Mudanças em `plugins/` (ou no próprio workflow), em qualquer branch e em pull requests | Compila o plugin com o SourceMod 1.12.0.7260 e falha se o `.smx` versionado não bater com o fonte |
+| **Deploy to the homelab** | `deploy.yml` | O fim de um `Build and publish` verde, disparado por push na `main`; ou execução manual | Depois da sua aprovação, baixa a imagem na máquina e recria cada servidor que não está no ar. Veja [Deploy por pipeline](06-deploy-por-pipeline.md) |
 
-> 💡 **Analogia.** Os workflows são a inspeção na saída da fábrica: nada vai para a prateleira (o registry) sem passar pelos testes, e a peça que veio na caixa (o `.smx`) é conferida contra o projeto (o `.sp`). A analogia deixa de valer num ponto importante: a fábrica **não entrega** na sua casa. A imagem fica na prateleira até a máquina ir buscar.
+> 💡 **Analogia.** Os workflows são a inspeção na saída da fábrica: nada vai para a prateleira (o registry) sem passar pelos testes, e a peça que veio na caixa (o `.smx`) é conferida contra o projeto (o `.sp`). A analogia deixa de valer num ponto importante: a fábrica **não entrega** na sua casa. A imagem fica na prateleira até a máquina ir buscar. Desde 2026-12-24 há um funcionário **da casa** que vai buscar sozinho, quando você autoriza: o terceiro workflow.
 
 ## Build and publish (`build.yml`)
 
@@ -109,7 +111,7 @@ concurrency:
 | `actions/setup-dotnet@v4`, com `11.0.x` | Instala o SDK do .NET 11 | — |
 | `dotnet restore` | Baixa os pacotes NuGet | Pacote indisponível |
 | `dotnet build --no-restore --configuration Release` | Compila o programa e os testes | Erro de compilação |
-| `dotnet test --no-build --configuration Release` | Roda os testes unitários (42 hoje: detector, diretor com substitutos, fila, requisições do YouTube, cliente do site) | Um teste vermelho |
+| `dotnet test --no-build --configuration Release` | Roda os testes unitários (90 hoje: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição) | Um teste vermelho |
 
 O que esses testes cobrem, e o que não cobrem, está em [O que foi testado](../05-testes/01-o-que-foi-testado.md). Eles não abrem o jogo, não capturam tela e não falam com o YouTube.
 
@@ -263,7 +265,14 @@ Os fundamentos do SourceMod e do `spcomp` estão em [SourceMod e SourcePawn](../
 
 ## Como uma mudança chega à máquina
 
-Não existe deploy automático. Nada na máquina vigia o registry, e nenhum workflow entra nela.
+Há dois caminhos, e os dois continuam valendo:
+
+| Caminho | Quem faz | Quando usar |
+|---|---|---|
+| **Pela pipeline** | O workflow `Deploy to the homelab`, num runner instalado na máquina, depois de você aprovar. Ele espera a transmissão terminar antes de recriar um servidor | O dia a dia. Explicado em [Deploy por pipeline](06-deploy-por-pipeline.md) |
+| **À mão, por SSH** | Você, com `docker compose pull` e `up -d` | Enquanto o runner não estiver instalado, numa emergência, ou para instalar uma imagem que não é a `latest` |
+
+O workflow de deploy é de 2026-12-24 e **ainda não rodou**: ele só dispara depois de chegar à `main`. O script que ele chama foi rodado à mão na máquina, e funcionou. O resto desta seção descreve o caminho manual, que é também o que o script automatiza.
 
 ```mermaid
 sequenceDiagram
@@ -289,7 +298,8 @@ O caminho depende do que mudou:
 | O que mudou | Workflow | Como chega ao destino |
 |---|---|---|
 | O programa (`src/`), o `Dockerfile` ou os arquivos de `deploy/docker/` (entrada do contêiner, `stream-game`, `appsettings.json` da imagem) | Build and publish | Imagem nova no GHCR; na máquina, `docker compose pull` e `docker compose up -d` |
-| `deploy/docker-compose.yml` ou `deploy/server.env.example` | Build and publish roda, mas esses arquivos **não estão na imagem** | Copiar o arquivo para a pasta do Compose na máquina, à mão, e rodar `up -d` |
+| `deploy/docker-compose.yml` | Build and publish roda, mas o arquivo **não está na imagem** | O deploy por pipeline copia o arquivo para a pasta da instalação. À mão: copiar o arquivo e rodar `up -d` |
+| `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma chave nova precisa ser acrescentada à mão em cada `.env` |
 | O plugin (`plugins/`) | Plugins | Copiar `plugins/left4dead2` para o servidor de jogo (o artefato do workflow traz a mesma pasta) |
 | Só documentação (`.md`) | Nenhum | — |
 
@@ -377,8 +387,8 @@ O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP lo
 | A execução foi cancelada sozinha | Outro push no mesmo branch chegou antes de ela terminar | A execução seguinte está rodando | Nada: vale a mais nova |
 | Plugins vermelho com `OUTDATED` | O `.smx` versionado não é o resultado do `.sp`, ou foi compilado no Windows | Rodar `plugins/build.sh --check` com o `spcomp64` do Linux | Recompilar no Linux (WSL) e versionar o `.smx` |
 | Plugins vermelho no passo de download | O pacote do SourceMod mudou ou não baixou (SHA-256 diferente) | A mensagem do `sha256sum --check` no log | Rodar de novo; se persistir, conferir o pacote na página de versões do SourceMod |
-| A `main` está verde e a máquina continua com o comportamento antigo | Ninguém fez o `pull` | O commit do rótulo `org.opencontainers.image.revision` na máquina é antigo | `docker compose pull` e `docker compose up -d`, fora de partida |
-| Mudei o `docker-compose.yml` no repositório e nada mudou na máquina | O arquivo não faz parte da imagem | Comparar o arquivo da máquina com o do repositório | Copiar o arquivo e rodar `up -d` |
+| A `main` está verde e a máquina continua com o comportamento antigo | O deploy está esperando a sua aprovação, ou esperando uma transmissão acabar; ou o runner não está instalado e ninguém fez o `pull` | A aba Actions (execução `Deploy to the homelab`); o commit do rótulo `org.opencontainers.image.revision` na máquina | Aprovar o deploy; ou `docker compose pull` e `docker compose up -d`, fora de partida |
+| Mudei o `docker-compose.yml` no repositório e nada mudou na máquina | O arquivo não faz parte da imagem; ele só chega com um deploy | Comparar o arquivo da máquina com o do repositório | Rodar o deploy; ou copiar o arquivo e rodar `up -d` |
 | `docker compose pull` responde `denied` | O pacote não é público, ou a máquina não está logada no GHCR | A página do pacote no GitHub | Tornar o pacote público, ou `docker login ghcr.io` |
 | A imagem nova quebrou a transmissão | Uma mudança com defeito chegou à `latest` | O log do contêiner | Fixar `:sha-<commit-anterior>` no Compose e rodar `up -d` |
 
@@ -406,4 +416,4 @@ O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP lo
    <details><summary>Resposta</summary>Porque a referência é o que o <code>spcomp64</code> do Linux gera, e o compilador do Windows às vezes difere em 1 ou 2 bytes. O <code>.smx</code> do commit deve ser o compilado pelo compilador Linux 1.12.0.7260 (no Windows, pelo WSL).</details>
 
 8. A `main` está verde há uma hora e a máquina ainda roda o código antigo. Algo quebrou?
-   <details><summary>Resposta</summary>Não. Não há deploy automático: a imagem nova está no GHCR esperando. Ela chega à máquina com <code>docker compose pull servidor-1</code> e <code>docker compose up -d servidor-1</code>, de preferência fora de uma partida, porque recriar o contêiner corta a transmissão.</details>
+   <details><summary>Resposta</summary>Provavelmente não. O deploy não é imediato: o workflow <code>Deploy to the homelab</code> espera a sua aprovação e, depois, espera a transmissão de cada servidor terminar, porque recriar o contêiner corta a transmissão. Olhe a execução na aba Actions. Sem o runner instalado, a imagem fica no GHCR até alguém rodar <code>docker compose pull servidor-1</code> e <code>docker compose up -d servidor-1</code> na máquina.</details>

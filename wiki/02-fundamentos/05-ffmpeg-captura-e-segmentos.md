@@ -2,7 +2,7 @@
 
 [← Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md) · [Início](../README.md) · Próximo: [RTMP, YouTube e OAuth →](06-rtmp-youtube-e-oauth.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** o `ffmpeg` lê a tela e o som, comprime o vídeo em **H.264** e o áudio em **AAC**, e grava o resultado em arquivos **MPEG-TS** de 2 segundos, cada um começando num **quadro-chave**; como esses arquivos podem ser colados um atrás do outro sem recomprimir nada, o atraso de um minuto da transmissão é só uma fila de arquivos esperando em disco.
 
@@ -264,6 +264,8 @@ ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:
 | `-bsf:a aac_adtstoasc` | Um ajuste de embalagem do áudio: no MPEG-TS, cada pedaço de AAC leva um cabeçalho próprio; no FLV, essa informação vai uma vez só, no começo |
 | `-f flv <endereço>` | Empacota em FLV e envia por RTMP ([RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md)) |
 
+O que este `ffmpeg` escreve na saída de erro não vai mais direto para o log do contêiner. Quando ele não consegue abrir o destino, a mensagem traz o endereço inteiro, **com a chave de transmissão**. Desde 2026-12-24 o programa lê essas linhas, troca o endereço e a chave por `<hidden>` e só então as registra (`The stream said: ...`).
+
 A lógica de **quando** cada segmento é escrito no *pipe* (a fila, o atraso) está em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 
 ## Exemplo concreto
@@ -287,7 +289,9 @@ Um minuto de partida na pasta de buffer, com os valores padrão. Os tamanhos sã
   0001-000030.ts     ← sendo gravado agora
 ```
 
-No teste ponta a ponta de 2026-12-23, a captura começou às 23:12:08 e o fluxo de envio abriu às 23:13:11, 63 segundos depois. Ao fim da partida, a transmissão seguiu por cerca de 64 segundos até a fila esvaziar, e a pasta de buffer ficou vazia.
+No teste ponta a ponta de 2026-12-23, a captura começou às 23:12:08 e o fluxo de envio abriu às 23:13:11, 63 segundos depois. Ao fim da partida, a transmissão seguiu por cerca de 64 segundos até a fila esvaziar, e a pasta de buffer ficou vazia. A segunda rodada, em 2026-12-24, mediu o mesmo: atraso de cerca de 64 s com `Delay` de 1 min, e 64 s entre o fim da captura e o fim da transmissão.
+
+O atraso de 1 min é o padrão. Desde 2026-12-24 ele pode vir do site, por servidor, entre 60 e 900 s ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#de-onde-vem-o-atraso)); com 900 s, a mesma conta dá 450 arquivos e cerca de 690 MB em disco (calculado, não medido).
 
 ## 🧪 Experimente
 

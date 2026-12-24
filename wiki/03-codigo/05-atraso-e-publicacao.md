@@ -4,9 +4,9 @@
 
 Arquivos: [`Publishing/SegmentQueue.cs`](../../src/L4D2MatchStream/Publishing/SegmentQueue.cs) · [`Publishing/DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) · [`Publishing/Segment.cs`](../../src/L4D2MatchStream/Publishing/Segment.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** cada segmento gravado fica parado na pasta de buffer até completar **um minuto de idade**; só então um segundo `ffmpeg`, que recebe os segmentos pela entrada padrão, o envia por RTMP, sem recodificar nada.
+> **Em uma frase:** cada segmento gravado fica parado na pasta de buffer até completar **um minuto de idade** (ou o atraso que o site definiu para o servidor, de 1 a 15 minutos); só então um segundo `ffmpeg`, que recebe os segmentos pela entrada padrão, o envia por RTMP, sem recodificar nada.
 
 ## Para que serve
 
@@ -28,7 +28,7 @@ Duas classes dividem o trabalho, com a mesma separação do resto do projeto:
 | Classe | Responde a | Toca o mundo externo? | Tem teste unitário? |
 |---|---|---|---|
 | `SegmentQueue` | "**Quando** cada segmento pode sair?" | Não (lógica pura) | Sim, 6 |
-| `DelayedPublisher` | "**Como** o segmento sai?" | Sim (arquivos e um processo) | Não |
+| `DelayedPublisher` | "**Como** o segmento sai?" | Sim (arquivos e um processo) | Um, desde 2026-12-24 (o publicador sobrevive a um segmento que não pode ser enviado) |
 
 > 💡 **Analogia.** Um arquivista recebe fitas de 2 segundos numa prateleira. Em cada fita que chega ele carimba a hora. Só leva ao ar as fitas cujo carimbo tem um minuto ou mais, sempre a mais antiga primeiro. A analogia deixa de valer num ponto importante: o carimbo não é a hora em que a fita foi **gravada**, e sim a hora em que o arquivista **percebeu** que ela estava completa. Isso sempre acontece um pouco depois. O erro é sempre para o lado seguro: o atraso real nunca fica menor que o configurado.
 
@@ -51,7 +51,7 @@ public class Segment                                   // Publishing/Segment.cs
 public interface IStreamPublisher                      // Publishing/IStreamPublisher.cs
 {
     bool IsDrained { get; }
-    void Start(string ingestUrl);
+    void Start(string ingestUrl, TimeSpan delay);
     void Complete();
     Task StopAsync(CancellationToken cancellationToken);
 }
@@ -61,10 +61,12 @@ Um `Segment` é só isto: **um caminho de arquivo e um carimbo de hora**. O víd
 
 | Membro de `IStreamPublisher` | Significado | Quem chama (no `StreamDirector`) |
 |---|---|---|
-| `Start(ingestUrl)` | "Comece a publicar neste endereço" | `GoLiveAsync` |
+| `Start(ingestUrl, delay)` | "Comece a publicar neste endereço, segurando cada segmento por este tempo" | `GoLiveAsync` |
 | `Complete()` | "A captura terminou; não virão mais arquivos" | `LiveAsync`, quando a partida acaba |
 | `IsDrained` | "Tudo o que foi capturado já foi enviado?" | `DrainingAsync`, a cada passo |
-| `StopAsync` | "Pare e feche o envio" | `DrainingAsync` e `StopAsync` |
+| `StopAsync` | "Pare e feche o envio" | `DrainingAsync`, `StopAsync`, e também `GoLiveAsync` e `StartingAsync` (para não deixar um publicador ligado depois de uma entrada no ar que falhou no meio) |
+
+O atraso é um **parâmetro do `Start`**, e não uma leitura da configuração. Até 2026-12-23 o publicador recebia o `BroadcastSettings` e lia `Delay` dele. Agora quem decide o atraso é o diretor, uma vez por transmissão: o valor que o site informou para o servidor ou, na falta dele, `Stream:Broadcast:Delay`, sempre preso entre 1 e 15 minutos ([Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso)). O publicador só obedece.
 
 ## `SegmentQueue`: quando cada segmento pode sair
 
@@ -192,7 +194,7 @@ Arquivo: [`Publishing/DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing
 ### O estado da classe
 
 ```csharp
-private SegmentQueue queue = new(broadcast.Delay);
+private SegmentQueue queue = new(TimeSpan.Zero);
 private CancellationTokenSource? stopping;
 private Task? publishing;
 private Process? process;
@@ -206,7 +208,7 @@ public bool IsDrained => drained;
 
 | Campo | Guarda |
 |---|---|
-| `queue` | A fila desta transmissão (uma nova a cada `Start`) |
+| `queue` | A fila desta transmissão (uma nova a cada `Start`, com o atraso recebido). A fila inicial, de atraso zero, nunca é usada: ninguém publica antes do `Start` |
 | `publishing` + `stopping` | A **tarefa em segundo plano** que publica, e o meio de cancelá-la |
 | `process` + `run` | O `ffmpeg` publicador aberto e a execução da captura que ele está recebendo |
 | `ingestUrl` | Para onde enviar (veio do `IBroadcastService`) |
@@ -220,14 +222,14 @@ public bool IsDrained => drained;
 ### `Start`, `Complete` e `StopAsync`
 
 ```csharp
-public void Start(string url)
+public void Start(string url, TimeSpan delay)
 {
     directory.Clear();                                         // (1)
 
     ingestUrl = url;
     finished = false;
     drained = false;
-    queue = new SegmentQueue(broadcast.Delay);                 // (2)
+    queue = new SegmentQueue(delay);                           // (2)
     stopping = new CancellationTokenSource();
 
     var token = stopping.Token;
@@ -259,7 +261,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | `directory.Clear()` | Cria a pasta e apaga os `.ts` que houver | Restos de uma transmissão anterior (interrompida) nunca vão ao ar numa transmissão nova. O diretor chama `publisher.Start` **antes** de `encoder.Start`, então a limpeza acontece antes de a captura escrever |
-| 2 | `new SegmentQueue(...)` | Fila zerada | Inclusive o "último nome aceito" |
+| 2 | `new SegmentQueue(delay)` | Fila zerada, com o atraso **desta** transmissão | Inclusive o "último nome aceito" |
 | 3 | `Task.Run(...)` | Liga a tarefa de publicação | A partir daqui ela roda sozinha |
 | 4 | `CancelAsync` + `await publishing` | Manda parar e **espera** a tarefa terminar | Depois disso ninguém mais mexe no processo nem na fila |
 | 5 | `CloseAsync` | Fecha o `ffmpeg` publicador | Veja [fechar o fluxo](#fechar-o-fluxo-closeasync) |
@@ -272,10 +274,24 @@ private async Task PublishAsync(CancellationToken cancellationToken)
     try
     {
         while (!drained)
-            await StepAsync(cancellationToken);
+            await TryStepAsync(cancellationToken);
     }
     catch (OperationCanceledException)
     {
+    }
+}
+
+private async Task TryStepAsync(CancellationToken cancellationToken)
+{
+    try
+    {
+        await StepAsync(cancellationToken);
+    }
+    catch (Exception exception) when (exception is not OperationCanceledException)   // (0)
+    {
+        logger.LogError(exception, "A part of what was captured could not be sent and was left out.");
+
+        await Task.Delay(AppConsts.PublisherRetryInterval, time, cancellationToken);
     }
 }
 
@@ -322,8 +338,30 @@ flowchart TD
 | 3 | `TryTakeDue` → `SendAsync` | Há um segmento vencido: envia e volta ao começo **sem esperar** | |
 | 4 | `complete && queue.IsEmpty` | Nada para enviar e nada mais virá | É a condição de "drenado" |
 | 5 | `Task.Delay(250 ms)` | Nada a fazer agora | `PublisherScanInterval` |
+| 0 | `catch (Exception) when (... is not OperationCanceledException)` em `TryStepAsync` | Um passo que falhou por um motivo inesperado **não mata a tarefa** | Registra o erro, espera 2 s e segue com o próximo segmento. Veja [O publicador sobrevive a um segmento que falha](#o-publicador-sobrevive-a-um-segmento-que-falha) |
 
 Quando há segmento a enviar, a varredura acontece uma vez por segmento (o envio leva cerca de 2 s). Quando não há, acontece a cada 250 ms.
+
+### O publicador sobrevive a um segmento que falha
+
+Até 2026-12-23, o laço chamava `StepAsync` direto, e a tarefa só tratava dois casos: o cancelamento e a `IOException` da escrita. Qualquer **outro** erro (um segmento que não pôde ser lido, um `ffmpeg` que não pôde ser iniciado) encerrava a tarefa **em silêncio**:
+
+| Antes | Consequência |
+|---|---|
+| A tarefa morria, sem log | A captura continuava; nada mais era enviado; ninguém ficava sabendo |
+| No fim da partida, a fila nunca esvaziava | A drenagem estourava o prazo |
+| `StopAsync` fazia `await publishing`, que relançava o erro guardado | O diretor ficava **preso** no mesmo erro a cada passo, até o contêiner ser reiniciado |
+
+O `TryStepAsync` fecha esse buraco. O segmento já tinha sido **tirado da fila** quando o erro aconteceu (`TryTakeDue` vem antes de `SendAsync`), então o passo seguinte pega o próximo: o segmento com problema é **deixado de fora** (cerca de 2 s de vídeo a menos), e o resto da transmissão segue.
+
+| Erro | O que acontece agora |
+|---|---|
+| O arquivo do segmento sumiu ou não pode ser lido | Erro no log (`A part of what was captured could not be sent and was left out.`), 2 s de espera, próximo segmento |
+| O `ffmpeg` publicador não pôde ser iniciado (executável ausente) | O mesmo, a cada segmento, até a fila esvaziar: a tarefa termina normalmente e o diretor encerra a sessão |
+| A conexão caiu durante a escrita (`IOException`) | **Não** é este caminho: o segmento é reenviado. Veja [Se o RTMP cair](#se-o-rtmp-cair) |
+| A tarefa foi cancelada (`StopAsync`) | O cancelamento passa pelo filtro e encerra o laço |
+
+O teste `DelayedPublisherTests.ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` monta um publicador de verdade com um `ffmpeg` que **não existe** (`ffmpeg-that-does-not-exist`), põe um segmento na pasta, chama `Complete()` e espera `IsDrained`. Antes da correção a tarefa morreria no primeiro passo e `IsDrained` nunca viria.
 
 ### Enviar um segmento
 
@@ -413,13 +451,16 @@ private async Task<Stream> OutputAsync(string segmentRun, CancellationToken canc
     {
         FileName = capture.FfmpegPath,
         UseShellExecute = false,
-        RedirectStandardInput = true                                // (3)
+        RedirectStandardInput = true,                               // (3)
+        RedirectStandardError = true                                // (4)
     };
 
     foreach (var argument in arguments)
         start.ArgumentList.Add(argument);
 
     process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
+    process.ErrorDataReceived += LogWithoutIngest;                  // (5)
+    process.BeginErrorReadLine();
     run = segmentRun;
 
     logger.LogInformation("The stream was opened.");
@@ -451,12 +492,51 @@ ffmpeg
 | 1 | Processo vivo **e** mesma execução | Reaproveita: é o caso de quase todos os segmentos |
 | 2 | `CloseAsync` | Fecha o anterior, se houver |
 | 3 | `RedirectStandardInput = true` | O programa fica com a ponta de escrita |
+| 4 | `RedirectStandardError = true` | O que o `ffmpeg` escreveria direto no log do contêiner passa a ser entregue ao programa |
+| 5 | `ErrorDataReceived += LogWithoutIngest` e `BeginErrorReadLine()` | Cada linha de mensagem do `ffmpeg` é lida, **limpa** e só então registrada |
 
 Do ponto de vista desse `ffmpeg`, ele está lendo **um único fluxo MPEG-TS contínuo**. Ele não sabe que existem arquivos, nem atraso. Os segmentos são colados byte a byte pela escrita do programa. É a propriedade do MPEG-TS vista na [página anterior](04-captura.md) que torna isso possível.
 
 O `ffmpeg` publicador só é iniciado quando o **primeiro segmento vence**: cerca de um minuto depois de a captura começar. No teste ponta a ponta: captura iniciada às 23:12:08, linha `The stream was opened.` às 23:13:11, **63 s** depois.
 
 > ⚠️ **Atenção.** O endereço de ingestão contém a **chave de transmissão** e é passado como argumento de processo. Quem listar os processos dentro do contêiner o vê. Nunca cole a linha de comando do publicador em documentação, print ou pedido de ajuda.
+
+### A chave de transmissão não vai para o log
+
+O `ffmpeg` publicador, quando **não consegue abrir a saída**, imprime o endereço inteiro na mensagem de erro, e o endereço termina com a chave de transmissão. Até 2026-12-23 essas mensagens iam direto para a saída do contêiner. Numa queda de conexão, a chave seria escrita no log **a cada nova tentativa** (uma a cada 2 s), e um log colado num pedido de ajuda entregaria a chave do canal.
+
+```csharp
+private void LogWithoutIngest(object sender, DataReceivedEventArgs line)
+{
+    if (string.IsNullOrEmpty(line.Data))
+        return;
+
+    var keyStart = ingestUrl.LastIndexOf(AppConsts.IngestSeparator, StringComparison.Ordinal) + 1;   // (1)
+    var key = ingestUrl[keyStart..];
+    var withoutUrl = ingestUrl.Length == 0 ? line.Data : line.Data.Replace(ingestUrl, AppConsts.HiddenIngest);   // (2)
+    var text = key.Length == 0 ? withoutUrl : withoutUrl.Replace(key, AppConsts.HiddenIngest);       // (3)
+
+    logger.LogWarning("The stream said: {Line}", text);                                              // (4)
+}
+```
+
+| # | Trecho | O que faz |
+|---|---|---|
+| 1 | `LastIndexOf("/") + 1` | A chave é o que vem depois da **última barra** do endereço |
+| 2 | `Replace(ingestUrl, "<hidden>")` | Troca o endereço inteiro, quando ele aparece |
+| 3 | `Replace(key, "<hidden>")` | Troca a chave sozinha, caso apareça fora do endereço |
+| 4 | `LogWarning("The stream said: ...")` | A mensagem do `ffmpeg`, já limpa, entra no log como um aviso do programa |
+
+Um exemplo, com um endereço e uma chave fictícios (ilustrativo: o texto exato que o `ffmpeg` escreve varia com a versão e com o erro):
+
+```text
+o ffmpeg escreveu:   [out#0/flv] Error opening output rtmp://ingest.example/live/chave-ficticia: Connection refused
+o log mostra:        warn: DelayedPublisher  The stream said: [out#0/flv] Error opening output <hidden>: Connection refused
+```
+
+No teste de 2026-12-24, o programa foi apontado para um endereço RTMP inalcançável, com uma chave falsa. No log do contêiner a chave apareceu **0 vezes**, e `<hidden>` apareceu **42 vezes**.
+
+> ⚠️ **Atenção.** Isso protege o **log**. A chave continua nos argumentos do processo `ffmpeg` (visível para quem listar os processos dentro do contêiner) e no ambiente do programa. O log do `ffmpeg` da **captura** não passa por esse filtro, mas ele não recebe o endereço.
 
 ### Quando o publicador é trocado
 
@@ -478,7 +558,13 @@ private async Task CloseAsync(CancellationToken cancellationToken)
 
     if (!process.HasExited)
     {
-        process.StandardInput.Close();                     // (1)
+        try
+        {
+            process.StandardInput.Close();                 // (1)
+        }
+        catch (IOException)                                // (1b)
+        {
+        }
 
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         waiting.CancelAfter(AppConsts.FfmpegExitTimeout);  // (2)
@@ -499,6 +585,16 @@ private async Task CloseAsync(CancellationToken cancellationToken)
 ```
 
 A captura é parada com a tecla `q`. O publicador é parado de outro jeito: **fechando a entrada**. Para um programa que lê da entrada padrão, entrada fechada significa "acabou o arquivo": o `ffmpeg` envia o que ainda tinha, encerra a conexão RTMP e sai. Se não sair em 10 s, é morto. É o mesmo "pedir primeiro, matar depois" do jogo e da captura.
+
+O `try`/`catch` em volta do `Close()` (1b) é de 2026-12-24, e conserta um defeito que só aparece **junto** com uma queda de conexão. Quando a conexão cai, fechar a entrada do `ffmpeg` que acabou de falhar levanta **outro** erro de escrita. Essa segunda `IOException` sai de dentro do `CloseAsync`, que é chamado justamente de dentro do `catch (IOException)` de `TryWriteAsync`, e por isso escapava do tratamento:
+
+| Código | O que acontecia quando o fluxo caía ao ser fechado |
+|---|---|
+| Até 2026-12-23 | A exceção encerrava a tarefa de publicação (o caso da seção [O publicador sobrevive...](#o-publicador-sobrevive-a-um-segmento-que-falha)) |
+| Com o `TryStepAsync`, sem o `try` do `Close()` | A tarefa sobrevivia, mas o segmento era **deixado de fora** em vez de reenviado: 2 s de vídeo perdidos a cada queda |
+| Hoje | Fechar um fluxo que já está quebrado **não é erro**. O `TryWriteAsync` devolve `false`, o segmento espera 2 s e é **enviado de novo** |
+
+Quem expôs o defeito foi o teste do endereço inalcançável de 2026-12-24. Depois da correção, o servidor RTMP foi **reiniciado no meio de uma transmissão**: o fluxo foi aberto de novo 2 s depois, sem nenhum segmento deixado de fora.
 
 ## Se o RTMP cair
 
@@ -531,7 +627,15 @@ Enquanto isso:
 | O arquivo do segmento em envio | Continua no disco. Só é apagado depois de entregue por inteiro |
 | Quando a conexão volta | Há vários segmentos vencidos: as pausas são puladas e a fila acumulada é enviada em velocidade máxima, até o envio voltar a ficar em dia |
 
-Nenhum segundo capturado é descartado por causa da queda. Esta seção é a leitura do código: uma queda de RTMP não consta entre os testes registrados do projeto, e o que o público percebe durante e depois dela, numa live do YouTube, **não foi testado**.
+Nenhum segundo capturado é descartado por causa da queda. Isso foi **visto** em 2026-12-24: com o servidor RTMP de teste reiniciado no meio de uma transmissão, o fluxo foi aberto de novo 2 s depois, e nenhum segmento foi deixado de fora. O que o público percebe durante e depois de uma queda, numa live do YouTube, **não foi testado**.
+
+No log, uma queda deixa estas mensagens, nesta ordem (formato simplificado; `<mensagem>` é o texto do erro, que varia):
+
+```text
+warn: DelayedPublisher  The stream said: <o que o ffmpeg escreveu, com o endereço trocado por <hidden>>
+warn: DelayedPublisher  The stream stopped taking data and will be opened again: <mensagem>
+info: DelayedPublisher  The stream was opened.
+```
 
 ## Como a fila é drenada no fim
 
@@ -649,10 +753,11 @@ Compare a hora escrita no vídeo com o relógio do seu computador. Para encerrar
 | O endereço RTMP estiver errado? | O `ffmpeg` publicador abre, não conecta e sai. A escrita falha, o programa espera 2 s e tenta de novo, para sempre, com um aviso por tentativa. A captura segue e a pasta cresce. No fim da partida, a drenagem estoura o prazo e a sessão é encerrada assim mesmo |
 | A conexão cair por 10 minutos numa partida longa? | A pasta acumula uns 460 MB. Quando a conexão volta, tudo é enviado em sequência, sem pausas, até ficar em dia |
 | O `ffmpeg` publicador travar **sem** fechar a entrada (conexão pendurada)? | A escrita do programa fica esperando, sem tempo limite. Nada detecta isso durante a partida; a pasta cresce. Não testado |
-| Alguém apagar o arquivo que está para ser lido? | `ReadAllBytesAsync` lança uma exceção fora do `try` de `TryWriteAsync`. Veja a linha seguinte |
-| A tarefa de publicação morrer com uma exceção inesperada? | A tarefa só trata o cancelamento e a `IOException` da escrita. Qualquer outra exceção a encerra **em silêncio**: a captura continua, nada mais é enviado e nada vai para o log na hora. No fim da partida, a drenagem estoura o prazo, e `StopAsync` relança a exceção guardada a cada passo: o diretor ficaria preso em `Draining`, registrando o erro a cada segundo, até o contêiner ser reiniciado. Leitura do código, não testado; está em [Pontos de atenção](../06-pontos-de-atencao.md) |
+| Alguém apagar o arquivo que está para ser lido? | `ReadAllBytesAsync` lança uma exceção fora do `try` de `TryWriteAsync`. O `TryStepAsync` a pega: erro no log, 2 s de espera, e o publicador segue com o segmento seguinte. Aquele segmento não vai ao ar |
+| O `ffmpeg` não puder ser iniciado (executável ausente, sem permissão)? | `Process.Start` lança uma exceção que não é `IOException`. O `TryStepAsync` a pega: cada segmento é deixado de fora, com um erro no log, até a fila esvaziar. Antes de 2026-12-24 isso matava a tarefa em silêncio e prendia o diretor em `Draining` |
+| O atraso vier do site com outro valor? | O publicador nem sabe: ele recebe o atraso pronto no `Start`. Com 90 s vindos do site, no teste de 2026-12-24, o fluxo abriu **93 s** depois da captura |
 | A captura for reiniciada duas vezes no mesmo minuto? | Haverá segmentos `0001-`, `0002-` e `0003-` na fila, em ordem. A cada mudança de prefixo, o publicador fecha o `ffmpeg` e abre outro. O efeito disso numa live do YouTube não foi testado |
-| O programa for parado (`docker stop`) com segmentos na fila? | `StopAsync` cancela a tarefa e fecha o fluxo **sem drenar**. O que estava na fila não vai ao ar, e é apagado no começo da transmissão seguinte |
+| O programa for parado (`docker stop`) com segmentos na fila? | `StopAsync` cancela a tarefa e fecha o fluxo **sem drenar**. O que estava na fila não vai ao ar, e é apagado no começo da transmissão seguinte. O Compose dá 45 s para essa parada (`stop_grace_period`); no teste levou 3,7 s |
 
 ## Testes do módulo
 
@@ -669,19 +774,27 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/SegmentQueueTests.cs`](../../t
 | `AFileIsAcceptedOnlyOnce` | A mesma lista duas vezes; depois `[Second, Third]` (o `First` já foi apagado) | Só dois segmentos saem. Reapresentar um arquivo não o duplica, e a lista pode encolher pelo começo |
 | `TheRunOfASegmentIsTheStartOfItsName` | `0007-000012.ts` | `Segment.Run()` devolve `0007` |
 
-### `DelayedPublisher` — sem teste unitário
+### `DelayedPublisherTests` — 1 teste
 
-A classe é feita de processo, cano e arquivos. O que a exercita:
+Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../../tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs).
+
+| Teste | Cenário | O que prova |
+|---|---|---|
+| `ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` | Um `DelayedPublisher` de verdade, numa pasta temporária, com atraso zero e um `ffmpeg` que não existe; um segmento de 1 byte; `Complete()` | `IsDrained` chega a `true`: o erro de iniciar o `ffmpeg` não matou a tarefa, e o segmento foi deixado de fora |
+
+É o único teste unitário da classe. O resto dela é processo, cano e arquivos, e é exercitado assim:
 
 | Onde | O quê |
 |---|---|
-| [`Fakes/FakeStreamPublisher.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeStreamPublisher.cs) | **Substitui** o publicador nos testes do diretor. Guarda o endereço recebido e as bandeiras `IsComplete`, `IsStopped`; o teste liga `IsDrained` à mão |
+| [`Fakes/FakeStreamPublisher.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeStreamPublisher.cs) | **Substitui** o publicador nos testes do diretor. Guarda o endereço e o **atraso** recebidos e as bandeiras `IsComplete`, `IsStopped`; o teste liga `IsDrained` à mão |
+| `StreamDirectorTests.TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits` | Com o dublê: o atraso que chega ao `Start` é o do site, preso entre 60 e 900 s |
 | `StreamDirectorTests.TheBroadcastGoesOnAfterTheMatchUntilEverythingCapturedWasSent` | Com o dublê: a ordem `Complete()` → espera `IsDrained` → `StopAsync` → encerra a transmissão |
 | `StreamDirectorTests.ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace` | Com o dublê: se `IsDrained` nunca vier, o diretor desiste depois de `Delay + DrainGrace` |
 | Teste do contêiner | O publicador de verdade contra um servidor RTMP local (mediamtx) |
-| Teste ponta a ponta | O publicador de verdade com o jogo: fluxo aberto 63 s depois da captura, relógio do jogo 63 s atrás, cerca de 64 s de drenagem, pasta vazia no fim ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
+| Teste ponta a ponta (2026-12-23) | O publicador de verdade com o jogo: fluxo aberto 63 s depois da captura, relógio do jogo 63 s atrás, cerca de 64 s de drenagem, pasta vazia no fim ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
+| Segunda rodada (2026-12-24) | Atraso medido de cerca de 64 s com `Delay` de 1 min; com 90 s vindos do site, fluxo aberto 93 s depois da captura; chave de transmissão 0 vezes no log; servidor RTMP reiniciado no meio da transmissão e fluxo reaberto 2 s depois, sem segmento deixado de fora; transmissão encerrada 64 s depois do fim da captura |
 
-O que **não** foi testado: o publicador contra o YouTube real, duas transmissões ao mesmo tempo e o uso por muitas horas. A reconexão depois de uma queda do RTMP não consta em nenhum dos testes registrados (ficha de fatos e README): o que esta página descreve sobre ela é a leitura do código.
+O que **não** foi testado: o publicador contra o YouTube real, duas transmissões ao mesmo tempo e o uso por muitas horas.
 
 ## ✅ Autoavaliação
 
@@ -694,8 +807,14 @@ O que **não** foi testado: o publicador contra o YouTube real, duas transmissõ
 4. O que o `ffmpeg` publicador recodifica?
    <details><summary>Resposta</summary>Nada. <code>-c copy</code> copia vídeo e som como vieram. Ele só troca a embalagem: de MPEG-TS para FLV, com o ajuste do AAC (<code>aac_adtstoasc</code>).</details>
 5. A conexão RTMP caiu no meio de um segmento. O que acontece com esse segmento?
-   <details><summary>Resposta</summary>A escrita falha com <code>IOException</code>; o programa fecha o <code>ffmpeg</code>, espera 2 s, abre outro e reenvia o segmento <strong>desde o início</strong>. O arquivo só é apagado depois de entregue por inteiro.</details>
+   <details><summary>Resposta</summary>A escrita falha com <code>IOException</code>; o programa fecha o <code>ffmpeg</code> (e, se fechar o fluxo quebrado também falhar, isso não conta como erro), espera 2 s, abre outro e reenvia o segmento <strong>desde o início</strong>. O arquivo só é apagado depois de entregue por inteiro.</details>
 6. Por que há pausas entre as 8 fatias, e quando elas são puladas?
    <details><summary>Resposta</summary>As pausas (250 ms) fazem um segmento de 2 s ser enviado em 2 s: quem dita o ritmo é o programa, porque o publicador só copia o que chega. Elas são puladas quando já existe outro segmento vencido na fila, para o envio alcançar o atraso acumulado.</details>
 7. A partida acabou. Por que a transmissão ainda dura um minuto, e quem decide que ela pode terminar?
    <details><summary>Resposta</summary>Porque o último minuto capturado ainda está na pasta, esperando o atraso. Depois do <code>Complete()</code>, a tarefa envia tudo e liga <code>drained</code>. O diretor vê <code>IsDrained</code> e chama <code>StopAsync</code>; se a fila não esvaziar, ele desiste depois de <code>Delay + DrainGrace</code>.</details>
+8. Qual é a diferença entre um segmento que falha por `IOException` na escrita e um que falha por qualquer outro erro?
+   <details><summary>Resposta</summary>A <code>IOException</code> da escrita quer dizer "o fluxo caiu": o segmento é <strong>reenviado</strong> até dar certo. Qualquer outro erro (arquivo ilegível, <code>ffmpeg</code> que não inicia) é tratado no <code>TryStepAsync</code>: vai para o log, o segmento é <strong>deixado de fora</strong> e o publicador segue. Em nenhum dos dois casos a tarefa morre.</details>
+9. Como a chave de transmissão é mantida fora do log do contêiner?
+   <details><summary>Resposta</summary>A saída de erro do <code>ffmpeg</code> publicador é redirecionada para o programa (<code>RedirectStandardError</code>). Cada linha passa por <code>LogWithoutIngest</code>, que troca o endereço de ingestão e a chave (o que vem depois da última barra) por <code>&lt;hidden&gt;</code> antes de registrar.</details>
+10. De onde o publicador tira o atraso?
+    <details><summary>Resposta</summary>Do parâmetro <code>delay</code> de <code>Start</code>. Quem decide o valor é o diretor, uma vez por transmissão: o que o site informou para o servidor ou a configuração, preso entre 1 e 15 minutos.</details>

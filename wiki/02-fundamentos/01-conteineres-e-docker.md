@@ -2,7 +2,7 @@
 
 [← Glossário](../01-visao-geral/04-glossario.md) · [Início](../README.md) · Próximo: [Tela virtual, som e tela remota →](02-tela-virtual-som-e-tela-remota.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** um **contêiner** é um processo comum do Linux que o kernel isola dos outros (ele enxerga só os próprios arquivos, processos e rede), uma **imagem** é o pacote de arquivos de onde esse processo nasce e um **volume** é a pasta que sobrevive quando o contêiner é apagado; o projeto entrega o programa, o `ffmpeg`, a tela virtual e o instalador da Steam numa imagem, e guarda o jogo e o login da Steam num volume.
 
@@ -92,6 +92,8 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ou
 ```dockerfile
 FROM ubuntu:24.04
 ARG VIRTUALGL_VERSION=3.1.5
+ARG VIRTUALGL_SHA256=df3f7788ce41b182a47c0d298e5cd6d2d63579522cb41825970b7726e825485e
+ARG VIRTUALGL32_SHA256=7dc63ecb47d7ab9cb486bb21a9a968dee853380da760cc7f36f616d09ec62b9e
 ENV DEBIAN_FRONTEND=noninteractive
 RUN dpkg --add-architecture i386 \
     && apt-get update \
@@ -106,6 +108,8 @@ RUN dpkg --add-architecture i386 \
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl_${VIRTUALGL_VERSION}_amd64.deb" \
     && curl --fail --silent --show-error --location --output /tmp/virtualgl32.deb \
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl32_${VIRTUALGL_VERSION}_amd64.deb" \
+    && echo "${VIRTUALGL_SHA256}  /tmp/virtualgl.deb" | sha256sum --check \
+    && echo "${VIRTUALGL32_SHA256}  /tmp/virtualgl32.deb" | sha256sum --check \
     && apt-get install --yes --no-install-recommends /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --force /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --recursive --force /var/lib/apt/lists/* \
@@ -122,6 +126,7 @@ RUN dpkg --add-architecture i386 \
 | Trecho | O que faz | Por quê |
 |---|---|---|
 | `ARG VIRTUALGL_VERSION=3.1.5` | Variável que só existe durante o build | Trocar a versão do VirtualGL sem editar as URLs |
+| `ARG VIRTUALGL_SHA256=...` e `ARG VIRTUALGL32_SHA256=...` | O resumo SHA-256 esperado de cada um dos dois pacotes do VirtualGL | Para conferir o que foi baixado (duas linhas abaixo). Trocar a versão exige trocar também os dois resumos |
 | `ENV DEBIAN_FRONTEND=noninteractive` | Faz o `apt` não abrir perguntas na tela | Num build não há ninguém para responder |
 | `dpkg --add-architecture i386` | Permite instalar pacotes de 32 bits (`pacote:i386`) ao lado dos de 64 | O jogo é um programa de 32 bits ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md)) |
 | `debconf-set-selections` (duas linhas) | Responde de antemão à pergunta de licença do pacote `steam-installer` | Sem isso a instalação pararia esperando o "I AGREE". Quem usa a imagem está aceitando o Acordo de Assinatura do Steam |
@@ -131,6 +136,7 @@ RUN dpkg --add-architecture i386 \
 | `libgl1`, `libegl1`, `libglx-mesa0`... e os pares `:i386` | As bibliotecas de OpenGL de 64 e de 32 bits | [Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md) |
 | `libicu74`, `ca-certificates`, `tzdata`, `locales` | Dependências do runtime do .NET no Linux (globalização), certificados para HTTPS, fusos horários (a variável `TZ`) e o locale `en_US.UTF-8` | O programa fala HTTPS com o site e com o YouTube e põe a hora local no título da live |
 | `curl ... virtualgl*.deb` + `apt-get install` | Baixa e instala o VirtualGL de 64 e de 32 bits direto das releases do projeto | Ele não está nos repositórios do Ubuntu |
+| `echo "<resumo>  <arquivo>" \| sha256sum --check` (duas linhas) | Calcula o SHA-256 de cada pacote baixado e compara com o esperado. Se um diferir, o comando falha e a construção **para** | Os pacotes são instalados como root, e antes de 2026-12-24 nada distinguia um arquivo trocado no caminho daquele com que a imagem foi construída e testada ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#a-conferência-dos-pacotes-baixados)) |
 | `rm ... /var/lib/apt/lists/*` | Apaga o índice de pacotes do `apt` | Só serve durante a instalação |
 | `usermod --login stream ...` + `groupmod` | Renomeia o usuário `ubuntu`, que a imagem `ubuntu:24.04` já traz, para `stream`, com a pasta `/home/stream` | O contêiner não roda como `root` |
 | `mkdir /tmp/.X11-unix` + `chmod 1777` | Cria a pasta dos sockets do servidor de tela, com as permissões de `/tmp` | O usuário `stream` vai iniciar o Xvfb e precisa conseguir criar o socket ali |
@@ -187,6 +193,7 @@ O `docker run` aceita dezenas de opções na linha de comando. O **Docker Compos
 x-stream: &stream
   image: ghcr.io/altair-sossai/l4d2-match-stream:latest
   restart: unless-stopped
+  stop_grace_period: 45s
   shm_size: 1gb
   runtime: nvidia
   security_opt:
@@ -222,6 +229,7 @@ volumes:
 | `<<: *stream` | "Copie aqui tudo o que está na âncora `stream`". É a herança do YAML: o que é igual para todos os servidores fica escrito uma vez |
 | `image` | De qual imagem criar o contêiner |
 | `restart: unless-stopped` | Se o processo principal morrer ou a máquina reiniciar, o Docker sobe o contêiner de novo. Só não sobe se você mesmo o parou |
+| `stop_grace_period: 45s` | Quanto o Docker espera, depois de pedir ao contêiner que pare, antes de matá-lo. O padrão é 10 s. O programa se dá 30 s para fechar a captura, o jogo e o envio e encerrar a transmissão; com o padrão, podia ser morto no meio (desde 2026-12-24) |
 | `shm_size: 1gb` | Tamanho de `/dev/shm`, a pasta de **memória compartilhada**. O padrão do Docker é 64 MB. Programas gráficos trocam imagens com o servidor de tela por memória compartilhada, e a interface da Steam é um navegador embutido, que usa muito essa pasta. A ficha do projeto não registra um teste com o valor padrão |
 | `runtime: nvidia` | Entrega a placa de vídeo ao contêiner ([Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md)) |
 | `security_opt` | Afrouxa três mecanismos de isolamento. É a seção seguinte |
@@ -278,7 +286,7 @@ A ficha do projeto registra a solução com as três opções juntas. Qual erro 
 Dentro do namespace de PID, o primeiro processo do contêiner é o **PID 1**. No Linux, o PID 1 tem duas obrigações que um programa comum não cumpre:
 
 1. **Adotar órfãos e recolher zumbis.** Quando um processo morre, ele vira um *zumbi* até o pai ler o código de saída dele. Se o pai já morreu, o processo é adotado pelo PID 1, que precisa fazer essa leitura. Um PID 1 que não faz isso acumula zumbis.
-2. **Tratar sinais.** Para o PID 1, um sinal sem tratador registrado é **ignorado** (para os outros processos, o padrão de `SIGTERM` é encerrar). Um `docker stop` manda `SIGTERM` ao PID 1; se ele ignorar, o Docker espera o tempo limite (10 s por padrão) e mata com `SIGKILL`.
+2. **Tratar sinais.** Para o PID 1, um sinal sem tratador registrado é **ignorado** (para os outros processos, o padrão de `SIGTERM` é encerrar). Um `docker stop` manda `SIGTERM` ao PID 1; se ele ignorar, o Docker espera o tempo limite (10 s por padrão; 45 s no Compose deste projeto) e mata com `SIGKILL`.
 
 O **tini** é um programa minúsculo feito só para ser PID 1: inicia **um** filho, repassa a ele os sinais que recebe e recolhe os zumbis. No projeto isso importa de verdade, porque o contêiner tem muitos processos que nascem e morrem: a Steam e os ajudantes dela, o jogo, um `ffmpeg` de captura e outro de envio a cada partida.
 
@@ -337,7 +345,7 @@ Dois contêineres ao mesmo tempo, com duas lives, ainda **não foram testados**.
 
 ## 🧪 Experimente
 
-Na máquina de transmissão, na pasta `deploy` (o nome do serviço é o do Compose):
+Na máquina de transmissão, na pasta da instalação, `~/l4d2-match-stream` (o nome do serviço é o do Compose):
 
 ```bash
 # 1. O que o Compose entende depois de expandir a âncora x-stream
@@ -382,7 +390,7 @@ Mude um espaço em qualquer `.cs` e construa de novo: só as camadas a partir de
 | **Tirar as `security_opt`** | A Steam volta a parar com "Steam now requires user namespaces to be enabled" |
 | **Um terceiro servidor de jogo** | Mais um serviço (`servidor-3`), mais um `.env`, mais um volume, outra porta na máquina (`6083`) e outra conta Steam |
 | **Dois serviços apontando para o mesmo volume** | Duas Steams escrevendo nos mesmos arquivos, com a mesma conta. Não faça |
-| **`docker stop` no meio de uma partida** | O tini repassa o `SIGTERM` ao programa, que começa a encerrar ([Um worker em .NET](08-dotnet-worker.md#o-encerramento)). O Docker espera 10 s por padrão antes do `SIGKILL`. O que chega ao público nesse caso **não foi testado** |
+| **`docker stop` no meio de uma partida** | O tini repassa o `SIGTERM` ao programa, que começa a encerrar ([Um worker em .NET](08-dotnet-worker.md#o-encerramento)). O Docker espera 45 s antes do `SIGKILL` (`stop_grace_period`; o padrão seria 10 s). Testado em 2026-12-24 com destino RTMP: 3,7 s, a captura parou, o jogo fechou, código de saída 0. O último minuto capturado não vai ao ar, por desenho. Com o YouTube: não medido |
 
 ## Onde isso aparece no projeto
 

@@ -2,7 +2,7 @@
 
 [← Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md) · [Início](../README.md) · Próximo: [ffmpeg, captura e segmentos →](05-ffmpeg-captura-e-segmentos.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** a Steam fica aberta dentro do contêiner só para dizer ao jogo **quem é a conta**, e o programa abre o Left 4 Dead 2 **direto**, por um script que junta três coisas: as bibliotecas antigas de 32 bits que o jogo exige (o **Steam Linux Runtime 1.0**), a placa de vídeo (o `vglrun`) e os argumentos do motor Source que fazem o jogo entrar no servidor já pronto para ser filmado.
 
@@ -98,9 +98,17 @@ O script de entrada inicia a Steam assim ([`entrypoint.sh`](../../deploy/docker/
 
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
-    steam -silent > /dev/null 2>&1 &
+    (
+        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+            unset "$name"
+        done
+
+        exec steam -silent > /dev/null 2>&1
+    ) &
 fi
 ```
+
+Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, com os segredos do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
 
 `-silent` manda a Steam iniciar **sem abrir a janela principal**, só com o ícone na bandeja do sistema. Na tela virtual não existe bandeja ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#xvfb-a-tela-sem-monitor)). Resultado: a Steam está rodando e não há nada para clicar. Foi o **caso 3**.
 
@@ -303,7 +311,7 @@ Com as configurações padrão do cliente, o lerp é de **100 ms**. Servidores c
 
 ### Depois de conectar: os `ConnectedCommands`
 
-Entrar no servidor não deixa a tela pronta para filmar. Quando o programa percebe que o jogo conectou, ele cria a transmissão, inicia a captura e, na conferência seguinte, manda pela porta de console os comandos de `Stream:Game:ConnectedCommands`. Se o jogo cair e voltar a conectar, os comandos são mandados de novo:
+Entrar no servidor não deixa a tela pronta para filmar. Quando o programa percebe que o jogo **terminou de carregar o mapa**, ele manda pela porta de console os comandos de `Stream:Game:ConnectedCommands` e só depois cria a transmissão e inicia a captura. Se o jogo passar por outra tela de carregamento (troca de mapa) ou cair e voltar, os comandos são mandados de novo:
 
 ```json
 "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
@@ -312,13 +320,19 @@ Entrar no servidor não deixa a tela pronta para filmar. Quando o programa perce
 | Comando | O que faz | Por quê |
 |---|---|---|
 | `hidepanel info` | Fecha o painel de boas-vindas do servidor (o MOTD, *message of the day*) | **Caso 8**: o painel cobria a imagem até alguém clicar |
-| `gameui_hide` | Esconde o console e os menus | O console aberto por `-console` ficaria na frente |
+| `gameui_hide` | Esconde o console e os menus | O console aberto por `-console` ficaria na frente. Mandado **durante** o carregamento do mapa, deixava a visão preta: por isso o programa espera o mapa carregar (ver abaixo) |
 | `net_graph 0` | Desliga o gráfico de rede | Limpa a tela |
 | `cl_showpos 0` | Desliga o mostrador de posição | Limpa a tela |
 
-E como o programa sabe que conectou? Mandando `status` pela mesma porta e procurando `hostname:` na resposta. Fora de um servidor, a resposta não tem essa linha.
+E como o programa sabe em que ponto o jogo está? Mandando `status` e `getpos` pela mesma porta, numa conexão só, e lendo a resposta:
 
-> ⚠️ **Atenção.** Pela ordem do código, a captura começa **antes** desses comandos: a conferência seguinte gasta 2 s ouvindo a resposta do `status` e só então manda os comandos. Os primeiros segundos gravados podem, portanto, mostrar o painel ou o console. Isso sai da leitura do código ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)); não foi medido.
+| O que a resposta tem | Estado | O que o programa faz |
+|---|---|---|
+| Nenhuma linha `hostname:` (ou a porta nem responde) | `Offline`: fora de um servidor | Espera; se já estava no ar, manda `connect` de novo (ou abre o jogo de novo, se ele fechou) |
+| `hostname:`, mas a posição é `setpos 0.000000 0.000000 0.000000` (ou não veio) | `Loading`: no servidor, ainda na tela de carregamento | Espera, sem mandar nada |
+| `hostname:` e um `setpos` com uma posição de verdade | `Playing`: o mapa carregou | Manda os `ConnectedCommands`, cria a transmissão e inicia a captura |
+
+Por que não basta o `hostname:`? Porque ele aparece assim que o servidor aceita o cliente, **antes** de o mapa carregar. No teste de 2026-12-24, o `hostname:` apareceu 14 s depois de o jogo ser iniciado, e a posição só deixou de ser zero aos 33 s. Até 2026-12-23 o programa ia ao ar no `hostname:`: a transmissão começava na tela de carregamento, e o `gameui_hide` mandado nesse intervalo deixava a visão preta ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta)).
 
 ## Exemplo concreto
 
@@ -330,14 +344,14 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 | 2. O `stream-game` vira | `vglrun <steam>/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh ./hl2.sh -game left4dead2 -steam -novid -console ... +connect 203.0.113.10:27015` |
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
 | 4. O jogo | Pergunta a conta à Steam, abre a janela de 1280x720 na tela `:0`, abre a porta `27999` e conecta ao servidor |
-| 5. O programa, a cada 15 s | Manda `status` para `127.0.0.1:27999` e procura `hostname:` |
-| 6. Ao encontrar | Cria a transmissão e inicia a captura; na conferência seguinte manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0` |
+| 5. O programa, a cada 15 s | Manda `status` e `getpos` para `127.0.0.1:27999` e procura `hostname:` e um `setpos` diferente de zero |
+| 6. Ao encontrar os dois | Manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, cria a transmissão e inicia a captura |
 
-No teste ponta a ponta de 2026-12-23, o jogo foi iniciado às 23:11:51 e a captura começou às 23:12:08, 17 segundos depois: a primeira conferência acontece 15 s depois de abrir o jogo, e nela o jogo já estava no servidor.
+No teste ponta a ponta de 2026-12-23, com o programa daquele dia (que só olhava o `hostname:`), o jogo foi iniciado às 23:11:51 e a captura começou às 23:12:08, 17 segundos depois: a primeira conferência acontece 15 s depois de abrir o jogo, e nela o jogo já estava no servidor. Com o programa de hoje, a captura espera o mapa: no teste de 2026-12-24, o primeiro quadro capturado já era do jogo.
 
 ## 🧪 Experimente
 
-Na máquina de transmissão, na pasta `deploy`:
+Na máquina de transmissão, na pasta da instalação (`~/l4d2-match-stream`):
 
 ```bash
 # 1. O jogo e o runtime estão no volume?
@@ -357,11 +371,12 @@ docker compose exec servidor-1 steam steam://open/main
 docker compose exec servidor-1 tail -n 30 /tmp/runtime-stream/game.log
 
 # 5. Com o jogo aberto: falar com ele pela porta de console, como o programa faz
-docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo status >&3; timeout 2 cat <&3'
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; printf "status\ngetpos\n" >&3; timeout 2 cat <&3'
 #   conectado a um servidor, a resposta tem uma linha "hostname: ..."
+#   com o mapa carregado, tem também "setpos <x> <y> <z>; setang ..." com números diferentes de zero
 ```
 
-O passo 5 abre uma conexão TCP só com o `bash` (o caminho `/dev/tcp/...` é um recurso dele), escreve `status` e lê a resposta por 2 segundos. É, em essência, o que o `GameClient` faz em C#.
+O passo 5 abre uma conexão TCP só com o `bash` (o caminho `/dev/tcp/...` é um recurso dele), escreve `status` e `getpos` e lê a resposta por 2 segundos. É, em essência, o que o `GameClient` faz em C#.
 
 E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e mantenha o resto. O resultado passa a ser `max(0.033, 2/30) = 0.067 s`: quem manda agora é a razão, não o mínimo.
 
@@ -379,17 +394,18 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 | **Tirar `hidepanel info` dos `ConnectedCommands`** | O **caso 8** volta: o painel de boas-vindas fica na frente da imagem |
 | **`STREAM_STEAM=0`** | O script de entrada não inicia a Steam. Serve para o teste do contêiner, que usa uma janela substituta no lugar do jogo |
 | **O jogo trava ou fecha no meio da partida** | O programa percebe pelo `status` sem resposta e pelo processo que sumiu, e abre o jogo de novo ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
+| **O servidor troca de mapa no meio da partida** | A resposta passa a ter `hostname:` sem posição: é `Loading`, não queda. O programa espera e, quando o mapa carrega, manda os `ConnectedCommands` de novo. Não manda `connect` (testado em 2026-12-24 com `changelevel`: a conta continuou conectada, sem reconectar) |
 
 ## Onde isso aparece no projeto
 
 | Onde | O que faz | Link |
 |---|---|---|
 | `Dockerfile` | `steam-installer`, a resposta à licença, `PATH=/usr/games`, `STREAM_STEAM=1` | [`Dockerfile`](../../Dockerfile) |
-| `entrypoint.sh` | `steam -silent`, sem VirtualGL | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
+| `entrypoint.sh` | `steam -silent`, sem VirtualGL e sem as variáveis `Stream__*` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `game.sh` (`stream-game`) | Abre o jogo direto, com o runtime 1.0 e o `vglrun` | [`game.sh`](../../deploy/docker/game.sh) · [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | `deploy/docker/appsettings.json` | `Executable`, `Arguments`, `ProcessName`, `ConnectedCommands` | [`appsettings.json`](../../deploy/docker/appsettings.json) |
 | `GameClient` | Inicia o `stream-game`, fala com a porta de console, fecha o jogo | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
-| `AppConsts.Game.cs` | `status`, `quit`, `connect `, o marcador `hostname:` | [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) |
+| `AppConsts.Game.cs` | `status`, `getpos`, `quit`, `connect `, os marcadores `hostname:` e `setpos ` | [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) |
 | `docker-compose.yml` | As `security_opt` de que a Steam precisa; um volume por conta | [`docker-compose.yml`](../../deploy/docker-compose.yml) |
 | Operação | Login na Steam e instalação do jogo pela tela remota | [Primeira configuração](../04-operacao/02-primeira-configuracao.md) |
 
@@ -454,5 +470,5 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 6. Como o programa sabe que o jogo entrou no servidor, e o que ele faz em seguida?
    <details><summary>Resposta</summary>
 
-   Ele manda `status` pela porta de console (`-netconport 27999`, TCP local) e procura `hostname:` na resposta. Ao encontrar, cria a transmissão e inicia a captura e, na conferência seguinte, manda os `ConnectedCommands` (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`) para limpar a tela.
+   Ele manda `status` e `getpos` pela porta de console (`-netconport 27999`, TCP local). `hostname:` na resposta diz que o jogo está num servidor; um `setpos` com posição diferente de zero diz que o mapa terminou de carregar. Só com os dois ele manda os `ConnectedCommands` (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`) para limpar a tela, cria a transmissão e inicia a captura.
    </details>

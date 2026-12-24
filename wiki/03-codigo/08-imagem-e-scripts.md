@@ -2,7 +2,7 @@
 
 [← Diretor da sessão](07-diretor-da-sessao.md) · [Início](../README.md) · Próximo: [Plugin da câmera →](09-plugin-stream-camera.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-24.
 
 > **Em uma frase:** a imagem é um Ubuntu 24.04 com tela virtual, som, `ffmpeg`, Steam e o programa .NET; dois scripts de shell ligam tudo (`stream-entrypoint` sobe o ambiente, `stream-game` abre o jogo) e um arquivo JSON diz ao programa como abrir o jogo e como capturar.
 
@@ -68,21 +68,24 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ou
 
 O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
 
-### Estágio 2: a imagem que roda (linhas 8 a 53)
+### Estágio 2: a imagem que roda (linhas 8 a 57)
 
 ```dockerfile
 FROM ubuntu:24.04
 ARG VIRTUALGL_VERSION=3.1.5
+ARG VIRTUALGL_SHA256=df3f7788ce41b182a47c0d298e5cd6d2d63579522cb41825970b7726e825485e
+ARG VIRTUALGL32_SHA256=7dc63ecb47d7ab9cb486bb21a9a968dee853380da760cc7f36f616d09ec62b9e
 ENV DEBIAN_FRONTEND=noninteractive
 ```
 
 | Linha | O que faz |
 |---|---|
 | `FROM ubuntu:24.04` | Começa de novo, de um Ubuntu limpo. Nada do estágio 1 vem junto, a não ser o que for copiado com `COPY --from=build` |
-| `ARG VIRTUALGL_VERSION=3.1.5` | Variável que só existe **durante o build**. Trocar a versão do VirtualGL é `docker build --build-arg VIRTUALGL_VERSION=...` |
+| `ARG VIRTUALGL_VERSION=3.1.5` | Variável que só existe **durante o build**. Trocar a versão do VirtualGL é `docker build --build-arg VIRTUALGL_VERSION=...` (e os dois resumos abaixo, juntos) |
+| `ARG VIRTUALGL_SHA256=...` e `ARG VIRTUALGL32_SHA256=...` | O resumo SHA-256 esperado de cada um dos dois pacotes do VirtualGL. Veja [a conferência dos pacotes](#a-conferência-dos-pacotes-baixados) |
 | `ENV DEBIAN_FRONTEND=noninteractive` | Variável que fica **na imagem**. Diz ao `apt` para nunca abrir uma pergunta na tela (num build não há ninguém para responder) |
 
-#### O `RUN` grande (linhas 11 a 32)
+#### O `RUN` grande (linhas 13 a 36)
 
 É **uma instrução só**, com os comandos ligados por `&&` (o seguinte só roda se o anterior deu certo) e quebrada em linhas com `\`. O motivo é o modo como as camadas funcionam: cada instrução gera uma camada, e um arquivo apagado numa camada posterior continua ocupando espaço na anterior. Baixar, instalar e limpar no mesmo `RUN` é o que impede os `.deb` e as listas do `apt` de ficarem na imagem.
 
@@ -126,6 +129,8 @@ O Dockerfile não tem comentários. A tabela abaixo diz o que cada pacote entreg
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl_${VIRTUALGL_VERSION}_amd64.deb" \
     && curl --fail --silent --show-error --location --output /tmp/virtualgl32.deb \
         "https://github.com/VirtualGL/virtualgl/releases/download/${VIRTUALGL_VERSION}/virtualgl32_${VIRTUALGL_VERSION}_amd64.deb" \
+    && echo "${VIRTUALGL_SHA256}  /tmp/virtualgl.deb" | sha256sum --check \
+    && echo "${VIRTUALGL32_SHA256}  /tmp/virtualgl32.deb" | sha256sum --check \
     && apt-get install --yes --no-install-recommends /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --force /tmp/virtualgl.deb /tmp/virtualgl32.deb \
     && rm --recursive --force /var/lib/apt/lists/* \
@@ -137,8 +142,24 @@ O Dockerfile não tem comentários. A tabela abaixo diz o que cada pacote entreg
 | `--silent --show-error` | Sem barra de progresso, mas com a mensagem de erro | Log de build legível |
 | `--location` | Segue redirecionamentos | O link de release do GitHub redireciona |
 | Dois downloads | `virtualgl` (64 bits) e `virtualgl32` (32 bits) | O VirtualGL não está nos repositórios do Ubuntu; e o jogo, de 32 bits, só carrega a versão de 32 |
+| `echo "<resumo>  <arquivo>" \| sha256sum --check` | Calcula o SHA-256 do arquivo baixado e compara com o esperado | Se for diferente, o comando falha e o build **para** antes de instalar |
 | `apt-get install ... /tmp/*.deb` | Instala os arquivos locais | Diferente de `dpkg -i`, o `apt` resolve as dependências deles |
 | Os dois `rm` | Apagam os `.deb` e as listas do `apt` | Limpeza na mesma camada |
+
+##### A conferência dos pacotes baixados
+
+Os pacotes do `apt` são conferidos pelo próprio `apt`, com as assinaturas do Ubuntu. Os dois `.deb` do VirtualGL **não**: vêm de um endereço de release no GitHub, baixados com `curl`, e são instalados como `root` durante o build. Até 2026-12-23 a imagem instalava o que viesse.
+
+| | Antes | Desde 2026-12-24 |
+|---|---|---|
+| O que garante o conteúdo do `.deb` | Só o HTTPS (o arquivo veio daquele endereço) | O HTTPS **e** o resumo fixado no `Dockerfile` (o arquivo é **aquele** arquivo) |
+| Se o arquivo da release for trocado | A imagem nova sairia com o pacote trocado, sem aviso | `sha256sum --check` falha, o build para, a pipeline fica vermelha |
+
+`sha256sum --check` lê linhas no formato `<resumo>  <arquivo>` (dois espaços) e sai com erro se algum arquivo não bater. Como os comandos do `RUN` estão ligados por `&&`, a falha interrompe tudo.
+
+> ⚠️ **Atenção.** Trocar `VIRTUALGL_VERSION` exige trocar os **dois** resumos junto. Com a versão nova e os resumos velhos, o build falha na conferência: é o comportamento certo, não um defeito. Calcule os resumos novos com `sha256sum` sobre os arquivos baixados de uma fonte em que você confia.
+
+O que **não** foi fixado: as imagens de base (`ubuntu:24.04`, as imagens do .NET) continuam referenciadas por *tag*, que pode mudar de conteúdo com o tempo. Está em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 ```dockerfile
     && locale-gen en_US.UTF-8 \
@@ -156,7 +177,7 @@ O Dockerfile não tem comentários. A tabela abaixo diz o que cada pacote entreg
 | `mkdir ... /tmp/.X11-unix` + `chmod 1777` | Cria a pasta onde o X põe o socket da tela, com permissão de escrita para todos | O `Xvfb` vai rodar como `stream`, que não poderia criar essa pasta com as permissões certas |
 | `mkdir ... /var/lib/match-stream/buffer` + `chown` | Cria a pasta dos segmentos de vídeo e a entrega ao usuário `stream` | É a fila do atraso ([Atraso e publicação](05-atraso-e-publicacao.md)) |
 
-#### O runtime do .NET e o programa (linhas 33 a 39)
+#### O runtime do .NET e o programa (linhas 37 a 43)
 
 ```dockerfile
 COPY --from=mcr.microsoft.com/dotnet/runtime:11.0 /usr/share/dotnet /usr/share/dotnet
@@ -176,7 +197,7 @@ COPY --chmod=755 deploy/docker/game.sh /usr/local/bin/stream-game
 | `COPY deploy/docker/appsettings.json ...` | As configurações comuns a todo contêiner (seção 4) |
 | `COPY --chmod=755 ...` | Copia os dois scripts já com permissão de execução e **sem a extensão `.sh`**: viram os comandos `stream-entrypoint` e `stream-game` |
 
-#### Variáveis de ambiente (linhas 40 a 49)
+#### Variáveis de ambiente (linhas 44 a 53)
 
 ```dockerfile
 ENV DISPLAY=:0 \
@@ -204,7 +225,7 @@ ENV DISPLAY=:0 \
 
 > ⚠️ **Atenção.** A resolução está escrita em **três** lugares: `SCREEN_WIDTH`/`SCREEN_HEIGHT` (a tela), `-w 1280 -h 720` (o jogo) e `-video_size 1280x720` (a captura), os dois últimos no `appsettings.json`. Mudar só as variáveis deixa os três desencontrados.
 
-#### As quatro últimas linhas (50 a 53)
+#### As quatro últimas linhas (54 a 57)
 
 ```dockerfile
 USER stream
@@ -337,12 +358,53 @@ A tela remota só existe quando `VNC_PASSWORD` tem valor (`-n` = "texto não vaz
 | `> /dev/null 2>&1` | Descarta a saída normal **e** a de erro (`2>&1` = "a saída 2, de erro, vai para onde a 1 está indo") |
 
 ```sh
+unset VNC_PASSWORD
+```
+
+Uma linha só, acrescentada em 2026-12-24. A senha da tela remota já foi gravada (embaralhada) no arquivo que o `x11vnc` usa; a partir daqui ninguém mais precisa dela em texto. `unset` a apaga do ambiente do script, e tudo o que o script iniciar **depois** desta linha (a Steam, o programa, e por herança o jogo) nasce sem ela. O `unset` fica fora do `if` de propósito: vale também quando a variável está vazia.
+
+```sh
 if [ "$STREAM_STEAM" = "1" ]; then
-    steam -silent > /dev/null 2>&1 &
+    (
+        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+            unset "$name"
+        done
+
+        exec steam -silent > /dev/null 2>&1
+    ) &
 fi
 ```
 
-Inicia a Steam em segundo plano, sem janela (`-silent`) e **sem VirtualGL**. O cliente novo da Steam, de 64 bits, morre por baixo do `vglrun` (era a "tela preta depois do login"); só o jogo usa a placa. Como a Steam nasce escondida, as janelas dela são abertas por endereço: `steam steam://open/main`. A história completa está em [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md).
+| Trecho | O que faz |
+|---|---|
+| `( ... ) &` | Roda o bloco num **subshell**, em segundo plano. Um subshell é uma cópia do shell: o que ele muda no próprio ambiente não volta para o script principal |
+| `env` | Lista as variáveis de ambiente, uma por linha, como `NOME=valor` |
+| `sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"` | De cada linha que começa com `Stream__`, deixa só o **nome**. O `-n` com o `p` do fim imprime só as linhas em que a troca aconteceu |
+| `for name in $(...)` + `unset "$name"` | Apaga cada uma dessas variáveis, **só dentro do subshell** |
+| `exec steam -silent` | Troca o subshell pela Steam, que nasce sem nenhuma `Stream__*` |
+
+Por que tudo isso? As variáveis `Stream__...` do arquivo `.env` configuram o programa, e algumas são **segredos**: o segredo do cliente OAuth e o refresh token do YouTube. O Docker as entrega a **todos** os processos do contêiner. Até 2026-12-23 a Steam as herdava, e o jogo também. Nenhum dos dois precisa delas, e os dois são programas de terceiros que carregam código que não é deste projeto.
+
+```mermaid
+flowchart TD
+    D["Docker<br/>(.env: Stream__*, VNC_PASSWORD)"] --> E["entrypoint.sh"]
+    E -->|"unset VNC_PASSWORD"| E2["o resto do script"]
+    E2 -->|"subshell sem Stream__*"| S["Steam<br/>0 variáveis Stream__*"]
+    E2 -->|"exec, ambiente inteiro"| P["dotnet (o programa)<br/>todas as Stream__*"]
+    P -->|"GameClient.Start remove Stream__*"| G["stream-game → hl2_linux<br/>0 variáveis Stream__*"]
+```
+
+| Processo | `Stream__*` | `VNC_PASSWORD` | Quem tira |
+|---|---|---|---|
+| O programa (`dotnet`) | Todas | Não | — (ele precisa delas) |
+| A Steam | Nenhuma | Não | O subshell do `entrypoint.sh` |
+| O jogo (`hl2_linux`) | Nenhuma | Não | `GameClient.Start` ([Cliente do jogo](03-cliente-do-jogo.md)) |
+
+Foi conferido no teste de 2026-12-24, lendo o ambiente dos processos dentro do contêiner: a Steam e o `hl2_linux` tinham **0** variáveis `Stream__*` e nenhuma `VNC_PASSWORD`; o programa manteve as suas **9**.
+
+O subshell é o que permite tirar as variáveis **só da Steam**: se o `unset` fosse feito no script principal, o `dotnet` da última linha também nasceria sem configuração.
+
+A Steam nasce em segundo plano, sem janela (`-silent`) e **sem VirtualGL**. O cliente novo da Steam, de 64 bits, morre por baixo do `vglrun` (era a "tela preta depois do login"); só o jogo usa a placa. Como a Steam nasce escondida, as janelas dela são abertas por endereço: `steam steam://open/main`. A história completa está em [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md).
 
 ```sh
 exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"
@@ -534,6 +596,7 @@ ffmpeg -hide_banner -loglevel warning -nostats
 x-stream: &stream
   image: ghcr.io/altair-sossai/l4d2-match-stream:latest
   restart: unless-stopped
+  stop_grace_period: 45s
   shm_size: 1gb
   runtime: nvidia
   security_opt:
@@ -565,10 +628,11 @@ volumes:
 
 | Trecho | O que faz | Por quê |
 |---|---|---|
-| `x-stream: &stream` | Um bloco que o Compose ignora (todo nome que começa com `x-`) e que o YAML guarda com o apelido `stream` | Evita repetir as mesmas seis linhas em cada serviço |
+| `x-stream: &stream` | Um bloco que o Compose ignora (todo nome que começa com `x-`) e que o YAML guarda com o apelido `stream` | Evita repetir as mesmas linhas em cada serviço |
 | `<<: *stream` | Cola o bloco dentro do serviço | É uma "classe base" de YAML |
 | `image: ...:latest` | A imagem publicada pela [pipeline](../04-operacao/05-pipelines.md) | — |
 | `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando |
+| `stop_grace_period: 45s` | Quanto tempo o Docker espera, depois do `SIGTERM`, antes de matar o contêiner à força (`SIGKILL`) | O padrão é 10 s. Veja [o prazo da parada](#o-prazo-da-parada) |
 | `shm_size: 1gb` | Tamanho da memória compartilhada (`/dev/shm`) | O padrão do Docker é 64 MB; a interface da Steam é um navegador embutido, que usa bem mais |
 | `runtime: nvidia` | Usa o runtime da NVIDIA no lugar do padrão | Com `mode = "legacy"` na máquina, é ele que entrega ao contêiner as bibliotecas do driver, inclusive as de **32 bits**. No modo padrão o contêiner só recebia as de 64, e o jogo é de 32 ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)) |
 | `seccomp:unconfined`, `apparmor:unconfined`, `systempaths=unconfined` | Desligam três proteções do Docker **para este contêiner** | A Steam nova roda dentro de um contêiner próprio e precisa criar *user namespaces*; com as proteções ligadas ela para em "Steam now requires user namespaces to be enabled". Sem o perfil do Docker por cima, o comando `/usr/games/steam` cai no perfil de AppArmor `steam` que o próprio Ubuntu traz, e que libera isso. Nada muda no host |
@@ -577,6 +641,23 @@ volumes:
 | `servidor-1-home:/home/stream` | Um volume com nome, por serviço | Cada contêiner tem a sua Steam, o seu login e a sua cópia do jogo |
 
 > ⚠️ **Atenção.** As três opções de `security_opt` afrouxam o isolamento do contêiner. É o preço para a Steam rodar sem mexer na configuração do host. Por isso a conta Steam é só de transmissão, e a tela remota fica só em `127.0.0.1`. Veja [Pontos de atenção](../06-pontos-de-atencao.md).
+
+### O prazo da parada
+
+Quando alguém roda `docker compose stop` (ou a pipeline de deploy recria o contêiner), o Docker manda `SIGTERM` e espera. Se o processo não sair no prazo, vem o `SIGKILL`, que não pode ser tratado: o processo morre onde estiver.
+
+O programa precisa de tempo para parar direito. O `StopAsync` do diretor faz, em ordem ([Diretor da sessão](07-diretor-da-sessao.md)):
+
+| Etapa | Pode levar até |
+|---|---|
+| Parar a captura (esperar o `ffmpeg` sair) | 10 s (`FfmpegExitTimeout`) |
+| Fechar o jogo (`quit` pelo console) | 10 s (`GameQuitTimeout`) |
+| Parar o publicador | 10 s (`FfmpegExitTimeout`) |
+| Escrever o último título e encerrar a transmissão | Chamadas de rede: uma leitura das partidas no site e, com o YouTube, de duas a quatro requisições |
+
+Com o prazo padrão de 10 s, uma parada no meio de uma transmissão podia ser cortada antes do fim, e a live do YouTube ficava **sem o pedido de encerramento**. Com `stop_grace_period: 45s` o caminho inteiro cabe.
+
+No teste de 2026-12-24, um `docker compose stop` no meio de uma transmissão (destino RTMP) levou **3,7 s**: a captura parou, o jogo fechou e o programa saiu com código **0**. Com o YouTube, que acrescenta chamadas de rede, não foi testado.
 
 ### O arquivo `.env` de cada servidor
 
@@ -591,7 +672,7 @@ Stream__Hub__ServerPublicId=servidor-1
 
 Stream__Broadcast__Kind=YouTube
 Stream__Broadcast__Delay=00:01:00
-Stream__Broadcast__Title={server} - {campaign} - {date}
+Stream__Broadcast__Title={campaign} {score} | {server}
 Stream__Broadcast__YouTube__ClientId=
 Stream__Broadcast__YouTube__ClientSecret=
 Stream__Broadcast__YouTube__RefreshToken=
@@ -599,7 +680,9 @@ Stream__Broadcast__YouTube__StreamTitle=servidor-1
 Stream__Broadcast__YouTube__Privacy=Public
 ```
 
-Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`.
+Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente depois de usar.
+
+`Stream__Broadcast__Delay` é a **reserva**: quando o site define um atraso para o servidor, vale o do site ([Inicialização e configuração](01-inicializacao-e-configuracao.md#o-atraso-o-site-manda-a-configuração-é-a-reserva)). O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
 ---
 
@@ -612,6 +695,8 @@ Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da c
 | ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
 | ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
+| ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
+| ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
 | ...eu quiser ver o que o jogo imprimiu? | `docker compose exec servidor-1 cat /tmp/runtime-stream/game.log` |
 | ...eu rodar `stream-game` à mão com `docker compose exec`? | Funciona, mas esse shell não tem o `XDG_RUNTIME_DIR` do entrypoint: o log vai para `/tmp/game.log` e o jogo não acha o servidor de som. Passe `-e XDG_RUNTIME_DIR=/tmp/runtime-stream` |
 
@@ -642,7 +727,7 @@ Em qualquer máquina com Docker, na raiz do repositório (não precisa de placa 
 
    Esperado: `The game is not installed in /home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2.`
 
-Na máquina de transmissão, com um contêiner rodando, na pasta `deploy`:
+Na máquina de transmissão, com um contêiner rodando, na pasta da instalação (`~/l4d2-match-stream`):
 
 4. A árvore de processos que o entrypoint montou:
 
@@ -686,3 +771,12 @@ Na máquina de transmissão, com um contêiner rodando, na pasta `deploy`:
 
 7. Onde ficam o login da Steam e o jogo, e o que acontece com eles num `docker compose pull` seguido de `up -d`?
    <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>
+
+8. A Steam e o jogo enxergam o refresh token do YouTube que está no `.env`? Como isso é garantido?
+   <details><summary>Resposta</summary>Não. O <code>entrypoint.sh</code> inicia a Steam num subshell que apaga todas as variáveis <code>Stream__*</code> antes do <code>exec</code>, e o <code>GameClient</code> remove as mesmas variáveis do ambiente do processo do jogo. Só o programa fica com elas. A <code>VNC_PASSWORD</code> é apagada do ambiente de todos logo depois de a tela remota ser configurada.</details>
+
+9. Por que o Compose define `stop_grace_period: 45s`?
+   <details><summary>Resposta</summary>Porque o padrão do Docker é matar o contêiner 10 s depois do pedido de parada, e o programa pode precisar de mais do que isso para parar a captura, fechar o jogo, parar o publicador e encerrar a transmissão no YouTube. Morto antes do fim, a live ficaria sem o pedido de encerramento.</details>
+
+10. O que acontece no build se alguém trocar `VIRTUALGL_VERSION` e esquecer os resumos?
+   <details><summary>Resposta</summary>Os pacotes da versão nova têm outro SHA-256. O <code>sha256sum --check</code> falha e o build para antes de instalar. É preciso trocar os dois resumos junto com a versão.</details>
