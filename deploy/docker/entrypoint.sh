@@ -30,8 +30,16 @@ if [ -n "${VNC_PASSWORD:-}" ]; then
     websockify --web /usr/share/novnc 6080 localhost:5900 > /dev/null 2>&1 &
 fi
 
+unset VNC_PASSWORD
+
 if [ "$STREAM_STEAM" = "1" ]; then
-    steam -silent > /dev/null 2>&1 &
+    (
+        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+            unset "$name"
+        done
+
+        exec steam -silent > /dev/null 2>&1
+    ) &
 fi
 
 exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"

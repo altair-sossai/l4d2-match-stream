@@ -3,6 +3,7 @@ namespace L4D2MatchStream;
 public static partial class AppConsts
 {
     public const string SettingsSection = "Stream";
+    public const string SettingsVariablePrefix = SettingsSection + "__";
     public const string SettingsFileKey = "SettingsFile";
     public const string ServerLivePath = "api/v1/servers/";
 

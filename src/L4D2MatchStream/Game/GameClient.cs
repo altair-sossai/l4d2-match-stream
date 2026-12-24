@@ -32,6 +32,13 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
             UseShellExecute = false
         };
 
+        var settingsVariables = start.Environment.Keys
+            .Where(name => name.StartsWith(AppConsts.SettingsVariablePrefix, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var name in settingsVariables)
+            start.Environment.Remove(name);
+
         var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
 
         foreach (var argument in settings.Arguments)
