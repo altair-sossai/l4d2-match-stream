@@ -141,6 +141,8 @@ public class StreamDirector(
             Title = Title()
         };
 
+        await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
+
         broadcast ??= await broadcasts.StartAsync(description, cancellationToken);
 
         await publisher.StopAsync(cancellationToken);
@@ -148,7 +150,7 @@ public class StreamDirector(
         publisher.Start(broadcast.IngestUrl);
         encoder.Start();
 
-        joined = false;
+        joined = true;
         nextCheck = now;
         nextJoin = now;
         State = SessionState.Live;

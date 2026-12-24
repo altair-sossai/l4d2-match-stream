@@ -85,6 +85,18 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheConnectedCommandsAreSentBeforeTheCaptureStarts()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Encoder.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(scenario.GoLiveAsync);
+
+        CollectionAssert.AreEqual(DirectorScenario.ConnectedCommands, scenario.Game.Commands);
+    }
+
+    [TestMethod]
     public async Task AGameThatNeverJoinsIsStartedAgain()
     {
         var scenario = new DirectorScenario();
