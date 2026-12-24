@@ -240,7 +240,7 @@ How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast*
 | Broadcast on or off | Off, no match of the server is broadcast. Turned off during a broadcast, it ends as when the players leave. |
 | Title | Title of the broadcast. `{campaign}`, `{score}` (of the game on air, once its first map has ended), `{server}` and `{date}` are replaced. The title follows the game during the broadcast, as late as the video. |
 | Privacy | `Public`, `Unlisted` or `Private`. |
-| Minimum players | Human players, survivors plus infected, for a match to count. |
+| Minimum players | Human players, survivors plus infected, for a match to count. Bots and spectators do not count. The site uses 4 when the field is empty, so the broadcast starts while the server is still filling. |
 | Seconds to start | Time with enough players before the broadcast starts. |
 | Seconds to stop | Time without enough players before the broadcast ends. |
 | Delay | How late the viewers see the match. The program always keeps it between 1 and 15 minutes. |

@@ -240,7 +240,7 @@ Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba 
 | Transmissão ligada ou desligada | Desligada, nenhuma partida do servidor é transmitida. Desligada durante uma transmissão, ela termina como quando os jogadores saem. |
 | Título | Título da transmissão. `{campaign}`, `{score}` (do jogo no ar, depois que o primeiro mapa termina), `{server}` e `{date}` são trocados. O título acompanha o jogo durante a transmissão, com o mesmo atraso do vídeo. |
 | Privacidade | `Public`, `Unlisted` ou `Private`. |
-| Mínimo de jogadores | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. |
+| Mínimo de jogadores | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. Bots e espectadores não contam. O site usa 4 quando o campo está vazio, para a transmissão começar enquanto o servidor ainda está enchendo. |
 | Segundos para começar | Tempo com jogadores suficientes antes de a transmissão começar. |
 | Segundos para parar | Tempo sem jogadores suficientes antes de a transmissão terminar. |
 | Atraso | Com quanto atraso o público vê a partida. O programa sempre o mantém entre 1 e 15 minutos. |

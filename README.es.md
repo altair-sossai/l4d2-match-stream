@@ -240,7 +240,7 @@ Cómo se transmite un servidor de juego se define en L4D2 PlayStats Hub, en la p
 | Transmisión encendida o apagada | Apagada, no se transmite ninguna partida del servidor. Apagada durante una transmisión, esta termina como cuando los jugadores se van. |
 | Título | Título de la transmisión. `{campaign}`, `{score}` (del juego en el aire, cuando termina su primer mapa), `{server}` y `{date}` se reemplazan. El título acompaña el juego durante la transmisión, con el mismo retraso del video. |
 | Privacidad | `Public`, `Unlisted` o `Private`. |
-| Mínimo de jugadores | Jugadores humanos, supervivientes más infectados, para que una partida cuente. |
+| Mínimo de jugadores | Jugadores humanos, supervivientes más infectados, para que una partida cuente. Los bots y los espectadores no cuentan. El sitio usa 4 cuando el campo está vacío, para que la transmisión empiece mientras el servidor todavía se está llenando. |
 | Segundos para empezar | Tiempo con suficientes jugadores antes de que empiece la transmisión. |
 | Segundos para parar | Tiempo sin suficientes jugadores antes de que termine la transmisión. |
 | Retraso | Con cuánto retraso ve el público la partida. El programa siempre lo mantiene entre 1 y 15 minutos. |
