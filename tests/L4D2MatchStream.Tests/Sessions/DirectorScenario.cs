@@ -30,7 +30,11 @@ public class DirectorScenario
 
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
 
-    public DirectorScenario()
+    public DirectorScenario() : this([])
+    {
+    }
+
+    public DirectorScenario(string[] startCommands)
     {
         var hubSettings = new HubSettings
         {
@@ -40,6 +44,7 @@ public class DirectorScenario
 
         var gameSettings = new GameSettings
         {
+            StartCommands = startCommands,
             ConnectedCommands = ConnectedCommands,
             StartTimeout = StartTimeout,
             CheckInterval = CheckInterval,
