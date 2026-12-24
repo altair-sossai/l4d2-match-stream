@@ -168,18 +168,34 @@ public class DelayedPublisher(
         {
             FileName = capture.FfmpegPath,
             UseShellExecute = false,
-            RedirectStandardInput = true
+            RedirectStandardInput = true,
+            RedirectStandardError = true
         };
 
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
 
         process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
+        process.ErrorDataReceived += LogWithoutIngest;
+        process.BeginErrorReadLine();
         run = segmentRun;
 
         logger.LogInformation("The stream was opened.");
 
         return process.StandardInput.BaseStream;
+    }
+
+    private void LogWithoutIngest(object sender, DataReceivedEventArgs line)
+    {
+        if (string.IsNullOrEmpty(line.Data))
+            return;
+
+        var keyStart = ingestUrl.LastIndexOf(AppConsts.IngestSeparator, StringComparison.Ordinal) + 1;
+        var key = ingestUrl[keyStart..];
+        var withoutUrl = ingestUrl.Length == 0 ? line.Data : line.Data.Replace(ingestUrl, AppConsts.HiddenIngest);
+        var text = key.Length == 0 ? withoutUrl : withoutUrl.Replace(key, AppConsts.HiddenIngest);
+
+        logger.LogWarning("The stream said: {Line}", text);
     }
 
     private async Task CloseAsync(CancellationToken cancellationToken)
