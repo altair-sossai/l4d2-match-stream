@@ -336,14 +336,13 @@ No dia seguinte, o programa mudou em vários pontos: passou a esperar o mapa car
 | 7 | Os segredos fora da Steam e do jogo | A Steam e o `hl2_linux` com **0** variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa manteve as **9** dele (as do Compose de então) |
 | 8 | A chave fora do log | Com um endereço RTMP inalcançável e uma chave de mentira: a chave apareceu **0** vezes no log do contêiner; `<hidden>`, **42** vezes |
 | 9 | O destino que cai no meio da transmissão | Depois da correção que este teste motivou: o servidor RTMP foi reiniciado no meio da transmissão e o envio reabriu **2 s** depois, sem segmento deixado de fora |
-| 10 | `!cam` (plugin 1.1.0) | `!cam auto` sem pedido em vigor não foi mostrado aos outros clientes; o pedido de um sobrevivente morto foi aceito; um nome desconhecido recebeu "is not a player on a team" |
-| 11 | A imunidade | Um admin com os direitos de kick, ban e votação e imunidade 50 recebeu "You cannot target this player" em `sm_kick`, `sm_ban`, `sm_votekick` e `sm_voteban`; o `sm_kickspecs` deixou a conta conectada; a votação de kick do jogo não começou |
-| 12 | Virada de rodada e troca de mapa | `sm_forcestart` e `changelevel` mantiveram a conta conectada como espectadora, sem reconectar, com a câmera nos jogadores |
-| 13 | `docker compose stop` no meio da transmissão | **3,7 s**; a captura parou, o jogo fechou, código de saída 0 |
-| 14 | O fim da partida, com o tempo de terminar em 20 s | A captura parou **24 s** depois de o servidor esvaziar; a transmissão foi encerrada **64 s** depois |
-| 15 | O atraso vindo do site (de mentira), 90 s | O log disse `reaches the viewers 00:01:30 late`; o envio abriu **93 s** depois da captura |
-| 16 | O título com o placar | O título virou `Dark Carnival 812 x 640 \| Local test` **2 min 34 s** depois de a transmissão ir ao ar: 1 min até as partidas serem lidas, mais os 90 s do atraso |
-| 17 | O deploy | Runner 2.339.1 registrado e online; `deploy/update.sh`, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada |
+| 10 | A imunidade | Um admin com os direitos de kick, ban e votação e imunidade 50 recebeu "You cannot target this player" em `sm_kick`, `sm_ban`, `sm_votekick` e `sm_voteban`; o `sm_kickspecs` deixou a conta conectada; a votação de kick do jogo não começou |
+| 11 | Virada de rodada e troca de mapa | `sm_forcestart` e `changelevel` mantiveram a conta conectada como espectadora, sem reconectar, com a câmera nos jogadores |
+| 12 | `docker compose stop` no meio da transmissão | **3,7 s**; a captura parou, o jogo fechou, código de saída 0 |
+| 13 | O fim da partida, com o tempo de terminar em 20 s | A captura parou **24 s** depois de o servidor esvaziar; a transmissão foi encerrada **64 s** depois |
+| 14 | O atraso vindo do site (de mentira), 90 s | O log disse `reaches the viewers 00:01:30 late`; o envio abriu **93 s** depois da captura |
+| 15 | O título com o placar | O título virou `Dark Carnival 812 x 640 \| Local test` **2 min 34 s** depois de a transmissão ir ao ar: 1 min até as partidas serem lidas, mais os 90 s do atraso |
+| 16 | O deploy | Runner 2.339.1 registrado e online; `deploy/update.sh`, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada |
 
 ### O mapa carregado (linhas 1 e 2)
 
@@ -450,22 +449,19 @@ docker compose logs -f stream
 
 Esperado no log: `The stream stopped taking data and will be opened again: ...` e, em seguida, `The stream was opened.` No teste, **2 s** separaram as duas linhas, e nenhum segmento ficou de fora: a linha `A part of what was captured could not be sent and was left out.` não apareceu.
 
-### O plugin da câmera e a imunidade (linhas 10 a 12)
+### A imunidade, a virada de rodada e a troca de mapa (linhas 10 e 11)
 
 Feito em jogo, pelo chat e pelo console do servidor de teste.
 
 | Ação | Resultado | Por que importa |
 |---|---|---|
-| `!cam auto` sem nenhum pedido em vigor | Não foi mostrado aos outros clientes | Não há o que anunciar: nada mudou. Antes, todo `!cam auto` era anunciado ao servidor inteiro, e qualquer cliente podia encher o chat com ele |
-| `!cam <sobrevivente morto>` | O pedido foi aceito | A câmera vai para ele quando puder mostrá-lo. Antes, a resposta dizia se o jogador podia ser visto, o que contava ao outro time onde um infectado estava ([Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#o-pedido-que-contava-onde-o-infectado-estava)) |
-| `!cam <nome desconhecido>` | "is not a player on a team" | A mesma resposta para quem não existe e para quem não está num time |
 | `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` contra a conta, por um admin com imunidade 50 e os direitos de kick, ban e votação | "You cannot target this player" nos quatro | A imunidade 101 da conta vence a do admin |
 | `sm_kickspecs` | A conta continuou conectada | O comando pula admins |
 | A votação de kick do próprio jogo contra a conta | Não começou | O registro não diz qual das duas travas a segurou: o bloqueio do plugin ou o `sv_vote_issue_kick_allowed 0` do servidor |
 | `sm_forcestart` (a rodada começa) | A conta continuou como espectadora, sem reconectar, com a câmera nos jogadores | A virada de rodada não derruba a transmissão |
 | `changelevel` (troca de mapa) | Idem | A troca de mapa é o caso em que o jogo volta a carregar; o programa espera, em vez de mandar conectar de novo |
 
-### Parar o contêiner e encerrar a partida (linhas 13 e 14)
+### Parar o contêiner e encerrar a partida (linhas 12 e 13)
 
 ```bash
 time docker compose stop stream
@@ -487,7 +483,7 @@ O fim normal de uma partida repetiu o da primeira rodada:
 | Da partida vazia à captura parada (tempo de terminar de 20 s) | 25 s | 24 s |
 | Da captura parada ao fim da transmissão | Cerca de 64 s | 64 s |
 
-### O atraso do site e o título com o placar (linhas 15 e 16)
+### O atraso do site e o título com o placar (linhas 14 e 15)
 
 O site de mentira desta rodada respondia duas coisas a mais: o atraso da transmissão, na resposta do servidor, e as partidas do servidor.
 
@@ -528,7 +524,7 @@ sequenceDiagram
 
 O destino era um servidor RTMP, e um servidor RTMP não tem título. Com `Kind=Rtmp`, "mudar o título" é só a linha no log. **A mudança de verdade, no YouTube, nunca foi vista.** As regras do título e da descrição estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 
-### O deploy (linha 17)
+### O deploy (linha 16)
 
 O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e apareceu online. O script [`deploy/update.sh`](../../deploy/update.sh) foi rodado à mão: esperou **duas vezes** por uma transmissão (simulada) e, quando ela terminou, recriou o servidor com a imagem publicada. Naquele momento o workflow que chama o script não tinha rodado: ele só passa a valer quando chega à `main`. No fim do mesmo dia chegou (pull request #1) e **rodou pela primeira vez, com sucesso**: a máquina baixou a imagem e recriou o contêiner sozinha. Tudo em [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md).
 

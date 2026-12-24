@@ -2,7 +2,7 @@
 
 [← RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md) · [Início](../README.md) · Próximo: [Um worker em .NET →](08-dotnet-worker.md)
 
-> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.2.0, `l4d2_stream_camera` 1.1.0).
+> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.2.0, `l4d2_stream_camera` 1.3.0).
 
 > **Em uma frase:** o **SourceMod** é a plataforma de plugins que roda dentro do servidor de jogo, e **SourcePawn** é a linguagem deles; é com plugins que o servidor descobre qual conta é a de transmissão, escolhe o que ela filma e a trata "como se não existisse", e a peça que amarra tudo é uma **native** exposta como **biblioteca opcional**: os outros plugins perguntam "este cliente é a conta de transmissão?" e continuam funcionando se ninguém souber responder.
 
@@ -82,18 +82,18 @@ Um plugin não tem `Main`. Ele declara funções com nomes combinados, e o Sourc
 | `OnConfigsExecuted` | Os arquivos de configuração do mapa já rodaram | `l4d2_broadcast_accounts` pergunta a conta ao site |
 | `OnServerExitHibernation` | O servidor vazio "acordou" porque alguém entrou | Perguntar de novo (um servidor hibernando não roda timers) |
 | `OnRebuildAdminCache` | O cache de admins foi esvaziado e precisa ser refeito | Recriar a proteção da conta |
-| `OnClientPostAdminCheck`, `OnClientDisconnect` | Um jogador terminou de entrar; um jogador está saindo | `l4d2_stream_camera` zera o estado daquele jogador |
+| `OnClientPostAdminCheck` | Um jogador terminou de entrar | `l4d2_stream_camera` zera o estado daquele jogador |
 
 Um plugin também pode **criar** forwards para os outros. O `l4d2_stream_camera` implementa `OnCasterRegistered`, que não é do SourceMod: é um forward do plugin `caster_system`, chamado quando alguém é registrado como caster.
 
 ### ConVars, comandos e timers
 
-Três ferramentas básicas, com exemplos do [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp):
+Três ferramentas básicas. A ConVar e o timer são do [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp). O comando não: esse plugin não tem nenhum (o que tinha, `sm_cam`, foi removido na versão 1.3.0), então o exemplo é o do plugin de bolso da seção "Experimente", mais abaixo:
 
 ```sourcepawn
 g_hEnabled = CreateConVar("stream_camera_enabled", "1", "Keeps the broadcast accounts as spectators and chooses which player they watch", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
-RegConsoleCmd("sm_cam", Camera_Command, "Chooses who the broadcast shows: sm_cam <player or character>, or sm_cam auto");
+RegConsoleCmd("sm_quem_transmite", Command_Who);
 
 CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 ```
@@ -101,7 +101,7 @@ CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 | Ferramenta | O que é | No exemplo |
 |---|---|---|
 | **ConVar** (*console variable*) | Uma variável de configuração do servidor, com nome, valor padrão, descrição e limites. Muda-se pelo console ou num `.cfg`, e o plugin lê o valor atual quando precisa (`g_hEnabled.BoolValue`) | `stream_camera_enabled`, de `0` a `1`. As do plugin estão no [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
-| **Comando** | Uma função ligada a um nome de comando de console. O SourceMod também aceita comandos `sm_x` digitados no chat como `!x` | `sm_cam` no console é `!cam` no chat |
+| **Comando** | Uma função ligada a um nome de comando de console (`RegConsoleCmd`). O SourceMod também aceita comandos `sm_x` digitados no chat como `!x` | `sm_quem_transmite` no console é `!quem_transmite` no chat |
 | **Timer** | Uma função chamada depois de um intervalo, uma vez ou repetidamente (`TIMER_REPEAT`). Roda na mesma thread de tudo | A cada 1 s, o "diretor" confere a conta e escolhe a câmera |
 
 ### Eventos do jogo e "no próximo frame"
@@ -203,7 +203,6 @@ public void __pl_l4d2_broadcast_accounts_SetNTVOptional()
 #include <caster_system>
 #include <l4d2_broadcast_accounts>
 #define REQUIRE_PLUGIN
-#include <colors>
 ```
 
 O `#undef REQUIRE_PLUGIN` antes e o `#define REQUIRE_PLUGIN` depois formam um "parêntese": só os includes **entre** eles viram dependências opcionais.
@@ -416,7 +415,7 @@ Duas consequências para o projeto:
 |---|---|
 | `string` | Não existe. Texto é um vetor de `char` de tamanho fixo: `char steamId[32];`. Toda função que escreve texto recebe o vetor **e o tamanho** dele (`sizeof(steamId)`) |
 | `int`, `float`, `bool` | Iguais no nome. Os inteiros têm 32 bits: por isso o SteamID64, que não cabe neles, é tratado como texto |
-| Classes e objetos | Não existem. O estado fica em **variáveis globais**, muitas vezes um vetor com uma posição por jogador: `bool g_bBroadcaster[MAXPLAYERS + 1];` |
+| Classes e objetos | Não existem. O estado fica em **variáveis globais**, muitas vezes um vetor com uma posição por jogador: `float g_fNextSwitch[MAXPLAYERS + 1];` |
 | `List<T>`, `Dictionary<K,V>` | *Handles* para objetos do SourceMod: `ArrayList`, `StringMap`. Parecem objetos (`g_hAccounts.Length`), mas são números que apontam para algo do lado do SourceMod |
 | Coletor de lixo | Não existe. Um *handle* criado com `new` é liberado com `delete` |
 | `const` | `#define NOME valor`: substituição de texto antes de compilar |
@@ -561,7 +560,7 @@ plugins/build.sh --check
 |---|---|---|
 | `l4d2_broadcast_accounts.sp` (repositório do site) | Lê a conta do site, guarda cópia, expõe a native, cria a imunidade 101, bloqueia `callvote Kick`; desde a 1.2.0, devolve a conta aos espectadores (`player_team` + `RequestFrame`) e a desconecta quando fica sozinha (`l4d2_broadcast_alone_timeout`) | [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
 | `l4d2_broadcast_accounts.inc` | O contrato da native, copiado para este repositório | [`l4d2_broadcast_accounts.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc) |
-| `l4d2_stream_camera.sp` | Consome a native; mantém a conta nos espectadores, escolhe a câmera, `!cam`, registro como caster | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) · [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
+| `l4d2_stream_camera.sp` | Consome a native; mantém a conta nos espectadores, escolhe a câmera, registro como caster | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) · [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | `caster_system.inc` | Outro contrato opcional: `IsClientCaster` e o forward `OnCasterRegistered` | [`caster_system.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/caster_system.inc) |
 | `stream_camera.cfg` | As ConVars da câmera, comentadas | [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
 | `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site), `l4d2_afk_to_spec` 1.2.0 e outros (servidores) | Consomem a mesma native para ignorar a conta | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
