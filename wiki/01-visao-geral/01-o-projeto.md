@@ -249,8 +249,7 @@ O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-
 
 - Acompanha **um servidor de jogo por contêiner** e decide sozinho quando há partida.
 - Abre o jogo com a conta de transmissão, entra no servidor e confere que entrou **e que o mapa já carregou**, para a live nunca começar numa tela de carregamento.
-- Mantém a conta nos espectadores e **escolhe o jogador mostrado**: troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado (fase 1, câmera automática).
-- Aceita **pedidos dos jogadores** pelo chat: `!cam <jogador>` e `!cam auto` (fase 2, já no plugin).
+- Mantém a conta nos espectadores e **escolhe o jogador mostrado**: troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado (câmera automática).
 - Captura tela e som, codifica na placa de vídeo e corta em segmentos, com o tamanho, os quadros por segundo e a taxa de bits escolhidos no site (1080p a 60 no padrão).
 - Segura cada segmento pelo atraso e o envia por RTMP (*Real-Time Messaging Protocol*, o protocolo de envio de vídeo ao vivo).
 - Cria a live no YouTube quando a partida começa e a encerra quando o último segmento sai.
@@ -263,7 +262,8 @@ O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-
 
 - **Não usa SourceTV.** É um cliente real.
 - **Não sabe o que é "partida competitiva".** Ele conta jogadores humanos nos times de um servidor online. Não confere se o ZoneMod está carregado nem se é um jogo de campeonato. Seis humanos brincando no servidor configurado disparam uma live.
-- **Não escolhe "o melhor lance".** A câmera automática é aleatória; a inteligência possível hoje é a dos jogadores pedindo com `!cam`.
+- **Não escolhe "o melhor lance".** A câmera automática é aleatória; a única exceção é ir para o Tank quando ele nasce.
+- **Não deixa ninguém escolher a câmera.** Os jogadores do servidor de jogo não conduzem a câmera da transmissão: o comando de chat `!cam`, que fazia isso, foi removido do plugin na versão 1.3.0 (2026-12-24). Quem **assiste** poder escolher, pelo site, a câmera de um jogador é uma ideia; não foi construída e não está sendo feita por enquanto. Veja [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md).
 - **Não mostra o placar ao vivo.** O placar do título vem das estatísticas do site: muda quando um mapa termina, não durante a rodada.
 - **Não narra e não monta uma tela própria.** O que vai ao ar é o que o espectador vê no jogo.
 - **Não guarda a gravação.** Cada segmento é apagado da máquina depois de enviado.
@@ -290,7 +290,7 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 | Título e descrição a partir do jogo no ar | Testado em 2026-12-24 com um site de mentira e destino RTMP: o título mudou no **log**, um atraso depois de as partidas serem lidas. Contra o YouTube: **não testado** |
 | Atraso definido no site | Testado em 2026-12-24 com um site de mentira: 90 s pedidos, `reaches the viewers 00:01:30 late` no log, envio aberto 93 s depois da captura. Foi antes de o atraso passar a vir no plano de transmissão; pelo plano, só testes unitários e a leitura no Windows |
 | Segredos fora do alcance da Steam e do jogo; chave de stream fora do log | Testado em 2026-12-24 dentro do contêiner, com as configurações antigas. A regra não mudou: toda variável `Stream__*` é tirada da Steam e do jogo |
-| Plugin da câmera: espectador, troca de câmera, `!cam` | Testado em servidor local (a versão 1.1.0, em 2026-12-24) |
+| Plugin da câmera: espectador, troca de câmera | Testado em servidor local com bots, até a versão 1.3.0, que removeu o comando `!cam` (2026-12-24). Não visto numa partida com jogadores de verdade |
 | Imunidade da conta contra `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` e `sm_kickspecs` | Testada em servidor local com a conta real |
 | Votação de kick do jogo (`callvote Kick`) contra a conta | Em 2026-12-24 a votação **não começou** |
 | Qualidade do vídeo escolhida no site (720p ou 1080p, 30 ou 60, taxa de bits) | Medida em 2026-12-24 na máquina, com o jogo de verdade num contêiner de teste: 1080p a 60 e 12000 kbit/s sem quadros perdidos, com a placa em cerca de 25%. Testes unitários do plano e dos marcadores. **Não testado**: o caminho novo do programa numa partida real, 1080p no YouTube e dois jogos em 1080p na mesma placa ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)) |

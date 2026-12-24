@@ -244,7 +244,7 @@ O passo a passo do README:
    sm plugins load l4d2_stream_camera.smx
    ```
 
-Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` e as traduções a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual.
+Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual.
 
 **Como conferir**, no console do servidor de jogo, com um modo de partida carregado:
 

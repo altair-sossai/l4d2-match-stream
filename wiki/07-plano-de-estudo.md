@@ -320,11 +320,11 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (425 linhas), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (263 linhas), de ponta a ponta
 
 **Prática**
 
-- [ ] No `l4d2_stream_camera.sp`, ache um exemplo de cada: uma ConVar sendo criada, um comando sendo registrado, um temporizador que se repete, uma chamada à native de outro plugin, a checagem de que a biblioteca do outro plugin existe.
+- [ ] No `l4d2_stream_camera.sp`, ache um exemplo de cada: uma ConVar sendo criada, um temporizador que se repete, uma chamada à native de outro plugin, a checagem de que a biblioteca do outro plugin existe.
 - [ ] Siga `Director_Timer` linha a linha e escreva, em português, o que acontece a cada segundo com a conta.
 - [ ] Em `RandomTarget`, descubra a ordem de preferência dos candidatos (time sorteado com humanos, o outro time com humanos, bots). O que acontece quando só há um candidato?
 - [ ] Leia [`l4d2_broadcast_accounts.inc`](../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc). O que muda no arquivo quando quem o inclui fez `#undef REQUIRE_PLUGIN` antes?

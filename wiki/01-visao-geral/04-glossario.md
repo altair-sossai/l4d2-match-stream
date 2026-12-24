@@ -21,7 +21,6 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **bubblewrap** | Programa do Linux que cria um ambiente isolado sem precisar ser root, usando *user namespaces*. É a base do pressure-vessel. | [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md) |
 | **Buffer (pasta de)** | `/var/lib/match-stream/buffer`: onde os segmentos esperam o atraso. Fica fora do volume e é esvaziada a cada transmissão. | [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md) |
 | **`callvote`** | Comando com que um jogador abre uma votação nativa do jogo. `callvote Kick <userid>` contra a conta de transmissão é bloqueado pelo `l4d2_broadcast_accounts` (em 2026-12-24 a votação não começou). | [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
-| **`!cam`** | Comando de chat (`sm_cam`) com que um jogador pede quem a transmissão mostra: `!cam <jogador ou personagem>` ou `!cam auto`. O pedido vale para qualquer jogador num dos dois times; a câmera vai para ele quando puder mostrá-lo. | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | **Caster** | Papel do `caster_system` (o do comando `!cast`) para quem transmite: não é tirado pelo `sm_kickspecs` e pode carregar addons. O plugin da câmera registra a conta de transmissão como caster. | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | **Chave de stream** | No YouTube, o ponto fixo para onde o vídeo é enviado (um `liveStream` da API). É reaproveitada entre lives. Cada servidor de jogo tem a sua, que o programa acha ou cria no canal com o **identificador público do servidor** como nome. Até 2026-12-24 esta wiki a chamava de "chave de transmissão", e o nome vinha da configuração `StreamTitle`, que não existe mais. | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md) |
 | **Chave de transmissão** | A chave com que o programa se apresenta ao **site** (`Stream__Hub__Key`), no formato `<id público do servidor>:<segredo>`. É gerada na aba **Chave de transmissão** do servidor de jogo, na administração, e mostrada uma única vez (o site guarda só o *hash*). Serve para duas coisas: ler o plano de transmissão e pedir o token de acesso ao canal. Não é a chave do servidor de jogo (aba **Chave**), nem a chave de stream do YouTube. | [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md), [Primeira configuração](../04-operacao/02-primeira-configuracao.md) |
@@ -125,7 +124,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Atraso** × **latência** | Atraso é o minuto **de propósito**, na fila. Latência é a demora **inevitável** do caminho (codificar, enviar, o YouTube processar). O público sente a soma |
 | **Tick** × **`PollInterval`** × **`CheckInterval`** | O programa dá um passo a cada 1 s; pergunta ao site a cada 10 s; confere o jogo e a captura a cada 15 s |
 | **SourceMod** × **SourcePawn** × **ZoneMod** × **confogl** | SourceMod é a plataforma de plugins. SourcePawn é a linguagem. ZoneMod é uma configuração competitiva feita de plugins e arquivos `.cfg`. confogl é o plugin que carrega essa configuração |
-| **Native** × **ConVar** × **comando** | Native é uma função chamada por **outro plugin**. ConVar é uma **variável** de configuração. Comando é algo que **alguém digita** (`!cam`, `sm_kick`) |
+| **Native** × **ConVar** × **comando** | Native é uma função chamada por **outro plugin**. ConVar é uma **variável** de configuração. Comando é algo que **alguém digita** (`!cast`, `sm_kick`) |
 | **Conta de transmissão** × **caster** × **admin** | A conta é uma conta Steam. Caster é um papel que o plugin dá a ela. A entrada de admin "Broadcast account" existe só para carregar a imunidade 101: não dá permissão nenhuma |
 | **Steam** × **Steam Linux Runtime** × **pressure-vessel** | A Steam é o cliente (login, download). O Steam Linux Runtime é um pacote de bibliotecas para jogos. O pressure-vessel é a ferramenta que a Steam usa para rodar coisas isoladas. O projeto usa as duas primeiras e contorna a terceira ao abrir o jogo direto |
 | **Captura** × **envio** | A captura grava **agora** e escreve no disco. O envio lê do disco o que foi gravado **há um minuto**. São dois processos, e um não conhece o outro |
@@ -180,7 +179,6 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 15 a 30 s | Tempo que a câmera automática fica em um jogador | `stream_camera_min_seconds` / `_max_seconds` |
 | 30% / 30% | Chance de terceira pessoa / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
-| 60 s / 30 s | Tempo que a câmera fica no jogador pedido com `!cam` / espera para pedir de novo | `stream_camera_request_seconds` / `_request_cooldown` |
 | 10 | Fluxos ativos ao mesmo tempo que um canal do YouTube aguenta | Limite do YouTube |
 | 125 | Testes unitários, todos passando em 2026-12-24 (eram 42 em 2026-12-23) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
 | **63 s** | Atraso medido no teste ponta a ponta de 2026-12-23 | [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md) |
@@ -193,7 +191,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 13% a 34%, ≈ 880 MiB | Uso da placa e memória de vídeo com o jogo desenhando por ela | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | 1.12.0.7260 | Versão do compilador (`spcomp64`) com que o `.smx` versionado é gerado | [`plugins.yml`](../../.github/workflows/plugins.yml) |
 | 3.1.5 | Versão do VirtualGL na imagem (com o SHA-256 dos dois pacotes fixado) | `Dockerfile` |
-| 1.2.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
+| 1.3.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
 | 580 / 1.20 | Versão do driver NVIDIA / do NVIDIA Container Toolkit na máquina usada | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 
 ## ✅ Autoavaliação
