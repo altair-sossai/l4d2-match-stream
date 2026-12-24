@@ -29,6 +29,13 @@ public class BroadcastPlan
 
     public int? VideoBitrateInKbps { get; init; }
 
+    public TimeSpan Delay()
+    {
+        var seconds = Math.Clamp(DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds);
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
     public VideoFormat VideoOr(VideoFormat fallback)
     {
         return new VideoFormat

@@ -40,7 +40,7 @@ public class StreamDirector(
     private string[] startCommands = [];
     private bool startCommandsPending;
     private TimeSpan delay;
-    private GameState gameState;
+    private GameState previousGameState;
 
     public SessionState State { get; private set; }
 
@@ -107,9 +107,7 @@ public class StreamDirector(
 
         await game.StopAsync(cancellationToken);
 
-        game.Start(address, video);
-
-        startCommandsPending = startCommands.Length > 0;
+        StartGame();
 
         deadline = now + gameSettings.StartTimeout;
         nextCheck = now + gameSettings.CheckInterval;
@@ -122,11 +120,7 @@ public class StreamDirector(
     {
         if (!detector.IsActive)
         {
-            await game.StopAsync(cancellationToken);
-            await publisher.StopAsync(cancellationToken);
-            await EndBroadcastAsync(cancellationToken);
-
-            State = SessionState.Idle;
+            await StopAsync(cancellationToken);
 
             return;
         }
@@ -148,27 +142,16 @@ public class StreamDirector(
 
         logger.LogWarning("The game did not join the server in time and will be started again.");
 
-        await game.StopAsync(cancellationToken);
-        await publisher.StopAsync(cancellationToken);
-        await EndBroadcastAsync(cancellationToken);
-
-        State = SessionState.Idle;
+        await StopAsync(cancellationToken);
     }
 
     private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (startCommandsPending)
-        {
-            await game.SendAsync(startCommands, cancellationToken);
-
-            startCommandsPending = false;
-        }
-
-        await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
+        await SendCommandsAsync(cancellationToken);
 
         if (broadcast is null)
         {
-            delay = TimeSpan.FromSeconds(Math.Clamp(current.DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds));
+            delay = current.Delay();
 
             var description = journal.Open(playing, current, delay);
 
@@ -189,10 +172,11 @@ public class StreamDirector(
 
         await publisher.StopAsync(cancellationToken);
 
+        // The publisher empties the folder of the capture when it starts, so it goes first.
         publisher.Start(broadcast.IngestUrl, delay);
         encoder.Start(video);
 
-        gameState = GameState.Playing;
+        previousGameState = GameState.Playing;
         nextCheck = now;
         nextJoin = now;
         State = SessionState.Live;
@@ -229,19 +213,11 @@ public class StreamDirector(
 
         var state = await game.StateAsync(cancellationToken);
 
-        // A game started again during the broadcast is a new program, which lost what these commands had set.
-        if (state == GameState.Playing && startCommandsPending)
-        {
-            await game.SendAsync(startCommands, cancellationToken);
-
-            startCommandsPending = false;
-        }
-
-        // The server can open its welcome window after the game is already on it, so the commands go at every check.
         if (state == GameState.Playing)
-            await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
+            await SendCommandsAsync(cancellationToken);
 
-        if (state == GameState.Offline && gameState != GameState.Offline && game.IsRunning)
+        // A game that has just left the server can be changing maps: it gets one check to come back by itself.
+        if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)
             nextJoin = now + gameSettings.CheckInterval;
 
         if (state == GameState.Offline && now >= nextJoin)
@@ -251,7 +227,7 @@ public class StreamDirector(
             nextJoin = now + gameSettings.JoinTimeout;
         }
 
-        gameState = state;
+        previousGameState = state;
 
         if (broadcast is not null)
             await journal.FollowAsync(broadcast, live, cancellationToken);
@@ -263,14 +239,33 @@ public class StreamDirector(
 
         if (!game.IsRunning)
         {
-            game.Start(address, video);
-
-            startCommandsPending = startCommands.Length > 0;
+            StartGame();
 
             return;
         }
 
         await game.SendAsync([AppConsts.ConnectCommand + address], cancellationToken);
+    }
+
+    private void StartGame()
+    {
+        game.Start(address, video);
+
+        // A game that was just started is a new program, which lost what the start commands had set.
+        startCommandsPending = startCommands.Length > 0;
+    }
+
+    private async Task SendCommandsAsync(CancellationToken cancellationToken)
+    {
+        if (startCommandsPending)
+        {
+            await game.SendAsync(startCommands, cancellationToken);
+
+            startCommandsPending = false;
+        }
+
+        // The server can open its welcome window after the game is already on it, so these go at every check.
+        await game.SendAsync(gameSettings.ConnectedCommands, cancellationToken);
     }
 
     private async Task DrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -283,10 +278,7 @@ public class StreamDirector(
             return;
         }
 
-        await publisher.StopAsync(cancellationToken);
-        await EndBroadcastAsync(cancellationToken);
-
-        State = SessionState.Idle;
+        await StopAsync(cancellationToken);
 
         logger.LogInformation("The broadcast ended.");
     }
