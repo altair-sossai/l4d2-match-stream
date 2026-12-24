@@ -168,6 +168,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 1 s | Intervalo em que o `l4d2_stream_camera` confere a conta e a câmera | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
 | 15 a 30 s | Tempo que a câmera automática fica em um jogador | `stream_camera_min_seconds` / `_max_seconds` |
 | 30% / 30% | Chance de terceira pessoa / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
+| 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
 | 60 s / 30 s | Tempo que a câmera fica no jogador pedido com `!cam` / espera para pedir de novo | `stream_camera_request_seconds` / `_request_cooldown` |
 | 10 | Fluxos ativos ao mesmo tempo que um canal do YouTube aguenta | Limite do YouTube |
 | 90 | Testes unitários (eram 42 em 2026-12-23) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
@@ -180,7 +181,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 13% a 34%, ≈ 880 MiB | Uso da placa e memória de vídeo com o jogo desenhando por ela | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | 1.12.0.7260 | Versão do compilador (`spcomp64`) com que o `.smx` versionado é gerado | [`plugins.yml`](../../.github/workflows/plugins.yml) |
 | 3.1.5 | Versão do VirtualGL na imagem (com o SHA-256 dos dois pacotes fixado) | `Dockerfile` |
-| 1.1.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
+| 1.2.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
 | 580 / 1.20 | Versão do driver NVIDIA / do NVIDIA Container Toolkit na máquina usada | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 
 ## ✅ Autoavaliação

@@ -38,7 +38,7 @@ L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(dela
 
 1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), with the broadcast key of one game server, how that server is broadcast (`GET /api/broadcast/settings`), and then for the live state of the server (`GET /api/v1/servers/{publicId}`).
 2. When the broadcast is turned on and the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
-3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person. Players can ask for a player with `!cam`. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
+3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person, and goes to the Tank, in third person, when it spawns. Players can ask for a player with `!cam`. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
 4. `ffmpeg` captures the screen and the sound into short pieces on disk.
 5. Each piece waits for the delay set on the hub (one minute at least) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
 6. When the match ends, the game is closed.
@@ -286,6 +286,8 @@ The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GP
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Time the camera stays on one player. |
 | `stream_camera_third_person_chance` | `30` | Chance, from 0 to 100, of third person. |
 | `stream_camera_infected_chance` | `30` | Chance, from 0 to 100, of showing an infected player. |
+| `stream_camera_tank_seconds` | `20` | Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds. `0` leaves the Tank to chance. |
+| `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive. |
 | `stream_camera_requests` | `1` | Lets the players use `!cam`. |
 | `stream_camera_request_seconds` | `60` | Time the camera stays on the player asked. |
 | `stream_camera_request_cooldown` | `30` | Time a player waits to ask again. |

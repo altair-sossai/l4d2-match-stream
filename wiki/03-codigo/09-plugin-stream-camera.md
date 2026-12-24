@@ -4,15 +4,17 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: um sorteio com tempo mínimo e máximo, ou o jogador que alguém pediu com `!cam`.
+> **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: o jogador que alguém pediu com `!cam`, o Tank quando ele nasce, ou um sorteio com tempo mínimo e máximo.
 
-O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.1.0`, o único que mora neste repositório.
+O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.2.0`, o único que mora neste repositório.
 
 A versão `1.1.0`, de 2026-12-24, mudou duas coisas no comando `!cam`, as duas por segurança: o pedido deixou de revelar se um infectado já nasceu, e `!cam auto` deixou de encher o chat de todos. As duas estão explicadas em [Os pedidos: `!cam`](#os-pedidos-cam).
 
+A versão `1.2.0`, do mesmo dia, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-270-a-279).
+
 | Arquivo | O que é |
 |---|---|
-| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (425 linhas) |
+| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (462 linhas) |
 | `plugins/left4dead2/addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin compilado, que o servidor carrega |
 | [`plugins/left4dead2/cfg/stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) | As configurações, com o padrão de cada uma em comentário |
 | `plugins/left4dead2/addons/sourcemod/translations/` | As frases do chat em inglês, português (`pt/`) e espanhol (`es/`) |
@@ -21,7 +23,7 @@ A versão `1.1.0`, de 2026-12-24, mudou duas coisas no comando `!cam`, as duas p
 
 Se SourcePawn é novidade, leia antes [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md).
 
-> 💡 **Analogia.** O plugin é o diretor de TV de um jogo de futebol, que corta de uma câmera para outra. A analogia deixa de valer logo: esse diretor **não assiste ao jogo**. Ele não sabe onde está a ação; troca de jogador por relógio e por sorteio. A única "inteligência" é não mostrar quem está morto ou ainda não nasceu.
+> 💡 **Analogia.** O plugin é o diretor de TV de um jogo de futebol, que corta de uma câmera para outra. A analogia deixa de valer logo: esse diretor **não assiste ao jogo**. Ele não sabe onde está a ação; troca de jogador por relógio e por sorteio. As únicas "inteligências" são não mostrar quem está morto ou ainda não nasceu, e ir para o Tank quando ele aparece.
 
 ## O que o plugin faz, e de quem depende
 
@@ -32,11 +34,12 @@ Se SourcePawn é novidade, leia antes [SourceMod e SourcePawn](../02-fundamentos
 | Tirar o painel de boas-vindas da frente | `ShowVGUIPanel(..., false)` | — |
 | Registrar a conta como *caster* e reconectá-la | `sm_caster` pelo console do servidor | Biblioteca opcional `caster_system` (ZoneMod) |
 | Escolher o jogador mostrado | Timer de 1 s + sorteio | — |
+| Dar foco ao Tank | O mesmo timer procura um Tank vivo e leva a câmera a ele, em terceira pessoa | — |
 | Aceitar pedidos dos jogadores | `!cam <jogador>` e `!cam auto` | — |
 
 Sem o `l4d2_broadcast_accounts` carregado, ou sem conta escolhida no site, o plugin **não faz nada**: nenhum cliente é "conta de transmissão".
 
-## Cabeçalho e constantes (linhas 1 a 28)
+## Cabeçalho e constantes (linhas 1 a 30)
 
 ```sourcepawn
 #include <sourcemod>
@@ -61,6 +64,7 @@ Sem o `l4d2_broadcast_accounts` carregado, ou sem conta escolhida no site, o plu
 | `TEAM_*` | Os números dos times no jogo: 1 espectador, 2 sobrevivente, 3 infectado |
 | `OBSERVER_FIRST_PERSON 4`, `OBSERVER_THIRD_PERSON 5` | Os modos de câmera de um espectador no motor Source: 4 é "pelos olhos do jogador", 5 é "por trás do jogador". Existe também a câmera livre, que o plugin nunca escolhe |
 | `DIRECTOR_INTERVAL 1.0` | De quanto em quanto tempo o diretor roda |
+| `ZOMBIE_CLASS_TANK 8` (fora do trecho acima) | O número que o jogo dá à classe do Tank na propriedade `m_zombieClass` de um infectado |
 
 Constante em SourcePawn é `#define`, uma troca de texto feita pelo compilador. O plugin dá nome até às propriedades do jogo que lê (`OBSERVER_MODE_PROPERTY "m_iObserverMode"`), para o nome estranho aparecer num lugar só.
 
@@ -75,6 +79,8 @@ Uma **ConVar** é uma variável de console do servidor: tem nome, valor em texto
 | `stream_camera_max_seconds` | `30` | mínimo 3 | Maior tempo num jogador |
 | `stream_camera_third_person_chance` | `30` | 0 a 100 | Chance, em %, de a troca ser em terceira pessoa |
 | `stream_camera_infected_chance` | `30` | 0 a 100 | Chance, em %, de a troca **começar procurando** entre os infectados |
+| `stream_camera_tank_seconds` | `20` | mínimo 0 | Quanto tempo a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador. `0` deixa o Tank por conta do sorteio |
+| `stream_camera_tank_chance` | `50` | 0 a 100 | Chance, em %, de a troca ir para o Tank, em terceira pessoa, enquanto ele está vivo |
 | `stream_camera_requests` | `1` | 0 ou 1 | Liga o `!cam` |
 | `stream_camera_request_seconds` | `60` | mínimo 5 | Quanto tempo a câmera fica no jogador pedido |
 | `stream_camera_request_cooldown` | `30` | mínimo 0 | Quanto tempo o mesmo jogador espera para pedir de novo |
@@ -90,14 +96,14 @@ Os dois últimos argumentos são "tem mínimo?" e o mínimo. O valor é lido na 
 
 O `stream_camera.cfg` não define nada: cada linha está comentada e mostra o padrão. Ele existe para você tirar o `//` da linha que quiser mudar, e é executado por `exec stream_camera.cfg` no fim do `cfg/server.cfg`.
 
-## O início: `OnPluginStart` (linhas 63 a 80)
+## O início: `OnPluginStart` (linhas 69 a 88)
 
 ```sourcepawn
 public void OnPluginStart()
 {
     LoadTranslations("l4d2_stream_camera.phrases");
 
-    // ... as nove CreateConVar ...
+    // ... as onze CreateConVar ...
 
     RegConsoleCmd("sm_cam", Camera_Command, "Chooses who the broadcast shows: sm_cam <player or character>, or sm_cam auto");
 
@@ -113,7 +119,7 @@ public void OnPluginStart()
 
 Não há evento de "jogador entrou" nem de "jogador morreu" ligado à câmera. Tudo é conferido de novo a cada segundo. É menos elegante do que reagir a eventos, mas não há estado para ficar errado: se alguma coisa tirar a conta dos espectadores, ou mudar a câmera dela, o segundo seguinte conserta. (Desde a versão 1.2.0, o `l4d2_broadcast_accounts` também devolve a conta aos espectadores, pelo evento de troca de time e no frame seguinte: [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120). As duas redes se somam.)
 
-## Quem é a conta de transmissão (linhas 123 a 143)
+## Quem é a conta de transmissão (linhas 131 a 151)
 
 ```sourcepawn
 void RefreshBroadcasters()
@@ -134,7 +140,7 @@ O `&&` de `IsBroadcastAccount` é o que protege a chamada: `L4D2Broadcast_IsBroa
 
 O código fala em contas, no plural, e anda por todos os slots. Hoje o site guarda **uma** conta por servidor.
 
-## O timer diretor (linhas 145 a 175)
+## O timer diretor (linhas 153 a 191)
 
 ```sourcepawn
 Action Director_Timer(Handle timer)
@@ -146,6 +152,14 @@ Action Director_Timer(Handle timer)
 
     float now = GetEngineTime();
     int requested = RequestedTarget(now);
+    int tank = LivingTank();
+    int tankUserId = tank > 0 ? GetClientUserId(tank) : 0;
+
+    if (tankUserId != g_iTankUserId)
+    {
+        g_iTankUserId = tankUserId;
+        g_fTankUntil = now + g_hTankSeconds.FloatValue;
+    }
 
     for (int client = 1; client <= MaxClients; client++)
     {
@@ -163,7 +177,7 @@ Action Director_Timer(Handle timer)
             continue;
         }
 
-        Direct(client, requested, now);
+        Direct(client, requested, tank, now);
     }
 
     return Plugin_Continue;
@@ -175,10 +189,12 @@ Action Director_Timer(Handle timer)
 | `return Plugin_Continue` | Mantém o timer vivo (`Plugin_Stop` o encerraria) | Com a ConVar desligada o timer continua batendo, só não faz nada |
 | `GetEngineTime()` | Segundos, com fração, desde que o servidor iniciou | Um relógio que só anda para a frente; todos os prazos do plugin são comparados com ele |
 | `RequestedTarget(now)` | O jogador pedido por `!cam`, **se ele pode ser mostrado agora**; senão 0 | Calculado **uma vez** por segundo, fora do laço |
+| `LivingTank()` | O jogador que é o Tank vivo agora, ou 0 | Também uma vez por segundo, fora do laço |
+| `tankUserId != g_iTankUserId` | Nota que o Tank **mudou**: nasceu, morreu ou passou para outro jogador | É o que dispara o foco: o prazo `g_fTankUntil` começa a contar de novo. O plugin guarda o `userid`, que não se repete, e não o slot, que outro jogador pode ocupar depois |
 | `ServerCommand("sm_caster #%d", ...)` | Registra a conta como caster | Seção "Caster e reconexão", abaixo |
 | `ShowVGUIPanel(client, "info", _, false)` | Manda o cliente **esconder** o painel `info`, o de boas-vindas (MOTD) | O painel cobria a imagem. O programa também manda `hidepanel info` pelo console do jogo ([Imagem e scripts](08-imagem-e-scripts.md#gameconnectedcommands)); aqui o servidor repete o pedido a cada segundo |
 | `ChangeClientTeam(client, TEAM_SPECTATOR)` + `continue` | Leva a conta para os espectadores e deixa a câmera para o segundo seguinte | A troca de time não é instantânea; mexer na câmera no mesmo instante seria mexer num jogador que ainda não é espectador |
-| `Direct(client, requested, now)` | Decide a câmera | Próxima seção |
+| `Direct(client, requested, tank, now)` | Decide a câmera | Próxima seção |
 
 ## A decisão da câmera
 
@@ -195,18 +211,22 @@ flowchart TD
     SPEC -- "não" --> MOVE["Move para espectador<br/>(câmera só no segundo seguinte)"]
     SPEC -- "sim" --> REQ{"Há um pedido de !cam valendo?"}
     REQ -- "sim" --> W1["Mostra o jogador pedido,<br/>em primeira pessoa"]
-    REQ -- "não" --> KEEP{"O alvo atual ainda serve,<br/>o modo é 1ª ou 3ª pessoa<br/>e o tempo não acabou?"}
+    REQ -- "não" --> TNK{"Há um Tank vivo que nasceu<br/>há menos de 20 s?"}
+    TNK -- "sim" --> W3["Mostra o Tank,<br/>em terceira pessoa"]
+    TNK -- "não" --> KEEP{"O alvo atual ainda serve,<br/>o modo é 1ª ou 3ª pessoa<br/>e o tempo não acabou?"}
     KEEP -- "sim" --> STAY["Deixa como está"]
-    KEEP -- "não" --> PICK["Sorteia o time, o jogador e o modo"]
+    KEEP -- "não" --> DICE{"Há um Tank vivo, a câmera não está nele<br/>e o dado de 50% deu sim?"}
+    DICE -- "sim" --> W4["Mostra o Tank, em terceira pessoa;<br/>próxima troca em 15 a 30 s"]
+    DICE -- "não" --> PICK["Sorteia o time, o jogador e o modo"]
     PICK --> ANY{"Achou alguém?"}
     ANY -- "não" --> STAY
     ANY -- "sim" --> W2["Mostra o sorteado;<br/>próxima troca em 15 a 30 s"]
 ```
 
-### `Direct` (linhas 177 a 201)
+### `Direct` (linhas 193 a 227)
 
 ```sourcepawn
-void Direct(int client, int requested, float now)
+void Direct(int client, int requested, int tank, float now)
 {
     int current = GetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY);
 
@@ -220,14 +240,24 @@ void Direct(int client, int requested, float now)
         return;
     }
 
+    if (tank > 0 && now < g_fTankUntil)
+    {
+        if (current != tank || GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) != OBSERVER_THIRD_PERSON)
+            Watch(client, tank, OBSERVER_THIRD_PERSON);
+
+        g_fNextSwitch[client] = 0.0;
+
+        return;
+    }
+
     if (IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client])
         return;
 
-    int target = RandomTarget(current);
+    int target = tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current);
     if (target <= 0)
         return;
 
-    Watch(client, target, RandomMode());
+    Watch(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode());
 
     g_fNextSwitch[client] = now + GetRandomFloat(g_hMinSeconds.FloatValue, g_hMaxSeconds.FloatValue);
 }
@@ -239,13 +269,15 @@ void Direct(int client, int requested, float now)
 | Bloco `requested > 0` | Com pedido valendo, a câmera vai para o jogador pedido e fica. Só mexe se ainda não está nele, para não reiniciar a câmera a cada segundo |
 | `g_fNextSwitch[client] = 0.0` | Zera o prazo: quando o pedido acabar, o `now < 0.0` da linha de baixo é falso e o sorteio volta **no segundo seguinte** |
 | `IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client]` | As três condições para **não** trocar: o alvo ainda pode ser mostrado, a câmera está em primeira ou terceira pessoa, e o tempo sorteado não acabou |
-| `RandomTarget(current)` | Sorteia outro jogador |
+| Bloco `tank > 0 && now < g_fTankUntil` | O foco no Tank: enquanto o prazo de `stream_camera_tank_seconds` não acaba, a câmera vai para ele **em terceira pessoa** e fica. Vem depois do bloco do pedido: um `!cam` valendo ganha do Tank |
+| `tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current)` | Na hora de trocar, com um Tank vivo que não é o alvo atual, um dado de `stream_camera_tank_chance` decide se a câmera volta a ele. Senão, sorteia outro jogador |
+| `target == tank ? OBSERVER_THIRD_PERSON : RandomMode()` | O Tank é sempre mostrado em terceira pessoa, mesmo quando sai do sorteio comum; os outros jogadores têm o modo sorteado |
 | `target <= 0` → `return` | Ninguém para mostrar (servidor vazio, todos mortos): deixa como está e tenta de novo em 1 s |
 | `GetRandomFloat(min, max)` | Sorteia a duração desta tomada, entre 15 e 30 s |
 
 Repare na consequência do `IsWatchable(current)`: quando o jogador mostrado **morre**, a condição falha e a câmera troca no segundo seguinte, sem esperar o tempo acabar. O mesmo quando o jogo, por conta própria, joga o espectador para a câmera livre.
 
-### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 226 a 242)
+### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 252 a 268)
 
 ```sourcepawn
 bool IsOnATeam(int client)
@@ -285,7 +317,41 @@ São **duas** perguntas diferentes, separadas na versão `1.1.0`:
 
 O efeito de deixar o fantasma de fora da câmera: a transmissão nunca mostra onde um infectado pretende nascer. O atraso de um minuto já impede que isso ajude o outro time; esta regra soma a ele. O porquê de o **pedido** usar a outra pergunta está em [O pedido que contava onde o infectado estava](#o-pedido-que-contava-onde-o-infectado-estava).
 
-### O sorteio: `RandomTarget` e `Candidates` (linhas 244 a 284)
+### O Tank em foco: `LivingTank` (linhas 270 a 279)
+
+```sourcepawn
+int LivingTank()
+{
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsWatchable(client) && GetClientTeam(client) == TEAM_INFECTED && GetEntProp(client, Prop_Send, ZOMBIE_CLASS_PROPERTY) == ZOMBIE_CLASS_TANK)
+            return client;
+    }
+
+    return 0;
+}
+```
+
+O Tank é o momento mais importante de um mapa, e o sorteio comum quase nunca o mostrava: ele era só mais um infectado entre quatro, com 30% de chance de o sorteio sequer começar pelos infectados. Desde a versão `1.2.0` a câmera o trata de dois jeitos:
+
+| Quando | O que a câmera faz | ConVar |
+|---|---|---|
+| O Tank nasce, ou passa para outro jogador | Vai para ele em até 1 s, **em terceira pessoa**, e fica 20 s | `stream_camera_tank_seconds` |
+| Depois disso, enquanto ele está vivo | A cada troca (15 a 30 s), 50% de chance de voltar a ele, em terceira pessoa; no resto, o sorteio comum | `stream_camera_tank_chance` |
+| O Tank morre | `IsWatchable` falha e a câmera troca no segundo seguinte | — |
+
+| Detalhe | Por quê |
+|---|---|
+| `IsWatchable(client)` | O Tank precisa estar vivo e fora do fantasma, como qualquer infectado mostrado |
+| `m_zombieClass == 8` | É como o jogo marca a classe de um infectado; 8 é o Tank em Left 4 Dead 2 |
+| Vale para o Tank de um jogador e para o de um bot | A função não olha `IsFakeClient`: nos modos de partida o Tank é sempre de um jogador, mas um Tank de bot num teste também ganha o foco |
+| Terceira pessoa | Em primeira pessoa quase só se veem os braços do Tank; por trás dele aparecem o Tank e os sobreviventes que ele persegue |
+| Um `!cam` valendo ganha do Tank | O pedido de um jogador é a vontade de alguém; o foco é só um padrão melhor |
+| Não há evento `tank_spawn` | O plugin continua sem eventos: o timer de 1 s nota o Tank, e o `userid` guardado em `g_iTankUserId` diz se é um Tank novo |
+
+O Tank da final de uma campanha e o segundo Tank de um mapa são Tanks novos: cada um ganha os 20 s. O mesmo vale quando o Tank passa de um jogador para outro (o jogador anterior perdeu o controle): o `userid` muda e o prazo recomeça.
+
+### O sorteio: `RandomTarget` e `Candidates` (linhas 281 a 321)
 
 ```sourcepawn
 int RandomTarget(int current)
@@ -342,7 +408,7 @@ int[] candidates =
     Bots(Team.Infected);
 ```
 
-### Mudar a câmera: `Watch` (linhas 203 a 207)
+### Mudar a câmera: `Watch` (linhas 229 a 233)
 
 ```sourcepawn
 void Watch(int client, int target, int mode)
@@ -354,7 +420,7 @@ void Watch(int client, int target, int mode)
 
 São só duas escritas. Todo jogador é uma **entidade** do jogo, com propriedades. As marcadas como `Prop_Send` são as que o servidor **envia ao cliente**: ao mudar `m_iObserverMode` e `m_hObserverTarget` no servidor, o jogo aberto no contêiner recebe os valores novos e passa a desenhar a visão daquele jogador. Não é enviado nenhum comando ao cliente e nada é feito no contêiner.
 
-O modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Um pedido de `!cam` é sempre em primeira pessoa.
+O modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Um pedido de `!cam` é sempre em primeira pessoa, e o Tank é sempre em terceira.
 
 ## Os pedidos: `!cam`
 
@@ -365,7 +431,7 @@ O modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_th
 | `!cam joão` | A câmera vai para o primeiro jogador cujo nome **contém** "joão" |
 | `!cam auto` | Cancela o pedido; o sorteio volta |
 
-### `Camera_Command` (linhas 303 a 377)
+### `Camera_Command` (linhas 340 a 414)
 
 O comando é uma fila de conferências; cada uma responde e sai (`return Plugin_Handled` = "comando tratado").
 
@@ -425,7 +491,7 @@ Só existe **um** pedido por vez, global. Não é fila: um pedido novo substitui
 
 A frase `Requested` avisa: "*A transmissão tem atraso, então demora um pouco para aparecer lá.*" Quem pede vê o resultado na live um minuto depois.
 
-### Achar o jogador: `FindPlayer` (linhas 379 a 425)
+### Achar o jogador: `FindPlayer` (linhas 416 a 462)
 
 ```sourcepawn
 static const char g_sCharacterModels[CHARACTER_COUNT][] = { "gambler", "producer", "coach", "mechanic", "namvet", "teenangst", "biker", "manager" };
@@ -441,7 +507,7 @@ Como o personagem vem antes do nome, `!cam ellis` funciona mesmo sem saber como 
 
 Na versão `1.0.0` esta função se chamava `FindWatchable` e só achava quem podia ser mostrado naquele instante. O nome mudou junto com a regra: hoje ela usa `IsOnATeam`.
 
-### Quando o pedido acaba: `RequestedTarget` (linhas 286 a 301)
+### Quando o pedido acaba: `RequestedTarget` (linhas 323 a 338)
 
 ```sourcepawn
 int RequestedTarget(float now)
@@ -640,6 +706,9 @@ Para instalar:
 | ...o `caster_system` não existir (fora de um modo de partida)? | A conta não é registrada nem reconectada; o resto funciona igual |
 | ...o `l4d2_broadcast_accounts` for descarregado? | `OnLibraryRemoved` desliga a variável, nenhum cliente é mais conta de transmissão, e `!cam` responde `NoStream` |
 | ...a conta entrar num time (alguém a mover com um comando de admin)? | Em até 1 s o plugin a devolve aos espectadores |
+| ...nascer um Tank enquanto um `!cam` está valendo? | O pedido ganha. Se ele acabar antes dos 20 s do Tank, a câmera vai para o Tank pelo tempo que sobrar |
+| ...o Tank ficar vivo por vários minutos? | Depois dos 20 s iniciais a câmera alterna: a cada troca, 50% de chance de voltar ao Tank. Ela nunca fica presa nele |
+| ...eu não quiser o foco no Tank? | `stream_camera_tank_seconds 0` e `stream_camera_tank_chance 0`: o Tank volta a ser um infectado como os outros no sorteio |
 
 ## 🧪 Experimente
 

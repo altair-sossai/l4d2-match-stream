@@ -23,6 +23,8 @@
 #define OBSERVER_MODE_PROPERTY "m_iObserverMode"
 #define OBSERVER_TARGET_PROPERTY "m_hObserverTarget"
 #define GHOST_PROPERTY "m_isGhost"
+#define ZOMBIE_CLASS_PROPERTY "m_zombieClass"
+#define ZOMBIE_CLASS_TANK 8
 #define WELCOME_PANEL "info"
 #define CASTER_LIBRARY "caster_system"
 #define BROADCAST_ACCOUNTS_LIBRARY "l4d2_broadcast_accounts"
@@ -32,7 +34,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.1.0",
+    version     = "1.2.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -45,6 +47,8 @@ ConVar
     g_hMaxSeconds,
     g_hThirdPersonChance,
     g_hInfectedChance,
+    g_hTankSeconds,
+    g_hTankChance,
     g_hRequests,
     g_hRequestSeconds,
     g_hRequestCooldown,
@@ -57,8 +61,10 @@ bool g_bBroadcastAccountsIsAvailable;
 float g_fNextSwitch[MAXPLAYERS + 1];
 float g_fNextRequest[MAXPLAYERS + 1];
 float g_fRequestUntil = 0.0;
+float g_fTankUntil = 0.0;
 
 int g_iRequestedUserId = 0;
+int g_iTankUserId = 0;
 
 public void OnPluginStart()
 {
@@ -69,6 +75,8 @@ public void OnPluginStart()
     g_hMaxSeconds = CreateConVar("stream_camera_max_seconds", "30", "Longest time the camera stays on one player, in seconds", FCVAR_NOTIFY, true, 3.0);
     g_hThirdPersonChance = CreateConVar("stream_camera_third_person_chance", "30", "Chance, from 0 to 100, of showing a player in third person instead of first person", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hInfectedChance = CreateConVar("stream_camera_infected_chance", "30", "Chance, from 0 to 100, of showing an infected player instead of a survivor", FCVAR_NOTIFY, true, 0.0, true, 100.0);
+    g_hTankSeconds = CreateConVar("stream_camera_tank_seconds", "20", "Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds; 0 leaves the Tank to chance", FCVAR_NOTIFY, true, 0.0);
+    g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hRequests = CreateConVar("stream_camera_requests", "1", "Lets the players choose who the broadcast shows with !cam", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_hRequestSeconds = CreateConVar("stream_camera_request_seconds", "60", "Time the camera stays on the player asked with !cam, in seconds", FCVAR_NOTIFY, true, 5.0);
     g_hRequestCooldown = CreateConVar("stream_camera_request_cooldown", "30", "Time a player waits to use !cam again, in seconds", FCVAR_NOTIFY, true, 0.0);
@@ -151,6 +159,14 @@ Action Director_Timer(Handle timer)
 
     float now = GetEngineTime();
     int requested = RequestedTarget(now);
+    int tank = LivingTank();
+    int tankUserId = tank > 0 ? GetClientUserId(tank) : 0;
+
+    if (tankUserId != g_iTankUserId)
+    {
+        g_iTankUserId = tankUserId;
+        g_fTankUntil = now + g_hTankSeconds.FloatValue;
+    }
 
     for (int client = 1; client <= MaxClients; client++)
     {
@@ -168,13 +184,13 @@ Action Director_Timer(Handle timer)
             continue;
         }
 
-        Direct(client, requested, now);
+        Direct(client, requested, tank, now);
     }
 
     return Plugin_Continue;
 }
 
-void Direct(int client, int requested, float now)
+void Direct(int client, int requested, int tank, float now)
 {
     int current = GetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY);
 
@@ -188,14 +204,24 @@ void Direct(int client, int requested, float now)
         return;
     }
 
+    if (tank > 0 && now < g_fTankUntil)
+    {
+        if (current != tank || GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) != OBSERVER_THIRD_PERSON)
+            Watch(client, tank, OBSERVER_THIRD_PERSON);
+
+        g_fNextSwitch[client] = 0.0;
+
+        return;
+    }
+
     if (IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client])
         return;
 
-    int target = RandomTarget(current);
+    int target = tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current);
     if (target <= 0)
         return;
 
-    Watch(client, target, RandomMode());
+    Watch(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode());
 
     g_fNextSwitch[client] = now + GetRandomFloat(g_hMinSeconds.FloatValue, g_hMaxSeconds.FloatValue);
 }
@@ -239,6 +265,17 @@ bool IsWatchable(int client)
         return false;
 
     return GetClientTeam(client) == TEAM_SURVIVOR || GetEntProp(client, Prop_Send, GHOST_PROPERTY) == 0;
+}
+
+int LivingTank()
+{
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsWatchable(client) && GetClientTeam(client) == TEAM_INFECTED && GetEntProp(client, Prop_Send, ZOMBIE_CLASS_PROPERTY) == ZOMBIE_CLASS_TANK)
+            return client;
+    }
+
+    return 0;
 }
 
 int RandomTarget(int current)
