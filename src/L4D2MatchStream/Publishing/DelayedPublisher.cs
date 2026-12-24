@@ -62,10 +62,24 @@ public class DelayedPublisher(
         try
         {
             while (!drained)
-                await StepAsync(cancellationToken);
+                await TryStepAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private async Task TryStepAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await StepAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "A part of what was captured could not be sent and was left out.");
+
+            await Task.Delay(AppConsts.PublisherRetryInterval, time, cancellationToken);
         }
     }
 
