@@ -489,3 +489,6 @@ $RECYCLE.BIN/
 
 # L4D2 Match Stream
 appsettings.Local.json
+
+# The live state that the container test serves, written when its site starts.
+tests/container/hub/api/v1/
