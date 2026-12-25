@@ -22,6 +22,7 @@ Transmite las partidas de un servidor de Left 4 Dead 2 a YouTube desde dentro de
 - [El plugin](#el-plugin)
 - [Desarrollo](#desarrollo)
 - [Qué se verificó](#qué-se-verificó)
+- [Créditos](#créditos)
 - [Licencia](#licencia)
 
 ## Cómo funciona
@@ -382,6 +383,19 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | Dibujo por la tarjeta de video dentro del contenedor (VirtualGL) | Probado con el juego, en la misma máquina. |
 | Proyecto en Google Cloud, pantalla de consentimiento, cliente de OAuth y refresh token del canal | Hecho de verdad el 2026-12-24, como describe el paso 3 de [Instalación](#instalación). El refresh token se comprobó leyendo el canal por la API. |
 | API de YouTube contra el servicio real | **No se probó** con una solicitud que YouTube acepte. El 2026-12-24, en producción, con una partida real y las transmisiones en vivo todavía bloqueadas en el canal, YouTube rechazó crear la transmisión (`403 livePermissionBlocked`) y el programa lo intentó de nuevo una vez por minuto hasta que la partida terminó. No se creó ninguna transmisión. |
+
+## Créditos
+
+Este proyecto usa el trabajo de otras personas. Nada de eso es mío: cada elemento pertenece a su autor, y está citado aquí para que nadie lo tome por parte de este proyecto.
+
+| Qué | Autores | De dónde viene | ¿Está en este repositorio? |
+| --- | --- | --- | --- |
+| The Neutral Casting HUD, la HUD de la transmisión | Zeon; publicada en el Workshop de Steam por Xbye | [Workshop de Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | No. Se instala en la máquina que transmite |
+| Highway Gothic, la fuente de esa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. Se instala en la máquina que transmite |
+| `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distribuido con [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Sí, en `plugins/left4dead2/addons/sourcemod/scripting/include`, copiado tal cual, solo para que el plugin de la cámara compile |
+| `readyup.inc` | CanadaRox, Target | Lo mismo | Sí, en la misma carpeta, copiado tal cual, por el mismo motivo |
+
+Un archivo de otro autor que está en este repositorio solo se mantiene aquí bajo control de versiones: sigue siendo propiedad de su autor. Si eres autor de uno de ellos y quieres que se quite, o que se acredite de otra forma, abre una [issue](https://github.com/altair-sossai/l4d2-match-stream/issues) y se hace. Lo mismo vale para cualquier addon que se añada después: entra en esta lista, con sus autores y su dirección en el Workshop, antes de usarse.
 
 ## Licencia
 

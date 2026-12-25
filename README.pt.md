@@ -22,6 +22,7 @@ Transmite as partidas de um servidor de Left 4 Dead 2 para o YouTube de dentro d
 - [O plugin](#o-plugin)
 - [Desenvolvimento](#desenvolvimento)
 - [O que foi verificado](#o-que-foi-verificado)
+- [Créditos](#créditos)
 - [Licença](#licença)
 
 ## Como funciona
@@ -382,6 +383,19 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | Desenho pela placa de vídeo dentro do contêiner (VirtualGL) | Testado com o jogo, na mesma máquina. |
 | Projeto no Google Cloud, tela de consentimento, cliente OAuth e refresh token do canal | Feito de verdade em 2026-12-24, como o passo 3 de [Instalação](#instalação) descreve. O refresh token foi conferido lendo o canal pela API. |
 | API do YouTube contra o serviço real | **Não testado** com um pedido que o YouTube aceita. Em 2026-12-24, em produção, com uma partida de verdade e as transmissões ao vivo ainda bloqueadas no canal, o YouTube recusou criar a transmissão (`403 livePermissionBlocked`) e o programa tentou de novo uma vez por minuto até a partida acabar. Nenhuma transmissão foi criada. |
+
+## Créditos
+
+Este projeto usa o trabalho de outras pessoas. Nada disso é meu: cada item pertence ao seu autor, e está citado aqui para que ninguém o tome por parte deste projeto.
+
+| O que | Autores | De onde vem | Está neste repositório? |
+| --- | --- | --- | --- |
+| The Neutral Casting HUD, a HUD da transmissão | Zeon; publicada na Workshop da Steam por Xbye | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | Não. É instalada na máquina que transmite |
+| Highway Gothic, a fonte dessa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | Não. É instalada na máquina que transmite |
+| `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distribuído com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Sim, em `plugins/left4dead2/addons/sourcemod/scripting/include`, copiado como é, só para o plugin da câmera compilar |
+| `readyup.inc` | CanadaRox, Target | O mesmo | Sim, na mesma pasta, copiado como é, pelo mesmo motivo |
+
+Um arquivo de outro autor que está neste repositório está aqui apenas versionado: continua sendo propriedade do autor. Se você é autor de um deles e quer que seja removido, ou creditado de outra forma, abra uma [issue](https://github.com/altair-sossai/l4d2-match-stream/issues) e isso é feito. O mesmo vale para qualquer addon acrescentado depois: ele entra nesta lista, com os autores e o endereço na Workshop, antes de ser usado.
 
 ## Licença
 

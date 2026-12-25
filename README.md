@@ -22,6 +22,7 @@ Broadcasts the matches of a Left 4 Dead 2 server to YouTube from inside the game
 - [The plugin](#the-plugin)
 - [Development](#development)
 - [What was verified](#what-was-verified)
+- [Credits](#credits)
 - [License](#license)
 
 ## How it works
@@ -382,6 +383,19 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
 | Google Cloud project, consent screen, OAuth client and refresh token of the channel | Done for real on 2026-12-24, as step 3 of [Installing](#installing) describes. The refresh token was checked by reading the channel through the API. |
 | YouTube API against the real service | **Not tested** with a request that YouTube accepts. On 2026-12-24, in production, with a real match and live streaming still blocked on the channel, YouTube refused to create the broadcast (`403 livePermissionBlocked`) and the program tried again once a minute until the match ended. No broadcast was created. |
+
+## Credits
+
+This project uses the work of other people. None of it is mine: each item belongs to its author, and is named here so that nobody takes it for part of this project.
+
+| What | Authors | Where it comes from | Is it in this repository? |
+| --- | --- | --- | --- |
+| The Neutral Casting HUD, the HUD of the broadcast | Zeon; published on the Steam Workshop by Xbye | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | No. It is installed on the machine that broadcasts |
+| Highway Gothic, the font of that HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. It is installed on the machine that broadcasts |
+| `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Yes, in `plugins/left4dead2/addons/sourcemod/scripting/include`, copied as it is, only so that the camera plugin compiles |
+| `readyup.inc` | CanadaRox, Target | The same | Yes, in the same folder, copied as it is, for the same reason |
+
+A file of another author that is in this repository is only kept here under version control: it stays the property of its author. If you are the author of one of these and want it removed, or credited in another way, open an [issue](https://github.com/altair-sossai/l4d2-match-stream/issues) and it is done. The same goes for any addon added later: it is listed here with its authors and its Workshop address before it is used.
 
 ## License
 
