@@ -4,7 +4,7 @@
 
 Arquivos: [`Hub/HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [`Hub/Models/`](../../src/L4D2MatchStream/Hub/Models/) · [`Matches/MatchDetector.cs`](../../src/L4D2MatchStream/Matches/MatchDetector.cs)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o programa faz duas perguntas ao site. Uma vez por minuto, com a chave de transmissão: "**como** este servidor é transmitido?" (o plano). A cada 10 segundos, sem chave: "como está o servidor **agora**?". O `MatchDetector` junta o plano e essas respostas soltas numa decisão estável ("há partida" / "não há"), que só muda depois de a novidade **se manter** por um tempo. A resposta ao vivo traz também o **endereço** do servidor (aceito só no formato `host:porta`).
 
@@ -68,6 +68,7 @@ public class ServerSummary                    // Hub/Models/ServerSummary.cs
     public string? Address { get; init; }
     public required ServerState State { get; init; }
     public string? Campaign { get; init; }
+    public string? Configuration { get; init; }
 
     [MemberNotNullWhen(true, nameof(Address))]
     public bool HasAddress()
@@ -126,11 +127,12 @@ O programa modela **só o que usa**. A resposta ao vivo do site tem muito mais (
 | `Server.Address` | O endereço que o jogo recebe no `+connect`. Sem ele (`null`), ou fora do formato `host:porta`, o diretor não abre o jogo |
 | `Server.State` | Só `Online` conta como servidor em que pode haver partida |
 | `Server.Campaign` | `{campaign}` no título, e a pista para saber de qual partida é o placar ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
+| `Server.Configuration` | O **modo de partida** que o site mostra para o servidor (por exemplo, `ZoneMod v2.9.2b`). Fica vazio enquanto o servidor ainda é o jogo puro, sem modo de partida carregado. Desde 2026-12-25, sem ele o detector não conta partida. O programa só olha se há texto; o texto em si não é usado |
 | `Survivors[].IsBot`, `Infected[].IsBot` | Contar os jogadores **humanos** |
 
 Repare no que **não** está modelado: os **espectadores**. A conta de transmissão entra no servidor como espectadora, então ela nunca conta como jogador. Se contasse, a própria transmissão poderia manter "viva" uma partida que já esvaziou.
 
-A palavra `required` tem efeito na leitura do JSON: se a resposta não trouxer `server`, `server.name`, `server.state` ou o `isBot` de algum jogador, a leitura falha (e, como você verá, vira `null`). No `BroadcastPlan`, **os oito** primeiros campos são `required`: um plano pela metade não é um plano (teste `APlanWithoutAllItsFieldsIsNoPlan`). Os quatro do vídeo, de 2026-12-24, são o contrário: `int?`, sem `required`. Um site mais antigo, que não os manda, continua dando um plano válido (teste `APlanOfASiteThatDoesNotChooseThePictureHasNone`).
+A palavra `required` tem efeito na leitura do JSON: se a resposta não trouxer `server`, `server.name`, `server.state` ou o `isBot` de algum jogador, a leitura falha (e, como você verá, vira `null`). No `BroadcastPlan`, **os oito** primeiros campos são `required`: um plano pela metade não é um plano (teste `APlanWithoutAllItsFieldsIsNoPlan`). Os quatro do vídeo, de 2026-12-24, são o contrário: `int?`, sem `required`. Um site mais antigo, que não os manda, continua dando um plano válido (teste `APlanOfASiteThatDoesNotChooseThePictureHasNone`). No `ServerSummary`, `Address`, `Campaign` e `Configuration` são opcionais (`string?`): uma resposta sem eles é lida normalmente, e o campo fica `null`.
 
 ### O endereço só vale se for `host:porta`
 
@@ -312,7 +314,7 @@ Desligar **Transmitir as partidas deste servidor** durante uma transmissão não
 
 > 💡 **Analogia.** O plano é a **ordem de serviço** que a equipe de transmissão pega na recepção: "transmitam a sala 1, com este título, só com 4 pessoas ou mais, um minuto atrasado". A equipe passa na recepção de minuto em minuto para ver se a ordem mudou. A analogia deixa de valer num ponto: se a recepção estiver fechada, a equipe **continua com a última ordem**; só não começa a trabalhar se nunca recebeu ordem nenhuma.
 
-> ⚠️ **Estado em 2026-12-24.** O plano (os oito campos) foi **publicado** no fim do dia: o site foi para produção com a versão v0.10.92 (`GET /api/broadcast/settings` responde `401` sem chave) e o contêiner da máquina roda a imagem publicada. Os quatro campos do vídeo vieram depois, no mesmo dia, e também foram publicados (site v0.10.93). O que foi exercitado antes de publicar: os testes unitários dos dois lados e, pelo relato do dia, o programa de verdade no Windows lendo o plano de um site local de verdade com uma chave gerada (resposta 200, releitura a cada intervalo, estado ao vivo pedido com o identificador que veio no plano). Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). **O plano lido do site de produção:** visto na noite de 2026-12-24, depois de o dono do projeto colar a chave de transmissão na máquina. Entre 20:16 e 20:49 o programa detectou uma partida de verdade no servidor 1, quando ela chegou a 4 jogadores, e abriu o jogo ([O que a produção mostrou](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-24)). O YouTube de verdade, além da recusa de um canal ainda bloqueado: **não testado**. Desde a mesma noite o site em produção é o v0.10.94, que mudou duas coisas nas duas rotas de transmissão: toda recusa é `401` com o mesmo corpo, `{"error":"Unauthorized"}`, e há um limite de 60 pedidos por minuto por endereço de quem pede (resposta `429`).
+> ⚠️ **Estado em 2026-12-24.** O plano (os oito campos) foi **publicado** no fim do dia: o site foi para produção com a versão v0.10.92 (`GET /api/broadcast/settings` responde `401` sem chave) e o contêiner da máquina roda a imagem publicada. Os quatro campos do vídeo vieram depois, no mesmo dia, e também foram publicados (site v0.10.93). O que foi exercitado antes de publicar: os testes unitários dos dois lados e, pelo relato do dia, o programa de verdade no Windows lendo o plano de um site local de verdade com uma chave gerada (resposta 200, releitura a cada intervalo, estado ao vivo pedido com o identificador que veio no plano). Numa rodada de 2026-12-24, o contêiner da máquina (imagem construída do código de trabalho, jogo de verdade) leu o plano de um **site substituto** e transmitiu para um RTMP local; desligar a transmissão no plano a encerrou, e ligar começou outra ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). **O plano lido do site de produção:** visto na noite de 2026-12-24, depois de o dono do projeto colar a chave de transmissão na máquina. Entre 20:16 e 20:49 o programa detectou uma partida de verdade no servidor 1, quando ela chegou a 4 jogadores, e abriu o jogo ([O que a produção mostrou](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-24)). O YouTube de verdade, além da recusa de um canal ainda bloqueado, não tinha sido testado nesse dia; em 2026-12-25 saiu a **primeira live de verdade**, com o plano lido do site de produção, do começo ao encerramento no YouTube ([O que foi testado](../05-testes/01-o-que-foi-testado.md)). Desde a mesma noite de 2026-12-24 o site em produção é o v0.10.94, que mudou duas coisas nas duas rotas de transmissão: toda recusa é `401` com o mesmo corpo, `{"error":"Unauthorized"}`, e há um limite de 60 pedidos por minuto por endereço de quem pede (resposta `429`).
 
 ## A chamada
 
@@ -331,7 +333,7 @@ Este é o JSON usado no teste `TheLiveServerOfTheSiteIsRead`, com endereço e id
 
 ```json
 {
-  "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 3 },
+  "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "configuration": "ZoneMod v2.9.2b", "maxPlayers": 30, "players": 3 },
   "round": { "isInReady": false, "isInPause": false, "inSecondHalf": false, "maxChapterProgressPoints": 500, "tankPercent": 0.4, "witchPercent": 0.7 },
   "survivors": [
     { "communityId": "76561198000000001", "name": "One", "isBot": false, "isAdmin": false, "character": "Nick", "isAlive": true, "health": 100, "maxHealth": 100, "progress": 0.2 },
@@ -355,12 +357,13 @@ Como o programa lê isso:
 | `server.address` | `live.Server.Address` | `203.0.113.10:27015` |
 | `server.state` | `live.Server.State` | `ServerState.Online` |
 | `server.campaign` | `live.Server.Campaign` | `Dark Carnival` |
+| `server.configuration` | `live.Server.Configuration` | `ZoneMod v2.9.2b` (entrou no exemplo e no teste em 2026-12-25) |
 | `survivors` | 2 itens, 1 humano | |
 | `infected` | 2 itens, 2 humanos | |
 | `live.HumanPlayers()` | | **3** |
 | `round`, `spectators`, `map`, `players`, `health`... | Ignorados | |
 
-Com `minimumPlayers = 4` no plano (o padrão do site), este servidor **não** tem partida: são 3 humanos. O bot Rochelle não conta, e o espectador `Stream` nem é lido.
+Com `minimumPlayers = 4` no plano (o padrão do site), este servidor **não** tem partida: são 3 humanos. O bot Rochelle não conta, e o espectador `Stream` nem é lido. O modo de partida está carregado (`configuration` veio preenchido); o que falta são jogadores.
 
 ## `HubClient` completo
 
@@ -504,7 +507,8 @@ public class MatchDetector
 
     public void Observe(BroadcastPlan? plan, ServerLive? live, DateTimeOffset now)
     {
-        var playing = plan is not null && plan.Enabled && live is not null && live.Server.State == ServerState.Online && live.HumanPlayers() >= plan.MinimumPlayers;   // (1)
+        // A server that has not loaded its match mode yet is still the plain game, where the account that broadcasts would be given a survivor.
+        var playing = plan is not null && plan.Enabled && live is not null && live.Server.State == ServerState.Online && !string.IsNullOrEmpty(live.Server.Configuration) && live.HumanPlayers() >= plan.MinimumPlayers;   // (1)
 
         if (playing == IsActive)                 // (2)
         {
@@ -533,7 +537,7 @@ São duas variáveis de estado e uma função. Vale ler devagar. A classe não r
 |---|---|---|---|
 | — | `IsActive` | A **decisão estável**: "há partida" | Começa `false`. Só muda na linha (6) |
 | — | `changingSince` | Desde quando o que se observa **discorda** da decisão | `null` = a observação concorda com a decisão |
-| 1 | `playing = ...` | A **observação crua** deste instante | Cinco condições: há um plano, a transmissão está **ligada** no plano, houve resposta do estado ao vivo, o servidor está `Online`, e há humanos suficientes para o mínimo **do plano** |
+| 1 | `playing = ...` | A **observação crua** deste instante | Seis condições, nesta ordem: há um plano, a transmissão está **ligada** no plano, houve resposta do estado ao vivo, o servidor está `Online`, o servidor já carregou o **modo de partida** (`Configuration` não é `null` nem vazio; condição de 2026-12-25, explicada pelo comentário da linha de cima), e há humanos suficientes para o mínimo **do plano**. Como são ligadas por `&&`, a primeira que falha encerra a conta: sem resposta do site, por exemplo, `live.Server` nem é lido |
 | 2 | `if (playing == IsActive)` | A observação concorda com a decisão | Zera o cronômetro. **Uma única** observação concordante apaga qualquer contagem em andamento |
 | 3 | `changingSince ??= now` | Primeira observação discordante: liga o cronômetro | `??=` só atribui se for `null`: observações discordantes seguidas não reiniciam a contagem |
 | 4 | `seconds = IsActive ? plan?.StopAfterSeconds : plan?.StartAfterSeconds` | Escolhe o tempo de espera conforme a **direção**, do plano | Com os padrões do site, para começar: 30 s; para terminar: 300 s (5 min). **Sem plano, a espera é zero** (`seconds ?? 0`): veja a nota abaixo |
@@ -543,6 +547,19 @@ São duas variáveis de estado e uma função. Vale ler devagar. A classe não r
 A classe não tem relógio próprio: recebe `now` como parâmetro. Por isso os testes passam horários fixos (`Start.AddSeconds(29)`) sem precisar de relógio de mentira.
 
 > 📝 **Sem plano, a espera é zero.** Se o detector estiver ativo e receber `plan = null`, a partida termina **na hora** (teste `AMatchEndsAtOnceWhenThereIsNoPlanAnymore`): não há de onde tirar o tempo de espera. No programa de hoje isso não acontece no meio de uma partida, porque o diretor nunca troca um plano por `null`. O caso real de "sem plano" é o do começo: enquanto o site não responde uma primeira vez, `playing` é sempre `false` e nada começa (testes `WithoutAPlanThereIsNoMatch` e, no diretor, `NothingStartsWhileTheSiteGivesNoPlan`).
+
+> 📝 **Entrou em 2026-12-25: só há partida com o modo de partida carregado.** Um servidor de jogo pode estar, por um tempo, como o **jogo puro**: o modo de partida (um ZoneMod, por exemplo), que traz os plugins da partida, ainda não foi carregado. O site mostra esse modo no campo `configuration` do estado ao vivo; enquanto o servidor é o jogo puro, o campo não vem.
+>
+> | Pergunta | Resposta |
+> |---|---|
+> | O que se viu? | Na primeira live de verdade (2026-12-25), o programa entrou no servidor enquanto ele ainda era o jogo puro. O plugin da câmera ainda não estava carregado, e o jogo deu um **sobrevivente** à conta de transmissão. Ela apareceu como sobrevivente, com o placar aberto, por cerca de um minuto e meio no começo da live |
+> | O que a condição faz? | `!string.IsNullOrEmpty(live.Server.Configuration)`: sem modo de partida, a observação é "sem partida", por mais jogadores que haja. O programa nem abre o jogo |
+> | E quando o modo é carregado? | A observação passa a "há partida" e a espera de início (`startAfterSeconds`) começa a contar daí |
+> | E se o modo sair no meio de uma transmissão? | A observação vira "sem partida", como numa queda de jogadores: a transmissão só termina se isso durar `stopAfterSeconds`. Leitura do código, não testado |
+> | Qual é o teste? | `AServerThatHasNotLoadedItsMatchModeHasNoMatch`: 8 humanos, servidor `Online`, sem modo de partida, por 1 minuto: inativo |
+> | Em que estado está? | Corrigido no código em 2026-12-25, com teste unitário; **ainda não publicado** (sem imagem nova: a produção roda a imagem de 2026-12-24, sem esta condição) e **não visto numa partida de verdade** |
+>
+> A consequência a conhecer: **um servidor que nunca carrega um modo de partida nunca é transmitido**. O defeito está em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 ### A histerese numa máquina de estados
 
@@ -558,6 +575,8 @@ stateDiagram-v2
     Partida --> Partida: com jogadores (zera o cronômetro)
     Partida --> SemPartida: desligada ou sem jogadores por stopAfterSeconds (300 s) seguidos
 ```
+
+No diagrama, "com jogadores" quer dizer a observação inteira da linha (1): servidor `Online`, modo de partida carregado e humanos suficientes.
 
 ### Tabela de decisão
 
@@ -578,16 +597,18 @@ E `playing` é `false` em qualquer um destes casos:
 | A transmissão está desligada no plano (`Enabled` é `false`) | **Transmitir as partidas deste servidor** desmarcado no site |
 | O site não respondeu ao estado ao vivo (`live` é `null`) | Queda de rede, 404, tempo limite |
 | O servidor não está `Online` | `Offline`, `Waiting`, `InvalidKey` |
+| O servidor ainda não carregou o modo de partida (`Configuration` é `null` ou vazio; desde 2026-12-25) | O servidor acabou de ligar e ainda é o jogo puro; o site não mandou `configuration` |
 | Humanos abaixo do mínimo | 3 humanos e 5 bots, com o mínimo 4 do site |
 
 ### Linha do tempo: uma noite de jogo
 
-Com os padrões do site no plano (`minimumPlayers = 4`, `startAfterSeconds = 30`, `stopAfterSeconds = 300`), a transmissão ligada e a consulta a cada 10 s. Os horários são fictícios.
+Com os padrões do site no plano (`minimumPlayers = 4`, `startAfterSeconds = 30`, `stopAfterSeconds = 300`), a transmissão ligada e a consulta a cada 10 s. Os horários são fictícios. Fora a linha das 20:02:00, o servidor está com o modo de partida carregado.
 
 | Hora | O site diz | `playing` | Cronômetro | `IsActive` | O que aconteceu |
 |---|---|---|---|---|---|
 | 20:00:00 | 2 humanos | não | — | `false` | Servidor quase vazio |
-| 20:03:10 | 8 humanos | **sim** | ligado às 20:03:10 | `false` | Encheu. Ainda não é partida |
+| 20:02:00 | 8 humanos, sem modo de partida | não | — | `false` | Encheu, mas o servidor ainda é o jogo puro. Não conta (desde 2026-12-25) |
+| 20:03:10 | 8 humanos, modo de partida carregado | **sim** | ligado às 20:03:10 | `false` | O modo de partida chegou. Ainda não é partida |
 | 20:03:20 | 8 humanos | sim | 10 s | `false` | |
 | 20:03:30 | 3 humanos | não | **zerado** | `false` | Cinco saíram. A contagem recomeça do zero |
 | 20:03:40 | 8 humanos | sim | ligado às 20:03:40 | `false` | |
@@ -616,7 +637,7 @@ O teste `AMatchEndsWhenTheSiteStopsAnsweringForTooLong` deixa explícito o caso 
 
 O detector só "vê" o mundo quando o diretor o chama, a cada `PollInterval`. Isso acrescenta um arredondamento:
 
-- **Para começar:** entre `StartAfter` e `StartAfter + PollInterval` depois da **primeira consulta** que viu jogadores suficientes. Com os padrões: de 30 a 40 s. E a primeira consulta pode ter acontecido até 10 s depois de o quarto jogador entrar.
+- **Para começar:** entre `StartAfter` e `StartAfter + PollInterval` depois da **primeira consulta** que viu jogadores suficientes (e, desde 2026-12-25, o modo de partida carregado). Com os padrões: de 30 a 40 s. E a primeira consulta pode ter acontecido até 10 s depois de o quarto jogador entrar. Na primeira live de verdade (2026-12-25, com a imagem de 2026-12-24 e o mínimo baixado para 1 jogador durante o teste), o programa registrou a partida cerca de 30 s depois de o jogador entrar.
 - **Para terminar:** a mesma conta com `StopAfter`.
 
 O teste ponta a ponta mostra esse arredondamento: com 20 s para terminar, a captura parou **25 s** depois de a partida sair do JSON ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)); essa medição é de quando o tempo era `StopAfter`, no arquivo de configuração. No teste do contêiner, a consulta é a cada 5 s: até 5 s para a primeira consulta notar, mais os 20 s, que hoje estão no plano servido pelo site de mentira (`stopAfterSeconds: 20`).
@@ -633,7 +654,7 @@ Depois que `IsActive` vira `true`, ainda há o tempo de abrir o jogo e entrar no
 dotnet test --filter "FullyQualifiedName~MatchDetectorTests"
 ```
 
-Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 7`. Hoje a classe tem **12** testes (os cinco novos são os do plano); o número de 12 vem da contagem no código-fonte, não de uma execução registrada nesta página.
+Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 7`. Hoje a classe tem **13** testes (cinco vieram com o plano, em 2026-12-24, e um com o modo de partida, em 2026-12-25); o número de 13 vem da contagem no código-fonte, não de uma execução registrada nesta página.
 
 **2. Quebre a histerese de propósito.** Numa cópia local, troque a linha (4) por `var wait = TimeSpan.Zero;` e rode de novo. Devem falhar os testes que dependem da espera, entre eles `AServerWithEnoughPlayersIsAMatchAfterTheWait` e `AMatchGoesOnWhenThePlayersComeBackInTime`. Desfaça a mudança depois.
 
@@ -688,6 +709,7 @@ Quando o laço do PowerShell terminar, o programa passa a registrar `The site co
 | Resposta limitada a 1 MB | Uma resposta absurda não vira consumo de memória a cada 10 s |
 | Atraso por servidor, vindo do site | Quem administra o servidor de jogo ajusta pela tela, sem acesso à máquina da transmissão. Hoje ele é um dos campos do plano |
 | Contar só humanos de sobreviventes e infectados | Bots não fazem partida, e a conta de transmissão (espectadora) não pode manter a própria transmissão viva |
+| Só há partida com o modo de partida carregado (2026-12-25) | A conta de transmissão não entra num servidor que ainda é o jogo puro, onde o plugin da câmera não está carregado e o jogo lhe daria um sobrevivente. O preço: um servidor sem modo de partida nunca é transmitido |
 | `Observe` recebe a hora por parâmetro | A regra inteira é testável com horários escritos à mão |
 | Dois tempos em vez de um | Começar e terminar têm custos diferentes (tabela acima) |
 
@@ -708,6 +730,8 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 | Alguém mudar o mínimo de 4 para 8 com 6 jogadores no servidor e a transmissão no ar? | Na leitura seguinte do plano a observação vira "sem partida"; se ninguém mais entrar, a transmissão termina depois de `stopAfterSeconds` |
 | O site mandar um plano sem um dos campos? | A leitura falha (`required`), vira `null` e um aviso. Vale a regra do plano que falhou: o anterior continua |
 | O servidor estiver `Offline` no site, mas a lista de jogadores vier cheia? | Não é partida (teste `AnOfflineServerHasNoMatch`). O estado vem antes da contagem |
+| O servidor estiver cheio, mas ainda como o jogo puro, sem modo de partida? | Não é partida (teste `AServerThatHasNotLoadedItsMatchModeHasNoMatch`): o jogo não é aberto. Quando o modo é carregado, a espera de início começa a contar. É a correção de 2026-12-25: na primeira live de verdade, a conta entrou antes do modo de partida, ganhou um sobrevivente e ficou cerca de um minuto e meio no ar assim, com o placar aberto. Ainda não publicada |
+| O servidor **nunca** carregar um modo de partida? | Nunca é transmitido, tenha quantos jogadores tiver. O mesmo vale para um site que não mande `configuration` no estado ao vivo: o campo fica `null`. Para o programa não há como distinguir os dois casos |
 | O site passar a devolver um `state` novo, que o enum não conhece? | A leitura falha com `JsonException`, vira `null` e um aviso por consulta. Com isso, nunca há partida até o enum ser atualizado |
 | O site mandar `"address": null`? | A leitura funciona (`Address` é opcional) e o detector pode ficar ativo, mas o diretor não abre o jogo enquanto não houver endereço |
 | O site mandar um endereço com `;`, espaço ou quebra de linha? | `HasAddress()` devolve `false`: é como se não houvesse endereço. O jogo não é aberto e nada é escrito no console |
@@ -725,7 +749,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 
 | Teste | O que prova |
 |---|---|
-| `TheLiveServerOfTheSiteIsRead` | O JSON do exemplo acima é lido: nome, endereço, estado, campanha, **3** humanos. E a URL chamada é exatamente `https://stats.example.com/api/v1/servers/competitive-1` |
+| `TheLiveServerOfTheSiteIsRead` | O JSON do exemplo acima é lido: nome, endereço, estado, campanha, modo de partida (`ZoneMod v2.9.2b`, conferência de 2026-12-25), **3** humanos. E a URL chamada é exatamente `https://stats.example.com/api/v1/servers/competitive-1` |
 | `AServerTheSiteDoesNotKnowIsNoServer` | 404 → `null` |
 | `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole` | O plano é pedido com `GET` em `.../api/broadcast/settings`, com a chave inteira no cabeçalho `Authorization`, e os oito campos são lidos (entre eles `Unlisted`, 4 jogadores, 45 s, 240 s, 120 s) |
 | `ThePictureOfThePlanIsRead` | Um plano com os quatro campos do vídeo é lido: 1920, 1080, 60 e 12000 |
@@ -744,15 +768,16 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 
 O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de dentro do estado ao vivo, foi removido junto com o campo. Não há teste para o tempo limite (linha 9 do código), para o limite de 1 MB nem para o identificador escapado na consulta ao vivo (linha C). A regra do endereço é testada pelo lado do diretor (`AnAddressThatIsNotAHostAndAPortNeverReachesTheGame`, [página 07](07-diretor-da-sessao.md)).
 
-### `MatchDetectorTests` — 12 testes
+### `MatchDetectorTests` — 13 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs`](../../tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs). Quase todos usam um plano de mentira (`Plans.Detecting(true, 6, 30, 300)`: ligado, 6 jogadores, 30 s, 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) e o construtor de cenários `Servers.Live(humanos, bots, estado)`.
+Arquivo: [`tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs`](../../tests/L4D2MatchStream.Tests/Matches/MatchDetectorTests.cs). Quase todos usam um plano de mentira (`Plans.Detecting(true, 6, 30, 300)`: ligado, 6 jogadores, 30 s, 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) e o construtor de cenários `Servers.Live(humanos, bots, estado)`. Desde 2026-12-25 esse construtor monta o servidor com o modo de partida `ZoneMod` carregado (`Servers.Configuration`); o apoio novo `Servers.LiveWithoutMatchMode(humanos)` monta o mesmo servidor, `Online` e sem bots, **sem** o modo de partida. Os dois estão em [`Fakes/Servers.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Servers.cs).
 
 | Teste | O que prova |
 |---|---|
 | `AServerWithEnoughPlayersIsAMatchAfterTheWait` | 8 humanos: inativo aos 0 s e aos 29 s, **ativo aos 30 s**. O limite é "maior ou igual" |
 | `PlayersWhoLeaveBeforeTheWaitAreNotAMatch` | 8 → 2 (aos 20 s) → 8 (aos 40 s): inativo. A observação contrária zerou a contagem |
 | `BotsDoNotCountAsPlayers` | 5 humanos + 3 bots por 1 minuto: inativo |
+| `AServerThatHasNotLoadedItsMatchModeHasNoMatch` | 8 humanos por 1 minuto, servidor `Online`, **sem modo de partida** (`Servers.LiveWithoutMatchMode(8)`): inativo. Teste novo de 2026-12-25 |
 | `AnOfflineServerHasNoMatch` | 8 humanos com o servidor `Offline`: inativo |
 | `AMatchGoesOnWhenThePlayersComeBackInTime` | Ativo; 3 humanos aos 10 min, 8 aos 14 min, 3 aos 16 min: continua ativo. A segunda queda começou uma contagem **nova** |
 | `AMatchEndsWhenThePlayersStayAway` | Ativo; 3 humanos aos 10 min e aos 15 min: inativo |
@@ -791,3 +816,5 @@ dotnet test --filter "FullyQualifiedName~HubClientTests|FullyQualifiedName~Match
     <details><summary>Resposta</summary>O plano que o diretor já tinha continua valendo: um <code>null</code> não o substitui. O estado ao vivo vira <code>null</code>, o detector liga o cronômetro de parada e, como 3 minutos é menos que os 300 s do plano, a partida segue. Quando o site volta, a primeira resposta com jogadores zera o cronômetro.</details>
 11. O programa acabou de iniciar e a chave de transmissão está errada. De quanto em quanto tempo ele pergunta pelo plano, e o que ele pergunta sobre o estado ao vivo?
     <details><summary>Resposta</summary>A cada <code>PollInterval</code> (10 s), porque ainda não há plano nenhum. Sobre o estado ao vivo ele não pergunta nada: sem plano não sabe qual é o servidor, e o detector recebe <code>null</code> nos dois.</details>
+12. O site responde: servidor `Online`, 8 humanos, e o campo `configuration` não vem. Com o mínimo 4 no plano, há partida? Por que a regra existe?
+    <details><summary>Resposta</summary>Não. Desde 2026-12-25 a observação exige <code>!string.IsNullOrEmpty(live.Server.Configuration)</code>: sem modo de partida carregado, o servidor ainda é o jogo puro. Na primeira live de verdade a conta de transmissão entrou nesse intervalo, o plugin da câmera ainda não estava carregado, e o jogo lhe deu um sobrevivente: ela ficou cerca de um minuto e meio no ar como sobrevivente, com o placar aberto. A consequência é que um servidor que nunca carrega um modo de partida nunca é transmitido. A correção tem teste unitário (<code>AServerThatHasNotLoadedItsMatchModeHasNoMatch</code>) e ainda não foi publicada.</details>

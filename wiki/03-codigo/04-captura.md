@@ -560,7 +560,7 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 dotnet test --filter "Name=ACaptureThatStoppedIsStartedAgain|Name=TheRunOfASegmentIsTheStartOfItsName"
 ```
 
-O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24; o `CaptureEncoder` novo, dentro do contêiner e numa partida real, **não foi testado**.
+O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24. O `CaptureEncoder` novo rodou dentro do contêiner, numa partida real, pela primeira vez em 2026-12-25, na primeira live de verdade (56 min de gravação no canal). A captura rodou a 60 quadros por segundo, mas a imagem saiu **travando**: o jogo desenhava só cerca de 17 imagens novas por segundo. A causa estava no jogo, não na captura, e a correção (o argumento `+mat_queue_mode 0` na abertura do jogo) ainda não foi publicada ([Imagem e scripts](08-imagem-e-scripts.md)). A qualidade com que essa live saiu no YouTube **não foi registrada**.
 
 ## ✅ Autoavaliação
 

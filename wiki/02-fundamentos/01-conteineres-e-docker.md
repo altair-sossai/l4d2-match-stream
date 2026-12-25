@@ -2,7 +2,7 @@
 
 [← Glossário](../01-visao-geral/04-glossario.md) · [Início](../README.md) · Próximo: [Tela virtual, som e tela remota →](02-tela-virtual-som-e-tela-remota.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** um **contêiner** é um processo comum do Linux que o kernel isola dos outros (ele enxerga só os próprios arquivos, processos e rede), uma **imagem** é o pacote de arquivos de onde esse processo nasce e um **volume** é a pasta que sobrevive quando o contêiner é apagado; o projeto entrega o programa, o `ffmpeg`, a tela virtual e o instalador da Steam numa imagem, e guarda o jogo e o login da Steam num volume.
 
@@ -184,7 +184,7 @@ ENTRYPOINT ["tini", "--", "stream-entrypoint"]
 
 > ⚠️ **Atenção.** A imagem **não tem o jogo nem conta Steam**. Ela tem o *instalador* da Steam. O cliente, o login e o jogo aparecem no volume na primeira configuração ([Primeira configuração](../04-operacao/02-primeira-configuracao.md)).
 
-O arquivo [`.dockerignore`](../../.dockerignore) diz o que **não** enviar para o build: `bin`, `obj`, `.git`, `plugins`, `tests` e os `.md`. Assim o pacote de arquivos enviado ao build (o *contexto*) fica pequeno, e nada disso entra na imagem por engano.
+O arquivo [`.dockerignore`](../../.dockerignore) diz o que **não** enviar para o build: `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e os `.md`. Assim o pacote de arquivos enviado ao build (o *contexto*) fica pequeno, e nada disso entra na imagem por engano.
 
 ### O Compose: um serviço por servidor de jogo
 
@@ -245,7 +245,7 @@ networks:
 | `x-stream: &stream` | Um bloco que o Compose **ignora** (toda chave de topo que começa com `x-` é livre). O `&stream` é uma **âncora** do YAML: dá um nome ao bloco |
 | `<<: *stream` | "Copie aqui tudo o que está na âncora `stream`". É a herança do YAML: o que é igual para todos os servidores fica escrito uma vez |
 | `image` | De qual imagem criar o contêiner |
-| `restart: unless-stopped` | Se o processo principal morrer ou a máquina reiniciar, o Docker sobe o contêiner de novo. Só não sobe se você mesmo o parou |
+| `restart: unless-stopped` | Se o processo principal morrer ou a máquina reiniciar, o Docker sobe o contêiner de novo. Só não sobe se você mesmo o parou. A parte da máquina foi testada em 2026-12-25: ela foi desligada e ligada, e o contêiner voltou sozinho, com a placa de vídeo visível lá dentro e a Steam rodando ([O que foi testado](../05-testes/01-o-que-foi-testado.md)) |
 | `stop_grace_period: 45s` | Quanto o Docker espera, depois de pedir ao contêiner que pare, antes de matá-lo. O padrão é 10 s. O programa se dá 30 s para fechar a captura, o jogo e o envio e encerrar a transmissão; com o padrão, podia ser morto no meio (desde 2026-12-24) |
 | `shm_size: 1gb` | Tamanho de `/dev/shm`, a pasta de **memória compartilhada**. O padrão do Docker é 64 MB. Programas gráficos trocam imagens com o servidor de tela por memória compartilhada, e a interface da Steam é um navegador embutido, que usa muito essa pasta. A ficha do projeto não registra um teste com o valor padrão |
 | `runtime: nvidia` | Entrega a placa de vídeo ao contêiner ([Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md)) |

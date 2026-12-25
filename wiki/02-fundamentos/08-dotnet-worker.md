@@ -2,7 +2,7 @@
 
 [← SourceMod e SourcePawn](07-sourcemod-e-sourcepawn.md) · [Início](../README.md) · Próximo: [O código, parte por parte →](../03-codigo/README.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o programa é um **worker**: um processo sem tela e sem porta HTTP, sustentado pelo **host genérico** do .NET, com um único `BackgroundService` que a cada segundo pergunta ao diretor "o que fazer agora?"; a configuração vem de JSON e de variáveis `Stream__A__B`, o relógio vem de um `TimeProvider` (para os testes adiantarem o tempo) e o trabalho pesado é de **processos filhos** (o jogo e dois `ffmpeg`), com quem ele fala por argumentos, entrada padrão e um socket TCP.
 
@@ -326,7 +326,7 @@ public async Task RunAsync(TimeSpan duration)
 }
 ```
 
-O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 140; o tempo não foi medido de novo.
+O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 142; o tempo não foi medido de novo.
 
 Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e decide. Quem tem o laço é o `StreamWorker`. Essa separação é o que torna o diretor testável.
 
@@ -537,6 +537,8 @@ Compare com a viagem de um valor que **saiu** da configuração. Até 2026-12-24
 
 Não há `Bind`, não há `AddSingleton`, e o valor pode mudar com o programa rodando. A "trava" antiga da preparação (`Stream__Match__MinimumPlayers=99`, para o programa nunca abrir o jogo) também mudou de lugar: hoje é deixar desmarcado **Transmitir as partidas deste servidor**, no site.
 
+A comparação da etapa 5 é só um pedaço da condição do `MatchDetector`. A condição inteira também pede o plano ligado, o servidor online e, desde 2026-12-25, o modo de partida carregado: `!string.IsNullOrEmpty(live.Server.Configuration)`. Um servidor que ainda é o jogo puro não conta como partida, com quantos jogadores for. A mudança veio da primeira live de verdade, em que o programa entrou cedo demais e a conta de transmissão ficou como sobrevivente. Corrigido no código em 2026-12-25, com teste unitário (`AServerThatHasNotLoadedItsMatchModeHasNoMatch`); **ainda não publicado** (sem imagem nova) e **não visto numa partida de verdade** ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
+
 ## 🧪 Experimente
 
 Na raiz do repositório, em qualquer máquina com o SDK do .NET 11.
@@ -548,7 +550,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **140** casos. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **142** casos. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`; em 2026-12-25, com os dois testes das correções da primeira live, `Passed: 142`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -596,7 +598,7 @@ O que segue sai da leitura do código.
 
 | Situação | O que acontece |
 |---|---|
-| **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo. Quando o que falhou foi a criação da transmissão, o diretor espera 1 minuto antes da tentativa seguinte, para não gastar a cota do YouTube |
+| **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo. Quando o que falhou foi a criação da transmissão, o diretor espera 1 minuto antes da tentativa seguinte, para não gastar a cota do YouTube. Na noite de 2026-12-24, em produção, essa repetição mostrou um defeito: enquanto o YouTube recusava, o prazo de partida do jogo vencia e o jogo era aberto de novo. Corrigido no código em 2026-12-25 (um jogo que já está no servidor renova o prazo), com teste unitário (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`); **ainda não publicado** (sem imagem nova) e **não visto numa partida de verdade** ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
 | **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois da espera de parada do plano (300 s, pelo padrão do site), e o último plano lido continua valendo: uma queda curta do site não encerra a live |
 | **O site está fora do ar quando o programa inicia** | Sem plano, nada começa. O programa repete a leitura do plano a cada `PollInterval` até o site responder |
 | **A chave de transmissão (`Stream:Hub:Key`) está vazia ou errada** | O site responde `401` à leitura do plano; vira aviso e `null`, como qualquer falha. O programa fica rodando sem transmitir. A chave não é validada na partida |
@@ -621,7 +623,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 140 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 142 casos de teste (`Passed: 142` em 2026-12-25), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 
@@ -692,5 +694,5 @@ O que segue sai da leitura do código.
 7. O que o `StopAsync` sobrescrito do `StreamWorker` faz, e o que se perde num encerramento no meio de uma partida?
    <details><summary>Resposta</summary>
 
-   Depois de parar o laço (`base.StopAsync`), ele chama `director.StopAsync`, que para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão. Sem isso, os processos filhos ficariam rodando. O que estava na fila esperando o atraso não é enviado: o último minuto capturado se perde. Esse cenário não foi testado.
+   Depois de parar o laço (`base.StopAsync`), ele chama `director.StopAsync`, que para a captura, fecha o jogo, para o envio e pede o encerramento da transmissão. Sem isso, os processos filhos ficariam rodando. O que estava na fila esperando o atraso não é enviado: o último minuto capturado se perde. Parar o contêiner no meio de uma transmissão foi testado em 2026-12-24 com destino RTMP (3,7 s, código de saída 0); com o YouTube, não foi medido.
    </details>

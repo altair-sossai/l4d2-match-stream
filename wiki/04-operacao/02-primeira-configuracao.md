@@ -2,11 +2,13 @@
 
 [← Preparar a máquina](01-preparar-a-maquina.md) · [Início](../README.md) · Próximo: [Canal do YouTube →](03-canal-do-youtube.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** para cada servidor de jogo transmitido, você cria uma conta Steam só para isso, registra a conta no site, gera ali a **chave de transmissão** do servidor, sobe o contêiner com a transmissão ainda **desligada no site** (o freio de mão), entra na Steam uma única vez pela tela remota, instala o jogo, e só então tira a senha da tela remota e liga a transmissão.
 
-> ⚠️ **O que mudou em 2026-12-24.** Como um servidor é transmitido (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso) passou a ser definido **no site**, na aba Transmissão do servidor, e não mais no `.env`. O `.env` encolheu para cinco linhas. Esta página descreve o desenho novo, **publicado no fim desse dia**: o site está em produção (chegou com a v0.10.92; a versão de hoje é a v0.10.94) e a máquina roda a imagem publicada. Os passos que só o dono do projeto faz (as chaves do YouTube no site, a aba Transmissão, a chave de transmissão no `.env`) foram feitos na noite de 2026-12-24; falta a primeira transmissão de verdade, marcada para 2026-12-25: a lista está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão). No mesmo dia a **qualidade do vídeo** também passou a ser escolhida no site (três campos novos da aba Transmissão), e essa parte foi publicada em seguida (site v0.10.93). Os testes feitos estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+> ⚠️ **O que mudou em 2026-12-24.** Como um servidor é transmitido (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso) passou a ser definido **no site**, na aba Transmissão do servidor, e não mais no `.env`. O `.env` encolheu para cinco linhas. Esta página descreve o desenho novo, **publicado no fim desse dia**: o site está em produção (chegou com a v0.10.92; a versão de hoje é a v0.10.94) e a máquina roda a imagem publicada. Os passos que só o dono do projeto faz (as chaves do YouTube no site, a aba Transmissão, a chave de transmissão no `.env`) foram feitos na noite de 2026-12-24, e a primeira transmissão de verdade aconteceu na manhã de 2026-12-25: a lista, com o que ficou pendente depois dela, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão). No mesmo dia a **qualidade do vídeo** também passou a ser escolhida no site (três campos novos da aba Transmissão), e essa parte foi publicada em seguida (site v0.10.93). Os testes feitos estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+
+> ⚠️ **O que mudou em 2026-12-25.** A primeira transmissão de verdade mostrou cinco defeitos, e duas correções mexem no que esta página descreve: um servidor **sem modo de partida carregado** deixou de contar como partida, e o jogo passou a ser aberto com o argumento `+mat_queue_mode 0`. As duas estão no código, com teste unitário ou medição, e **ainda não foram publicadas**: a máquina roda a imagem de 2026-12-24. Esta página descreve o código novo e diz, em cada lugar, o que ainda não está em produção ([os defeitos e as correções](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25)).
 
 Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Instalação* e *Configurações*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`deploy/server.env.example`](../../deploy/server.env.example), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh) e [`deploy/docker/game.sh`](../../deploy/docker/game.sh). As telas do site estão no manual dele (`l4d2-playstats-hub: docs/manual/administration.pt.md`).
 
@@ -115,7 +117,7 @@ O resto da aba é para o programa. O site guarda os valores e o programa os lê 
 | **Transmitir as partidas deste servidor** | Desligado | — | Ligado, o programa entra no servidor e vai ao ar quando uma partida começa. Desligado, nenhuma partida deste servidor é transmitida |
 | **Título da transmissão (opcional)** | `{campaign} {score} \| {server}` | Até 100 caracteres | O molde do título no YouTube. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor e `{date}` a data e a hora do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
 | **Quem pode assistir à transmissão** | Pública | Pública, Não listada, Privada | Pública aparece no canal; Não listada fica para quem tem o link; Privada, para o dono do canal |
-| **Jogadores necessários para transmitir (opcional)** | 4 (eram 6 até 2026-12-24) | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar. Bots e espectadores não contam |
+| **Jogadores necessários para transmitir (opcional)** | 4 (eram 6 até 2026-12-24) | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar. Bots e espectadores não contam. Um servidor **sem modo de partida carregado** (o jogo puro) também não conta, por mais jogadores que tenha: regra do código de 2026-12-25, ainda não publicada ([Quem conta como jogador](#revisão-dos-parâmetros-2026-12-24)) |
 | **Segundos antes de a transmissão começar (opcional)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
 | **Segundos antes de a transmissão terminar (opcional)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
 | **Atraso da transmissão, em segundos (opcional)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
@@ -157,12 +159,14 @@ Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada
 
 Os três últimos não existiam como campo: eram números fixos na imagem. As medições que levaram a eles estão em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
-**O que ficou na máquina, e não no site.** Duas variáveis do contêiner, com padrão na imagem. Só entram no `.env` se alguém quiser outro valor:
+**O que ficou na máquina, e não no site.** Duas variáveis do contêiner, com padrão na imagem. Só entram no `.env` se alguém quiser outro valor.
 
 | Variável | Padrão da imagem | O que é | Por que não está no site |
 |---|---|---|---|
 | `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `1920`, `1080` | O tamanho da tela virtual. A janela do jogo abre no canto superior esquerdo dela, com o tamanho escolhido no site | É técnico: só precisa comportar a maior qualidade que o site oferece |
 | `GAME_VIDEO_SETTINGS` | `mat_antialias=4 mat_forceaniso=16` | Os gráficos do jogo: antisserrilhado 4x e filtro anisotrópico 16x, escritos no `video.txt` do jogo antes de abri-lo | Depende da placa de vídeo da máquina. Entre 8x com filtro 16x e o 2x sem filtro que o jogo tinha, a diferença quase não se viu; 4x deixa folga para um segundo jogo |
+
+**A fila de desenho não está nesta variável.** Em 2026-12-25 a imagem da transmissão saiu aos trancos: com a escolha do próprio jogo (`mat_queue_mode -1`, uma fila de desenho em várias *threads*), ele desenhava cerca de 17 quadros novos por segundo dentro do contêiner, por baixo do VirtualGL, com a captura a 60. Com `0` (uma *thread* só), posto pelo console do jogo, foram 53 a 59. A primeira correção foi um terceiro par nesta variável; um teste mostrou que o jogo ignora o valor escrito no `video.txt`, e o par saiu antes de qualquer publicação. O valor está nos argumentos de abertura do jogo (`+mat_queue_mode 0`, em `Stream:Game:Arguments`, dentro da imagem): não é coisa do `.env`. **A imagem nova ainda não foi construída nem rodada**: a imagem publicada, de 2026-12-24, não tem o argumento. Como conferir numa máquina está no [caso 14 do Runbook](04-runbook.md#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60).
 
 O codificador (`h264_nvenc`), o `preset` (`p6`) e o granulado de filme desligado também ficam na imagem, no `appsettings.json` ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)).
 
@@ -176,9 +180,11 @@ O codificador (`h264_nvenc`), o `preset` (`p6`) e o granulado de filme desligado
 | Um bot num dos times | Não |
 | Um espectador | Não |
 | Quem está na fila esperando vaga | Não: está entre os espectadores |
-| A conta de transmissão | Não: é espectadora, sempre |
+| A conta de transmissão | Não: é espectadora. A exceção vista foi a de 2026-12-25, num servidor ainda sem modo de partida (parágrafo abaixo) |
 
-**De 4 jogadores nos times até o vídeo no YouTube.** A soma abaixo é uma **estimativa**, não uma medição da cadeia inteira (o YouTube de verdade ainda não foi usado):
+**E o servidor precisa ter um modo de partida carregado.** Desde o código de 2026-12-25, os jogadores só contam se o site informa o modo de partida do servidor (o campo `configuration` do estado ao vivo, como `ZoneMod v2.9.2b`). Um servidor que ainda é o jogo puro não é uma partida, por mais cheio que esteja; um que nunca carrega um modo de partida **nunca é transmitido**. O motivo: na transmissão de 2026-12-25 o programa entrou antes de o modo carregar, o plugin da câmera ainda não estava lá, e o jogo deu um sobrevivente à conta por cerca de um minuto e meio. A regra tem teste unitário e **ainda não foi publicada**: a imagem de 2026-12-24 entra em qualquer servidor com jogadores suficientes ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
+
+**De 4 jogadores nos times até o vídeo no YouTube.** A soma abaixo nasceu como uma **estimativa**, feita antes de o YouTube de verdade ser usado:
 
 | Etapa | Tempo |
 |---|---|
@@ -187,6 +193,17 @@ O codificador (`h264_nvenc`), o `preset` (`p6`) e o granulado de filme desligado
 | O atraso da transmissão | 60 s |
 | O processamento do próprio YouTube | alguns segundos a algumas dezenas |
 | **Total** | **cerca de 2,5 a 3 minutos** |
+
+**O que se viu na primeira transmissão de verdade**, em 2026-12-25 (com um jogador, e "Jogadores necessários" em 1 só para ela):
+
+| Etapa | Tempo visto |
+|---|---|
+| Da entrada do jogador até o log registrar a partida e o jogo ser aberto | cerca de 30 s |
+| Dali até a transmissão ser criada no YouTube | cerca de 1 min |
+| Dali até o envio abrir (o atraso) | cerca de 1 min |
+| **Total, até o envio abrir** | **cerca de 2,5 minutos** |
+
+Os tempos são aproximados. Bate com a estimativa. Quanto o YouTube levou, depois disso, para mostrar o vídeo a quem assistia não foi anotado.
 
 **O que o programa pede ao YouTube**, revisto e mantido. Cada valor está no código de [`YouTubeBroadcastService`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), explicado em [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md):
 
@@ -488,7 +505,7 @@ docker compose logs -f servidor-1
 
 O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o contêiner). Na próxima partida com jogadores suficientes, as linhas `A match started on ...` e `The game was started to join ...` aparecem (com a qualidade do vídeo configurável, a segunda diz o tamanho: `The game was started at 1920x1080 to join ...`). O que cada linha significa está no [Runbook](04-runbook.md).
 
-> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa (uma por minuto). O padrão de "Quem pode assistir à transmissão" é **Pública**, e é o que o dono do projeto quer; quem preferir ver a primeira transmissão de verdade sem público pode escolher **Privada** só para ela. Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
+> ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa (uma por minuto). O padrão de "Quem pode assistir à transmissão" é **Pública**, e é o que o dono do projeto quer; quem preferir ver a primeira transmissão de um servidor sem público pode escolher **Privada** só para ela. (A primeira transmissão de verdade deste projeto foi ao ar em 2026-12-25.) Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
 
 ## Um segundo servidor de jogo
 
@@ -510,7 +527,8 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 | O contêiner reinicia sem parar e o log traz `Stream:Hub:Url must be an https address.` (**não observado**: vem da leitura do código e dos testes; a regra do `https` está na imagem publicada desde a noite de 2026-12-24) | `Stream__Hub__Url` vazio, sem `https://` ou com `http://` | `docker compose logs --tail 20 servidor-1` | Corrigir o endereço no `.env` e rodar `docker compose up -d servidor-1` |
 | O log repete, a cada 10 s, `The site answered Unauthorized for .../api/broadcast/settings.` | `Stream__Hub__Key` vazia, copiada pela metade, de outro servidor, trocada por uma nova no site, ou é a chave do **servidor de jogo** (aba Chave) no lugar da de transmissão. Também acontece quando o servidor está desativado no site | O comando do plano, no [Runbook](04-runbook.md), responde `401`. Desde a v0.10.94 do site o corpo é sempre `{"error":"Unauthorized"}`, sem o motivo (até a v0.10.93 o campo `error` dizia qual); a aba **Chave de transmissão** do servidor mostra o último pedido do programa | Gerar outra chave na aba **Chave de transmissão**, pôr no `.env` e rodar `up -d servidor-1` |
 | O log repete `The site answered NotFound for .../api/broadcast/settings.` (**não observado**: vem da leitura do código) | O site ainda não tem a versão com as configurações da transmissão, ou `Stream__Hub__Url` aponta para outro lugar | Abrir a página do servidor na administração: se não há aba **Chave de transmissão**, é a versão | Atualizar o site; conferir o endereço |
-| Liguei a transmissão no site e nada começa | O plano é relido uma vez por minuto; a partida ainda precisa dos jogadores e dos segundos antes de começar | Esperar um minuto e olhar o log na próxima partida | Se o log continua mudo com o servidor cheio, veja o [Runbook](04-runbook.md) |
+| Liguei a transmissão no site e nada começa | O plano é relido uma vez por minuto; a partida ainda precisa dos jogadores e dos segundos antes de começar. Com o código de 2026-12-25 (ainda não publicado), precisa também de um modo de partida carregado no servidor de jogo | Esperar um minuto e olhar o log na próxima partida | Se o log continua mudo com o servidor cheio, veja o [Runbook](04-runbook.md) |
+| A transmissão começa com a visão de um sobrevivente e o placar aberto, ou a imagem anda aos trancos | Defeitos vistos na primeira transmissão de verdade, em 2026-12-25; as correções ainda não foram publicadas | A tabela de sintomas do [Runbook](04-runbook.md#sintomas-e-causas) | Os [casos 14 a 17](04-runbook.md#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60) do Runbook |
 | A Steam pede login de novo depois de recriar o contêiner | **Remember me** desmarcado, ou a pasta do Compose mudou de nome (volume novo) | `docker volume ls` mostra dois volumes `..._servidor-1-home` | Refazer as etapas 6 e 7; manter o nome da pasta |
 
 ## Checklist final

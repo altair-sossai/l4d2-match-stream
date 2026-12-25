@@ -2,7 +2,7 @@
 
 [← Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md) · [Início](../README.md) · Próximo: [RTMP, YouTube e OAuth →](06-rtmp-youtube-e-oauth.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o `ffmpeg` lê a tela e o som, comprime o vídeo em **H.264** e o áudio em **AAC**, e grava o resultado em arquivos **MPEG-TS** de 2 segundos, cada um começando num **quadro-chave**; como esses arquivos podem ser colados um atrás do outro sem recomprimir nada, o atraso de um minuto da transmissão é só uma fila de arquivos esperando em disco.
 
@@ -147,6 +147,8 @@ A correção teve duas partes:
 | ~20% dos quadros repetidos ou descartados | **0 repetidos**, 60 quadros por segundo |
 
 `-thread_queue_size` é o tamanho da fila em que cada entrada guarda o que leu até o resto do `ffmpeg` consumir. Os números da tabela foram medidos numa captura do jogo; o mecanismo interno que faz a ordem importar não foi investigado.
+
+> ⚠️ **Atenção.** "0 repetidos, 60 quadros por segundo" fala do `ffmpeg`, não do jogo. O `x11grab` lê a tela 60 vezes por segundo, haja imagem nova ou não. Se o jogo demora a trocar a imagem, o `ffmpeg` lê a mesma tela várias vezes e conta cada leitura como um quadro bom: nada aparece como repetido nem descartado. Foi o que a primeira live de verdade mostrou em 2026-12-25: captura a 60, e o jogo desenhando cerca de 17 imagens novas por segundo. **Uma captura a 60 não prova que o jogo desenha 60.** A medição e a causa estão em [Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md#como-medir).
 
 ### O muxer `segment` e o MPEG-TS
 
@@ -301,6 +303,8 @@ ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:
 
 O que este `ffmpeg` escreve na saída de erro não vai mais direto para o log do contêiner. Quando ele não consegue abrir o destino, a mensagem traz o endereço inteiro, **com a chave de stream** do YouTube. Desde 2026-12-24 o programa lê essas linhas, troca o endereço e a chave por `<hidden>` e só então as registra (`The stream said: ...`).
 
+**Dois avisos que são esperados.** Quando o envio da primeira live de verdade foi fechado, em 2026-12-25, este `ffmpeg` deixou dois avisos, e foram os únicos da live: `Failed to update header with correct duration` e `Failed to update header with correct filesize`. Ao fechar um FLV, o empacotador tenta **voltar ao começo** para escrever no cabeçalho a duração e o tamanho finais. Num arquivo em disco isso funciona. Numa saída ao vivo por RTMP não há como voltar: o começo já foi enviado. O aviso só diz isso, e o vídeo que foi ao ar não muda.
+
 A lógica de **quando** cada segmento é escrito no *pipe* (a fila, o atraso) está em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 
 ## Exemplo concreto
@@ -345,7 +349,7 @@ Até 2026-12-24 tudo era fixo na imagem: tela virtual de 1280x720, jogo em `-w 1
 | Taxa de bits do vídeo | 6000 kbit/s, fixa | **No site**: de 2000 a 20000 kbit/s, ou automática (1080p a 60: 12000) |
 | Tela virtual | 1280x720 | Sempre 1920x1080; a janela do jogo fica no canto superior esquerdo |
 | `preset` do NVENC | `p4` | `p6` |
-| Gráficos do jogo | Os que o jogo tinha: antisserrilhado 2x, sem filtro anisotrópico, granulado de filme ligado | Antisserrilhado 4x e filtro anisotrópico 16x (`GAME_VIDEO_SETTINGS`); granulado de filme desligado ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md)) |
+| Gráficos do jogo | Os que o jogo tinha: antisserrilhado 2x, sem filtro anisotrópico, granulado de filme ligado | Antisserrilhado 4x e filtro anisotrópico 16x (`GAME_VIDEO_SETTINGS`); granulado de filme desligado ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md)). Em 2026-12-25 o código ganhou mais um argumento de abertura do jogo, `+mat_queue_mode 0`, por causa da imagem travada da primeira live; **ainda não publicado** |
 
 **Por que uma parte está no site e outra na imagem.** Qualidade, quadros por segundo e taxa de bits são escolhas de quem administra o servidor: ficam no site. Os argumentos do codificador, o `preset`, o tamanho da tela e os gráficos do jogo dependem da máquina (da placa de vídeo) e são técnicos: ficam no programa e na imagem.
 
@@ -369,6 +373,8 @@ Tudo na máquina do projeto (GTX 1060 de 6 GB, 8 *threads* de processador), em 2
 Leitura: passar de 720p para 1080p dobrou o uso da placa, de 13% para cerca de 25%, e sobra muito. O `p6` custou o mesmo que o `p4`. O `p7` fez o chip codificador trabalhar bem mais (42% de pico) por um ganho pequeno, como mostra a tabela dos *presets* abaixo.
 
 > 📝 **Nota.** A última linha foi gravada por 20 s, e não 30: 600 quadros a 30 por segundo.
+
+> ⚠️ **Atenção.** Os "quadros distintos" desta tabela **não provam** que o jogo desenhava 60 imagens por segundo. Eles foram contados no arquivo já codificado, e o codificador entrega um quadro um pouco diferente mesmo quando a tela repetiu a imagem anterior; contados assim, quase todos parecem distintos. Na primeira live de verdade, em 2026-12-25, a contagem foi feita na tela, sem codificar (um pedaço pequeno da tela gravado cru, contando as imagens que diferem da anterior), e mostrou cerca de 17 imagens novas por segundo com a captura a 60. Não se sabe se em 2026-12-24 o jogo já desenhava assim: aquela medição não tinha como ver. A causa apontada na live foi a fila de desenho do jogo, e a correção está no código, ainda não publicada ([Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md#como-medir)).
 
 Um achado no meio do teste: com `STREAM_GPU=0` o jogo desenhou por software e usou cerca de **760%** de processador (as oito *threads*), com a placa em 0%, em 1080p. Com `STREAM_GPU=1`, cerca de 130% com o jogo parado. O `.env` antigo da máquina tinha `STREAM_GPU=0`; o novo não tem a linha ([Pontos de atenção, item 23](../06-pontos-de-atencao.md#23-com-stream_gpu0-o-jogo-de-verdade-fica-lento-demais-e-cai-do-servidor)).
 
@@ -434,8 +440,9 @@ Nenhuma delas entrou: o `p6` sozinho dá o ganho.
 ### O que não foi testado
 
 - **Dois jogos e duas capturas em 1080p a 60 ao mesmo tempo**, na mesma placa. Há uma conta de transmissão só.
-- **1080p no YouTube de verdade.**
-- **O caminho novo do programa dentro do contêiner, com uma partida real.** Os testes unitários cobrem os marcadores e o plano; as linhas de comando exatas do jogo e do `ffmpeg` foram rodadas à mão no contêiner de teste.
+- **1080p no YouTube de verdade.** Uma live de verdade aconteceu em 2026-12-25, mas a qualidade da imagem dela no YouTube não foi relatada: o item continua aberto.
+
+O terceiro item desta lista saiu dela em 2026-12-25. Era "o caminho novo do programa dentro do contêiner, com uma partida real": até então os testes unitários cobriam os marcadores e o plano, e as linhas de comando exatas do jogo e do `ffmpeg` tinham sido rodadas à mão no contêiner de teste. A primeira live de verdade passou por esse caminho, em produção: o programa abriu o jogo, capturou, enviou com o atraso e encerrou, e a gravação ficou no canal. Ela também mostrou um defeito que a medição acima não previu: a captura rodou a 60 quadros por segundo e o jogo desenhou cerca de 17 imagens novas por segundo. O relato completo está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 ## 🧪 Experimente
 
@@ -501,6 +508,7 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
   -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0 \
   -t 20 -c:v h264_nvenc -c:a aac -f null -
 # na última linha: fps=60 e nenhum "dup=" ou "drop=" (quadros repetidos ou descartados)
+# isso mede o ffmpeg, não o jogo: fps=60 aparece mesmo que o jogo troque a imagem só 17 vezes por segundo
 # -video_size é o tamanho escolhido no site; em 720p, use 1280x720
 ```
 
@@ -515,7 +523,8 @@ docker compose exec -e XDG_RUNTIME_DIR=/tmp/runtime-stream servidor-1 ffmpeg -hi
 | **O `ffmpeg` da captura morre** | O programa vê que o processo saiu, para e inicia outro. O prefixo dos arquivos sobe (`0002-`), e o envio abre um `ffmpeg` novo, porque as marcas de tempo recomeçam |
 | **O `ffmpeg` trava sem morrer** | O programa confere se apareceu um arquivo novo. Quinze segundos sem nenhum, e ele trata a captura como parada e a reinicia |
 | **O disco enche** | O `ffmpeg` não consegue gravar e cai num dos dois casos acima. Com 46 a 91 MB por minuto de atraso, é improvável |
-| **Quero 1080p** | Escolha no site: **Qualidade do vídeo**, na aba **Transmissão** do servidor de jogo (é o padrão). O programa leva o tamanho à janela do jogo e à captura; a tela virtual já tem 1920x1080. Vale a partir da próxima transmissão. Medido na máquina com o jogo de verdade; **não testado** no YouTube real nem numa partida real ([Como a qualidade foi escolhida](#como-a-qualidade-foi-escolhida-2026-12-24)) |
+| **Quero 1080p** | Escolha no site: **Qualidade do vídeo**, na aba **Transmissão** do servidor de jogo (é o padrão). O programa leva o tamanho à janela do jogo e à captura; a tela virtual já tem 1920x1080. Vale a partir da próxima transmissão. Medido na máquina com o jogo de verdade. A primeira live de verdade foi ao ar em 2026-12-25; a qualidade da imagem dela no YouTube **não foi relatada** ([Como a qualidade foi escolhida](#como-a-qualidade-foi-escolhida-2026-12-24)) |
+| **A captura roda a 60 e a live sai travada** | A captura a 60 só diz que a tela foi lida 60 vezes por segundo. Na primeira live de verdade o jogo desenhava cerca de 17 imagens novas por segundo, e o `ffmpeg` não acusou nada. A causa foi a fila de desenho do jogo, não a captura ([Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md#como-medir)) |
 | **Mudar a qualidade no site com uma transmissão no ar** | Nada muda nela. O vídeo é escolhido uma vez, quando o jogo é aberto para a partida: a janela do jogo e a captura precisam concordar no tamanho. A mudança vale na transmissão seguinte |
 | **O site for mais antigo e não mandar o vídeo** | O programa usa `Stream:Capture:Video` das próprias configurações: 1280x720, 60 quadros por segundo, 6000 kbit/s |
 | **Abrir um `.ts` da pasta de buffer num player** | Toca. Cada segmento é um vídeo completo de 2 s. É um bom jeito de ver o que está indo para a live |

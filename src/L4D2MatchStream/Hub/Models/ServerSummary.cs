@@ -14,6 +14,8 @@ public class ServerSummary
 
     public string? Campaign { get; init; }
 
+    public string? Configuration { get; init; }
+
     [MemberNotNullWhen(true, nameof(Address))]
     public bool HasAddress()
     {

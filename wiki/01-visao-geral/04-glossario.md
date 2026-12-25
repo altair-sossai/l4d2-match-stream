@@ -2,7 +2,7 @@
 
 [← A jornada de uma transmissão](03-jornada-de-uma-transmissao.md) · [Início](../README.md) · Próximo: [Contêineres e Docker →](../02-fundamentos/01-conteineres-e-docker.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** todos os termos de Linux, Docker, vídeo, Steam, SourceMod e do próprio projeto que aparecem nesta wiki, em ordem alfabética, cada um com uma definição curta e o link da página que o explica de verdade.
 
@@ -36,7 +36,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Drenar (`Draining`)** | O estado depois de a partida acabar: jogo e captura fechados, a fila ainda sendo enviada. Termina quando a fila esvazia ou depois do atraso + 2 min. | [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md) |
 | **Entrypoint** | O comando que roda quando o contêiner sobe. Aqui, `tini -- stream-entrypoint`, que liga a tela, o som, a Steam e o programa. | [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | **Environment (do GitHub)** | Um "ambiente" de um repositório no GitHub, com regras próprias. O ambiente `homelab` só aceita a branch `main`. Ele não exige mais a aprovação de uma pessoa: o revisor obrigatório foi tirado em 2026-12-24, e o deploy é automático. | [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) |
-| **Espectador** | Quem está no servidor sem estar em um time (time 1). Assiste pela câmera de um jogador, em primeira ou terceira pessoa. A conta de transmissão fica sempre aqui. | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
+| **Espectador** | Quem está no servidor sem estar em um time (time 1). Assiste pela câmera de um jogador, em primeira ou terceira pessoa. A conta de transmissão fica sempre aqui. Em terceira pessoa o jogo desenha a câmera para onde o próprio espectador olha; por isso, desde a versão 1.4.0 (2026-12-25, ainda não publicada), o plugin da câmera aponta a visão da conta para trás do jogador assistido. | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | **Estado do jogo (`GameState`)** | O que o programa sabe sobre o jogo ao perguntar pelo console: `Offline` (fora de um servidor), `Loading` (no servidor, ainda carregando o mapa) ou `Playing` (dentro do mapa). A captura só começa em `Playing`. | [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | **ffmpeg** | Programa de linha de comando que lê, converte e envia áudio e vídeo. O projeto usa dois: um captura e codifica, o outro envia. | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md) |
 | **Fila de segmentos** | A estrutura (`SegmentQueue`) que guarda cada segmento com a hora em que ficou pronto e só o libera depois do atraso. | [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md) |
@@ -55,7 +55,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Lerp** | O tempo de interpolação do cliente: quanto ele desenha os outros jogadores "no passado" para suavizar o movimento. Com o padrão do jogo (100 ms), o ZoneMod avisava "movido para espectador por lerp"; os argumentos `+cl_interp...` resolvem. | [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | **Linger** | Opção do `systemd` (`loginctl enable-linger`) que mantém os serviços de um usuário rodando mesmo sem ele estar logado, e os inicia quando a máquina liga. É o que deixa o runner do deploy funcionar sem direitos de administrador. | [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) |
 | **Live (transmissão)** | No YouTube, o evento que o público abre (um `liveBroadcast` da API), com título, descrição e privacidade. Cada partida ganha uma. `Live` também é o nome de um estado da sessão. | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md) |
-| **Modo de partida** | Uma configuração competitiva carregada no servidor (ZoneMod, NeoMod). Ao carregar, descarrega todo plugin que não está na lista dela. | [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md) |
+| **Modo de partida** | Uma configuração competitiva carregada no servidor (ZoneMod, NeoMod). Ao carregar, descarrega todo plugin que não está na lista dela. O site o informa no campo `configuration` do estado ao vivo do servidor. Desde 2026-12-25, no código, o programa só conta uma partida num servidor que já carregou um (`MatchDetector`); a mudança ainda não foi publicada. | [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md) |
 | **Modo `legacy`** | Modo do NVIDIA Container Toolkit (`mode = "legacy"`) em que o contêiner recebe também as bibliotecas de 32 bits do driver. No modo padrão elas não vinham, e o jogo é de 32 bits. | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | **MOTD** | *Message of the day*: o painel de boas-vindas que o servidor mostra a quem entra. Cobria a imagem; é fechado com `hidepanel info`. | [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | **MPEG-TS** | *MPEG Transport Stream*, formato de empacotamento feito para transmissão: arquivos `.ts` podem ser emendados um no outro. É o formato dos segmentos. | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md) |
@@ -72,6 +72,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **PulseAudio** | Servidor de som do Linux. No contêiner ele tem um dispositivo falso (`stream`); o `ffmpeg` grava de `stream.monitor` o que o jogo tocou. | [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) |
 | **Quadro-chave** | Um quadro do vídeo que se decodifica sozinho, sem depender dos anteriores. Cada segmento precisa começar com um (`-force_key_frames`). | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md) |
 | **Qualidade do vídeo** | Três campos da aba **Transmissão** do servidor de jogo, no site: o tamanho (720p ou 1080p; padrão 1080p), os quadros por segundo (30 ou 60; padrão 60) e a taxa de bits (de 2000 a 20000 kbit/s, ou automática: 12000 para 1080p a 60). Chegam ao programa no plano de transmissão e valem a partir da transmissão seguinte. | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24) |
+| **Ready-up** | A fase de um modo de partida em que os jogadores avisam que estão prontos antes de a rodada valer. O plugin dela mostra um painel na tela, que na primeira live de verdade (2026-12-25) cobriu a esquerda da imagem. Desde a versão 1.4.0 (ainda não publicada), o plugin da câmera o esconde da conta de transmissão (`stream_camera_hide_ready_panel`). | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
 | **Refresh token** | Credencial de longa duração do OAuth: equivale à senha do canal para o que a API permite. Desde 2026-12-24 fica **só no site**, criptografada (Administração > Configurações > Transmissões), e é o site que a troca no Google por um token de acesso. Nunca chega à máquina que transmite. | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md) |
 | **Rodada (da captura)** | Os quatro dígitos no começo do nome do segmento (`0001-`). Cresce a cada vez que o `ffmpeg` da captura é iniciado; quando muda, o `ffmpeg` do envio é reaberto. | [Captura](../03-codigo/04-captura.md) |
 | **RTMP** | *Real-Time Messaging Protocol*, o protocolo (sobre TCP) pelo qual o vídeo ao vivo é enviado ao YouTube. RTMPS é o mesmo com criptografia. | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md) |
@@ -96,7 +97,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Token de acesso** | Credencial de curta duração (cerca de uma hora) que acompanha cada chamada à API do YouTube. O programa a pede ao site (`POST /api/broadcast/youtube-token`, com a chave de transmissão) antes de criar, renomear e encerrar cada live. É a única credencial do YouTube que chega à máquina. | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md), [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) |
 | **User namespace** | Recurso do Linux em que um processo ganha a própria tabela de usuários (pode ser "root" lá dentro sem ser root fora). A Steam nova exige criar um; o Ubuntu 24.04 e o perfil padrão do Docker dificultam. | [Contêineres e Docker](../02-fundamentos/01-conteineres-e-docker.md) |
 | **`VideoFormat`** | A classe que carrega o vídeo de uma transmissão (largura, altura, quadros por segundo, taxa de bits) e troca os marcadores `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` e `{videoBuffer}` nos argumentos do jogo e do `ffmpeg`. O diretor escolhe um por transmissão. | [Captura](../03-codigo/04-captura.md#videoformat-o-vídeo-da-transmissão) |
-| **`video.txt`** | O arquivo em que o jogo guarda os gráficos (`left4dead2/cfg/video.txt`). O `stream-game` escreve nele o antisserrilhado e o filtro anisotrópico de `GAME_VIDEO_SETTINGS`, porque o jogo não os aceita pela linha de comando. | [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings) |
+| **`video.txt`** | O arquivo em que o jogo guarda os gráficos (`left4dead2/cfg/video.txt`). O `stream-game` escreve nele o antisserrilhado e o filtro anisotrópico de `GAME_VIDEO_SETTINGS`, porque o jogo não os aceita pela linha de comando. Nem todo valor do arquivo é obedecido: o granulado de filme e a fila de desenho (`mat_queue_mode`) não foram, e vão pelos argumentos de abertura do jogo. | [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings) |
 | **VirtualGL** | Programa (`vglrun`) que faz um aplicativo desenhar na placa de vídeo e copia o resultado para uma tela que não tem placa (o `Xvfb`). Só o jogo passa por ele; a Steam, não. | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | **VNC** | Protocolo para ver e controlar uma tela à distância. No contêiner, `x11vnc` mostra a tela virtual; só liga com `VNC_PASSWORD`. | [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) |
 | **Volume** | Uma pasta que o Docker guarda fora do contêiner e que sobrevive quando ele é recriado. Aqui: `/home/stream`, com o login da Steam e o jogo. | [Contêineres e Docker](../02-fundamentos/01-conteineres-e-docker.md) |
@@ -104,7 +105,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Worker** | Um programa .NET sem tela e sem API, que roda um serviço em segundo plano (`BackgroundService`) até ser parado. | [Um worker em .NET](../02-fundamentos/08-dotnet-worker.md) |
 | **`x11grab`** | A entrada do `ffmpeg` que grava uma tela X11. Aqui, a tela virtual `:0`, a 60 quadros por segundo. | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md) |
 | **Xvfb** | *X virtual framebuffer*: um servidor de tela que desenha só na memória, sem monitor e sem placa de vídeo. No contêiner a tela tem sempre 1920x1080; a janela do jogo ocupa o canto superior esquerdo, com o tamanho escolhido no site. | [Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md) |
-| **YouTube Data API v3** | A API pela qual o programa acha ou cria a chave de stream, cria a live, liga as duas, muda o título e a descrição e encerra. Contra o serviço real: **não testado**. | [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) |
+| **YouTube Data API v3** | A API pela qual o programa acha ou cria a chave de stream, cria a live, liga as duas, muda o título e a descrição e encerra. Contra o serviço real, funcionou pela primeira vez em 2026-12-25, na primeira live de verdade (criar, ligar, entrar no ar, mudar o título e encerrar). Duas lives ao mesmo tempo e o YouTube recusando ou deixando de responder no meio de uma live: **não testado**. | [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md) |
 | **ZoneMod** | A configuração competitiva de versus usada nos servidores da comunidade. Traz o `caster_system`, o HUD de espectador e as verificações de que a conta precisou ser poupada. | [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md) |
 
 ## Confusões comuns
@@ -136,11 +137,11 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 1 s | Intervalo entre dois passos do programa (`TickInterval`) | [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) |
 | 10 s | Intervalo entre duas perguntas ao site (`PollInterval`) e tempo limite de cada uma (`Timeout`) | [`HubSettings.cs`](../../src/L4D2MatchStream/Settings/HubSettings.cs) |
 | 1 min | Intervalo entre duas leituras do plano de transmissão (`SettingsInterval`); 10 s enquanto o site ainda não respondeu nenhuma vez | `HubSettings.cs`, `StreamDirector.cs` |
-| 4 (de 1 a 30; eram 6 até 2026-12-24) | Jogadores humanos nos dois times para contar como partida ("Jogadores necessários para transmitir"; `MinimumPlayers` no plano) | O site: aba **Transmissão** do servidor de jogo |
+| 4 (de 1 a 30; eram 6 até 2026-12-24) | Jogadores humanos nos dois times para contar como partida ("Jogadores necessários para transmitir"; `MinimumPlayers` no plano). Um servidor sem modo de partida carregado não conta, tenha quantos jogadores tiver (no código desde 2026-12-25) | O site: aba **Transmissão** do servidor de jogo |
 | 30 s (de 0 a 600) / 300 s (de 30 a 3600) | Tempo para a partida "começar" (`StartAfterSeconds`) / "acabar" (`StopAfterSeconds`) | O site: aba **Transmissão** |
 | ≈ 1 hora | Validade do token de acesso que o site entrega ao programa | A resposta do Google, repassada pelo site |
 | 1 min | Pausa depois de uma criação de transmissão recusada, antes da tentativa seguinte (`BroadcastRetryInterval`) | `AppConsts.cs` |
-| 3 min | Prazo para o jogo entrar no servidor na primeira vez (`StartTimeout`) | [`GameSettings.cs`](../../src/L4D2MatchStream/Settings/GameSettings.cs) |
+| 3 min | Prazo para o jogo entrar no servidor na primeira vez (`StartTimeout`). Desde 2026-12-25, no código, é renovado a cada conferência que encontra o jogo dentro do mapa, para um jogo que já entrou não ser reaberto enquanto a transmissão é recusada | [`GameSettings.cs`](../../src/L4D2MatchStream/Settings/GameSettings.cs) |
 | 15 s | Intervalo das conferências do jogo e da captura (`CheckInterval`) | `GameSettings.cs` |
 | 90 s | Espera entre duas tentativas de entrar de novo (`JoinTimeout`) | `GameSettings.cs` |
 | 27999 | Porta de console do jogo (`ConsolePort`) | `GameSettings.cs` |
@@ -168,6 +169,8 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 2 s | A janela do teto da taxa de bits (`-bufsize`): sempre dois segundos da taxa (`VideoBufferSeconds`) | `AppConsts.Capture.cs` |
 | `p6` | O `preset` do NVENC (era `p4` até 2026-12-24) | `deploy/docker/appsettings.json` |
 | 4x / 16x | Antisserrilhado / filtro anisotrópico do jogo (`GAME_VIDEO_SETTINGS`) | [`Dockerfile`](../../Dockerfile) |
+| 0 | Fila de desenho do jogo (`+mat_queue_mode 0`, uma thread só), nos argumentos de abertura; desde 2026-12-25, ainda não publicado | `deploy/docker/appsettings.json` |
+| ≈ 17 / 53 a 59 | Imagens novas por segundo que o jogo desenhava na primeira live de verdade (2026-12-25), com a captura a 60 / depois de `mat_queue_mode 0` posto à mão no console do jogo | [Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings) |
 | 160k | Taxa de bits do som | `deploy/docker/appsettings.json` |
 | 120 | Quadros entre dois quadros-chave (`-g 120`): 2 s a 60 quadros por segundo | `deploy/docker/appsettings.json` |
 | ≈ 46 MB / ≈ 91 MB | Um minuto de fila em disco a 6000 kbit/s (60 s × 6160 kbit/s) / a 12000 kbit/s (60 s × 12160 kbit/s) | Conta |
@@ -177,23 +180,29 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 101 / 100 | Imunidade da conta de transmissão / a maior que o site dá a um admin | `l4d2_broadcast_accounts.sp` |
 | 5 min | Intervalo em que o `l4d2_broadcast_accounts` relê a conta do site | `l4d2_broadcast_accounts.sp` |
 | 600 s / 5 s | Tempo que a conta de transmissão pode ficar sozinha no servidor (`l4d2_broadcast_alone_timeout`; `0` é nunca) / intervalo em que o plugin confere | `l4d2_broadcast_accounts.sp`, `cfg/playstats.cfg` do site |
-| 1 s | Intervalo em que o `l4d2_stream_camera` confere a conta e a câmera | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
+| 1 s | Intervalo em que o `l4d2_stream_camera` confere a conta e a câmera. Desde a 1.4.0, o ângulo da câmera em terceira pessoa é acertado a cada frame do servidor, e não a cada segundo | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
 | 15 a 30 s | Tempo que a câmera automática fica em um jogador | `stream_camera_min_seconds` / `_max_seconds` |
 | 30% / 30% | Chance de terceira pessoa / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
+| 10° (de −89 a 89) | Quanto a câmera olha para baixo em terceira pessoa; `0` olha reto para a frente. Da versão 1.4.0 | `stream_camera_third_person_pitch` |
+| 1 (0 ou 1) | Esconder da conta de transmissão o painel do ready-up, que cobre a esquerda da imagem. Da versão 1.4.0 | `stream_camera_hide_ready_panel` |
+| 10 | ConVars do plugin da câmera (eram 8 até a 1.3.0) | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#as-convars) |
 | 10 | Fluxos ativos ao mesmo tempo que um canal do YouTube aguenta | Limite do YouTube |
-| 140 | Testes unitários, todos passando em 2026-12-24 (eram 42 em 2026-12-23; 128 antes da revisão de organização, publicada na noite de 2026-12-24) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
+| 142 | Testes unitários, todos passando em 2026-12-25 (eram 42 em 2026-12-23; 128 antes da revisão de organização, publicada na noite de 2026-12-24; 140 antes das correções de 2026-12-25, ainda não publicadas) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
 | **63 s** | Atraso medido no teste ponta a ponta de 2026-12-23 | [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md) |
 | **≈ 64 s** | Atraso medido na segunda rodada, em 2026-12-24, com atraso de 1 min | idem |
 | 14 s / 33 s | Na segunda rodada: quando o jogo respondeu `hostname:` / quando terminou de carregar o mapa, contados de quando foi aberto | idem |
 | 3,7 s | Na segunda rodada: quanto levou um `docker compose stop` no meio de uma transmissão | idem |
 | 17 s | Do jogo aberto à captura iniciada, no teste de 2026-12-23 (com o programa daquele dia, que não esperava o mapa carregar) | idem |
 | 25 s / ≈ 64 s | Da partida tirada do site à captura parada (com o tempo de terminar em 20 s) / da captura parada ao fim do envio | idem |
+| ≈ 30 s / ≈ 1 min / ≈ 1 min | Na primeira live de verdade (2026-12-25): do jogador entrar ao jogo aberto / até a transmissão ser criada no YouTube / até o envio abrir (o atraso) | [A jornada de uma transmissão](03-jornada-de-uma-transmissao.md), [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| 10:48:06 → 10:53:00 → 10:54:07 | Na mesma live: o último jogador saiu / o programa registrou o fim da partida (os 300 s sem jogadores) / o fim da transmissão (os 60 s de atraso saindo) | idem |
+| 56 min | A gravação dessa live, que ficou no canal | idem |
 | ≈ 25% | Uso médio da placa com o jogo e a captura em 1080p a 60 quadros por segundo (medição de 2026-12-24; 13% em 720p) | [ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24) |
-| 13% a 34%, ≈ 880 MiB | Uso da placa e memória de vídeo com o jogo desenhando por ela | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
+| 13% a 34%, ≈ 880 MiB | Uso da placa e memória de vídeo com o jogo desenhando por ela. Na primeira live de verdade a placa estava em 13%, com o jogo a cerca de 17 imagens novas por segundo; com `mat_queue_mode 0`, foi de cerca de 18% para 34% (60 a 61 °C) | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | 1.12.0.7260 | Versão do compilador (`spcomp64`) com que o `.smx` versionado é gerado | [`plugins.yml`](../../.github/workflows/plugins.yml) |
 | 3.1.5 | Versão do VirtualGL na imagem (com o SHA-256 dos dois pacotes fixado) | `Dockerfile` |
-| 1.3.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
+| 1.4.0 (339 linhas) | Versão do plugin `l4d2_stream_camera` no código, de 2026-12-25 (era 1.3.0, com 263 linhas). **Ainda não está nos servidores de jogo**, onde roda a 1.3.0 | `l4d2_stream_camera.sp` |
 | 580 / 1.20 | Versão do driver NVIDIA / do NVIDIA Container Toolkit na máquina usada | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 
 ## ✅ Autoavaliação

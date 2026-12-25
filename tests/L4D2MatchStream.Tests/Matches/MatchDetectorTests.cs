@@ -54,6 +54,18 @@ public class MatchDetectorTests
     }
 
     [TestMethod]
+    public void AServerThatHasNotLoadedItsMatchModeHasNoMatch()
+    {
+        var detector = new MatchDetector();
+        var live = Servers.LiveWithoutMatchMode(8);
+
+        detector.Observe(Plan, live, Start);
+        detector.Observe(Plan, live, Start.AddMinutes(1));
+
+        Assert.IsFalse(detector.IsActive);
+    }
+
+    [TestMethod]
     public void AnOfflineServerHasNoMatch()
     {
         var detector = new MatchDetector();
