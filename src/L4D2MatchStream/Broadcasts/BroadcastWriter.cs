@@ -38,25 +38,25 @@ public class BroadcastWriter(HubSettings hubSettings)
 
     private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<MatchDetails> matches)
     {
-        var site = hubSettings.Url.TrimEnd(AppConsts.UrlSeparator);
+        var site = hubSettings.Site;
         var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + plan.Server;
         var blocks = matches.Select(match => Block(match, site)).ToList();
         var lines = matches.Select(match => Line(match, site)).ToList();
 
         for (var detailed = matches.Count; detailed > 0; detailed--)
         {
-            var text = Text(header, blocks.Take(detailed), lines.Skip(detailed));
+            var text = Join(header, blocks.Take(detailed), lines.Skip(detailed));
 
             if (text.Length <= AppConsts.DescriptionMaxLength)
                 return text;
         }
 
-        var summary = Text(header, [], lines);
+        var summary = Join(header, [], lines);
 
         return summary.Length > AppConsts.DescriptionMaxLength ? summary[..AppConsts.DescriptionMaxLength] : summary;
     }
 
-    private static string Text(string header, IEnumerable<string> blocks, IEnumerable<string> lines)
+    private static string Join(string header, IEnumerable<string> blocks, IEnumerable<string> lines)
     {
         var summary = string.Join(AppConsts.LineBreak, lines);
 

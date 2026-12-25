@@ -108,7 +108,7 @@ if [ "$STREAM_STEAM" = "1" ]; then
 fi
 ```
 
-Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, entre elas a chave de transmissão, o segredo com que ele pede ao site o acesso ao canal do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
+Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, entre elas a chave de transmissão, o segredo com que ele pede ao site o acesso ao canal do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores no próprio ambiente (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Não é o mesmo que os valores terem sumido do contêiner: o `tini`, o processo nº 1, fica com o ambiente original, que o Linux mostra em `/proc/1/environ` a processos do mesmo usuário. Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
 
 `-silent` manda a Steam iniciar **sem abrir a janela principal**, só com o ícone na bandeja do sistema. Na tela virtual não existe bandeja ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#xvfb-a-tela-sem-monitor)). Resultado: a Steam está rodando e não há nada para clicar. Foi o **caso 3**.
 
@@ -253,14 +253,24 @@ fi
 Este bloco é de 2026-12-24. Antes de abrir o jogo, ele escreve os gráficos da imagem no arquivo de vídeo do jogo. A explicação está em [Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings), mais abaixo.
 
 ```sh
+set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
+
 if [ "$STREAM_GPU" = "1" ]; then
-    exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+    set -- vglrun "$@"
 fi
 
-exec "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+exec "$@" > "$log" 2>&1
 ```
 
-A linha que importa, lida da esquerda para a direita, é uma fila de programas em que cada um prepara o ambiente e executa o próximo:
+`set --` troca os argumentos do script pelo que vem depois dele. A primeira linha põe o `run.sh`, o `hl2.sh` e as duas opções fixas **na frente** dos argumentos que o programa passou; a segunda, só com `STREAM_GPU=1`, põe o `vglrun` na frente de tudo. O `exec "$@"` executa o resultado. Com a placa, o comando que roda é:
+
+```sh
+vglrun "$runtime" ./hl2.sh -game left4dead2 -steam <os argumentos do programa> > "$log" 2>&1
+```
+
+> 📝 **Mudou em 2026-12-24.** Até então o script trazia esse comando escrito por extenso, duas vezes: `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1` dentro do `if`, e a mesma linha sem `vglrun` depois dele. Montar a linha uma vez só não muda o comando executado. A forma nova **não foi experimentada na máquina real**: os testes desta página rodaram com a anterior.
+
+O comando, lido da esquerda para a direita, é uma fila de programas em que cada um prepara o ambiente e executa o próximo:
 
 | Pedaço | O que faz |
 |---|---|
@@ -514,7 +524,7 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
    (1) O jogo abortava por causa do `/etc/machine-id` vazio dentro do contêiner da Steam: aberto direto, ele não roda nesse contêiner. (2) A janela "Processing Vulkan shaders" esperava um clique: é uma etapa da Steam, que deixa de existir. (3) O jogo desenhava por software, por nascer filho de uma Steam sem VirtualGL: o `stream-game` põe o `vglrun` só no jogo.
    </details>
 
-4. Leia `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1` e diga o papel de cada pedaço.
+4. Com `STREAM_GPU=1`, o fim do `game.sh` executa o equivalente a `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1`. Diga o papel de cada pedaço.
    <details><summary>Resposta</summary>
 
    `exec` troca o shell pelo comando; `vglrun` manda o desenho para a placa; `"$runtime"` (o `run.sh`) entrega as bibliotecas antigas; `./hl2.sh` é o script do jogo que inicia o `hl2_linux`; `-game left4dead2 -steam` são os argumentos fixos do jogo; `"$@"` são os argumentos vindos do programa; `> "$log" 2>&1` manda toda a saída para o `game.log`.

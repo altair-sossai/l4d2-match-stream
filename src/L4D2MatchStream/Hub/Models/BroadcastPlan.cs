@@ -29,14 +29,21 @@ public class BroadcastPlan
 
     public int? VideoBitrateInKbps { get; init; }
 
+    public TimeSpan Delay()
+    {
+        var seconds = Math.Clamp(DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds);
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
     public VideoFormat VideoOr(VideoFormat fallback)
     {
         return new VideoFormat
         {
-            Width = VideoWidth ?? fallback.Width,
-            Height = VideoHeight ?? fallback.Height,
-            FramesPerSecond = FramesPerSecond ?? fallback.FramesPerSecond,
-            BitrateInKbps = VideoBitrateInKbps ?? fallback.BitrateInKbps
+            Width = Math.Clamp(VideoWidth ?? fallback.Width, AppConsts.MinimumVideoWidth, AppConsts.MaximumVideoWidth),
+            Height = Math.Clamp(VideoHeight ?? fallback.Height, AppConsts.MinimumVideoHeight, AppConsts.MaximumVideoHeight),
+            FramesPerSecond = Math.Clamp(FramesPerSecond ?? fallback.FramesPerSecond, AppConsts.MinimumFramesPerSecond, AppConsts.MaximumFramesPerSecond),
+            BitrateInKbps = Math.Clamp(VideoBitrateInKbps ?? fallback.BitrateInKbps, AppConsts.MinimumVideoBitrateInKbps, AppConsts.MaximumVideoBitrateInKbps)
         };
     }
 }

@@ -206,7 +206,7 @@ Nessa data a decisão foi invertida: **o site é o dono dessas configurações**
 | O que depende da máquina: os argumentos do codificador, o tamanho da tela virtual e os gráficos do jogo | Na imagem (`appsettings.json` e variáveis do `Dockerfile`) | Quem mantém o projeto |
 | *Client ID*, *client secret* e *refresh token* do canal | **Administração > Configurações > Transmissões**, no site. O *client secret* e o *refresh token* são salvos criptografados | Um administrador, uma vez |
 | A **chave de transmissão** do servidor de jogo | Gerada na aba **Chave de transmissão** do servidor, mostrada uma única vez. Vai no `.env`, em `Stream__Hub__Key` | Um administrador gera; quem cuida da máquina cola |
-| O que sobrou no `.env` | `TZ`, `VNC_PASSWORD`, `Stream__Hub__Url`, `Stream__Hub__Key`, `Stream__Broadcast__Kind` | Quem cuida da máquina |
+| O que sobrou no `.env` | `TZ`, `VNC_PASSWORD`, `Stream__Hub__Url` (que tem de ser `https`), `Stream__Hub__Key`, `Stream__Broadcast__Kind` | Quem cuida da máquina |
 
 O programa conversa com o site em dois pedidos novos, os dois com a chave de transmissão:
 
@@ -279,7 +279,7 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 
 | Parte | Situação |
 |---|---|
-| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição, vídeo do plano | **125 testes unitários** (eram 42 em 2026-12-23, 90 antes de as configurações irem para o site e 115 antes de a qualidade do vídeo ir para o site) |
+| Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube, leitura do site (incluído o plano de transmissão), estado do jogo, título e descrição, vídeo do plano | **139 testes unitários** (eram 42 em 2026-12-23, 90 antes de as configurações irem para o site, 115 antes de a qualidade do vídeo ir para o site e 128 antes da revisão de organização, que está na branch `feature/organization-review`, ainda não publicada) |
 | Configurações da transmissão lidas do site com a chave de transmissão | Testado em 2026-12-24 no Windows, com o programa de verdade e um site local: o plano foi lido com uma chave gerada e relido a cada intervalo, e o estado ao vivo foi pedido com o identificador que veio no plano. No mesmo dia, no contêiner da máquina, o plano foi lido de um site substituto: a partida virou transmissão (RTMP local), e desligar a transmissão no plano a encerrou. **Não testado** contra o site de produção |
 | Acesso ao YouTube pedido ao site (`POST api/broadcast/youtube-token`) | Testes unitários dos dois lados. Contra o Google de verdade: **não testado** |
 | Imagem do contêiner: tela, som, captura, atraso | Testada com um substituto no lugar do jogo ([`tests/container`](../../tests/container)) |
@@ -309,7 +309,7 @@ A lista completa, com o que cada teste provou, está em [O que foi testado](../0
 > dotnet test
 > ```
 >
-> São 125 testes: a saída de 2026-12-24 foi `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125` (em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
+> São 139 testes. A última saída copiada para esta página é de 2026-12-24, antes dos mais recentes: `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125` (em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para ver só os testes da regra do atraso: `dotnet test --filter "FullyQualifiedName~SegmentQueueTests"` (6 testes).
 
 ## Confusões comuns
 

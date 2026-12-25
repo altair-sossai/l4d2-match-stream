@@ -16,7 +16,7 @@ public class BroadcastJournalTests
     private const string OtherCampaign = "The Parish";
     private const string Scored = "Dark Carnival 812 x 640 | Competitive 1";
 
-    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Second = Clock.Second;
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Delay = TimeSpan.FromMinutes(2);
     private static readonly BroadcastPlan Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, 120);
@@ -27,7 +27,7 @@ public class BroadcastJournalTests
         IngestUrl = FakeBroadcastService.IngestUrl
     };
 
-    private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));
+    private readonly FakeTimeProvider time = new(Clock.Start);
     private readonly FakeHubClient hub = new();
     private readonly FakeBroadcastService broadcasts = new();
     private readonly ServerLive live = Servers.Live(8, 0, ServerState.Online);
@@ -191,7 +191,7 @@ public class BroadcastJournalTests
     {
         var hubSettings = new HubSettings
         {
-            Url = "https://stats.example.com",
+            Url = Plans.Site,
             MatchesInterval = Minute
         };
 

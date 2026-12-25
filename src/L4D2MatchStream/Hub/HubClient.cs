@@ -18,23 +18,19 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task<BroadcastPlan?> PlanAsync(CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, AppConsts.BroadcastPlanPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
-
-        return await SendAsync<BroadcastPlan>(request, cancellationToken);
+        return await SendWithKeyAsync<BroadcastPlan>(HttpMethod.Get, AppConsts.BroadcastPlanPath, cancellationToken);
     }
 
     public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, AppConsts.YouTubeTokenPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
-
-        return await SendAsync<YouTubeToken>(request, cancellationToken);
+        return await SendWithKeyAsync<YouTubeToken>(HttpMethod.Post, AppConsts.YouTubeTokenPath, cancellationToken);
     }
 
     public async Task<ServerLive?> LiveAsync(string server, CancellationToken cancellationToken)
     {
-        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + server, cancellationToken);
+        var escaped = Uri.EscapeDataString(server);
+
+        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + escaped, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MatchSummary>?> MatchesAsync(string server, CancellationToken cancellationToken)
@@ -50,6 +46,14 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
         var number = id.ToString(CultureInfo.InvariantCulture);
 
         return await GetAsync<MatchDetails>(AppConsts.MatchesPath + AppConsts.UrlSeparator + number, cancellationToken);
+    }
+
+    private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        return await SendAsync<T>(request, cancellationToken);
     }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class

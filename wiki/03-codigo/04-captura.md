@@ -40,7 +40,7 @@ public interface ICaptureEncoder
 | `Start(video)` | `GoLiveAsync` | O jogo terminou de carregar o mapa: começa a transmissão. O `video` é o mesmo que abriu o jogo |
 | `IsCapturing()` | `LiveAsync` | A cada `CheckInterval` (15 s), para detectar captura morta ou travada |
 | `StopAsync` + `Start(video)` | `LiveAsync` | `IsCapturing()` devolveu `false`: reinicia, com o mesmo `video` |
-| `StopAsync` | `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) | |
+| `StopAsync` | `StartDrainingAsync` (fim da partida) e `StopAsync` (parada do programa e desistências antes de entrar no ar) | |
 
 ## `VideoFormat`: o vídeo da transmissão
 
@@ -102,7 +102,7 @@ O `{videoBuffer}` existe para o `-bufsize`: a janela em que o teto da taxa é co
 flowchart LR
     SITE["Site<br/>aba Transmissão:<br/>qualidade, quadros, taxa"] -- "GET api/broadcast/settings" --> PLAN["BroadcastPlan<br/>VideoWidth, VideoHeight,<br/>FramesPerSecond, VideoBitrateInKbps"]
     CFG["Stream:Capture:Video<br/>(1280x720, 60, 6000)"] -- "reserva" --> VO
-    PLAN --> VO["plan.VideoOr(reserva)"]
+    PLAN --> VO["plan.VideoOr(reserva)<br/>dentro dos limites"]
     VO --> VF["VideoFormat<br/>guardado pelo diretor"]
     VF -- "game.Start(address, video)" --> GAME["janela do jogo<br/>-w -h"]
     VF -- "encoder.Start(video)" --> CAP["ffmpeg da captura<br/>-video_size, -framerate, -b:v"]
@@ -112,6 +112,7 @@ flowchart LR
 |---|---|---|
 | O site manda os quatro campos, sempre preenchidos | `GET api/broadcast/settings` | [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md#o-plano-de-transmissão-o-que-o-site-manda-fazer) |
 | O que faltar no plano sai de `Stream:Capture:Video` | `BroadcastPlan.VideoOr` | A mesma página |
+| Cada número é preso entre um mínimo e um máximo (640x360 a 3840x2160, 15 a 60 quadros, 500 a 51000 kbit/s), desde 2026-12-24 | `BroadcastPlan.VideoOr` | [Os limites do vídeo](02-hub-e-deteccao-de-partida.md#o-plano-de-transmissão-o-que-o-site-manda-fazer), na mesma seção |
 | O vídeo é escolhido **uma vez** por transmissão | `StreamDirector.IdleAsync` | [Diretor da sessão](07-diretor-da-sessao.md#o-vídeo-da-transmissão) |
 | O mesmo objeto abre o jogo e inicia a captura | `GameClient.Start`, `CaptureEncoder.Start` | [Cliente do jogo](03-cliente-do-jogo.md) e esta página |
 
@@ -230,15 +231,11 @@ public void Start(VideoFormat video)
         directory.NextPattern()                // (6)
     ];
 
-    var start = new ProcessStartInfo
+    var start = new ProcessStartInfo(settings.FfmpegPath, arguments)
     {
-        FileName = settings.FfmpegPath,
         UseShellExecute = false,
         RedirectStandardInput = true           // (7)
     };
-
-    foreach (var argument in arguments)
-        start.ArgumentList.Add(argument);
 
     process = Process.Start(start);
     progressedAt = time.GetUtcNow();           // (8)
@@ -249,6 +246,8 @@ public void Start(VideoFormat video)
 ```
 
 `.Select(video.Fill)` passa cada argumento das duas listas pelo `Fill`: é ali que `{width}x{height}` vira `1920x1080`. Os argumentos fixos do programa, (1), (4) e (5), não passam.
+
+`new ProcessStartInfo(settings.FfmpegPath, arguments)` recebe o executável e a **lista** de argumentos de uma vez (desde 2026-12-24; antes havia `FileName = ...` e um `foreach` com `start.ArgumentList.Add(argument)`). O efeito é o mesmo: esse construtor preenche a `ArgumentList`, e cada item chega ao `ffmpeg` como um argumento inteiro, sem regra de aspas ou de espaços. O `GameClient` continua com o `foreach`, porque troca os marcadores de cada argumento dentro do laço ([Cliente do jogo](03-cliente-do-jogo.md)).
 
 Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)), o vídeo padrão do site (1080p a 60, 12000 kbit/s) e na primeira execução, o comando que roda é este (quebrado em linhas para leitura):
 
@@ -413,18 +412,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
     {
         await process.StandardInput.WriteAsync(AppConsts.EncoderQuitKey);     // (1) "q"
         await process.StandardInput.FlushAsync(cancellationToken);
-
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        waiting.CancelAfter(AppConsts.FfmpegExitTimeout);                     // (2) 10 s
-
-        try
-        {
-            await process.WaitForExitAsync(waiting.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            process.Kill(true);                                               // (3)
-        }
+        await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);   // (2) e (3)
     }
 
     process.Dispose();
@@ -434,11 +422,32 @@ public async Task StopAsync(CancellationToken cancellationToken)
 }
 ```
 
+A espera e a morte estão num método de extensão, em [`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), o único arquivo da pasta `Extensions`:
+
+```csharp
+public static async Task WaitForExitOrKillAsync(this Process process, TimeSpan timeout, CancellationToken cancellationToken)
+{
+    using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    waiting.CancelAfter(timeout);                                             // (2) 10 s
+
+    try
+    {
+        await process.WaitForExitAsync(waiting.Token);
+    }
+    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+        process.Kill(true);                                                   // (3)
+    }
+}
+```
+
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | Escreve `q` na entrada padrão | É a tecla com que se encerra o `ffmpeg` quando ele roda num terminal | O `ffmpeg` **termina o arquivo em andamento do jeito certo** e sai. O último segmento fica completo e utilizável |
-| 2 | Espera até 10 s | `FfmpegExitTimeout` | O mesmo padrão de "cancelamento com dois motivos" do [cliente do jogo](03-cliente-do-jogo.md) |
+| 2 | Espera até 10 s | `FfmpegExitTimeout`, passado como `timeout` | O mesmo padrão de "cancelamento com dois motivos" do [cliente do jogo](03-cliente-do-jogo.md): o `waiting` cancela pelo prazo **ou** pela parada do programa, e o filtro do `catch` só apanha o prazo |
 | 3 | `Kill(true)` | Se não saiu em 10 s, mata | Aqui o último arquivo pode ficar cortado |
+
+Até 2026-12-24 essas linhas estavam escritas duas vezes, iguais: aqui e no `StopAsync` do publicador ([Atraso e publicação](05-atraso-e-publicacao.md)). O método de extensão é a mesma lógica num lugar só, e os dois o chamam com o mesmo `FfmpegExitTimeout`. Não tem teste unitário próprio: o único teste do publicador usa um `ffmpeg` que não existe e não chega a esperar por ele. As linhas são as mesmas que os testes do contêiner e da máquina exercitaram quando estavam escritas nas duas classes; depois da mudança, esses testes não foram repetidos para esta página.
 
 É o mesmo desenho do fechamento do jogo: **pedir primeiro, matar depois**. O pedido importa por um motivo concreto: o último segmento contém os segundos finais da partida, e eles ainda vão ao ar um minuto depois.
 

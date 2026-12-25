@@ -40,4 +40,23 @@ public class BroadcastPlanTests
         Assert.AreEqual(60, video.FramesPerSecond);
         Assert.AreEqual(6000, video.BitrateInKbps);
     }
+
+    [TestMethod]
+    public void APictureOutsideTheLimitsIsBroughtBackToThem()
+    {
+        var tooSmall = Plans.Filming(-1, 0, 1, -9000);
+        var tooLarge = Plans.Filming(100000, 100000, 1000, int.MaxValue);
+
+        var smallest = tooSmall.VideoOr(Fallback);
+        var largest = tooLarge.VideoOr(Fallback);
+
+        Assert.AreEqual(640, smallest.Width);
+        Assert.AreEqual(360, smallest.Height);
+        Assert.AreEqual(15, smallest.FramesPerSecond);
+        Assert.AreEqual(500, smallest.BitrateInKbps);
+        Assert.AreEqual(3840, largest.Width);
+        Assert.AreEqual(2160, largest.Height);
+        Assert.AreEqual(60, largest.FramesPerSecond);
+        Assert.AreEqual(51000, largest.BitrateInKbps);
+    }
 }

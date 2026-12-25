@@ -247,7 +247,7 @@ unset VNC_PASSWORD
 
 `[ -n "..." ]` é verdadeiro quando o texto **não** é vazio. O `${VNC_PASSWORD:-}` (padrão vazio) evita que o `set -u` acuse erro quando a variável não existe. Então: **sem `VNC_PASSWORD`, nada de tela remota**.
 
-O `unset VNC_PASSWORD` do fim (desde 2026-12-24) apaga a variável do script. A senha já está gravada no arquivo que o `x11vnc` lê; daí em diante, nenhum processo iniciado pelo script (a Steam, o programa, o jogo) a recebe em texto.
+O `unset VNC_PASSWORD` do fim (desde 2026-12-24) apaga a variável do script. A senha já está gravada no arquivo que o `x11vnc` lê; daí em diante, nenhum processo iniciado pelo script (a Steam, o programa, o jogo) a recebe em texto. O `unset` não alcança quem veio **antes** do script: o `tini`, o processo nº 1 do contêiner, recebeu a senha do Docker e fica com ela no próprio ambiente (`/proc/1/environ`, legível por processos do mesmo usuário) enquanto o contêiner existir. É mais um motivo para esvaziar a variável e recriar o contêiner assim que o login terminar.
 
 | Parte | O que faz |
 |---|---|

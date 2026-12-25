@@ -28,7 +28,7 @@ public class DirectorScenario
         BitrateInKbps = 6000
     };
 
-    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Tick = Clock.Second;
 
     public DirectorScenario() : this([])
     {
@@ -65,7 +65,7 @@ public class DirectorScenario
         Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, captureSettings, Time, NullLogger<StreamDirector>.Instance);
     }
 
-    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 23, 20, 0, 0, TimeSpan.Zero));
+    public FakeTimeProvider Time { get; } = new(Clock.Start);
 
     public FakeHubClient Hub { get; } = new();
 

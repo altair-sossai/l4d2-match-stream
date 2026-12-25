@@ -35,6 +35,14 @@ public static partial class AppConsts
     public const string BlockBreak = "\n\n";
     public const double MinimumDelaySeconds = 60;
     public const double MaximumDelaySeconds = 900;
+    public const int MinimumVideoWidth = 640;
+    public const int MaximumVideoWidth = 3840;
+    public const int MinimumVideoHeight = 360;
+    public const int MaximumVideoHeight = 2160;
+    public const int MinimumFramesPerSecond = 15;
+    public const int MaximumFramesPerSecond = 60;
+    public const int MinimumVideoBitrateInKbps = 500;
+    public const int MaximumVideoBitrateInKbps = 51000;
 
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);

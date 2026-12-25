@@ -10,7 +10,7 @@ Um projeto como este não cabe num `dotnet test`. O programa depende de um jogo,
 
 ```mermaid
 flowchart TB
-    N1["1. Testes unitários<br/>125 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
+    N1["1. Testes unitários<br/>139 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
     N2["2. Contêiner com substitutos<br/>a imagem de verdade; jogo, site e YouTube de mentira<br/>qualquer máquina com Docker"]
     N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
     N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
@@ -41,26 +41,27 @@ A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o
 
 ## Nível 1: testes unitários
 
-Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **125 testes** em 12 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada e 115 antes da qualidade do vídeo configurável). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
+Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **139 testes** em 13 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada, 115 antes da qualidade do vídeo configurável, 125 com ela e 128 com os comandos de início; os 11 mais novos são da revisão de organização, na branch `feature/organization-review`, ainda não publicada). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
 
-> 📌 **De onde vem o 125.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A execução de 2026-12-24, com o código da qualidade do vídeo, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`.
+> 📌 **De onde vem o 139.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A última execução copiada para esta página é de 2026-12-24, com o código da qualidade do vídeo, e terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; a saída de uma execução com os 139 **não foi copiada** para cá.
 
 | Classe | Testes | O que cobre |
 |---|---|---|
 | `MatchDetectorTests` | 12 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano |
-| `StreamDirectorTests` | 52 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 43 métodos; os três mais novos (2026-12-24) são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; o mais novo (2026-12-24) prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 7 endereços que não são `host:porta` e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que demora a encerrar. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
+| `StreamDirectorTests` | 55 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 45 métodos; os três mais novos (2026-12-24) são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; o mais novo (2026-12-24) prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 8 endereços que não são `host:porta` (o oitavo, de 2026-12-24, começa por hífen) e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que recusa encerrar (até 2026-12-24 havia também "o YouTube que demora a encerrar"; saiu quando a demora passou a chegar ao diretor como uma recusa, e o caso foi para `YouTubeBroadcastServiceTests`). Três são dos comandos de início (`StartCommands`): vão antes dos comandos de conexão, com o vídeo da transmissão; uma vez só enquanto o mesmo jogo está aberto; e de novo para um jogo que foi aberto de novo. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
 | `SegmentQueueTests` | 6 | A regra do atraso: o arquivo mais novo ainda está sendo escrito, um segmento é segurado pelo atraso inteiro, o atraso conta de quando o segmento ficou completo, um arquivo só é aceito uma vez |
 | `DelayedPublisherTests` | 1 | Um segmento que não pode ser enviado é deixado de fora e o publicador segue. O teste usa um `ffmpeg` que não existe |
-| `HubClientTests` | 18 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). Novos com o vídeo: o vídeo do plano é lido, e o plano de um site que não escolhe o vídeo vem sem ele. São 16 métodos |
-| `BroadcastPlanTests` | 2 | De onde sai o vídeo de uma transmissão: o do plano vem antes do das configurações; um plano sem vídeo usa o das configurações. Classe nova de 2026-12-24 |
+| `HubClientTests` | 18 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). Novos com o vídeo: o vídeo do plano é lido, e o plano de um site que não escolhe o vídeo vem sem ele. São 16 métodos. A revisão de organização não mudou nenhum: só trocou as constantes da classe por `Plans.Server` e `Plans.Site` |
+| `BroadcastPlanTests` | 3 | De onde sai o vídeo de uma transmissão: o do plano vem antes do das configurações; um plano sem vídeo usa o das configurações; um vídeo fora dos limites é trazido de volta para eles (`APictureOutsideTheLimitsIsBroughtBackToThem`, de 2026-12-24). Classe nova de 2026-12-24 |
 | `VideoFormatTests` | 3 | A troca dos marcadores nos argumentos: o tamanho, os quadros por segundo e a taxa de bits entram nos seus lugares; a folga (`{videoBuffer}`) é dois segundos da taxa; um argumento sem marcador fica como está. Classe nova de 2026-12-24 |
 | `GameClientTests` | 4 | Os três estados do jogo, contra um console de mentira (um socket TCP local): sem console e fora de um servidor é `Offline`; no servidor e sem posição é `Loading`; com posição é `Playing` |
 | `BroadcastWriterTests` | 8 | O **texto** do título e da descrição: o título segue o molde do plano, campanha e servidor enquanto nenhum mapa terminou, o placar do jogo que está no ar, o placar do jogo anterior fora do título, quem jogou, o MVP e o endereço das estatísticas, o jogo sem prêmios, as partidas mais antigas virando uma linha, e o que o YouTube recusa (`<` e `>`) |
 | `BroadcastJournalTests` | 8 | **Quando** o título muda: as partidas lidas são as do servidor do plano, o placar chega tão atrasado quanto o vídeo, nada é lido nem enviado de novo sem mudança, um jogo que acabou antes da transmissão fica de fora, uma mudança recusada é enviada de novo, o site fora do ar não apaga o que já foi lido, e o fim envia o que se sabe sem esperar |
-| `YouTubeBroadcastServiceTests` | 10 | As **requisições** ao YouTube: usar a chave de stream do canal que tem o nome do servidor, criar uma com esse nome quando não há, a privacidade do plano, o token de acesso **do site** em cada chamada, não pedir nada ao YouTube quando o site não dá o acesso, criar a transmissão com título e descrição, mudar os dois na transmissão que está no ar, não mudar uma transmissão que não é do YouTube, encerrar, dizer o que o YouTube respondeu num erro |
-| `StreamWorkerTests` | 1 | Uma transmissão que o YouTube demora demais para criar é tentada de novo, em vez de derrubar o programa |
+| `YouTubeBroadcastServiceTests` | 12 | As **requisições** ao YouTube: usar a chave de stream do canal que tem o nome do servidor, criar uma com esse nome quando não há, a privacidade do plano, o token de acesso **do site** em cada chamada, não pedir nada ao YouTube quando o site não dá o acesso, criar a transmissão com título e descrição, mudar os dois na transmissão que está no ar, não mudar uma transmissão que não é do YouTube, encerrar, dizer o que o YouTube respondeu num erro. Os dois mais novos (2026-12-24): uma resposta que demora demais e uma resposta que não dá para ler falham **como uma recusa** (`HttpRequestException`) |
+| `StreamWorkerTests` | 1 | Uma transmissão que o YouTube recusa criar é tentada de novo, em vez de derrubar o programa (`ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`; até 2026-12-24 o teste era o da demora, `...TakesTooLongToCreate...`) |
+| `HubSettingsTests` | 8 | A chave só vai para um endereço que a esconde: um método, oito endereços. `https` passa; `http` só passa nesta máquina (`localhost`, `127.0.0.1`) ou com `AllowHttp`; vazio e texto que não é endereço não passam. Classe nova de 2026-12-24 |
 
-A conta: 12 + 52 + 6 + 1 + 18 + 2 + 3 + 4 + 8 + 8 + 10 + 1 = **125**.
+A conta: 12 + 55 + 6 + 1 + 18 + 3 + 3 + 4 + 8 + 8 + 12 + 1 + 8 = **139**.
 
 Os nomes dos testes são frases. Alguns, de `StreamDirectorTests`:
 
@@ -72,7 +73,7 @@ TheConnectedCommandsAreSentBeforeTheCaptureStarts
 AGameThatLoadsAnotherMapIsNotToldToJoinAgain
 ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast
 TheBroadcastGoesOnAfterTheMatchUntilEverythingCapturedWasSent
-ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne
+ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne
 NothingStartsWhileTheSiteGivesNoPlan
 APlanThatCannotBeReadKeepsTheLastOne
 ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir
@@ -180,9 +181,11 @@ services:
 
   hub:
     image: busybox:latest
-    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    # The test changes the live state of the server by copying a fixture over it, so each start begins from the one with a match.
+    command: ["sh", "-c", "mkdir -p /www/api/v1/servers && cp /fixtures/playing.json /www/api/v1/servers/servidor-test && chmod 666 /www/api/v1/servers/servidor-test && exec httpd -f -p 8080 -h /www"]
     volumes:
-      - ./hub:/www:ro
+      - ./hub:/www
+      - ./fixtures:/fixtures:ro
 
   stream:
     build: ../..
@@ -202,10 +205,10 @@ services:
 | Serviço | O que é | Detalhes |
 |---|---|---|
 | `rtmp` | O MediaMTX, um servidor de mídia que aceita RTMP | Faz o papel do YouTube. A porta 1935 do contêiner sai na **1936** da máquina, para você assistir de fora do contêiner. Desde 2026-12-24 ela é publicada só em `127.0.0.1`: esse servidor não pede senha, e antes ficava aberto em todas as interfaces de rede da máquina do teste |
-| `hub` | O `httpd` do BusyBox, um servidor HTTP de poucas linhas | Serve a pasta `./hub`. Dentro dela existe o arquivo `api/v1/servers/servidor-test`, **sem extensão**: o caminho do arquivo é igual ao caminho da API de verdade, então o programa não percebe a diferença. `:ro` = somente leitura |
+| `hub` | O `httpd` do BusyBox, um servidor HTTP de poucas linhas | Serve a pasta `./hub`. Antes de servir, o `command` cria a pasta `api/v1/servers` e copia `fixtures/playing.json` para o arquivo `api/v1/servers/servidor-test` (com permissão de escrita para todos, porque quem o cria é o root do contêiner e o teste o sobrescreve de fora), **sem extensão**: o caminho do arquivo é igual ao caminho da API de verdade, então o programa não percebe a diferença. O `exec` troca o shell pelo `httpd`, que passa a ser o processo do contêiner. A pasta `./hub` é montada **com escrita** (o contêiner cria o arquivo nela) e a `./fixtures`, só para leitura (`:ro`). Até 2026-12-24 o arquivo vinha pronto no repositório e a pasta era montada só para leitura |
 | `stream` | A imagem deste repositório, construída na hora (`build: ../..`) | `STREAM_STEAM=0` não inicia a Steam; `STREAM_GPU=0` não usa o VirtualGL. Dois arquivos são montados **por cima** dos da imagem: as configurações e o jogo de mentira |
 
-Dentro da rede do Compose cada serviço é alcançado pelo nome: por isso as configurações do teste apontam para `http://hub:8080` e `rtmp://rtmp:1935/...`.
+Dentro da rede do Compose cada serviço é alcançado pelo nome: por isso as configurações do teste apontam para `http://hub:8080` e `rtmp://rtmp:1935/...`. O endereço do site é `http` e não é desta máquina (`hub` é outro contêiner): o programa só o aceita porque o `appsettings.json` do teste traz `"AllowHttp": true` ([a regra do https](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)).
 
 ### O site de mentira
 
@@ -235,7 +238,7 @@ O servidor de arquivos **não confere chave nenhuma**: a chave de transmissão d
 }
 ```
 
-O arquivo que o `hub` serve, `hub/api/v1/servers/servidor-test`, começa como uma cópia do `playing.json`. "Encerrar a partida" é copiar o `empty.json` por cima dele: o programa lê o arquivo de novo a cada 5 s.
+O arquivo que o `hub` serve, `hub/api/v1/servers/servidor-test`, **não está no git** (desde 2026-12-24; o `.gitignore` o deixa de fora): o serviço `hub` o cria a cada início, como uma cópia do `playing.json`. "Encerrar a partida" é copiar o `empty.json` por cima dele: o programa lê o arquivo de novo a cada 5 s. Na próxima subida o teste começa outra vez com uma partida, e o repositório não fica com um arquivo alterado, que era o que acontecia quando o arquivo era versionado.
 
 ### O jogo de mentira
 
@@ -319,7 +322,7 @@ A imagem só aparece cerca de um minuto depois de a captura começar: é o atras
 cp fixtures/empty.json hub/api/v1/servers/servidor-test
 ```
 
-Ao terminar, devolva o arquivo ao estado do repositório e derrube tudo:
+Ao terminar, derrube tudo. O arquivo trocado não precisa ser devolvido: ele não está no git, e a próxima subida o recria com uma partida (até 2026-12-24 era preciso copiar o `playing.json` de volta, para o repositório não ficar com um arquivo alterado). Para a partida "voltar" sem derrubar nada, o `cp` do `playing.json` continua valendo:
 
 ```bash
 cp fixtures/playing.json hub/api/v1/servers/servidor-test
@@ -509,16 +512,17 @@ Do lado do programa, a mudança tem dez testes unitários novos (`VideoFormatTes
 | Parte | Como foi testada | Resultado |
 |---|---|---|
 | Detecção de partida | 12 testes unitários | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa |
-| Estados da sessão (diretor) | 52 testes unitários, com objetos falsos e relógio falso | Os 52 passaram na execução de 2026-12-24, os três do vídeo incluídos |
+| Estados da sessão (diretor) | 55 testes unitários, com objetos falsos e relógio falso | Os 52 que existiam passaram na execução de 2026-12-24 copiada para esta página, os três do vídeo incluídos. A saída de uma execução com os 55 não foi copiada para cá |
 | Fila do atraso | 6 testes unitários | Passam |
 | Publicador que sobrevive a um segmento com erro | 1 teste unitário | Passa |
 | Leitura do site: plano de transmissão, token de acesso, servidor, partidas, e o vídeo do plano | 18 testes unitários | Os 16 de antes do vídeo passam; os dois do vídeo, como na linha do diretor |
-| O vídeo da transmissão: de onde vem e como entra nos argumentos | 5 testes unitários (`BroadcastPlanTests`, `VideoFormatTests`), de 2026-12-24 | Os 5 passaram na execução de 2026-12-24 |
+| O vídeo da transmissão: de onde vem, os limites dele e como entra nos argumentos | 6 testes unitários (`BroadcastPlanTests`, `VideoFormatTests`), de 2026-12-24 | Os 5 que existiam passaram na execução de 2026-12-24; o sexto, dos limites, veio depois |
 | Estado do jogo (fora, carregando, jogando) | 4 testes unitários, contra um console de mentira | Passam |
 | Texto do título e da descrição | 8 testes unitários | Passam |
 | Quando o título e a descrição mudam | 8 testes unitários | Passam |
-| Requisições ao YouTube | 10 testes unitários, contra um manipulador HTTP falso | Passam. Provam o que o programa **envia**, não o que o YouTube responde |
-| O programa não para quando o YouTube demora | 1 teste unitário | Passa |
+| Requisições ao YouTube | 12 testes unitários, contra um manipulador HTTP falso | Passam, pelo registro da mudança. Provam o que o programa **envia**, não o que o YouTube responde. Os dois mais novos provam que uma resposta que demora e uma que não dá para ler chegam a quem chama como uma recusa |
+| O programa não para quando o YouTube recusa criar a transmissão | 1 teste unitário (`StreamWorkerTests`) | Passa, pelo registro da mudança. Até 2026-12-24 o teste era o do YouTube que **demora**; a demora passou a ser coberta nos testes das requisições, onde ela vira uma recusa |
+| A chave só vai para um endereço `https` (ou desta máquina, ou com `AllowHttp`) | 8 testes unitários (`HubSettingsTests`), de 2026-12-24 | Passam, pelo registro da mudança. O programa de verdade recusando-se a iniciar com um endereço `http` **não foi visto** |
 | Jogo controlado pela porta de console | No Windows | Funcionou |
 | Captura, atraso de um minuto, fim da partida, jogo ou captura que para | No Windows, contra um servidor RTMP local | Funcionou |
 | Imagem do contêiner: tela, som, captura, atraso | Contêiner com substitutos (`tests/container`) | Funcionou com o programa de 2026-12-23. Em 2026-12-24, com o programa de hoje, foi até o começo da captura: `The broadcast "Dark Carnival \| Container test" started.` e `The capture was started.` 15 s depois de o jogo de mentira ser aberto. O fluxo RTMP não foi conferido nessa execução |
@@ -535,7 +539,7 @@ Do lado do programa, a mudança tem dez testes unitários novos (`VideoFormatTes
 | O jogo no contêiner, ponta a ponta | Máquina real + site de mentira + RTMP local + servidor de jogo de teste em ZoneMod com um jogador humano | Vídeo 63 s atrasado, H.264 1280x720 + AAC 48 kHz com o som do jogo, câmera no jogador; no fim, captura parada em 25 s, cerca de 64 s de transmissão até a fila esvaziar, pasta de segmentos vazia |
 | Esperar o mapa carregar antes de ir ao ar | Máquina real, 2026-12-24 | O primeiro quadro capturado já era do jogo. `hostname:` aos 14 s; posição de verdade aos 33 s |
 | Segunda rodada: vídeo, som, atraso e placa | Máquina real, 2026-12-24, RTMP local | H.264 1280x720 a 60 quadros por segundo + AAC 48 kHz; volume médio −37,0 dB, máximo −24,8 dB; atraso ≈ 64 s com atraso pedido de 1 min; placa a 9 %, codificador a 9 %, 885 MiB |
-| Segredos fora da Steam e do jogo | Máquina real, 2026-12-24 | A Steam e o `hl2_linux` com 0 variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa com as 9 dele |
+| Segredos fora da Steam e do jogo | Máquina real, 2026-12-24 | A Steam e o `hl2_linux` com 0 variáveis `Stream__*` e sem `VNC_PASSWORD`; o programa com as 9 dele. O que essa medição **não** olhou: o primeiro processo do contêiner (`tini`), que guarda o ambiente original inteiro ([Pontos de atenção, item 3](../06-pontos-de-atencao.md)) |
 | A chave fora do log | Máquina real, 2026-12-24, endereço RTMP inalcançável e chave de mentira | A chave apareceu 0 vezes no log do contêiner; `<hidden>`, 42 vezes |
 | Destino que cai no meio da transmissão | Máquina real, 2026-12-24: o servidor RTMP reiniciado | O envio reabriu 2 s depois, sem segmento deixado de fora (depois da correção que este teste motivou) |
 | Parada do contêiner no meio da transmissão | Máquina real, 2026-12-24: `docker compose stop` | 3,7 s; captura parada, jogo fechado, código de saída 0 |
@@ -583,6 +587,8 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 | **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até `The capture was started.`; o fluxo RTMP não foi conferido nessa execução | O envio e o fim da partida com o programa de hoje só foram vistos na máquina real. E o site de mentira deste nível não serve as partidas: o título com placar não é exercitado aqui |
 | **Duas transmissões ao mesmo tempo num canal** | Não testado | O desenho (uma chave de stream por servidor de jogo) segue a regra do YouTube, mas nunca rodou |
 | **Uso por muitas horas** | Não testado. Os testes registrados duraram minutos | Vazamento de memória, disco, Steam pedindo login, o jogo travando |
+| **A revisão de organização (2026-12-24) fora dos testes unitários** | Não testado. Está na branch `feature/organization-review`, ainda não publicada. O `game.sh` com a linha de comando montada uma vez só (`set --`) não abriu o jogo na máquina; uma rede por servidor não foi aplicada; o programa recusando um endereço `http` não foi visto; e nem o contêiner com substitutos nem a máquina rodaram com esse código | Um erro no `game.sh` só aparece quando o jogo não abre. A troca de rede recria os contêineres. O resto é reorganização do código, coberta pelos testes unitários |
+| **O ambiente do `tini` lido de dentro do jogo** | Não testado. Que o primeiro processo guarda `VNC_PASSWORD` e as `Stream__*` vem de como o Linux funciona, não de uma medição | Um jogo explorado poderia ler a chave de transmissão em `/proc/1/environ` |
 | **Wake on LAN** (ligar a máquina só quando houver jogo) | Não testado; é só uma ideia | — |
 | **Addons da conta depois do registro como caster** | Não testado | A reconexão acontece; se os addons carregam, ninguém viu |
 | **Bloqueio do `callvote Kick`**, isolado | Em 2026-12-24 a votação não começou, mas o registro não separa o bloqueio do plugin do `sv_vote_issue_kick_allowed 0` | Só importa num servidor com a votação de kick do jogo ligada |
@@ -617,8 +623,8 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 6. Cite três coisas que ainda não foram testadas.
    <details><summary>Resposta</summary>Entre outras: a API do YouTube contra o serviço real, incluída a mudança de título e descrição; duas transmissões simultâneas no mesmo canal; dois jogos e duas capturas em 1080p a 60 ao mesmo tempo; 1080p no YouTube de verdade; um deploy que espera uma transmissão no ar; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster.</details>
 
-7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115 e 125). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
-   <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio), <code>StreamWorkerTests</code> (o YouTube que demora não derruba o programa) e, as mais novas, <code>VideoFormatTests</code> (os marcadores de vídeo trocados nos argumentos) e <code>BroadcastPlanTests</code> (o vídeo do plano vem antes do das configurações).</details>
+7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115, 125, 128 e 139). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
+   <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio), <code>StreamWorkerTests</code> (o YouTube que recusa não derruba o programa) e, as mais novas, <code>VideoFormatTests</code> (os marcadores de vídeo trocados nos argumentos) e <code>BroadcastPlanTests</code> (o vídeo do plano vem antes do das configurações).</details>
 
 8. A leitura do plano de transmissão foi testada de três jeitos. Quais, e o que nenhum deles cobre?
    <details><summary>Resposta</summary>Nos testes unitários do programa (<code>HubClientTests</code>, com JSON escrito no teste), nos testes do site (<code>BroadcastProgramTests</code>, do lado de quem responde) e com o programa de verdade, no Windows, lendo um site local com uma chave gerada na tela. Nenhum cobre o contêiner na máquina, o site de produção, nem o outro pedido feito com a mesma chave: o token de acesso, que depende do Google de verdade.</details>

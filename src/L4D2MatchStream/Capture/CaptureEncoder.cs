@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Settings;
 
 namespace L4D2MatchStream.Capture;
@@ -47,15 +48,11 @@ public class CaptureEncoder(CaptureSettings settings, SegmentDirectory directory
             directory.NextPattern()
         ];
 
-        var start = new ProcessStartInfo
+        var start = new ProcessStartInfo(settings.FfmpegPath, arguments)
         {
-            FileName = settings.FfmpegPath,
             UseShellExecute = false,
             RedirectStandardInput = true
         };
-
-        foreach (var argument in arguments)
-            start.ArgumentList.Add(argument);
 
         process = Process.Start(start);
         progressedAt = time.GetUtcNow();
@@ -73,18 +70,7 @@ public class CaptureEncoder(CaptureSettings settings, SegmentDirectory directory
         {
             await process.StandardInput.WriteAsync(AppConsts.EncoderQuitKey);
             await process.StandardInput.FlushAsync(cancellationToken);
-
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            waiting.CancelAfter(AppConsts.FfmpegExitTimeout);
-
-            try
-            {
-                await process.WaitForExitAsync(waiting.Token);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                process.Kill(true);
-            }
+            await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);
         }
 
         process.Dispose();

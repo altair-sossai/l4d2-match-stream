@@ -271,6 +271,7 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Endereço do hub. |
 | `Stream:Hub:Key` | | Chave de transmissão do servidor de jogo, gerada no hub. Ela diz ao hub qual servidor é transmitido e só é enviada para ler as configurações da transmissão e para pedir o acesso ao YouTube. |
+| `Stream:Hub:AllowHttp` | `false` | O programa só inicia com um endereço `https` do hub, ou um desta própria máquina, porque a chave de transmissão vai para ele. `true` aceita outro endereço, para testes. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub sobre o estado ao vivo do servidor. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras das configurações da transmissão no hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das partidas do servidor, de onde saem o título e a descrição da transmissão. |

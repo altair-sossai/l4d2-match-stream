@@ -41,12 +41,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var body = new JsonObject
         {
             ["id"] = broadcast.Id,
-            ["snippet"] = new JsonObject
-            {
-                ["title"] = description.Title,
-                ["description"] = description.Text,
-                ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
-            }
+            ["snippet"] = Snippet(description, scheduledAt)
         };
 
         await SendAsync(HttpMethod.Put, AppConsts.YouTubeSnippetUrl, token, body, cancellationToken);
@@ -112,12 +107,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
         var body = new JsonObject
         {
-            ["snippet"] = new JsonObject
-            {
-                ["title"] = description.Title,
-                ["description"] = description.Text,
-                ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
-            },
+            ["snippet"] = Snippet(description, scheduledAt),
             ["status"] = new JsonObject
             {
                 ["privacyStatus"] = status.ToLowerInvariant(),
@@ -133,9 +123,19 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         };
 
         var answer = await SendAsync(HttpMethod.Post, AppConsts.YouTubeBroadcastsUrl, token, body, cancellationToken);
-        var id = answer["id"] ?? throw new JsonException("YouTube sent a broadcast without its identifier.");
+        var id = answer["id"] ?? throw new HttpRequestException("YouTube sent a broadcast without its identifier.");
 
         return id.GetValue<string>();
+    }
+
+    private static JsonObject Snippet(BroadcastDescription description, DateTimeOffset scheduledAt)
+    {
+        return new JsonObject
+        {
+            ["title"] = description.Title,
+            ["description"] = description.Text,
+            ["scheduledStartTime"] = scheduledAt.ToString(AppConsts.YouTubeDateFormat, CultureInfo.InvariantCulture)
+        };
     }
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string url, string token, JsonObject? body, CancellationToken cancellationToken)
@@ -146,13 +146,25 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         if (body is not null)
             request.Content = JsonContent.Create(body);
 
-        using var response = await http.SendAsync(request, cancellationToken);
+        // Whoever calls this service handles one kind of failure: a late or unreadable answer fails as a refused one does.
+        try
+        {
+            using var response = await http.SendAsync(request, cancellationToken);
 
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+            var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"YouTube answered {(int)response.StatusCode}: {text}");
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"YouTube answered {(int)response.StatusCode}: {text}");
 
-        return JsonNode.Parse(text) ?? throw new JsonException("YouTube sent an empty answer.");
+            return JsonNode.Parse(text) ?? throw new HttpRequestException("YouTube sent an empty answer.");
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new HttpRequestException("YouTube took too long to answer.", exception);
+        }
+        catch (JsonException exception)
+        {
+            throw new HttpRequestException("YouTube sent an answer that could not be read.", exception);
+        }
     }
 }

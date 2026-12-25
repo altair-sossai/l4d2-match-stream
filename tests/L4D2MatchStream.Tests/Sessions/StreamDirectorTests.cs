@@ -7,7 +7,7 @@ namespace L4D2MatchStream.Tests.Sessions;
 [TestClass]
 public class StreamDirectorTests
 {
-    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Second = Clock.Second;
     private static readonly string[] StartCommands = ["-score", "mat_setvideomode {width} {height} 0"];
 
     [TestMethod]
@@ -44,6 +44,7 @@ public class StreamDirectorTests
     [DataRow("203.0.113.10:27015 +quit")]
     [DataRow("203.0.113.10:27015\"")]
     [DataRow("203.0.113.10")]
+    [DataRow("-novid:27015")]
     [DataRow("")]
     public async Task AnAddressThatIsNotAHostAndAPortNeverReachesTheGame(string address)
     {
@@ -654,23 +655,6 @@ public class StreamDirectorTests
 
         await scenario.GoLiveAsync();
 
-        scenario.MatchEnds();
-
-        await scenario.RunAsync(Second + Second + Second);
-
-        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
-    }
-
-    [TestMethod]
-    public async Task ABroadcastThatYouTubeTakesTooLongToEndDoesNotHoldTheNextOne()
-    {
-        var scenario = new DirectorScenario();
-
-        scenario.Publisher.IsDrained = true;
-
-        await scenario.GoLiveAsync();
-
-        scenario.Broadcasts.TimesOut = true;
         scenario.MatchEnds();
 
         await scenario.RunAsync(Second + Second + Second);

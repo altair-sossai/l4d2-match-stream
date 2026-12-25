@@ -23,8 +23,13 @@ jobs:
     timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
-      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
       - run: deploy/update.sh
       - if: always()
         run: docker logout ghcr.io

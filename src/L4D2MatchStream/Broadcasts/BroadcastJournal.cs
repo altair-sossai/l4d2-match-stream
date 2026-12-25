@@ -104,6 +104,8 @@ public class BroadcastJournal(
         scheduled.Clear();
 
         wanted = writer.Write(plan, server, startedAt, Newest());
+
+        // No server means the journal is closed: nothing is followed or closed again until it is opened.
         server = null;
 
         if (wanted != sent)
@@ -163,10 +165,6 @@ public class BroadcastJournal(
         catch (HttpRequestException exception)
         {
             logger.LogWarning("The title and the description of the broadcast could not be changed: {Message}", exception.Message);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The title and the description of the broadcast could not be changed: the answer took too long.");
         }
     }
 }

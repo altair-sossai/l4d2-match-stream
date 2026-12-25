@@ -158,17 +158,19 @@ A variável `VGL_DISPLAY=egl`, definida no `ENV` da imagem, escolhe **como** o V
 
 A imagem instala o VirtualGL **duas vezes**, o pacote de 64 bits e o de 32 (`virtualgl` e `virtualgl32`, versão 3.1.5). A biblioteca interposta é carregada **dentro** do processo, então precisa ter a arquitetura dele: 32 bits para o jogo.
 
-No projeto, isso é uma linha do [`deploy/docker/game.sh`](../../deploy/docker/game.sh):
+No projeto, isso é o fim do [`deploy/docker/game.sh`](../../deploy/docker/game.sh):
 
 ```sh
+set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
+
 if [ "$STREAM_GPU" = "1" ]; then
-    exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+    set -- vglrun "$@"
 fi
 
-exec "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+exec "$@" > "$log" 2>&1
 ```
 
-Com `STREAM_GPU=1` (o padrão da imagem), o jogo é iniciado por baixo do `vglrun`. Com `0`, a mesma linha sem ele: o jogo desenha pelo llvmpipe. O resto da linha está explicado em [Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#o-gamesh-linha-a-linha).
+O `set --` monta a linha de comando do jogo; com `STREAM_GPU=1` (o padrão da imagem), o `vglrun` entra **na frente** dela, e o jogo é iniciado por baixo dele. Com `0`, a mesma linha sem ele: o jogo desenha pelo llvmpipe. (Até 2026-12-24 a linha estava escrita duas vezes, uma com `vglrun` e uma sem. O comando que resulta é o mesmo; a forma nova **ainda não rodou na máquina real**.) O resto da linha está explicado em [Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#o-gamesh-linha-a-linha).
 
 > ⚠️ **Atenção.** O quadro faz uma volta: é desenhado na placa, lido de volta para a memória, entregue ao Xvfb, lido pelo `ffmpeg` e enviado **de novo** à placa para ser comprimido. Não é o caminho mais curto possível, mas é o que permite usar peças comuns (um servidor X, o `x11grab`) sem modificar o jogo. Na resolução do projeto, o jogo se manteve a 60 quadros por segundo.
 

@@ -6,9 +6,12 @@ services:
 
   hub:
     image: busybox:latest
-    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    # The test changes the live state of the server by copying a fixture over it, so each start begins from the one with a match.
+    # The file is created here by root: everyone may write it, so that copy also works from a Linux machine.
+    command: ["sh", "-c", "mkdir -p /www/api/v1/servers && cp /fixtures/playing.json /www/api/v1/servers/servidor-test && chmod 666 /www/api/v1/servers/servidor-test && exec httpd -f -p 8080 -h /www"]
     volumes:
-      - ./hub:/www:ro
+      - ./hub:/www
+      - ./fixtures:/fixtures:ro
 
   stream:
     build: ../..

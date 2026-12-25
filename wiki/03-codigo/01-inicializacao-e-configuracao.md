@@ -31,7 +31,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 
 ## `Program.cs` completo
 
-São 57 linhas, sem classe e sem `Main` (instruções de nível superior):
+São 61 linhas, sem classe e sem `Main` (instruções de nível superior):
 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);                          // (1)
@@ -49,6 +49,10 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);                                                     // (6)
 
+// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+if (!settings.Hub.ProtectsTheKey())                                         // (6b)
+    throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
+
 builder.Services.AddSingleton(settings.Hub);                                // (7)
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
@@ -57,13 +61,13 @@ builder.Services.AddSingleton(TimeProvider.System);                         // (
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>             // (9)
 {
-    client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
+    client.BaseAddress = new Uri(settings.Hub.Site + AppConsts.UrlSeparator);
     client.Timeout = settings.Hub.Timeout;
     client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)                       // (10)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>();
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
@@ -92,10 +96,11 @@ host.Run();                                                                 // (
 | 4 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, depois do arquivo | É o que faz a variável de ambiente **vencer** o arquivo. Veja [a ordem importa](#a-ordem-importa-quem-vence-quem) |
 | 5 | `new StreamSettings()` | Cria o objeto raiz, já com todos os padrões do código | Cada propriedade tem o seu valor inicial (`= 27999`, `= TimeSpan.FromSeconds(10)`...) |
 | 6 | `section.Bind(settings)` | Copia a seção `Stream` da configuração para o objeto | Só sobrescreve o que a configuração traz; o resto fica com o padrão |
+| 6b | `if (!settings.Hub.ProtectsTheKey()) throw ...` | **Recusa-se a iniciar** se o endereço do site não protege a chave de transmissão | De 2026-12-24. Antes de registrar qualquer serviço. Veja [O endereço do site tem de ser https](#o-endereço-do-site-tem-de-ser-https) |
 | 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `RtmpBroadcastService(BroadcastSettings settings)`. São quatro pedaços; `MatchSettings` deixou de existir em 2026-12-24, quando o que ela guardava foi para o plano |
 | 8 | `AddSingleton(TimeProvider.System)` | O relógio de verdade | Nos testes, as classes recebem um `FakeTimeProvider` no lugar |
-| 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que os caminhos relativos (`api/broadcast/settings`, `api/v1/servers/...`) sejam **acrescentados** e não substituam o caminho do site. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
-| 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso |
+| 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que os caminhos relativos (`api/broadcast/settings`, `api/v1/servers/...`) sejam **acrescentados** e não substituam o caminho do site. `settings.Hub.Site` é o endereço sem a barra final (uma propriedade de `HubSettings` desde 2026-12-24; antes a linha fazia o `TrimEnd('/')` ela mesma) e `AppConsts.UrlSeparator` é a `/`. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
+| 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso. O `HttpClient` do YouTube tem tempo limite de 30 s (`AppConsts.YouTubeTimeout`, de 2026-12-24; antes, os 100 s padrão) |
 | 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner. `BroadcastWriter` e `BroadcastJournal`, que escrevem o título e a descrição, entraram em 2026-12-24 ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | É o único serviço em segundo plano registrado |
 | 13 | `host.Run()` | Sobe o host e bloqueia até o processo receber o sinal de parar | Ao parar, o host chama `StreamWorker.StopAsync` |
@@ -199,14 +204,63 @@ Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; c
 
 | Chave | Padrão | Efeito | Quem usa |
 |---|---|---|---|
-| `Stream:Hub:Url` | vazio | Endereço do site (L4D2 PlayStats Hub) | `Program.cs`, no endereço base do `HttpClient` |
+| `Stream:Hub:Url` | vazio | Endereço do site (L4D2 PlayStats Hub). Tem de ser `https`, ou desta própria máquina; senão o programa não inicia | `Program.cs`, na conferência da partida e no endereço base do `HttpClient`; `BroadcastWriter`, nos endereços da descrição |
 | `Stream:Hub:Key` | vazio | A **chave de transmissão** do servidor de jogo, gerada no site: `<id público do servidor>:<segredo>`. Diz ao site qual servidor este contêiner transmite | `HubClient`, no cabeçalho `Authorization` de duas chamadas |
+| `Stream:Hub:AllowHttp` | `false` | `true` deixa o programa iniciar com um endereço `http` que não é desta máquina. Só para testes: a chave de transmissão viaja em texto claro. De 2026-12-24 | `HubSettings.ProtectsTheKey()`, chamado pelo `Program.cs` |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas consultas ao site ("como está o servidor agora?") | `StreamDirector.TickAsync` |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras do **plano de transmissão** | `StreamDirector.TickAsync` |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das **partidas** do servidor, de onde saem o placar e a descrição da transmissão | `BroadcastJournal` |
 | `Stream:Hub:Timeout` | `00:00:10` | Tempo máximo de espera por uma resposta do site | `Program.cs`, no `HttpClient` |
 
 `Url` e `Key` não têm padrão útil: sem eles o programa não tem o que vigiar. Vêm do `.env`. `Timeout` existe no código mas não aparece na tabela do README.
+
+A classe tem, além das propriedades que a configuração preenche, uma propriedade calculada e um método:
+
+```csharp
+public bool AllowHttp { get; init; }
+
+public string Site => Url.TrimEnd(AppConsts.UrlSeparator);
+
+public bool ProtectsTheKey()
+{
+    if (!Uri.TryCreate(Site, UriKind.Absolute, out var site))
+        return false;
+
+    return site.Scheme == Uri.UriSchemeHttps || site.IsLoopback || AllowHttp;
+}
+```
+
+| Membro | O que é | Quem usa |
+|---|---|---|
+| `Site` | O endereço do site **sem a barra final**. `https://stats.example.com/` e `https://stats.example.com` dão o mesmo valor | `Program.cs` (o endereço base do `HttpClient`) e `BroadcastWriter` (os endereços da descrição). Até 2026-12-24 cada um tirava a barra por conta própria |
+| `ProtectsTheKey()` | "Este endereço esconde a chave de transmissão no caminho?" | `Program.cs`, uma vez, na partida |
+
+#### O endereço do site tem de ser https
+
+Desde 2026-12-24 o programa **não inicia** se o endereço do site não protege a chave de transmissão. A chave vai no cabeçalho `Authorization` de duas chamadas (ler o plano, a cada minuto, e pedir o acesso ao YouTube); por `http`, qualquer ponto do caminho a lê. O caso que a regra evita é um erro de digitação: `http://` no lugar de `https://` no `.env` enviava a chave em texto claro, e nada avisava.
+
+| `Stream:Hub:Url` | `Stream:Hub:AllowHttp` | O programa inicia? | Por quê |
+|---|---|---|---|
+| `https://stats.example.com` (com ou sem `/` no fim) | qualquer | Sim | `https` |
+| `http://stats.example.com` | `false` (o padrão) | **Não** | `http` para outra máquina |
+| `http://stats.example.com` | `true` | Sim | Alguém disse, por escrito, que é um teste |
+| `http://localhost:5211`, `http://127.0.0.1:5211` | qualquer | Sim | `IsLoopback`: o endereço é desta própria máquina, e o pedido não sai dela |
+| `stats.example.com` (sem `https://`) | qualquer | **Não** | Não é um endereço absoluto: `Uri.TryCreate` falha, e nem `AllowHttp` o salva |
+| vazio | qualquer | **Não** | Idem |
+
+São as oito linhas de dados do teste `HubSettingsTests.TheKeyOnlyGoesToAnAddressThatHidesIt`. Quando a regra recusa, o programa termina na partida com esta exceção (o texto é do código; o resto da saída não foi registrado):
+
+```text
+System.InvalidOperationException: Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.
+```
+
+| Pergunta | Resposta |
+|---|---|
+| Onde `AllowHttp` é usado de verdade? | No teste do contêiner, em que o "site" é um servidor de arquivos na rede do Compose, em `http://hub:8080`: [`tests/container/appsettings.json`](../../tests/container/appsettings.json) traz `"AllowHttp": true`. Num teste com um site substituto em outra máquina por `http`, a linha é `Stream__Hub__AllowHttp=true` no `.env` |
+| E dentro de um contêiner, `localhost` serve? | Só se o site substituto rodar **no mesmo contêiner**. `localhost` de um contêiner é ele mesmo, não a máquina. O endereço da máquina vista de dentro (o da ponte do Docker, ou `host.docker.internal`) não é de laço: precisa de `AllowHttp` |
+| A regra confere o certificado? | Não é ela: o `HttpClient` já recusa um certificado inválido numa conexão `https`. A regra só olha o esquema do endereço |
+| Vale para o endereço RTMP? | Não. `Stream:Broadcast:RtmpUrl` não passa por ela |
+| Foi publicada? | Não: está na branch `feature/organization-review`, ainda não publicada. A imagem em produção não tem a regra. O modelo de `.env` ([`server.env.example`](../../deploy/server.env.example)) já traz um endereço `https`; um `.env` feito a partir dele não é afetado |
 
 Três coisas sobre a chave:
 
@@ -322,11 +376,11 @@ Stream__Broadcast__Kind=YouTube
 |---|---|
 | `TZ` | Fuso horário do contêiner |
 | `VNC_PASSWORD` | Senha da tela remota, só enquanto a Steam precisa de uma pessoa |
-| `Stream__Hub__Url` | Endereço do site |
+| `Stream__Hub__Url` | Endereço do site. Tem de ser `https` ([a regra](#o-endereço-do-site-tem-de-ser-https)) |
 | `Stream__Hub__Key` | A chave de transmissão do servidor de jogo, `<id público do servidor>:<segredo>` |
-| `Stream__Broadcast__Kind` | `YouTube` em produção. Nos testes, `Rtmp` e mais uma linha, `Stream__Broadcast__RtmpUrl` |
+| `Stream__Broadcast__Kind` | `YouTube` em produção. Nos testes, `Rtmp` e mais uma linha, `Stream__Broadcast__RtmpUrl`; e, se o site do teste for `http` em outra máquina, `Stream__Hub__AllowHttp=true` |
 
-`TZ` e `VNC_PASSWORD` não começam com `Stream__`: não são lidas pelo `Bind`. `VNC_PASSWORD` é do `entrypoint.sh` ([Imagem e scripts](08-imagem-e-scripts.md)), que a apaga do ambiente logo depois de usar. `TZ` é do sistema, mas **afeta o programa**: é ela que define o fuso da data que entra no título, quando o molde usa `{date}`.
+`TZ` e `VNC_PASSWORD` não começam com `Stream__`: não são lidas pelo `Bind`. `VNC_PASSWORD` é do `entrypoint.sh` ([Imagem e scripts](08-imagem-e-scripts.md)), que a apaga do próprio ambiente logo depois de usar (o primeiro processo do contêiner continua com ela: veja a página). `TZ` é do sistema, mas **afeta o programa**: é ela que define o fuso da data que entra no título, quando o molde usa `{date}`.
 
 > ⚠️ **Atenção.** As variáveis `Stream__...` carregam um segredo: a chave de transmissão (até 2026-12-24 eram também as três chaves do YouTube). Só o programa precisa delas. Desde 2026-12-24 nem o Steam nem o jogo as recebem: o `entrypoint.sh` as tira do ambiente do Steam, e o `GameClient` as tira do ambiente do jogo ([Cliente do jogo](03-cliente-do-jogo.md)).
 
@@ -367,11 +421,16 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 | `PublisherScanInterval` | 250 ms | Pausa do publicador quando não há nada a enviar | [05](05-atraso-e-publicacao.md) |
 | `PublisherRetryInterval` | 2 s | Espera antes de reabrir o fluxo que caiu | [05](05-atraso-e-publicacao.md) |
 | `MinimumDelaySeconds` / `MaximumDelaySeconds` | 60 / 900 | Os limites que o programa impõe ao atraso do plano | [07](07-diretor-da-sessao.md) |
+| `MinimumVideoWidth` / `MaximumVideoWidth` | 640 / 3840 | Os limites da largura do vídeo do plano (2026-12-24) | [02](02-hub-e-deteccao-de-partida.md), [07](07-diretor-da-sessao.md#o-vídeo-da-transmissão) |
+| `MinimumVideoHeight` / `MaximumVideoHeight` | 360 / 2160 | Os limites da altura | idem |
+| `MinimumFramesPerSecond` / `MaximumFramesPerSecond` | 15 / 60 | Os limites dos quadros por segundo | idem |
+| `MinimumVideoBitrateInKbps` / `MaximumVideoBitrateInKbps` | 500 / 51000 | Os limites da taxa de bits, em kbit/s | idem |
+| `YouTubeTimeout` | 30 s | Quanto o programa espera por uma resposta do YouTube (2026-12-24; antes, os 100 s padrão do `HttpClient`) | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `BroadcastPlanPath` / `YouTubeTokenPath` | `api/broadcast/settings` / `api/broadcast/youtube-token` | Os dois caminhos do site que pedem a chave de transmissão | [02](02-hub-e-deteccao-de-partida.md), [06](06-transmissoes-youtube-e-rtmp.md) |
 | `DescriptionSendInterval` | 30 s | Intervalo mínimo entre duas mudanças de título e descrição | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `TitleMaxLength` / `DescriptionMaxLength` | 100 / 5000 | Os limites do YouTube para o título e a descrição | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `HubResponseMaxBytes` | 1 MB | Tamanho máximo de uma resposta do site | [02](02-hub-e-deteccao-de-partida.md) |
-| `AddressPattern` | `host:porta` | O formato que o endereço do servidor precisa ter para chegar ao jogo | [02](02-hub-e-deteccao-de-partida.md) |
+| `AddressPattern` | `host:porta`, sem começar por hífen | O formato que o endereço do servidor precisa ter para chegar ao jogo | [02](02-hub-e-deteccao-de-partida.md) |
 
 ## O registro de serviços, visto de perto
 
@@ -442,12 +501,12 @@ Até 2026-12-23 o filtro era `when (exception is not OperationCanceledException)
 |---|---|---|
 | Código | `when (exception is not OperationCanceledException)` | `when (!stoppingToken.IsCancellationRequested)` |
 | Pergunta que faz | "É uma exceção de cancelamento?" | "O programa está parando?" |
-| O YouTube demora mais de 100 s para responder | A exceção **passava**, o `ExecuteAsync` terminava e o host do .NET **parava o programa** | A exceção é segurada: erro no log, e o passo é tentado de novo 1 s depois |
+| Uma chamada HTTP estoura o tempo limite e o cancelamento chega ao laço (o caso de origem: o YouTube sem responder em 100 s) | A exceção **passava**, o `ExecuteAsync` terminava e o host do .NET **parava o programa** | A exceção é segurada: erro no log, e o passo é tentado de novo 1 s depois |
 | `docker stop` | O cancelamento passa e o laço termina | Igual |
 
-A reação do host ao filtro antigo foi reproduzida em 2026-12-23 num programa de teste à parte: o host registrou `BackgroundService failed` e `the IHost instance is stopping`. A correção tem um teste unitário, `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain`. Contra o YouTube de verdade, o caso **não foi testado**.
+A reação do host ao filtro antigo foi reproduzida em 2026-12-23 num programa de teste à parte: o host registrou `BackgroundService failed` e `the IHost instance is stopping`. Contra o YouTube de verdade, o caso **não foi testado**.
 
-Três lugares tratam o tempo limite antes de ele chegar aqui, cada um do seu jeito: o `HubClient` ([página 02](02-hub-e-deteccao-de-partida.md)), o `EndBroadcastAsync` do diretor ([página 07](07-diretor-da-sessao.md)) e o `BroadcastJournal` ([página 12](12-titulo-e-descricao-da-transmissao.md)). O filtro do `StreamWorker` é a rede de segurança para o que sobrar.
+Na noite de 2026-12-24 o tempo limite passou a ser tratado **antes** de chegar aqui, em dois lugares: o `HubClient` o apanha e devolve `null` ([página 02](02-hub-e-deteccao-de-partida.md)), e o `YouTubeBroadcastService` o troca por um `HttpRequestException`, com limite de 30 s em vez de 100 ([página 06](06-transmissoes-youtube-e-rtmp.md#todas-as-falhas-viram-httprequestexception)). Com isso, o `EndBroadcastAsync` do diretor e o `BroadcastJournal`, que tinham um `catch` próprio para o tempo limite, ficaram só com o da recusa. O filtro do `StreamWorker` continua sendo a rede de segurança para o que sobrar, mas o teste unitário dele mudou: `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain`, que fazia um `TaskCanceledException` chegar ao laço, virou `ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`, com um `HttpRequestException`. Um cancelamento que chega ao laço **não tem mais teste**.
 
 ## 🧪 Experimente
 
@@ -473,20 +532,24 @@ Repare: os dois avisos estão a **10 segundos** um do outro (`PollInterval`), n�
 
 Com o programa de hoje, a pergunta que falha é outra: a do **plano** (`api/broadcast/settings`). Enquanto o site não responde uma primeira vez, o diretor a repete a cada `PollInterval`, e não pergunta o estado ao vivo, porque ainda não sabe qual é o servidor. Pela leitura do código o aviso e o ritmo são os mesmos; a saída acima **não foi registrada de novo** depois da mudança.
 
+O endereço do experimento é `http`, e mesmo assim o programa inicia: `127.0.0.1` é desta própria máquina, e a [regra do https](#o-endereço-do-site-tem-de-ser-https) o aceita. Troque por `http://stats.example.com` e o programa nem sobe; acrescente `--Stream:Hub:AllowHttp=true` e ele sobe de novo (leitura do código e do teste `HubSettingsTests`; não rodado).
+
 **2. Ver um erro de configuração aparecer na partida.**
 
 ```bash
 dotnet run --project src/L4D2MatchStream
 ```
 
-Sem `Stream:Hub:Url`, a linha (9) do `Program.cs` tenta criar uma `Uri` a partir de `"/"`. Saída real (2026-12-23, Windows), resumida:
+Sem `Stream:Hub:Url`, o programa cai antes de consultar qualquer coisa. Com o código de hoje quem o derruba é a linha (6b): um endereço vazio não é um endereço `https`, e o `Program.cs` lança `InvalidOperationException` com o texto `Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.`, antes de o host ser montado. Essa saída **não foi registrada**: é leitura do código.
+
+A saída registrada é a de 2026-12-23 (Windows, resumida), com o código daquele dia, em que o erro só aparecia mais tarde, quando a linha (9) tentava criar uma `Uri` a partir de `"/"`:
 
 ```text
 fail: Microsoft.Extensions.Hosting.Internal.Host[11] Hosting failed to start System.UriFormatException: Invalid URI: The format of the URI could not be determined.
    at Program.<>c__DisplayClass0_0.<<Main>$>b__0(HttpClient client) in <...>\Program.cs:line 36
 ```
 
-O programa cai antes de consultar qualquer coisa. No Linux (dentro do contêiner) o mesmo caso **não foi testado**.
+No Linux (dentro do contêiner) o mesmo caso **não foi testado**.
 
 ## Por que foi feito assim
 
@@ -511,17 +574,28 @@ A ficha de fatos do projeto não registra alternativas avaliadas para esta parte
 | Eu escrever `Stream__Hub__PollInterval=dez`? | O `Bind` lança uma exceção de conversão e o programa não inicia |
 | Eu escrever o nome de uma chave errado (`Stream__Hub__PoolInterval=00:00:05`)? | Nada acusa o erro. A chave desconhecida é ignorada e `PollInterval` fica com o padrão, 10 s. Confira o comportamento, não só o arquivo |
 | Sobrar um `Stream__Match__MinimumPlayers=99` de um `.env` antigo? | Pelo mesmo motivo, nada acontece: a chave não existe mais e é ignorada. **A trava não trava mais.** O que segura o programa agora é o interruptor do site |
+| Eu escrever `Stream__Hub__Url=http://...` em vez de `https://...`? | O programa não inicia: `Stream:Hub:Url must be an https address.` O contêiner reinicia e cai de novo, até o `.env` ser corrigido. Antes de 2026-12-24 ele subia e enviava a chave de transmissão em texto claro ([a regra](#o-endereço-do-site-tem-de-ser-https)) |
 | Eu esquecer `Stream__Hub__Key`, ou ela estiver errada? | O programa sobe. O site responde `401` ao pedido do plano, o `HubClient` registra `The site answered Unauthorized for ...` e devolve `null`. Sem plano, o diretor não pergunta o estado ao vivo e nunca há partida. Ele repete a pergunta a cada `PollInterval` |
 | `Stream:Game:Executable` estiver vazio (rodando sem o arquivo da imagem)? | O programa sobe e funciona até a primeira partida. Aí `Process.Start` lança uma exceção, o `StreamWorker` registra o erro e tenta de novo a cada segundo (leitura do código, não testado) |
 | O arquivo do `--SettingsFile` não existir? | `AddJsonFile(..., false)` lança `FileNotFoundException` e o programa não inicia |
 | Um passo do diretor demorar 30 s (uma chamada lenta ao YouTube)? | O laço espera. Nada roda em paralelo: nem consulta ao site, nem verificação do jogo. A exceção é o publicador, que tem a sua própria tarefa ([página 05](05-atraso-e-publicacao.md)) |
 | O contêiner receber `docker stop` no meio de uma transmissão? | O host cancela o laço e chama `director.StopAsync`: para a captura, fecha o jogo, para o publicador (**sem** esperar a fila esvaziar) e encerra a transmissão. Cada uma dessas etapas pode levar até 10 s. O Docker, por padrão, mata o contêiner 10 s depois do pedido; por isso o Compose do projeto define `stop_grace_period: 45s` desde 2026-12-24. No teste de 2026-12-24, com destino RTMP, a parada levou **3,7 s** e o programa saiu com código 0. Com o YouTube, onde o encerramento são duas chamadas de rede a mais, não testado |
-| O YouTube demorar mais de 100 s para responder à criação da transmissão? | O tempo limite vira uma exceção que o `StreamWorker` segura: erro no log e nova tentativa. Até 2026-12-23 isso **parava o programa** |
+| O YouTube demorar demais para responder à criação da transmissão? | Depois de 30 s (`YouTubeTimeout`; eram 100 s até 2026-12-24) o serviço lança `HttpRequestException`, que o `StreamWorker` segura: erro no log e nova tentativa um minuto depois. Até 2026-12-23 o tempo limite **parava o programa** |
 | O site definir um atraso de 5 minutos para o servidor e um `.env` antigo ainda disser `Stream__Broadcast__Delay=00:01:00`? | Vale o do site: 5 minutos. A linha do `.env` é ignorada; o atraso só vem do plano |
 
 ## Testes do módulo
 
-Não há teste unitário para `Program.cs` nem para as classes de `Settings`. O `StreamWorker` ganhou o seu em 2026-12-24.
+Não há teste unitário para `Program.cs`. Das classes de `Settings`, só `HubSettings` tem o seu, de 2026-12-24, o mesmo dia em que o `StreamWorker` ganhou o dele.
+
+### `HubSettingsTests` — 1 teste, 8 casos
+
+Arquivo: [`tests/L4D2MatchStream.Tests/Settings/HubSettingsTests.cs`](../../tests/L4D2MatchStream.Tests/Settings/HubSettingsTests.cs)
+
+| Teste | Cenário | O que prova |
+|---|---|---|
+| `TheKeyOnlyGoesToAnAddressThatHidesIt` (8 casos) | Um `HubSettings` com cada par de `Url` e `AllowHttp` da [tabela da regra](#o-endereço-do-site-tem-de-ser-https) | `ProtectsTheKey()` devolve `true` para `https` (com ou sem barra no fim), para `http` com `AllowHttp` e para `localhost` e `127.0.0.1`; e `false` para `http` sem `AllowHttp`, para um endereço sem esquema e para o vazio |
+
+O teste cobre o método. A linha do `Program.cs` que o chama e lança a exceção não tem teste unitário. No teste do contêiner o programa passa por ela a cada partida, com `AllowHttp` ligado no `appsettings.json` do teste.
 
 ### `StreamWorkerTests` — 1 teste
 
@@ -529,7 +603,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 
 | Teste | Cenário | O que prova |
 |---|---|---|
-| `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` | Um `StreamWorker` de verdade sobre o diretor do `DirectorScenario`; o serviço de transmissão de mentira lança `TaskCanceledException` (um tempo limite) a cada criação | A criação é tentada **duas** vezes: o laço sobreviveu à primeira. Com o filtro antigo, o laço terminaria na primeira e o teste falharia |
+| `ABroadcastThatYouTubeRefusesToCreateIsTriedAgain` | Um `StreamWorker` de verdade sobre o diretor do `DirectorScenario`; o serviço de transmissão de mentira lança `HttpRequestException` a cada criação; `Clock.AdvanceUntilAsync` adianta o relógio falso até haver duas tentativas | A criação é tentada **duas** vezes: o laço sobreviveu à primeira. Até a noite de 2026-12-24 o teste se chamava `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` e lançava `TaskCanceledException` (um tempo limite); com o filtro antigo, o laço terminaria na primeira e aquele teste falharia. O de hoje passaria também com o filtro antigo: ele prova a nova tentativa, não o filtro |
 
 ### O resto
 
@@ -538,7 +612,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings` e `GameSettings`. O que antes vinha de `MatchSettings` e `BroadcastSettings` agora vem de um plano de mentira, montado em [`Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs): `Plans.Of(...)` no cenário do diretor (6 jogadores, esperas zeradas, o título, a privacidade e o atraso que o teste pedir) e `Plans.Detecting(...)` nos `MatchDetectorTests` (6 jogadores, 30 s e 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `Key`, `PollInterval`, `Kind`, listas de argumentos. Os tempos de partida do teste saíram desse arquivo: estão no plano que o site de mentira serve |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 43 métodos de teste, 52 casos ([página 07](07-diretor-da-sessao.md)) |
+| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 45 métodos de teste, 55 casos ([página 07](07-diretor-da-sessao.md)) |
 | O atraso vindo do plano e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits`, com quatro valores ([página 07](07-diretor-da-sessao.md)) |
 | A chave de transmissão no cabeçalho, e só onde deve | `HubClientTests`: `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`, `TheAccessToYouTubeIsAskedWithTheKey`, `WhatAnyoneCanReadIsAskedWithoutTheKey` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 

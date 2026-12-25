@@ -197,6 +197,13 @@ x-stream: &stream
   stop_grace_period: 45s
   shm_size: 1gb
   runtime: nvidia
+  # Named here so that the container keeps the video card when systemd reloads its units on the machine.
+  devices:
+    - /dev/nvidia0:/dev/nvidia0
+    - /dev/nvidiactl:/dev/nvidiactl
+    - /dev/nvidia-modeset:/dev/nvidia-modeset
+    - /dev/nvidia-uvm:/dev/nvidia-uvm
+    - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
   security_opt:
     - seccomp:unconfined
     - apparmor:unconfined
@@ -210,6 +217,8 @@ services:
       - "127.0.0.1:6081:6080"
     volumes:
       - servidor-1-home:/home/stream
+    networks:
+      - servidor-1
 
   servidor-2:
     <<: *stream
@@ -218,10 +227,17 @@ services:
       - "127.0.0.1:6082:6080"
     volumes:
       - servidor-2-home:/home/stream
+    networks:
+      - servidor-2
 
 volumes:
   servidor-1-home:
   servidor-2-home:
+
+# One network for each server, so that a game cannot reach the console or the remote screen of the other.
+networks:
+  servidor-1:
+  servidor-2:
 ```
 
 | Trecho | O que significa |
@@ -233,13 +249,17 @@ volumes:
 | `stop_grace_period: 45s` | Quanto o Docker espera, depois de pedir ao contêiner que pare, antes de matá-lo. O padrão é 10 s. O programa se dá 30 s para fechar a captura, o jogo e o envio e encerrar a transmissão; com o padrão, podia ser morto no meio (desde 2026-12-24) |
 | `shm_size: 1gb` | Tamanho de `/dev/shm`, a pasta de **memória compartilhada**. O padrão do Docker é 64 MB. Programas gráficos trocam imagens com o servidor de tela por memória compartilhada, e a interface da Steam é um navegador embutido, que usa muito essa pasta. A ficha do projeto não registra um teste com o valor padrão |
 | `runtime: nvidia` | Entrega a placa de vídeo ao contêiner ([Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md)) |
+| `devices` | Nomeia os dispositivos da placa que o contêiner usa. Sem isso ele perdia a placa quando o systemd da máquina recarregava as unidades ([Pontos de atenção](../06-pontos-de-atencao.md)) |
 | `security_opt` | Afrouxa três mecanismos de isolamento. É a seção seguinte |
 | `env_file: servidor-1.env` | Cada linha `NOME=valor` do arquivo vira uma variável de ambiente do contêiner. É por onde entram o endereço do site e a **chave de transmissão**, que diz ao site qual servidor de jogo este contêiner transmite. (Até 2026-12-24 entravam por aqui também as chaves do YouTube; hoje elas ficam no site.) O arquivo fica fora do git (`deploy/*.env` está no `.gitignore`); o modelo é o [`server.env.example`](../../deploy/server.env.example) |
 | `ports: "127.0.0.1:6081:6080"` | Publica a porta `6080` **do contêiner** na porta `6081` **da máquina**, mas só no endereço `127.0.0.1`. De outra máquina da rede ninguém alcança a tela remota; só por um túnel SSH ([Tela remota](02-tela-virtual-som-e-tela-remota.md#tela-remota-x11vnc-websockify-e-novnc)) |
 | `volumes: servidor-1-home:/home/stream` | Monta o volume `servidor-1-home` na pasta `/home/stream` do contêiner |
 | `volumes:` (no fim) | Declara os volumes com nome. O Docker os cria na primeira vez |
+| `networks: - servidor-1` e `networks:` (no fim) | Declara uma **rede do Docker para cada serviço** e liga cada contêiner só à sua |
 
-Repare que **nenhuma** outra porta é publicada. A porta de console do jogo (`27999`) é a mesma nos dois contêineres e não há conflito: cada contêiner tem a própria rede.
+Repare que **nenhuma** outra porta é publicada. A porta de console do jogo (`27999`) é a mesma nos dois contêineres e não há conflito: cada contêiner tem a própria pilha de rede (o *namespace* de rede da próxima seção), com as próprias portas.
+
+**Uma rede por servidor.** Ter a própria pilha de rede não impede dois contêineres de conversar: o Docker os liga a uma **rede virtual**, e quem está na mesma rede se alcança pelo nome. Sem nada escrito, o Compose cria uma rede só para o projeto e põe todos os serviços nela; os dois contêineres ficavam, então, um ao alcance do outro, tela remota inclusive. Desde 2026-12-24 o arquivo declara duas redes, e cada serviço entra só na sua: o jogo de um contêiner não tem caminho até o outro. A saída para a internet continua igual. A mudança está na branch `feature/organization-review`, ainda não publicada, e **não foi aplicada na máquina** ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)).
 
 ### O que isola um contêiner
 

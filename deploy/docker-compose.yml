@@ -24,6 +24,8 @@ services:
       - "127.0.0.1:6081:6080"
     volumes:
       - servidor-1-home:/home/stream
+    networks:
+      - servidor-1
 
   servidor-2:
     <<: *stream
@@ -32,7 +34,14 @@ services:
       - "127.0.0.1:6082:6080"
     volumes:
       - servidor-2-home:/home/stream
+    networks:
+      - servidor-2
 
 volumes:
   servidor-1-home:
   servidor-2-home:
+
+# One network for each server, so that a game cannot reach the console or the remote screen of the other.
+networks:
+  servidor-1:
+  servidor-2:

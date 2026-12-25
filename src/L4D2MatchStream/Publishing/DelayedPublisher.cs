@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using L4D2MatchStream.Capture;
+using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Settings;
 
 namespace L4D2MatchStream.Publishing;
@@ -163,16 +164,12 @@ public class DelayedPublisher(
             ingestUrl
         ];
 
-        var start = new ProcessStartInfo
+        var start = new ProcessStartInfo(capture.FfmpegPath, arguments)
         {
-            FileName = capture.FfmpegPath,
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardError = true
         };
-
-        foreach (var argument in arguments)
-            start.ArgumentList.Add(argument);
 
         process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
         process.ErrorDataReceived += LogWithoutIngest;
@@ -212,17 +209,7 @@ public class DelayedPublisher(
             {
             }
 
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            waiting.CancelAfter(AppConsts.FfmpegExitTimeout);
-
-            try
-            {
-                await process.WaitForExitAsync(waiting.Token);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                process.Kill(true);
-            }
+            await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);
         }
 
         process.Dispose();

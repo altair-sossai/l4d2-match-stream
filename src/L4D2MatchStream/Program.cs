@@ -24,6 +24,10 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);
 
+// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)
+    throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
+
 builder.Services.AddSingleton(settings.Hub);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
@@ -32,13 +36,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
-    client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
+    client.BaseAddress = new Uri(settings.Hub.Site + AppConsts.UrlSeparator);
     client.Timeout = settings.Hub.Timeout;
     client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>();
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 

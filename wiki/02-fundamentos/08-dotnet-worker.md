@@ -76,6 +76,10 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);
 
+// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+if (!settings.Hub.ProtectsTheKey())
+    throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
+
 builder.Services.AddSingleton(settings.Hub);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
@@ -84,13 +88,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 {
-    client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
+    client.BaseAddress = new Uri(settings.Hub.Site + AppConsts.UrlSeparator);
     client.Timeout = settings.Hub.Timeout;
     client.MaxResponseContentBufferSize = AppConsts.HubResponseMaxBytes;
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>();
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
@@ -116,10 +120,11 @@ host.Run();
 | `AddJsonFile(settingsFile, false)` | Acrescenta esse arquivo como mais uma fonte. O `false` é "não é opcional": se o arquivo não existir, o programa não sobe |
 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, por cima do arquivo. É o que faz o `.env` do contêiner vencer o JSON da imagem |
 | `new StreamSettings()` + `section.Bind(settings)` | Preenche o objeto de configurações com a seção `Stream`. O que não vier da configuração fica com o valor padrão escrito na classe |
+| `if (!settings.Hub.ProtectsTheKey()) throw ...` | A única validação de configuração do programa, de 2026-12-24: com um endereço de site que não é `https` (nem o da própria máquina, nem liberado por `Stream:Hub:AllowHttp`), o programa **não sobe**, para a chave de transmissão não viajar em texto claro ([Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São quatro grupos (`Hub`, `Game`, `Capture`, `Broadcast`); até 2026-12-24 havia um quinto, `Match`, que foi para o site (veja a nota mais abaixo) |
 | `AddSingleton(TimeProvider.System)` | Registra o relógio de verdade |
 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base, o tempo limite e o tamanho máximo de uma resposta (1 MB; uma resposta maior conta como site fora do ar) |
-| `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo |
+| `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo. O cliente do YouTube sai com tempo limite de 30 s (`YouTubeTimeout`) em vez dos 100 s padrão do `HttpClient` |
 | `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada. `BroadcastWriter` e `BroadcastJournal` são as que escrevem e acompanham o título e a descrição da transmissão ([Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
 | `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para |
 | `host.Run()` | Inicia os serviços hospedados e **bloqueia** até o processo receber `SIGTERM` ou Ctrl+C |
@@ -261,7 +266,7 @@ public class StreamWorker(StreamDirector director, TimeProvider time, ILogger<St
 
 Por que o `try/catch` **dentro** do laço? Porque, por padrão, uma exceção que escapa do `ExecuteAsync` **derruba o host inteiro**. Um site fora do ar por dez segundos não pode encerrar o programa. Com o `catch` por passo, a falha vira uma linha no log e uma nova tentativa um segundo depois.
 
-> ⚠️ **Atenção: o filtro mudou em 2026-12-24, e a diferença ensina.** Até 2026-12-23 ele era `when (exception is not OperationCanceledException)`: "registre tudo, menos cancelamentos". Parece certo, e tem uma armadilha. Quando uma chamada HTTP estoura o tempo limite do `HttpClient`, o .NET lança `TaskCanceledException`, que **é** uma `OperationCanceledException`, embora ninguém tenha pedido para o programa parar. O filtro antigo a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa: um YouTube lento derrubava a transmissão. O filtro novo pergunta outra coisa: "o **meu** token de parada foi cancelado?". Um cancelamento que não veio dele é só mais uma falha, registrada e tentada de novo. Há um teste para isso (`StreamWorkerTests`).
+> ⚠️ **Atenção: o filtro mudou em 2026-12-24, e a diferença ensina.** Até 2026-12-23 ele era `when (exception is not OperationCanceledException)`: "registre tudo, menos cancelamentos". Parece certo, e tem uma armadilha. Quando uma chamada HTTP estoura o tempo limite do `HttpClient`, o .NET lança `TaskCanceledException`, que **é** uma `OperationCanceledException`, embora ninguém tenha pedido para o programa parar. O filtro antigo a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa: um YouTube lento derrubava a transmissão. O filtro novo pergunta outra coisa: "o **meu** token de parada foi cancelado?". Um cancelamento que não veio dele é só mais uma falha, registrada e tentada de novo. Na noite de 2026-12-24 o caso de origem deixou de chegar ao laço: o `HubClient` já devolvia `null` num tempo limite, e o `YouTubeBroadcastService` passou a trocá-lo por um `HttpRequestException`. O filtro ficou como rede de segurança, e o teste do laço (`StreamWorkerTests`) hoje exercita uma criação **recusada**, não mais um cancelamento.
 
 > 💡 **Analogia.** É o laço de um jogo: ler o mundo, decidir, agir, dormir, repetir. Onde a analogia deixa de valer: um jogo roda dezenas de vezes por segundo e mede o tempo de cada volta. Aqui uma volta por segundo basta, e uma volta que demora (uma chamada ao site) só atrasa a próxima.
 
@@ -321,7 +326,7 @@ public async Task RunAsync(TimeSpan duration)
 }
 ```
 
-O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 90; o tempo não foi medido de novo.
+O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 139; o tempo não foi medido de novo.
 
 Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e decide. Quem tem o laço é o `StreamWorker`. Essa separação é o que torna o diretor testável.
 
@@ -367,8 +372,8 @@ public void Start(string address, VideoFormat video)
 |---|---|
 | `FileName = settings.Executable` | O comando: `stream-game`, achado pelo `PATH` |
 | `UseShellExecute = false` | Inicia o programa **direto**, sem passar por um shell. O filho herda as variáveis de ambiente do pai: é assim que o jogo e o `ffmpeg` recebem `DISPLAY` e `XDG_RUNTIME_DIR` |
-| `start.Environment.Keys ... Remove(name)` | `start.Environment` começa como uma **cópia** do ambiente do programa. O trecho tira dessa cópia toda variável que começa com `Stream__`: as configurações do programa, entre elas os segredos do YouTube. O jogo, que entra em servidores de outras pessoas, é iniciado sem elas (desde 2026-12-24). `DISPLAY` e `XDG_RUNTIME_DIR` ficam |
-| `start.ArgumentList.Add(...)` | Cada argumento é entregue ao programa **separado**, exatamente como está. Com a propriedade `Arguments` (um texto só) seria preciso cuidar de aspas e espaços. Um argumento como `expr:gte(t,n_forced*2)` passa intacto |
+| `start.Environment.Keys ... Remove(name)` | `start.Environment` começa como uma **cópia** do ambiente do programa. O trecho tira dessa cópia toda variável que começa com `Stream__`: as configurações do programa, entre elas a chave de transmissão (até a manhã de 2026-12-24, os segredos do YouTube). O jogo, que entra em servidores de outras pessoas, é iniciado sem elas (desde 2026-12-24). `DISPLAY` e `XDG_RUNTIME_DIR` ficam |
+| `start.ArgumentList.Add(...)` | Cada argumento é entregue ao programa **separado**, exatamente como está. Com a propriedade `Arguments` (um texto só) seria preciso cuidar de aspas e espaços. Um argumento como `expr:gte(t,n_forced*2)` passa intacto. Os dois `ffmpeg` chegam à mesma lista por outro caminho: `new ProcessStartInfo(caminho, argumentos)`, que recebe a lista inteira no construtor (desde 2026-12-24) |
 | `Replace("{address}", ...)` / `Replace("{consolePort}", ...)` | Troca os marcadores da configuração pelos valores da vez |
 | `video.Fill(withPort)` | O mesmo, para os marcadores de vídeo (`{width}`, `{height}`...), desde 2026-12-24: o tamanho da janela vem do site ([Captura](../03-codigo/04-captura.md#videoformat-o-vídeo-da-transmissão)) |
 | `using var process = Process.Start(start)` | Inicia e **descarta o objeto**. Descartar um `Process` não mata o processo: só solta os recursos do lado do .NET. O jogo segue rodando |
@@ -397,8 +402,8 @@ Para o `ffmpeg` é diferente: o [`CaptureEncoder`](../../src/L4D2MatchStream/Cap
 | `RedirectStandardInput = true` | O programa passa a ter um *pipe* para a entrada padrão do `ffmpeg` |
 | `process.StandardInput.WriteAsync("q")` | Manda o `ffmpeg` da captura encerrar com calma |
 | `process.StandardInput.BaseStream` | No `ffmpeg` do envio, é por onde os bytes de cada segmento são escritos |
-| `process.WaitForExitAsync(token)` | Espera a saída, com prazo (10 s) |
-| `process.Kill(true)` | Se o prazo estourar: mata o processo **e os descendentes** |
+| `process.WaitForExitOrKillAsync(prazo, token)` | Método de extensão do projeto ([`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), de 2026-12-24): espera a saída com `WaitForExitAsync`, com prazo (10 s)... |
+| ...e `process.Kill(true)` | ...e, se o prazo estourar, mata o processo **e os descendentes**. A captura e o envio usam o mesmo método |
 | `process.HasExited` | Saber se morreu sozinho |
 
 A saída padrão e a de erro **não** são redirecionadas: o `ffmpeg` escreve direto no log do contêiner. É por isso que ele é iniciado com `-loglevel warning -nostats`.
@@ -466,18 +471,18 @@ Por que ler "até o tempo acabar"? Porque o protocolo não tem marcador de fim d
 O [`HubClient`](../../src/L4D2MatchStream/Hub/HubClient.cs) é um **cliente tipado**: recebe no construtor um `HttpClient` já configurado pelo `Program.cs`.
 
 ```csharp
-client.BaseAddress = new Uri(settings.Hub.Url.TrimEnd('/') + '/');
+client.BaseAddress = new Uri(settings.Hub.Site + AppConsts.UrlSeparator);   // Site = Url.TrimEnd(AppConsts.UrlSeparator), em HubSettings
 ```
 
 ```csharp
-using var request = new HttpRequestMessage(HttpMethod.Get, path);   // path = AppConsts.ServerLivePath + server
+using var request = new HttpRequestMessage(HttpMethod.Get, path);   // path = AppConsts.ServerLivePath + escaped
 
 using var response = await http.SendAsync(request, cancellationToken);
 ```
 
-A barra no fim do endereço base e o caminho relativo **sem** barra no começo (`api/v1/servers/`) não são acaso. É a regra de combinação de endereços: um caminho relativo substitui o último pedaço da base, a menos que a base termine em `/`; e um caminho começando em `/` descarta tudo o que a base tinha depois do domínio. O `TrimEnd('/') + '/'` aceita a configuração escrita com ou sem barra.
+A barra no fim do endereço base e o caminho relativo **sem** barra no começo (`api/v1/servers/`) não são acaso. É a regra de combinação de endereços: um caminho relativo substitui o último pedaço da base, a menos que a base termine em `/`; e um caminho começando em `/` descarta tudo o que a base tinha depois do domínio. A propriedade `HubSettings.Site` tira a barra do fim do endereço configurado, e o `Program.cs` põe uma de volta: a configuração pode ser escrita com ou sem barra.
 
-O `server` do caminho não é mais uma configuração: é o identificador que o site devolve no plano de transmissão. E duas das cinco chamadas do `HubClient` (ler o plano e pedir o token de acesso ao YouTube) levam um cabeçalho a mais, `Authorization`, com a chave de transmissão (`Stream:Hub:Key`); as outras três são leituras públicas e vão sem ele.
+O `escaped` do caminho é o identificador do servidor depois de `Uri.EscapeDataString` (desde 2026-12-24), para que um `/` ou um `?` nele não mude o endereço pedido. Esse identificador não é mais uma configuração: é o que o site devolve no plano de transmissão. E duas das cinco chamadas do `HubClient` (ler o plano e pedir o token de acesso ao YouTube) levam um cabeçalho a mais, `Authorization`, com a chave de transmissão (`Stream:Hub:Key`); as outras três são leituras públicas e vão sem ele.
 
 A política de erro do `HubClient` é não deixar erro nenhum subir: resposta sem sucesso, falha de rede, JSON inválido e tempo esgotado viram um **aviso no log** e o retorno `null`. Para o detector de partida, `null` é "não há partida agora". Como o detector exige um tempo contínuo antes de mudar de ideia, um tropeço do site não inicia nem derruba uma transmissão.
 
@@ -543,7 +548,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; com o código de 2026-12-24 são **125** casos, e a execução desse dia terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **139** casos. A última saída copiada para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -583,6 +588,8 @@ Stream__Hub__Url=http://127.0.0.1:9 dotnet run --project src/L4D2MatchStream
 
 Agora o aviso vem a cada 10 s: sem o arquivo, vale o padrão escrito em `HubSettings.PollInterval`.
 
+Os dois comandos usam um endereço `http`, e o programa inicia assim mesmo: `127.0.0.1` é esta própria máquina, que a regra do `https` aceita (e o arquivo do teste do contêiner ainda traz `"AllowHttp": true`). Com `Stream__Hub__Url=http://stats.example.com` e sem o arquivo, o programa pararia antes de subir, com `Stream:Hub:Url must be an https address.` Isso é leitura do código e do teste `HubSettingsTests`; não foi rodado.
+
 ## E se...?
 
 O que segue sai da leitura do código.
@@ -592,10 +599,10 @@ O que segue sai da leitura do código.
 | **Um passo lança uma exceção** (por exemplo, o YouTube recusa a criação da live) | O `catch` do `StreamWorker` registra "The broadcast step failed and will be tried again." e o laço continua. O estado do diretor não mudou, então a mesma ação é tentada de novo. Quando o que falhou foi a criação da transmissão, o diretor espera 1 minuto antes da tentativa seguinte, para não gastar a cota do YouTube |
 | **O site fica fora do ar** | O `HubClient` devolve `null` com um aviso. O detector só muda de ideia depois da espera de parada do plano (300 s, pelo padrão do site), e o último plano lido continua valendo: uma queda curta do site não encerra a live |
 | **O site está fora do ar quando o programa inicia** | Sem plano, nada começa. O programa repete a leitura do plano a cada `PollInterval` até o site responder |
-| **A chave de transmissão (`Stream:Hub:Key`) está vazia ou errada** | O site responde `401` à leitura do plano; vira aviso e `null`, como qualquer falha. O programa fica rodando sem transmitir. Não há validação de configuração na partida |
-| **`Stream:Hub:Url` não foi definido** | O endereço base fica inválido e o programa não consegue consultar o site: os erros aparecem logo ao iniciar. Não há validação de configuração na partida |
+| **A chave de transmissão (`Stream:Hub:Key`) está vazia ou errada** | O site responde `401` à leitura do plano; vira aviso e `null`, como qualquer falha. O programa fica rodando sem transmitir. A chave não é validada na partida |
+| **`Stream:Hub:Url` não foi definido, ou é um endereço `http` de outra máquina** | O programa **não sobe**: o `Program.cs` lança `InvalidOperationException` (`Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.`) antes de montar o host. É a única validação de configuração na partida, de 2026-12-24; antes, um endereço vazio só dava erro mais tarde, e um `http` era aceito, com a chave em texto claro |
 | **O arquivo de `--SettingsFile` não existe** | `AddJsonFile(..., false)` lança uma exceção e o programa não sobe |
-| **Uma chamada ao YouTube estoura o tempo limite do `HttpClient`** | O tempo esgotado chega como `TaskCanceledException`, que **é** uma `OperationCanceledException`. Desde 2026-12-24 o filtro do `StreamWorker` a trata como qualquer falha: registra e tenta de novo. **Antes**, o filtro a deixava passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa (conferido, na época, num programa de teste com o mesmo laço: o host registrava "BackgroundService failed" e o processo saía com erro). A correção tem um teste unitário; com o YouTube de verdade, **não testado** |
+| **Uma chamada ao YouTube estoura o tempo limite do `HttpClient`** (30 s desde 2026-12-24; antes, 100 s) | O tempo esgotado nasce como `TaskCanceledException`, que **é** uma `OperationCanceledException`. Hoje o `YouTubeBroadcastService` a apanha e lança um `HttpRequestException` no lugar (`YouTube took too long to answer.`): quem o chama trata um tipo só de falha, e o `StreamWorker` registra e tenta de novo. **Até 2026-12-23**, o filtro do laço deixava o cancelamento passar, o `ExecuteAsync` terminava com erro e o host encerrava o programa (conferido, na época, num programa de teste com o mesmo laço: o host registrava "BackgroundService failed" e o processo saía com erro). A conversão tem teste unitário (`AnAnswerThatTakesTooLongFailsAsARefusedOne`); com o YouTube de verdade, **não testado** |
 | **`docker stop` no meio de uma partida** | O diretor para a captura, fecha o jogo e pede o encerramento da live, sem enviar o que estava na fila. O Compose dá 45 s para isso. Testado em 2026-12-24 com destino RTMP: 3,7 s, código de saída 0. Com o YouTube: não medido |
 | **O programa é morto com `SIGKILL`** | Nenhum `StopAsync` roda. O jogo e os `ffmpeg` morrem junto, porque o contêiner inteiro para |
 | **O endereço do site muda de IP** | O `HubClient` é criado uma vez e vive enquanto o programa viver, com o mesmo `HttpClient`. A documentação da Microsoft avisa que, nessa situação, uma mudança de DNS pode não ser percebida. Um reinício do contêiner resolve |
@@ -614,7 +621,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 125 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 139 casos de teste (contagem do código-fonte de 2026-12-24), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 

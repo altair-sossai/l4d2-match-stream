@@ -51,7 +51,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 125` (o número foi contado no código dos testes em 2026-12-24; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 139` (o número foi contado no código dos testes em 2026-12-24, depois da revisão de organização; no que está publicado, que é de antes dela, são 128; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -277,7 +277,7 @@ flowchart LR
   dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
   ```
 
-  Esperado: `Passed: 12` e `Passed: 48`.
+  Esperado: `Passed: 12` e `Passed: 55` (contados no código dos testes, não numa execução registrada aqui).
 - [ ] Rode os testes do título e da descrição. Os de `BroadcastWriterTests` dizem **o que** é escrito; os de `BroadcastJournalTests`, **quando**:
 
   ```bash
@@ -286,13 +286,13 @@ flowchart LR
   ```
 
   Esperado: `Passed: 8` em cada um. Ache o teste que prova que o placar chega ao título tão atrasado quanto o vídeo.
-- [ ] Em `GoLiveAsync`, ache a linha que decide o atraso. De onde vem o número, e entre quais limites ele fica?
+- [ ] Em `GoLiveAsync`, ache a linha que decide o atraso (`delay = current.Delay();`) e siga a chamada até [`BroadcastPlan`](../src/L4D2MatchStream/Hub/Models/BroadcastPlan.cs). De onde vem o número, e entre quais limites ele fica? No mesmo arquivo, ache os limites do vídeo.
 - [ ] No começo de `TickAsync`, ache as duas perguntas ao site. Qual delas leva a chave de transmissão? De quanto em quanto tempo cada uma se repete, e o que muda enquanto o site ainda não respondeu nenhuma vez?
 - [ ] Abra [`Plans.cs`](../tests/L4D2MatchStream.Tests/Fakes/Plans.cs) e `MatchDetectorTests`. Ache o teste que prova que desligar a transmissão no site encerra a partida **depois** da espera, e não na hora.
 - [ ] Para cada seção ["E se...?"](01-visao-geral/03-jornada-de-uma-transmissao.md#e-se) da jornada, abra o teste citado em [`StreamDirectorTests.cs`](../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) e ache: o que o teste prepara, quanto tempo ele faz passar e o que afirma.
 - [ ] Leia [`DirectorScenario.cs`](../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs). Explique como um teste faz "passar" 3 minutos em milissegundos.
 - [ ] Sem olhar a wiki, monte a tabela "estado → o que existe → o que faz sair dele" para `Idle`, `Starting`, `Live` e `Draining`. Confira com a jornada.
-- [ ] Exercício de leitura: em `LiveAsync`, por que existem duas variáveis de tempo (`nextCheck` e `nextJoin`) e não uma?
+- [ ] Exercício de leitura: em `LiveAsync` e em `WatchGameAsync`, que ele chama, por que existem duas variáveis de tempo (`nextCheck` e `nextJoin`) e não uma?
 
 **Teste de compreensão**
 
@@ -377,7 +377,7 @@ flowchart LR
   docker compose logs -f stream
   ```
 
-  Depois, devolva a "partida": `cp fixtures/playing.json hub/api/v1/servers/servidor-test`.
+  Depois, devolva a "partida": `cp fixtures/playing.json hub/api/v1/servers/servidor-test`. (Esse arquivo não está no git: o serviço `hub` o recria com uma partida a cada subida.)
 - [ ] Leia [`.github/workflows/build.yml`](../.github/workflows/build.yml) e responda: em que situação a imagem é construída mas **não** publicada? Que mudanças não disparam a pipeline?
 - [ ] Leia [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) e [`deploy/update.sh`](../deploy/update.sh) e responda: por que um build de pull request não leva a um deploy? Como o script sabe que um servidor está no ar? Por que ele procura também o `ffmpeg`, e não só o jogo?
 - [ ] Escreva a sua lista de conferência para o **primeiro teste com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live e os jogadores necessários (os dois na aba **Transmissão** do servidor, no site), se o site tem as três chaves do YouTube, como saber pelo log se o token não veio ou se a criação falhou, e o que olhar no canal depois.

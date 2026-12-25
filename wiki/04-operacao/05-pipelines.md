@@ -364,6 +364,8 @@ cp fixtures/empty.json hub/api/v1/servers/servidor-test
 
 A imagem traz escrito o horário em que foi capturada: compare com o relógio para ver o minuto de atraso. Esse ambiente usa `STREAM_STEAM=0` e `STREAM_GPU=0`, e o codificador por software (`libx264`) no lugar do NVENC.
 
+O arquivo `hub/api/v1/servers/servidor-test` não está no git (desde 2026-12-24): o "site" o cria ao iniciar, copiando `fixtures/playing.json`. Por isso o `cp` acima não deixa o repositório alterado, e a próxima subida começa de novo com uma partida. O "site" desse teste é `http`, em outro contêiner; o `appsettings.json` do teste traz `"AllowHttp": true`, sem o qual o programa não iniciaria ([a regra do https](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)).
+
 ### Testar a imagem na máquina de verdade
 
 Para testar com o jogo, a placa e um servidor de jogo, a imagem local precisa estar na máquina. Construa lá (com o repositório clonado na máquina) ou leve a imagem pronta:

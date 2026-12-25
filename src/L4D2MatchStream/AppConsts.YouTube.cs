@@ -12,5 +12,8 @@ public static partial class AppConsts
     public const string YouTubeIngestionType = "rtmp";
     public const string YouTubeVariable = "variable";
     public const string YouTubeLatency = "normal";
+    public const string YouTubeDateFormat = "O";
     public const string IngestSeparator = "/";
+
+    public static readonly TimeSpan YouTubeTimeout = TimeSpan.FromSeconds(30);
 }

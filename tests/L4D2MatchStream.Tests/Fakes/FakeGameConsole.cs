@@ -15,12 +15,10 @@ public sealed class FakeGameConsole : IDisposable
         var endpoint = (IPEndPoint)listener.LocalEndpoint;
 
         Port = endpoint.Port;
-        Answering = AnswerAsync(answer);
+        _ = AnswerAsync(answer);
     }
 
     public int Port { get; }
-
-    public Task Answering { get; }
 
     public void Dispose()
     {

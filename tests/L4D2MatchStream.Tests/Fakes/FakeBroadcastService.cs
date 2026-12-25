@@ -22,15 +22,10 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool FailsToEnd { get; set; }
 
-    public bool TimesOut { get; set; }
-
     public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         Started.Add(plan);
         Titles.Add(description.Title);
-
-        if (TimesOut)
-            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         if (FailsToStart)
             throw new HttpRequestException("YouTube answered 403.");
@@ -58,9 +53,6 @@ public class FakeBroadcastService : IBroadcastService
     {
         if (FailsToEnd)
             throw new HttpRequestException("YouTube answered 403.");
-
-        if (TimesOut)
-            throw new TaskCanceledException("The request was canceled due to the configured timeout.");
 
         Ended++;
 
