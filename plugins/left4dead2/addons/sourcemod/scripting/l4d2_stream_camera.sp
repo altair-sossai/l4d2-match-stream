@@ -52,7 +52,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.5.0",
+    version     = "1.5.1",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -297,6 +297,13 @@ void StayBehind(int client)
         share = 1.0;
 
     g_fCameraYaw[client] += turn * share;
+
+    // The angle kept stays within half a turn: without this it would add up every turn the player makes.
+    if (g_fCameraYaw[client] > HALF_TURN)
+        g_fCameraYaw[client] -= FULL_TURN;
+    else if (g_fCameraYaw[client] < -HALF_TURN)
+        g_fCameraYaw[client] += FULL_TURN;
+
     g_bCameraIsBehind[client] = true;
 
     float angles[3];
