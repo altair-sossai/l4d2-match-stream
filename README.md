@@ -329,7 +329,7 @@ With nothing happening, the camera takes turns between the players. When somethi
 | An infected player takes a body, or uses the attack of its class | To that infected, in first person. |
 | A survivor is pounced, pulled, ridden or charged | To the survivor, in third person, which shows who has them, for as long as they are held. |
 | A survivor goes down or hangs from a ledge | To the survivor, in third person. |
-| The Tank is alive | To the Tank, in third person: after the focus of `stream_camera_tank_seconds`, it is the action for as long as it lives, and the camera leaves it only for something stronger, such as a survivor who went down. |
+| The Tank is alive | To the Tank, in third person: after the focus of `stream_camera_tank_seconds`, it counts as action for as long as it lives, so the camera keeps coming back to it. During a shot the camera leaves it only for something stronger, such as a survivor who went down; when a shot ends, it can go to the action of another player. |
 | A survivor fights a horde, hurts a special infected, wakes or kills the Witch, or helps a teammate up | To that survivor, in first person. |
 
 A bot counts half of a person. The camera of a player is still the only one: there is no free camera.
