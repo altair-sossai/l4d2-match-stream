@@ -7,11 +7,15 @@ public static partial class AppConsts
     public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";
     public const string StatusCommand = "status";
     public const string PositionCommand = "getpos";
+    public const string NameCommand = "name";
     public const string ConnectCommand = "connect ";
     public const string QuitCommand = "quit";
     public const string ConnectedMarker = "hostname:";
     public const string PositionMarker = "setpos ";
     public const string LoadingPosition = "setpos 0.000000 0.000000 0.000000";
+    public const string NamePattern = "^\"name\" = \"(?<name>.*)\" \\( def\\.";
+    public const string PlayerLineStart = "#";
+    public const string ActivePlayerMarker = " active ";
     public const char ConsoleLineBreak = '\n';
     public const int ConsoleBufferSize = 65536;
 

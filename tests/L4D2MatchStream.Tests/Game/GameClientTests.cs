@@ -13,6 +13,10 @@ public class GameClientTests
     private const string NoPosition = "setpos 0.000000 0.000000 0.000000;setang 0.000000 0.000000 0.000000\n";
     private const string Position = "setpos 10715.875000 7907.875000 -480.500000;setang 0.000000 160.499268 0.000000\n";
     private const string NotConnected = "Not connected to server.\n" + NoPosition;
+    private const string Name = "\"name\" = \"Broadcast - Server 1\" ( def. \"unnamed\" )\n";
+    private const string OtherPlayerLoading = "# 4 1 \"Someone\" STEAM_1:0:1 00:05 40 0 spawning 100000\n";
+    private const string OwnPlayerLoading = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:03 33 0 spawning 100000\n";
+    private const string OwnPlayerActive = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 04:31 33 0 active 100000\n";
 
     [TestMethod]
     public async Task AGameWithNoConsoleIsOffline()
@@ -50,6 +54,36 @@ public class GameClientTests
     public async Task AGameOnTheServerWithAPositionIsPlaying()
     {
         using var console = new FakeGameConsole(OnTheServer + Position);
+
+        var state = await Client(console).StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Playing, state);
+    }
+
+    [TestMethod]
+    public async Task AGameSentBackIntoTheServerIsLoadingWhileItKeepsItsLastPosition()
+    {
+        using var console = new FakeGameConsole(OnTheServer + OwnPlayerLoading + Position + Name);
+
+        var state = await Client(console).StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Loading, state);
+    }
+
+    [TestMethod]
+    public async Task AGameWhoseOwnPlayerIsActiveIsPlayingWhileAnotherPlayerLoads()
+    {
+        using var console = new FakeGameConsole(OnTheServer + OtherPlayerLoading + OwnPlayerActive + Position + Name);
+
+        var state = await Client(console).StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Playing, state);
+    }
+
+    [TestMethod]
+    public async Task AGameThatIsNotOnTheListOfPlayersGoesByItsPosition()
+    {
+        using var console = new FakeGameConsole(OnTheServer + OtherPlayerLoading + Position + Name);
 
         var state = await Client(console).StateAsync(CancellationToken.None);
 
