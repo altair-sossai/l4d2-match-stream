@@ -134,6 +134,8 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
                 ["enableAutoStart"] = true,
                 ["enableAutoStop"] = true,
                 ["enableDvr"] = true,
+                // The site plays the broadcast on the page of the server, and YouTube refuses that for a broadcast created without this.
+                ["enableEmbed"] = true,
                 ["latencyPreference"] = AppConsts.YouTubeLatency
             }
         };
