@@ -8,6 +8,7 @@ public static partial class AppConsts
     public const string YouTubeSnippetUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet";
     public const string YouTubeBindUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id={0}&streamId={1}";
     public const string YouTubeCompleteUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id={0}";
+    public const string YouTubeVideoStatusUrl = "https://www.googleapis.com/youtube/v3/videos?part=id,status";
     public const string YouTubeStatusUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,status&id={0}";
     public const string YouTubeLiveStatus = "live";
     public const string YouTubeBearerScheme = "Bearer";
