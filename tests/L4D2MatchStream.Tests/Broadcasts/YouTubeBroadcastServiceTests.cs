@@ -239,6 +239,18 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
+    public async Task ARequestCancelledByTheProgramStaysACancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        handler.TimesOut = true;
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Service().StartAsync(Plan, Description, cancellation.Token));
+    }
+
+    [TestMethod]
     public async Task AnAnswerThatCannotBeReadFailsAsARefusedOne()
     {
         handler.Answer(HttpStatusCode.OK, "<html>");
