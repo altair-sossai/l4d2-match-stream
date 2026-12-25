@@ -106,6 +106,7 @@ public class YouTubeBroadcastServiceTests
         Assert.AreEqual("unlisted", created["status"]!["privacyStatus"]!.GetValue<string>());
         Assert.IsTrue(created["contentDetails"]!["enableAutoStart"]!.GetValue<bool>());
         Assert.IsTrue(created["contentDetails"]!["enableAutoStop"]!.GetValue<bool>());
+        Assert.IsTrue(created["contentDetails"]!["enableEmbed"]!.GetValue<bool>());
         Assert.AreEqual("normal", created["contentDetails"]!["latencyPreference"]!.GetValue<string>());
     }
 
