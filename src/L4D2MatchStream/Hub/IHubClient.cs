@@ -13,4 +13,8 @@ public interface IHubClient
     Task<IReadOnlyList<MatchSummary>?> MatchesAsync(string server, CancellationToken cancellationToken);
 
     Task<MatchDetails?> MatchAsync(int id, CancellationToken cancellationToken);
+
+    Task OnAirAsync(string video, CancellationToken cancellationToken);
+
+    Task OffAirAsync(CancellationToken cancellationToken);
 }

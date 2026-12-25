@@ -47,6 +47,22 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         await SendAsync(HttpMethod.Put, AppConsts.YouTubeSnippetUrl, token, body, cancellationToken);
     }
 
+    public async Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        if (broadcast.Id is null)
+            return false;
+
+        var token = await TokenAsync(cancellationToken);
+        var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, broadcast.Id);
+        var answer = await SendAsync(HttpMethod.Get, statusUrl, token, null, cancellationToken);
+        var items = answer["items"]?.AsArray() ?? [];
+
+        return items
+            .OfType<JsonNode>()
+            .Select(item => item["status"]?["lifeCycleStatus"]?.GetValue<string>())
+            .Any(status => status == AppConsts.YouTubeLiveStatus);
+    }
+
     public async Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
         if (broadcast.Id is null)

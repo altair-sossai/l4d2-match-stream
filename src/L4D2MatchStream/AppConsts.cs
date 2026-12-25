@@ -7,6 +7,7 @@ public static partial class AppConsts
     public const string SettingsFileKey = "SettingsFile";
     public const string BroadcastPlanPath = "api/broadcast/settings";
     public const string YouTubeTokenPath = "api/broadcast/youtube-token";
+    public const string OnAirPath = "api/broadcast/on-air";
     public const string KeyHeader = "Authorization";
     public const string ServerLivePath = "api/v1/servers/";
     public const string MatchesPath = "api/v1/matches";
@@ -48,5 +49,6 @@ public static partial class AppConsts
     public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan BroadcastRetryInterval = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan DescriptionSendInterval = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan OnAirReportInterval = TimeSpan.FromSeconds(20);
     public static readonly char[] TitleEdges = [' ', '|', '-'];
 }

@@ -39,6 +39,12 @@ public class YouTubeBroadcastServiceTests
         Text = "Competitive 1\nhttps://stats.example.com/servers/competitive-1"
     };
 
+    private static readonly Broadcast OnYouTube = new()
+    {
+        Id = "broadcast-1",
+        IngestUrl = "rtmps://a.rtmps.youtube.com/live2/key-1"
+    };
+
     private readonly FakeHttpHandler handler = new();
 
     private readonly FakeHubClient hub = new()
@@ -193,6 +199,49 @@ public class YouTubeBroadcastServiceTests
         await Service().UpdateAsync(broadcast, Description, CancellationToken.None);
 
         Assert.AreEqual(0, hub.TokenReads);
+        Assert.IsEmpty(handler.Requests);
+    }
+
+    [TestMethod]
+    [DataRow("live", true)]
+    [DataRow("liveStarting", false)]
+    [DataRow("ready", false)]
+    [DataRow("complete", false)]
+    public async Task ABroadcastIsLiveOnlyWhenYouTubePlaysIt(string status, bool expected)
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "{{status}}" } } ] }""");
+
+        var isLive = await Service().IsLiveAsync(OnYouTube, CancellationToken.None);
+        var request = handler.Requests.Single();
+
+        Assert.AreEqual(expected, isLive);
+        Assert.AreEqual(HttpMethod.Get, request.Method);
+        Assert.AreEqual("Bearer token-1", request.Authorization);
+        Assert.Contains("liveBroadcasts?part=id,status", request.Url);
+        Assert.Contains("id=broadcast-1", request.Url);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastYouTubeDoesNotKnowIsNotLive()
+    {
+        handler.Answer(HttpStatusCode.OK, NoStreams);
+
+        var isLive = await Service().IsLiveAsync(OnYouTube, CancellationToken.None);
+
+        Assert.IsFalse(isLive);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatIsNotOfYouTubeIsNotAskedAbout()
+    {
+        var broadcast = new Broadcast
+        {
+            IngestUrl = "rtmp://ingest.example/live/key"
+        };
+
+        var isLive = await Service().IsLiveAsync(broadcast, CancellationToken.None);
+
+        Assert.IsFalse(isLive);
         Assert.IsEmpty(handler.Requests);
     }
 

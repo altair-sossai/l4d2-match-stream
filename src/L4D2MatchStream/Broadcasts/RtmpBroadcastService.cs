@@ -21,6 +21,11 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
         return Task.CompletedTask;
     }
 
+    public Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(false);
+    }
+
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
         return Task.CompletedTask;

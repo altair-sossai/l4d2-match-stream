@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using L4D2MatchStream.Hub.Models;
@@ -48,6 +49,28 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
         return await GetAsync<MatchDetails>(AppConsts.MatchesPath + AppConsts.UrlSeparator + number, cancellationToken);
     }
 
+    public async Task OnAirAsync(string video, CancellationToken cancellationToken)
+    {
+        var report = new OnAirReport
+        {
+            VideoId = video
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        request.Content = JsonContent.Create(report, options: Options);
+
+        await TextAsync(request, cancellationToken);
+    }
+
+    public async Task OffAirAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, AppConsts.OnAirPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        await TextAsync(request, cancellationToken);
+    }
+
     private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
     {
         using var request = new HttpRequestMessage(method, path);
@@ -65,6 +88,25 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     private async Task<T?> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken) where T : class
     {
+        var text = await TextAsync(request, cancellationToken);
+
+        if (text is null)
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, Options);
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning("The answer of the site could not be read: {Message}", exception.Message);
+        }
+
+        return null;
+    }
+
+    private async Task<string?> TextAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         try
         {
             using var response = await http.SendAsync(request, cancellationToken);
@@ -72,17 +114,13 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (response.IsSuccessStatusCode)
-                return JsonSerializer.Deserialize<T>(text, Options);
+                return text;
 
             logger.LogWarning("The site answered {Status} for {Url}.", response.StatusCode, request.RequestUri);
         }
         catch (HttpRequestException exception)
         {
             logger.LogWarning("The site could not be reached: {Message}", exception.Message);
-        }
-        catch (JsonException exception)
-        {
-            logger.LogWarning("The answer of the site could not be read: {Message}", exception.Message);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

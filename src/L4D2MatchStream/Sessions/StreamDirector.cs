@@ -20,6 +20,7 @@ public class StreamDirector(
     IStreamPublisher publisher,
     IBroadcastService broadcasts,
     BroadcastJournal journal,
+    BroadcastAnnouncer announcer,
     HubSettings hubSettings,
     GameSettings gameSettings,
     CaptureSettings captureSettings,
@@ -209,7 +210,10 @@ public class StreamDirector(
         await WatchGameAsync(now, cancellationToken);
 
         if (broadcast is not null)
+        {
             await journal.FollowAsync(broadcast, serverLive, cancellationToken);
+            await announcer.FollowAsync(broadcast, cancellationToken);
+        }
     }
 
     private async Task StartDrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -289,7 +293,10 @@ public class StreamDirector(
         if (!publisher.IsDrained && now < deadline)
         {
             if (broadcast is not null)
+            {
                 await journal.FollowAsync(broadcast, null, cancellationToken);
+                await announcer.FollowAsync(broadcast, cancellationToken);
+            }
 
             return;
         }
@@ -305,6 +312,7 @@ public class StreamDirector(
             return;
 
         await journal.CloseAsync(broadcast, cancellationToken);
+        await announcer.CloseAsync(cancellationToken);
 
         try
         {

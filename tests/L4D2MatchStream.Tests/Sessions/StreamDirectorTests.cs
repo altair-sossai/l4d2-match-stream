@@ -673,6 +673,34 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task TheSiteIsToldTheBroadcastIsOnTheAirUntilEverythingCapturedWasSent()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        var whilePlaying = scenario.Hub.OnAir.Count;
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(DirectorScenario.Delay);
+
+        var whileDraining = scenario.Hub.OnAir.Count;
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.RunAsync(Second);
+
+        Assert.IsGreaterThan(0, whilePlaying);
+        Assert.IsGreaterThan(whilePlaying, whileDraining);
+        Assert.AreEqual("broadcast-1", scenario.Hub.OnAir.Distinct().Single());
+        Assert.AreEqual(1, scenario.Hub.OffAir);
+    }
+
+    [TestMethod]
     public async Task ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace()
     {
         var scenario = new DirectorScenario();

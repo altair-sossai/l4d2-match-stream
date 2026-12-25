@@ -22,6 +22,10 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool FailsToEnd { get; set; }
 
+    public bool IsLive { get; set; }
+
+    public bool FailsToSayWhetherItIsLive { get; set; }
+
     public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         Started.Add(plan);
@@ -47,6 +51,14 @@ public class FakeBroadcastService : IBroadcastService
         Updates.Add(description);
 
         return Task.CompletedTask;
+    }
+
+    public Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        if (FailsToSayWhetherItIsLive)
+            throw new HttpRequestException("YouTube answered 403.");
+
+        return Task.FromResult(IsLive);
     }
 
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)

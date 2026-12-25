@@ -59,10 +59,11 @@ public class DirectorScenario
         var detector = new MatchDetector();
         var writer = new BroadcastWriter(hubSettings);
         var journal = new BroadcastJournal(Hub, Broadcasts, writer, hubSettings, Time, NullLogger<BroadcastJournal>.Instance);
+        var announcer = new BroadcastAnnouncer(Hub, Broadcasts, Time, NullLogger<BroadcastAnnouncer>.Instance);
 
         Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, (int)Delay.TotalSeconds);
 
-        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, hubSettings, gameSettings, captureSettings, Time, NullLogger<StreamDirector>.Instance);
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, announcer, hubSettings, gameSettings, captureSettings, Time, NullLogger<StreamDirector>.Instance);
     }
 
     public FakeTimeProvider Time { get; } = new(Clock.Start);

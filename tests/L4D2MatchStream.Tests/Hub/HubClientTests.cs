@@ -272,6 +272,44 @@ public class HubClientTests
         Assert.IsNull(live);
     }
 
+    [TestMethod]
+    public async Task TheVideoOnTheAirIsToldWithTheKey()
+    {
+        handler.Answer(HttpStatusCode.NoContent, string.Empty);
+
+        await Client().OnAirAsync("video-1", CancellationToken.None);
+
+        var request = handler.Requests.Single();
+
+        Assert.AreEqual(HttpMethod.Put, request.Method);
+        Assert.AreEqual("https://stats.example.com/api/broadcast/on-air", request.Url);
+        Assert.AreEqual(Key, request.Authorization);
+        Assert.AreEqual("""{"videoId":"video-1"}""", request.Body);
+    }
+
+    [TestMethod]
+    public async Task TheEndOfTheBroadcastIsToldWithTheKey()
+    {
+        handler.Answer(HttpStatusCode.NoContent, string.Empty);
+
+        await Client().OffAirAsync(CancellationToken.None);
+
+        var request = handler.Requests.Single();
+
+        Assert.AreEqual(HttpMethod.Delete, request.Method);
+        Assert.AreEqual("https://stats.example.com/api/broadcast/on-air", request.Url);
+        Assert.AreEqual(Key, request.Authorization);
+    }
+
+    [TestMethod]
+    public async Task ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast()
+    {
+        await Client().OnAirAsync("video-1", CancellationToken.None);
+        await Client().OffAirAsync(CancellationToken.None);
+
+        Assert.HasCount(2, handler.Requests);
+    }
+
     private HubClient Client()
     {
         var settings = new HubSettings
