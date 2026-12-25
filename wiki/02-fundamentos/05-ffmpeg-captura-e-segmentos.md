@@ -334,7 +334,7 @@ O atraso de 1 min é o padrão. Desde 2026-12-24 ele pode vir do site, por servi
 
 Até 2026-12-24 tudo era fixo na imagem: tela virtual de 1280x720, jogo em `-w 1280 -h 720`, captura a 60 quadros por segundo e NVENC no `preset p4` a 6000 kbit/s. Nesse dia a qualidade virou **configuração do site**, e os padrões novos saíram de medições, não de palpite. Esta seção guarda as medições. As outras páginas apontam para cá.
 
-> ⚠️ **Estado em 2026-12-24.** A mudança (os três campos no site e o programa que os lê) estava escrita e testada como descrito aqui, **pronta para publicar, ainda não mesclada**. É o passo 5b de [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+> ⚠️ **Estado em 2026-12-24.** A mudança (os três campos no site e o programa que os lê) foi escrita e testada como descrito aqui e **publicada no mesmo dia**: o site v0.10.93 foi para produção, e o pull request #3 deste repositório foi mesclado e levado à máquina pelo deploy. É o passo 5b, já riscado, de [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 **O que mudou, em resumo:**
 

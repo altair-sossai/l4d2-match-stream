@@ -4,29 +4,29 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o canal existe e já pediu a liberação de transmissões ao vivo, e o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token* do canal) foi configurado de verdade em 2026-12-24, sem custo; desde a mudança desse mesmo dia, os três valores que saem dessa configuração são digitados **no site** (e não mais no `.env`), e o programa recebe do site só um token de acesso de cerca de uma hora; o que **ainda não aconteceu** é o programa criar uma transmissão no YouTube.
+> **Em uma frase:** o canal existe e teve as transmissões ao vivo liberadas pelo YouTube às 22:00 de 2026-12-24, e o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token* do canal) foi configurado de verdade em 2026-12-24, sem custo; desde a mudança desse mesmo dia, os três valores que saem dessa configuração são digitados **no site** (e não mais no `.env`), o que o dono do projeto fez na noite do mesmo dia, e o programa recebe do site só um token de acesso de cerca de uma hora; o que **ainda não aconteceu** é o programa criar uma transmissão no YouTube: ele tentou nessa noite, antes da liberação, e o YouTube recusou.
 
 Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do que você precisa* e *Instalação → 3. YouTube*, com cada campo e cada valor), [`PRIVACY.pt.md`](../../PRIVACY.pt.md) (a política de privacidade que a tela de consentimento aponta), [`src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs), [`src/L4D2MatchStream/AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs), [`src/L4D2MatchStream/Hub/HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (o pedido do token ao site) e [`deploy/server.env.example`](../../deploy/server.env.example). O lado do site está em `l4d2-playstats-hub: docs/manual/administration.pt.md` (seção *Transmissões*).
 
 ## Onde estamos
 
-| Etapa | Estado em 2026-12-24 |
+| Etapa | Estado no fim de 2026-12-24 |
 |---|---|
 | Canal criado, como conta de marca sob um Gmail | **Feito** |
 | Verificação por telefone do canal | **Feito** (no canal novo; a primeira tentativa caiu no canal pessoal, que era o canal ativo no navegador) |
-| Pedido de transmissões ao vivo | **Feito** em 2026-12-23, às 22:00. A liberação leva 24 horas: o YouTube Studio do canal mostra uma contagem regressiva que termina às **22:00 de 2026-12-24** (e não às 20:00) |
+| Pedido de transmissões ao vivo | **Feito** em 2026-12-23, às 22:00, e **liberado** às 22:00 de 2026-12-24. A liberação levou 24 horas: o YouTube Studio do canal mostrava uma contagem regressiva que terminava às 22:00 (e não às 20:00). Antes disso, na mesma noite, o YouTube recusou as tentativas do programa com `403 livePermissionBlocked` |
 | Identidade do canal (banner, foto, descrição, links, país, palavras-chave) | **Feito.** Publicado pelo YouTube Studio; o e-mail de contato ficou vazio de propósito, porque seria público |
 | Projeto no Google Cloud com a YouTube Data API v3 | **Feito** em 2026-12-24. Sem organização e **sem conta de faturamento** |
 | Tela de consentimento OAuth publicada e cliente OAuth | **Feito** em 2026-12-24. App **Em produção**, não verificado (o esperado); cliente do tipo "App para computador" |
 | *Refresh token* do canal obtido e conferido | **Feito** em 2026-12-24, na segunda tentativa: a primeira autorização saiu do canal pessoal. Naquele momento os três valores foram gravados no `.env` do contêiner (permissão `600`), que era o destino deles no desenho de então |
-| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Pendente.** O destino mudou no mesmo dia, e no fim dele a mudança foi publicada: o site de produção (v0.10.92) tem a tela, e a máquina roda a imagem nova. Falta o dono do projeto **digitar** os três valores no site; o `.env` antigo, com eles, fica na máquina de propósito até lá, e depois é apagado |
-| Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Pendente**, pelo mesmo motivo |
+| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Feito** na noite de 2026-12-24. O destino mudou nesse dia, e no fim dele a mudança foi publicada: o site de produção ganhou a tela na v0.10.92 (a versão em produção é hoje a v0.10.95), e a máquina roda a imagem nova. O dono do projeto **digitou** os três valores no site, e o site entrega um token: o pedido respondeu `200`. O `.env` antigo, que tinha ficado na máquina de propósito com eles (`chaves-do-youtube.env`), foi apagado |
+| Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Feito** na noite de 2026-12-24, pelo dono do projeto. Com ela o programa leu o plano do site de produção |
 | Política de privacidade no endereço público | O link aponta para o `PRIVACY.md` da branch `main`. O arquivo chegou lá no merge do fim de 2026-12-24 (pull request #1). **Não conferido** depois disso: ninguém abriu o link |
 | Revisão do app do Google e do canal | **Feita** em 2026-12-24, no navegador: veja [a revisão](#revisão-do-app-do-google-e-do-canal-2026-12-24). Três achados, nenhum que impeça a transmissão |
-| Primeira transmissão real criada pelo programa | **Falta. Não testado.** O contêiner da máquina roda a imagem publicada e espera: o site responde `Unauthorized` até a chave de transmissão ser colada. Um `.env` novo já está preparado ao lado do Compose, à espera dela. A lista do que falta, em ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) |
+| Primeira transmissão real criada pelo programa | **Falta. Não testado.** Na noite de 2026-12-24, entre 20:16 e 20:49, o programa detectou uma partida de verdade, abriu o jogo e pediu a transmissão 31 vezes, uma por minuto; o YouTube recusou todas (`403 livePermissionBlocked`, `The user is blocked from live streaming`), porque a liberação só veio às 22:00. **Nenhuma transmissão foi criada.** A primeira de verdade ficou para 2026-12-25, por decisão do dono do projeto. A lista do que falta está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão) |
 | Duas transmissões ao mesmo tempo no mesmo canal | **Não testado** |
 
-⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova está **pendente**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**: o programa ainda não fez nenhuma chamada ao YouTube, e o site ainda não trocou o *refresh token* no Google de verdade. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
+⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova foi **feito na noite de 2026-12-24**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**. De verdade, só se viram duas coisas, nessa mesma noite: o site entregou um token (o pedido respondeu `200`), e o YouTube **recusou** a criação de uma transmissão, com as lives do canal ainda bloqueadas. Criar, ligar, renomear e encerrar uma transmissão continuam sem ter sido vistos. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
 
 ### Os conceitos, do zero
 
@@ -119,9 +119,9 @@ Uma conta Google com conta de marca tem dois canais no seletor de contas: o pess
 
 ### 5. O pedido de transmissões ao vivo e as 24 horas
 
-Com o canal verificado, falta pedir o recurso: ao abrir a opção de transmitir ao vivo pela primeira vez, o YouTube registra o pedido e avisa que a liberação leva **até 24 horas**. O pedido foi feito em 2026-12-23, às 22:00. Na revisão de 2026-12-24, o YouTube Studio do canal mostrava a data do pedido e uma **contagem regressiva** que termina às 22:00 de 2026-12-24 (não às 20:00, como se chegou a pensar).
+Com o canal verificado, falta pedir o recurso: ao abrir a opção de transmitir ao vivo pela primeira vez, o YouTube registra o pedido e avisa que a liberação leva **até 24 horas**. O pedido foi feito em 2026-12-23, às 22:00. Na revisão de 2026-12-24, o YouTube Studio do canal mostrava a data do pedido e uma **contagem regressiva** que terminava às 22:00 de 2026-12-24 (não às 20:00, como se chegou a pensar). **A liberação veio nessa hora.**
 
-Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela tela nem pela API. Se o programa tentar antes da hora, a criação é recusada e ele tenta de novo de minuto em minuto, com o jogo dentro do servidor ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto)); a resposta exata do YouTube nesse caso **não foi observada**. Depois da primeira liberação, não há mais espera.
+Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela tela nem pela API. Se o programa tentar antes da hora, a criação é recusada e ele tenta de novo de minuto em minuto, com o jogo dentro do servidor ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto)). **Foi o que aconteceu na noite de 2026-12-24**, entre 20:16 e 20:49, com uma partida de verdade no servidor: 31 tentativas, uma por minuto, e a resposta do YouTube em todas foi `403 livePermissionBlocked`, com o texto `The user is blocked from live streaming`. Depois da primeira liberação, não há mais espera.
 
 **Como conferir.** No canal da comunidade, a opção de transmitir ao vivo abre o painel de transmissão em vez do aviso de espera.
 
@@ -187,7 +187,7 @@ Foi criado no [console do Google Cloud](https://console.cloud.google.com/), com 
 
 Uma API só responde a um projeto que a **ativou**. Em **APIs e serviços > Biblioteca**, procure **YouTube Data API v3** e clique em **Ativar**. As transmissões ao vivo fazem parte dela (os recursos `liveBroadcasts` e `liveStreams`). Foi ativada.
 
-A **cota diária** é do projeto (10.000 unidades, por padrão). O programa faz poucas chamadas por partida (veja [o que o programa faz](#12-o-que-o-programa-faz-com-esses-valores)), e cada uma custa 1 unidade pela tabela oficial. Uma falha repetida gasta cota a cada tentativa. O consumo real **não foi medido**: o programa ainda não fez nenhuma chamada.
+A **cota diária** é do projeto (10.000 unidades, por padrão). O programa faz poucas chamadas por partida (veja [o que o programa faz](#12-o-que-o-programa-faz-com-esses-valores)), e cada uma custa 1 unidade pela tabela oficial. Uma falha repetida gasta cota a cada tentativa. O consumo real **não foi medido**: as únicas chamadas que o programa fez até agora foram as da noite de 2026-12-24, todas recusadas.
 
 📚 [YouTube Live Streaming API: visão geral](https://developers.google.com/youtube/v3/live/getting-started) · [Cota da YouTube Data API](https://developers.google.com/youtube/v3/getting-started#quota)
 
@@ -397,15 +397,15 @@ No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Trans
 >
 > O preço, dito sem enfeite: o site virou dependência também para o acesso ao YouTube (site fora do ar, nenhuma transmissão é criada, renomeada ou encerrada pelo programa), e quem tiver a **chave de transmissão** de um servidor consegue pedir ao site um acesso ao canal. Ela passou a ser o segredo a proteger na máquina.
 
-**Estado em 2026-12-24.** Este passo, na forma nova, está **pendente**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. Dos cinco itens, dois foram feitos no fim do dia:
+**Estado no fim de 2026-12-24.** Este passo, na forma nova, está **feito**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. Os cinco itens foram feitos, dois no fim do dia e três à noite:
 
-1. ~~publicar no site de produção a versão que tem a tela **Transmissões**~~ ✅ feito: versão v0.10.92;
-2. digitar ali os três valores;
-3. apagar o `.env` antigo da máquina, com as três linhas `Stream__Broadcast__YouTube__*` (ele fica lá de propósito até o item 2);
-4. gerar a chave de transmissão do servidor e pôr em `Stream__Hub__Key` ([Primeira configuração](02-primeira-configuracao.md));
+1. ~~publicar no site de produção a versão que tem a tela **Transmissões**~~ ✅ feito: versão v0.10.92 (a que está em produção hoje é a v0.10.95);
+2. ~~digitar ali os três valores~~ ✅ feito em 2026-12-24, pelo dono do projeto: o site entrega um token (o pedido respondeu `200`);
+3. ~~apagar o `.env` antigo da máquina, com as três linhas `Stream__Broadcast__YouTube__*` (ele ficou lá de propósito até o item 2)~~ ✅ feito em 2026-12-24;
+4. ~~gerar a chave de transmissão do servidor e pôr em `Stream__Hub__Key` ([Primeira configuração](02-primeira-configuracao.md))~~ ✅ feito em 2026-12-24, pelo dono do projeto;
 5. ~~atualizar a imagem do contêiner~~ ✅ feito: o pipeline levou a imagem publicada à máquina.
 
-A lista única, com a ordem, está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+A lista única, com a ordem e com o que ainda falta (a primeira transmissão), está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 Para tirar o acesso um dia: remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections), com o canal escolhido, e use **Remover as chaves do YouTube salvas** no site.
 
@@ -448,18 +448,19 @@ sequenceDiagram
     P->>Y: POST liveBroadcasts/transition (complete)
 ```
 
-**O pedido do token, de perto.** O programa manda um `POST` sem corpo, com a chave de transmissão no cabeçalho `Authorization`. O site confere a chave, lê os três valores, faz a troca no Google e responde:
+**O pedido do token, de perto.** O programa manda um `POST` sem corpo, com a chave de transmissão no cabeçalho `Authorization`. O site confere a chave, lê os três valores, faz a troca no Google (ou, desde a v0.10.94, entrega o acesso que ainda guarda em memória) e responde:
 
 | Resposta do site | Quando | O que o programa faz |
 |---|---|---|
-| `200`, com `accessToken` e `expiresInSeconds` | O Google aceitou | Usa o token nas chamadas seguintes |
-| `401`, com `error` (`MissingToken`, `UnknownServer`, `InvalidKey` ou `Disabled`) | A chave de transmissão está vazia, é de um servidor que não existe, não confere (ou foi trocada por uma nova), ou o servidor está desativado no site | Registra `The site answered Unauthorized for ...` e a etapa falha |
+| `200`, com `accessToken` e `expiresInSeconds` | O Google aceitou, ou o site ainda tinha um acesso válido guardado | Usa o token nas chamadas seguintes |
+| `401`, com `{"error":"Unauthorized"}` | A chave de transmissão está vazia, é de um servidor que não existe, não confere (ou foi trocada por uma nova, ou removida), ou o servidor está desativado no site. Desde a v0.10.94 do site, a resposta **não diz qual** desses foi o motivo; até a v0.10.93 o campo `error` dizia (`MissingToken`, `UnknownServer`, `InvalidKey`...) | Registra `The site answered Unauthorized for ...` e a etapa falha |
+| `429` | Desde a v0.10.94: mais de 60 pedidos por minuto, vindos do mesmo endereço, nas duas rotas de transmissão. O programa faz, no máximo, cerca de 6 por minuto | Registra `The site answered TooManyRequests for ...` e a etapa falha (lido do código; não observado) |
 | `409`, com `error: NotConfigured` | Falta algum dos três valores no site | Registra `The site answered Conflict for ...` e a etapa falha |
 | `502`, com `error: Refused` | O Google recusou os valores, respondeu algo que não é um token, ou não respondeu em 15 s | Registra `The site answered BadGateway for ...` e a etapa falha |
 
 "A etapa falha" quer dizer: o serviço do YouTube lança `The site gave no access to YouTube.`, e o laço principal registra `The broadcast step failed and will be tried again.` O motivo que o **Google** deu (um `invalid_grant`, por exemplo) não chega ao programa: fica no log **do site**, na linha `Google refused the YouTube keys saved in the settings: <código> <erro>`.
 
-O programa pede um token **a cada operação** (criar, renomear, encerrar) e não o guarda. Uma partida pode durar mais do que a uma hora de validade, e pedir de novo custa uma chamada ao site, que por sua vez faz uma ao Google. Essa troca não gasta cota da YouTube Data API.
+O programa pede um token **a cada operação** (criar, renomear, encerrar) e não o guarda. Uma partida pode durar mais do que a uma hora de validade, e pedir de novo custa uma chamada ao site. Até a v0.10.93 o site fazia, por sua vez, uma chamada ao Google a cada pedido; desde a v0.10.94 (em produção desde a noite de 2026-12-24) ele guarda o acesso em memória até 5 minutos antes de vencer, responde com `Cache-Control: no-store` e registra no log cada acesso que entrega. Essa troca não gasta cota da YouTube Data API.
 
 O que o código pede em cada criação:
 
@@ -489,7 +490,7 @@ O título e a descrição **não ficam como foram criados**. Enquanto a transmis
 
 Os valores da tabela são exemplos. A mudança espera o mesmo atraso do vídeo, para o título não contar o resultado antes de o público vê-lo. As regras completas (de onde vem o placar, quem é o MVP, o que acontece quando não cabe) estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 
-> ⚠️ **Atenção.** A mudança de título e descrição foi vista funcionar em 2026-12-24 contra um site de mentira e um servidor RTMP local (onde "mudar o título" só aparece no log). **Contra a API real do YouTube ela nunca rodou.** O pedido do token ao site também não foi exercitado contra o Google de verdade: do lado do site há testes unitários com um Google de mentira.
+> ⚠️ **Atenção.** A mudança de título e descrição foi vista funcionar em 2026-12-24 contra um site de mentira e um servidor RTMP local (onde "mudar o título" só aparece no log). **Contra a API real do YouTube ela nunca rodou.** O pedido do token ao site foi visto com o Google de verdade uma vez, na noite de 2026-12-24 (respondeu `200`); fora isso, do lado do site há testes unitários com um Google de mentira.
 
 Quatro consequências desse desenho:
 
@@ -542,8 +543,8 @@ O que um servidor novo usa é **Pública**, e a [revisão dos parâmetros](02-pr
 
 Este roteiro é o passo 6 da lista [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão): os passos 1 a 5 dela (publicar o site, os plugins, salvar as chaves, gerar a chave de transmissão, atualizar a máquina) vêm antes. Os itens 3, 8 e 9 abaixo tratam a privacidade com cautela (primeiro **Privada**, depois **Pública**); o padrão do site e a decisão do dono do projeto é **Pública** desde a primeira, então eles são opcionais.
 
-1. Espere a liberação das transmissões ao vivo (passo 5).
-2. Conclua o passo 11 na forma nova: os três valores salvos no site, o `.env` da máquina só com as cinco linhas de hoje e a chave de transmissão do servidor em `Stream__Hub__Key`, com `Stream__Broadcast__Kind=YouTube`. Aplique com `docker compose up -d servidor-1`.
+1. ~~Espere a liberação das transmissões ao vivo (passo 5).~~ ✅ O YouTube liberou as lives do canal às 22:00 de 2026-12-24: não há mais o que esperar.
+2. ~~Conclua o passo 11 na forma nova: os três valores salvos no site, o `.env` da máquina só com as linhas de hoje e a chave de transmissão do servidor em `Stream__Hub__Key`, com `Stream__Broadcast__Kind=YouTube`. Aplique com `docker compose up -d servidor-1`.~~ ✅ Feito na noite de 2026-12-24.
 3. No site, na aba Transmissão do servidor: **Quem pode assistir à transmissão** em **Privada**, e ligue **Transmitir as partidas deste servidor**. O programa relê o plano em até um minuto; não é preciso recriar o contêiner.
 4. Acompanhe `docker compose logs -f servidor-1`. Numa partida com jogadores suficientes, as linhas esperadas são, em ordem: `The game was started to join ...`, `A match started on ...`, `The broadcast "..." started. It reaches the viewers 00:01:00 late.` (quando o jogo termina de carregar o mapa), `The capture was started.` e, cerca de um minuto depois, `The stream was opened.` (Com a qualidade do vídeo configurável, a primeira e a quarta linhas dizem também o vídeo: `The game was started at 1920x1080 to join ...` e `The capture was started at 1920x1080, 60 frames per second and 12000 kbps.`)
 5. No YouTube Studio, a transmissão aparece assim que é criada e entra no ar quando o vídeo chega.
@@ -555,6 +556,8 @@ Este roteiro é o passo 6 da lista [O que falta para a primeira transmissão](..
 Se em vez da linha `The broadcast "..." started.` vier `The broadcast step failed and will be tried again.`, a linha logo acima diz o que o site respondeu ao pedido do token: a tabela do passo 12 e o "E se...?" abaixo dizem o que fazer.
 
 Anote o resultado em [O que foi testado](../05-testes/01-o-que-foi-testado.md): esta página deixa de dizer "não testado" quando esse roteiro passar.
+
+> 📌 **Onde o roteiro está, no fim de 2026-12-24.** Ele ainda não foi executado: o dono do projeto marcou a primeira transmissão para **2026-12-25**. Uma parte do item 4 já foi vista sem querer, na noite do dia 24, quando uma partida de verdade aconteceu antes de o YouTube liberar as lives: o programa detectou a partida, abriu o jogo e entrou no servidor, e no lugar de `The broadcast "..." started.` veio `The broadcast step failed and will be tried again.`, uma vez por minuto, com a recusa do YouTube (`403 livePermissionBlocked`). Dali para a frente (itens 5 a 9) nada foi visto ([O que a produção mostrou](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-24)).
 
 ## Revisão do app do Google e do canal (2026-12-24)
 
@@ -607,13 +610,13 @@ O console mostra o aviso **"Sua marca precisa ser verificada antes de ser mostra
 | Banner, foto, descrição (em português) | No lugar, e com boa aparência |
 | Links | O site e mais quatro |
 | Vídeos | Nenhum ainda |
-| Transmissões ao vivo | Pedidas em 2026-12-23 às 22:00; a contagem regressiva do YouTube Studio termina às **22:00 de 2026-12-24** |
+| Transmissões ao vivo | Pedidas em 2026-12-23 às 22:00; na hora da revisão, a contagem regressiva do YouTube Studio terminava às 22:00 de 2026-12-24. Foram liberadas nessa hora |
 
-> 📌 **O que esta revisão não fez.** Ela olhou telas; não criou transmissão nenhuma. O primeiro pedido do programa ao YouTube continua **não testado**. E a página não escreve o nome do canal, os e-mails nem o identificador do cliente OAuth: o repositório é público.
+> 📌 **O que esta revisão não fez.** Ela olhou telas; não criou transmissão nenhuma. O primeiro pedido do programa ao YouTube veio na noite do mesmo dia, antes da liberação, e foi recusado; uma transmissão **criada** pelo programa continua **não testada**. E a página não escreve o nome do canal, os e-mails nem o identificador do cliente OAuth: o repositório é público.
 
 ## E se...?
 
-As três primeiras linhas são da configuração do Google e **foram observadas** em 2026-12-24. As outras combinam o que o **código** faz diante de um erro com os erros que a **documentação do Google** descreve: como o programa ainda não chamou a API, nenhuma delas foi observada.
+As três primeiras linhas são da configuração do Google e **foram observadas** em 2026-12-24. As outras combinam o que o **código** faz diante de um erro com os erros que a **documentação do Google** descreve. Dessas, **uma só foi observada**: a do canal ainda sem liberação (`livePermissionBlocked`), na noite de 2026-12-24. As demais não foram.
 
 | O que aparece na configuração | Causa | Como confirmar | O que fazer |
 |---|---|---|---|
@@ -625,14 +628,15 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
 
 | Sintoma no log | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
-| `The site answered Unauthorized for .../api/broadcast/youtube-token.` | A chave de transmissão do `.env` não vale: vazia, de outro servidor, trocada por uma nova no site, ou o servidor foi desativado. O mesmo erro aparece antes, na leitura do plano | O campo `error` da resposta do site (`MissingToken`, `UnknownServer`, `InvalidKey`, `Disabled`); o comando está no [Runbook](04-runbook.md) | Gerar outra chave na aba **Chave de transmissão**, pôr em `Stream__Hub__Key` e rodar `up -d servidor-1` |
+| `The site answered Unauthorized for .../api/broadcast/youtube-token.` | A chave de transmissão do `.env` não vale: vazia, de outro servidor, trocada por uma nova no site, ou o servidor foi desativado. O mesmo erro aparece antes, na leitura do plano | O comando do plano, no [Runbook](04-runbook.md), responde `401` também. Desde a v0.10.94 do site o corpo é sempre `{"error":"Unauthorized"}` e não diz o motivo; a aba **Chave de transmissão** do servidor, no site, mostra o último pedido do programa | Gerar outra chave na aba **Chave de transmissão**, pôr em `Stream__Hub__Key` e rodar `up -d servidor-1` |
 | `The site answered Conflict for .../api/broadcast/youtube-token.` | O site respondeu `409 NotConfigured`: falta algum dos três valores em Configurações > Transmissões | A tela Transmissões, na administração do site | Passo 11 |
 | `The site answered BadGateway for .../api/broadcast/youtube-token.` | O site respondeu `502 Refused`: o Google recusou os valores salvos, ou não respondeu a tempo | O log **do site**: `Google refused the YouTube keys saved in the settings: <código> <erro>`, ou `Google could not be asked for the access to the YouTube channel: ...` | Depende do erro do Google: as duas linhas seguintes |
 | No log do site, `400 invalid_grant` | O *refresh token* não vale mais (tela de consentimento em teste, acesso revogado, seis meses sem uso) | O `curl.exe` de conferência do passo 10 dá o mesmo erro | Publicar a tela de consentimento, refazer o passo 10 e salvar o token novo no site |
 | No log do site, `401 invalid_client` | *Client ID* ou *client secret* errados | Comparar com o cliente OAuth no Google Cloud | Corrigir em Configurações > Transmissões. Não há contêiner a recriar |
 | `The site could not be reached: ...` ou `The site took too long to answer.` na hora de criar a transmissão | O site está fora do ar ou lento | Abrir o site no navegador | Esperar: o programa tenta de novo a cada minuto. Sem o site não há token, e sem token não há transmissão |
 | `YouTube answered 403` dizendo que a API não foi usada ou está desativada no projeto | A YouTube Data API v3 não foi ativada | A biblioteca de APIs do projeto | Passo 7 |
-| `YouTube answered 403` com `liveStreamingNotEnabled` | O canal autorizado não tem transmissões ao vivo liberadas: ainda dentro das 24 horas, ou o consentimento foi dado com o canal errado | Abrir a opção de transmitir ao vivo no canal da comunidade | Esperar a liberação; refazer o passo 10 com o canal certo |
+| `YouTube answered 403` com `livePermissionBlocked` (`The user is blocked from live streaming`) | **Observado em 2026-12-24:** o canal ainda estava dentro das 24 horas do pedido de transmissões ao vivo. Foram 31 recusas, uma por minuto, até a partida acabar | Abrir a opção de transmitir ao vivo no canal da comunidade: ela mostra a contagem regressiva | Esperar a liberação (a deste canal veio às 22:00 de 2026-12-24). Se aparecer de novo depois dela, olhar o YouTube Studio: a causa já não é a espera |
+| `YouTube answered 403` com `liveStreamingNotEnabled` | O canal autorizado não tem transmissões ao vivo habilitadas, ou o consentimento foi dado com o canal errado. Não observado: dentro das 24 horas, o que veio foi o `livePermissionBlocked` da linha acima | Abrir a opção de transmitir ao vivo no canal da comunidade | Pedir a liberação; refazer o passo 10 com o canal certo |
 | `YouTube answered 403` com `quotaExceeded` | A cota diária do projeto acabou | O painel de cotas da API no Google Cloud | Esperar a virada da cota e descobrir o que estava repetindo chamadas |
 | As transmissões aparecem no canal pessoal | O consentimento foi dado com o canal errado, e o passo E não foi feito | O YouTube Studio do canal pessoal | Refazer o passo 10, escolhendo o canal da comunidade, e salvar o token novo no site |
 | A transmissão saiu pública e eu queria privada (ou o contrário) | **Quem pode assistir à transmissão** estava em outro valor quando ela começou | A aba Transmissão do servidor, no site | Mudar no site vale para a próxima. A que está no ar se muda à mão, no YouTube Studio |
@@ -642,7 +646,7 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
 ## ✅ Autoavaliação
 
 1. O que já está pronto no YouTube e o que falta?
-   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal, obtido e conferido. Pendente: salvar os três valores no site (o destino deles desde a mudança de 2026-12-24; naquele dia eles foram gravados no <code>.env</code> da máquina, o destino de antes), e gerar a chave de transmissão do servidor e colá-la no <code>.env</code>. O site e a imagem do contêiner foram publicados no fim desse dia, e o merge na <code>main</code> levou o arquivo da política de privacidade (ninguém conferiu depois se o link abre). Falta, e não foi testado: o programa criar a primeira transmissão real (o contêiner espera a chave) e duas transmissões ao mesmo tempo.</details>
+   <details><summary>Resposta</summary>Pronto: o canal (conta de marca sob um Gmail), a verificação por telefone, o pedido de transmissões ao vivo e, desde 2026-12-24, o lado da API: o projeto no Google Cloud com a YouTube Data API v3, a tela de consentimento publicada, o cliente OAuth e o <em>refresh token</em> do canal, obtido e conferido. Também prontos, desde a noite de 2026-12-24: as transmissões ao vivo liberadas pelo YouTube (às 22:00), os três valores salvos no site (o destino deles desde a mudança desse dia; antes tinham sido gravados no <code>.env</code> da máquina, que foi apagado) e a chave de transmissão do servidor no <code>.env</code>. O site e a imagem do contêiner foram publicados no fim desse dia, e o merge na <code>main</code> levou o arquivo da política de privacidade (ninguém conferiu depois se o link abre). Falta, e não foi testado: o programa criar a primeira transmissão real (ele tentou antes da liberação e o YouTube recusou; a primeira de verdade ficou para 2026-12-25) e duas transmissões ao mesmo tempo.</details>
 
 2. Por que a tela de consentimento OAuth precisa estar "em produção"?
    <details><summary>Resposta</summary>Porque em modo de teste o <em>refresh token</em> expira em 7 dias. O programa funcionaria uma semana e depois toda transmissão falharia: o Google responderia <code>invalid_grant</code> ao site, e o site responderia <code>502 Refused</code> ao programa, até alguém refazer o consentimento e salvar o token novo no site.</details>
@@ -660,7 +664,7 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
    <details><summary>Resposta</summary>Pelo <code>enableAutoStart</code>: a transmissão é criada "agendada para agora" e ligada ao fluxo, e o YouTube a põe no ar quando o vídeo começa a chegar. O <code>enableAutoStop</code> faz o inverso no fim, e o programa ainda pede o encerramento explicitamente.</details>
 
 7. Por que a primeira transmissão real deveria ser privada?
-   <details><summary>Resposta</summary>Porque o programa ainda não fez nenhuma chamada à API real: a configuração do Google foi feita, mas criar, ligar, renomear e encerrar uma transmissão nunca rodaram. Com <strong>Privada</strong> em "Quem pode assistir à transmissão", na aba Transmissão do servidor, um título errado, uma imagem ruim ou uma transmissão criada no canal errado não chegam ao público.</details>
+   <details><summary>Resposta</summary>Porque da API real o programa só recebeu, até agora, recusas (as da noite de 2026-12-24, com as lives ainda bloqueadas): a configuração do Google foi feita, mas criar, ligar, renomear e encerrar uma transmissão nunca deram certo diante de ninguém. Com <strong>Privada</strong> em "Quem pode assistir à transmissão", na aba Transmissão do servidor, um título errado, uma imagem ruim ou uma transmissão criada no canal errado não chegam ao público.</details>
 
 8. Quanto custa usar a YouTube Data API neste projeto, e o que acontece se a cota acabar?
    <details><summary>Resposta</summary>Nada. O projeto não tem conta de faturamento vinculada, então não há o que cobrar; a API não tem plano pago e dá 10.000 unidades de cota por dia, com cada requisição do programa custando 1. Sem cota, a API recusa as requisições até a virada do dia. Mais cota só por um formulário com auditoria.</details>

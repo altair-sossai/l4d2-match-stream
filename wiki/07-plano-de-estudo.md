@@ -51,7 +51,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 139` (o número foi contado no código dos testes em 2026-12-24, depois da revisão de organização; no que está publicado, que é de antes dela, são 128; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 140` (o número foi contado no código dos testes em 2026-12-24, depois da revisão de organização e da segunda revisão, as duas publicadas; antes delas eram 128; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 

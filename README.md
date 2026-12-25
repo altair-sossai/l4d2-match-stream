@@ -360,7 +360,7 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | Part | State |
 | --- | --- |
 | Match detection, session states, delay queue, YouTube requests | Unit tests. |
-| Broadcast settings and access to YouTube read from the hub with the broadcast key | Unit tests. The settings were read from a real hub with a generated broadcast key, and in the container from a stand-in site, where turning the broadcast off ended it and turning it on started another. The access to YouTube through the hub was **not tested** against Google. |
+| Broadcast settings and access to YouTube read from the hub with the broadcast key | Unit tests. The settings were read from a real hub with a generated broadcast key, and in the container from a stand-in site, where turning the broadcast off ended it and turning it on started another. The access to YouTube through the hub was asked for in production on 2026-12-24, and the hub answered `200`. |
 | Plugin: spectator, camera switching | Tested on a local game server with bots. |
 | Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in ZoneMod, with a real broadcast account that joined from the container. Addons loading afterwards was **not tested**. |
 | Game controlled through the console port | Tested on Windows. |
@@ -372,7 +372,7 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | NVENC inside the container | Tested on Ubuntu Server 24.04 with a GTX 1060 and the driver 580. |
 | Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
 | Google Cloud project, consent screen, OAuth client and refresh token of the channel | Done for real on 2026-12-24, as step 3 of [Installing](#installing) describes. The refresh token was checked by reading the channel through the API. |
-| YouTube API against the real service | **Not tested.** |
+| YouTube API against the real service | **Not tested** with a request that YouTube accepts. On 2026-12-24, in production, with a real match and live streaming still blocked on the channel, YouTube refused to create the broadcast (`403 livePermissionBlocked`) and the program tried again once a minute until the match ended. No broadcast was created. |
 
 ## License
 

@@ -360,7 +360,7 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | Parte | Estado |
 | --- | --- |
 | Detección de partidas, estados de la sesión, cola del retraso, solicitudes a YouTube | Pruebas unitarias. |
-| Ajustes de la transmisión y acceso a YouTube leídos del hub con la clave de transmisión | Pruebas unitarias. Los ajustes se leyeron de un hub real con una clave de transmisión generada, y en el contenedor de un sitio sustituto, donde apagar la transmisión la terminó y encenderla empezó otra. El acceso a YouTube por el hub **no se probó** contra Google. |
+| Ajustes de la transmisión y acceso a YouTube leídos del hub con la clave de transmisión | Pruebas unitarias. Los ajustes se leyeron de un hub real con una clave de transmisión generada, y en el contenedor de un sitio sustituto, donde apagar la transmisión la terminó y encenderla empezó otra. El acceso a YouTube por el hub se pidió en producción el 2026-12-24, y el hub respondió `200`. |
 | Plugin: espectador, cambio de cámara | Probado en un servidor de juego local con bots. |
 | Plugin: registro como caster y reconexión en ZoneMod | Probado en un servidor de juego local en ZoneMod, con una cuenta de transmisión real que entró desde el contenedor. La carga de los addons después de eso **no se probó**. |
 | Juego controlado por el puerto de la consola | Probado en Windows. |
@@ -372,7 +372,7 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | NVENC dentro del contenedor | Probado en Ubuntu Server 24.04 con una GTX 1060 y el controlador 580. |
 | Dibujo por la tarjeta de video dentro del contenedor (VirtualGL) | Probado con el juego, en la misma máquina. |
 | Proyecto en Google Cloud, pantalla de consentimiento, cliente de OAuth y refresh token del canal | Hecho de verdad el 2026-12-24, como describe el paso 3 de [Instalación](#instalación). El refresh token se comprobó leyendo el canal por la API. |
-| API de YouTube contra el servicio real | **No se probó.** |
+| API de YouTube contra el servicio real | **No se probó** con una solicitud que YouTube acepte. El 2026-12-24, en producción, con una partida real y las transmisiones en vivo todavía bloqueadas en el canal, YouTube rechazó crear la transmisión (`403 livePermissionBlocked`) y el programa lo intentó de nuevo una vez por minuto hasta que la partida terminó. No se creó ninguna transmisión. |
 
 ## Licencia
 

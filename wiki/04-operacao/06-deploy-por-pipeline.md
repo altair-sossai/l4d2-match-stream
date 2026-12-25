@@ -287,7 +287,7 @@ A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar
 >
 > Por que não renomear: o Docker Compose dá nome aos volumes a partir do **nome da pasta**. Com a pasta renomeada, o Compose procuraria volumes com outro nome, criaria volumes vazios, e o contêiner subiria **sem o login da Steam e sem o jogo** (os volumes antigos continuariam existindo, sem uso).
 
-> ⚠️ **Atenção: o `.env` não acompanha a imagem.** O deploy troca a imagem, mas o `.env` continua como estava. A imagem com a mudança de 2026-12-24 (as configurações da transmissão no site) espera `Stream__Hub__Key` no `.env` e não lê mais `Stream__Hub__ServerPublicId`, `Stream__Match__*`, `Stream__Broadcast__Delay`, `Stream__Broadcast__Title` nem `Stream__Broadcast__YouTube__*`. Um `.env` antigo com a imagem nova não quebra o contêiner, mas o programa fica **sem chave**: o site recusa a leitura do plano de transmissão e nenhuma partida é transmitida. Antes desse deploy (ou logo depois), gere a chave de transmissão no site e acerte o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)). Foi o que aconteceu no primeiro deploy, em 2026-12-24: a imagem nova chegou, o contêiner subiu, e o site responde `Unauthorized` até a chave ser colada. Essa troca na máquina continuava **pendente** no fim do dia ([O que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)).
+> ⚠️ **Atenção: o `.env` não acompanha a imagem.** O deploy troca a imagem, mas o `.env` continua como estava. A imagem com a mudança de 2026-12-24 (as configurações da transmissão no site) espera `Stream__Hub__Key` no `.env` e não lê mais `Stream__Hub__ServerPublicId`, `Stream__Match__*`, `Stream__Broadcast__Delay`, `Stream__Broadcast__Title` nem `Stream__Broadcast__YouTube__*`. Um `.env` antigo com a imagem nova não quebra o contêiner, mas o programa fica **sem chave**: o site recusa a leitura do plano de transmissão e nenhuma partida é transmitida. Antes desse deploy (ou logo depois), gere a chave de transmissão no site e acerte o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)). Foi o que aconteceu no primeiro deploy, em 2026-12-24: a imagem nova chegou, o contêiner subiu, e o site respondeu `Unauthorized` até a chave ser colada. Essa troca na máquina foi feita pelo dono do projeto na noite do mesmo dia ([O que falta](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão)).
 
 ## Instalar o runner, passo a passo
 
@@ -315,7 +315,7 @@ mkdir ~/actions-runner && cd ~/actions-runner
 
 | Parte | O que é |
 |---|---|
-| A página **New self-hosted runner** | Mostra os comandos de download com a versão atual e o resumo do arquivo para conferir. Copie de lá: a versão muda |
+| A página **New self-hosted runner** | Mostra os comandos de download com a versão atual e o resumo do arquivo para conferir. Copie de lá: a versão muda. Não pule a conferência do resumo: na máquina do projeto, desde a noite de 2026-12-24, o arquivo baixado do runner é conferido contra o resumo que o GitHub publica |
 | `--url` | O repositório ao qual o runner pertence. `<owner>` é o dono |
 | `--token <token>` | Um token de **registro**, que a mesma página mostra. Vale por pouco tempo e serve só para registrar; não é um segredo de longa duração. Não o cole em documentação |
 | `--name homelab` | O nome com que o runner aparece na lista |
@@ -442,7 +442,7 @@ O que se perdeu: a chance de segurar um deploy depois do merge. Um merge feito p
 
 **Como voltar atrás:** Settings > Environments > `homelab` > **Required reviewers**, marcar e escolher você. O arquivo do workflow não precisa mudar: com um revisor, o job volta a esperar a aprovação.
 
-O workflow rodou uma vez, em 2026-12-24, disparado pelo merge do pull request #1. As proteções desta seção contra um pull request de fora **não foram postas à prova**: vêm da leitura do arquivo.
+O workflow rodou pela primeira vez em 2026-12-24, disparado pelo merge do pull request #1, e voltou a rodar no mesmo dia com as imagens seguintes: a da qualidade do vídeo (pull request #3) e, à noite, a da revisão de organização (pull request #6). As proteções desta seção contra um pull request de fora **não foram postas à prova**: vêm da leitura do arquivo.
 
 ### A alternativa mais segura
 
@@ -454,7 +454,7 @@ Se o risco parecer alto demais, há um desenho que o tira da mesa: **um reposit�
 | Onde fica o `deploy.yml` | Junto do código | No repositório privado, disparado por agendamento, à mão ou por um aviso do repositório público |
 | Custo | Nenhum a mais | Um segundo repositório para manter, e uma ligação entre os dois |
 
-Essa alternativa **não foi implementada**; está aqui para a decisão ser tomada sabendo que ela existe.
+Essa alternativa **não foi implementada**. A decisão do dono do projeto, em 2026-12-24: o deploy **fica no runner deste repositório público, por enquanto**. O repositório privado continua sendo a recomendação, e não foi feito ([ponto de atenção 22](../06-pontos-de-atencao.md#22-um-runner-próprio-num-repositório-público-com-deploy-automático)).
 
 ## Operar no dia a dia
 

@@ -8,7 +8,7 @@ Arquivos: [`Broadcasts/IBroadcastService.cs`](../../src/L4D2MatchStream/Broadcas
 
 > **Em uma frase:** antes de enviar vídeo, o programa pergunta a um `IBroadcastService` "para onde eu mando?"; a versão `Rtmp` devolve um endereço fixo, e a versão `YouTube` pede ao site um token de acesso, cria uma transmissão nova no canal pela API, liga a ela a chave de stream deste servidor, devolve o endereço de ingestão e, durante a partida, **reescreve o título e a descrição** quando o programa pede.
 
-> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Nenhuma requisição deste programa chegou ao YouTube de verdade até 2026-12-24, e isso inclui a mudança de título e descrição. Nessa data as credenciais foram criadas e conferidas à mão (o *refresh token* do canal, lendo o canal pela API: [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); o contêiner seguiu em modo de espera. No mesmo dia as credenciais **saíram do programa**: hoje o site as guarda e entrega ao programa só um token de acesso. Essa entrega tem testes unitários dos dois lados, mas **não foi testada contra o Google**. A mudança foi publicada no fim de 2026-12-24 (site v0.10.92 em produção, imagem nova na máquina); as chaves ainda não foram digitadas no site, então nenhum token foi pedido de verdade. O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
+> ⚠️ **Não testado contra o YouTube real.** Tudo o que esta página diz sobre o `YouTubeBroadcastService` foi conferido contra o **código** e contra os **testes unitários**, que usam um servidor HTTP de mentira. Até a noite de 2026-12-24, nenhuma requisição deste programa tinha chegado ao YouTube de verdade. Nessa data as credenciais foram criadas e conferidas à mão (o *refresh token* do canal, lendo o canal pela API: [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). No mesmo dia as credenciais **saíram do programa**: hoje o site as guarda e entrega ao programa só um token de acesso. A mudança foi publicada no fim de 2026-12-24 (site v0.10.92, imagem nova na máquina; o site em produção é hoje o v0.10.94), e à noite o dono do projeto digitou as chaves no site: o pedido de token respondeu `200`. **O que a produção mostrou nessa noite:** com uma partida de verdade no servidor, o programa pediu a criação da transmissão 31 vezes, uma por minuto, e o YouTube recusou todas com `403 livePermissionBlocked` (`The user is blocked from live streaming`), porque as lives do canal só foram liberadas às 22:00. **Nenhuma transmissão foi criada**: criar, ligar à chave de stream, entrar no ar, mudar o título e encerrar continuam sem ter sido vistos contra o serviço real ([O que a produção mostrou](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-24)). O comportamento do lado do YouTube (quando a live entra no ar, o que acontece numa reconexão, o que o público vê) é o que a API documenta, **não** o que foi observado. A versão `Rtmp` foi a usada no teste do contêiner e no teste ponta a ponta.
 
 ## Para que serve
 
@@ -242,7 +242,7 @@ Por que não guardar o token? Um token de acesso dura cerca de uma hora (o exemp
 
 > 💡 **Analogia.** O refresh token é a **chave-mestra** do canal; o token de acesso é um **crachá de visitante** que vale uma hora. Antes, a chave-mestra ficava numa gaveta da máquina que roda o Steam e o jogo. Agora ela fica no cofre da portaria (o site), e a máquina recebe um crachá por vez, mostrando a sua chave de transmissão. A analogia deixa de valer num ponto: quem tem a chave de transmissão pode pedir **quantos crachás quiser**. Ela continua sendo um segredo; a diferença é que trocá-la é um clique no site (**Gerar uma chave de transmissão**), e não uma autorização nova no Google.
 
-> ⚠️ **Não testado contra o Google.** A troca feita pelo site (refresh token → token de acesso) tem teste unitário no site, e o pedido do programa ao site tem teste unitário aqui. O caminho inteiro, com o Google de verdade, ainda não foi exercitado.
+> ⚠️ **Pouco testado contra o Google.** A troca feita pelo site (refresh token → token de acesso) tem teste unitário no site, e o pedido do programa ao site tem teste unitário aqui. O caminho com o Google de verdade foi visto na noite de 2026-12-24, em produção: o pedido de token respondeu `200`. O que se fez com esse token, nessa noite, foi pedir a criação de uma transmissão que o YouTube recusou, com as lives do canal ainda bloqueadas. Um token usado numa chamada que dá certo ainda não foi visto. Desde a v0.10.94 o site guarda o acesso em memória até 5 minutos antes de vencer, em vez de perguntar ao Google a cada pedido.
 
 ### 2. Achar a chave deste contêiner
 
@@ -578,7 +578,7 @@ Os dois `catch` do `SendAsync` fazem a troca, e cada um guarda a exceção origi
 
 | `catch` | Detalhe que importa |
 |---|---|
-| `catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)` | O `HttpClient` transforma o estouro do tempo limite num cancelamento. O filtro separa esse cancelamento do da **parada do programa**: se o `cancellationToken` de quem chamou foi cancelado, a exceção passa sem troca, e o laço do `StreamWorker` a reconhece como parada |
+| `catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)` | O `HttpClient` transforma o estouro do tempo limite num cancelamento. O filtro separa esse cancelamento do da **parada do programa**: se o `cancellationToken` de quem chamou foi cancelado, a exceção passa sem troca, e o laço do `StreamWorker` a reconhece como parada. Desde a segunda revisão de 2026-12-24 esse lado do filtro tem teste: `ARequestCancelledByTheProgramStaysACancellation` |
 | `catch (JsonException exception)` | `JsonNode.Parse` lança isso quando o texto não é JSON. O `HttpRequestException` da resposta sem sucesso, lançado dentro do mesmo `try`, não é apanhado por nenhum dos dois e sobe como está |
 
 O ganho está em quem chama. O diretor (`EndBroadcastAsync`) e o diário (`SendAsync` do `BroadcastJournal`) tinham **dois** `catch` cada, um para a recusa e outro para o tempo limite, e nenhum dos dois apanhava a `JsonException`: uma resposta ilegível no fim de uma transmissão não era apanhada, e o encerramento era pedido de novo a cada passo. Hoje cada um tem **um** `catch (HttpRequestException)`. Os testes são `AnAnswerThatTakesTooLongFailsAsARefusedOne` e `AnAnswerThatCannotBeReadFailsAsARefusedOne`. Contra o YouTube real, não foi testado.
@@ -695,7 +695,7 @@ Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 12 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só).
+São 13 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só, e 12 antes do teste do cancelamento, da segunda revisão de 2026-12-24).
 
 **2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan`, e só ele. Desfaça a mudança.
 
@@ -754,7 +754,7 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 
 ## Testes do módulo
 
-### `YouTubeBroadcastServiceTests` — 12 testes
+### `YouTubeBroadcastServiceTests` — 13 testes
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler` (que faz o papel do YouTube), um `FakeHubClient` que entrega o token `token-1` (o papel do site) e um relógio parado em 2026-12-23 20:00 UTC (`Clock.Start`). O plano é `Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60)`: servidor `competitive-1`, privacidade `Unlisted`. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas. As respostas enfileiradas são **só as do YouTube**: o token não passa pelo `FakeHttpHandler`.
 
@@ -771,6 +771,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.c
 | `EndingCompletesTheBroadcast` | resposta do encerramento | A URL tem `liveBroadcasts/transition`, `broadcastStatus=complete` e `id=broadcast-1`, com `Bearer token-1` |
 | `AnErrorSaysWhatYouTubeAnswered` | 403 com uma mensagem de erro | `StartAsync` lança `HttpRequestException` cuja mensagem contém `403` e o texto do YouTube |
 | `AnAnswerThatTakesTooLongFailsAsARefusedOne` | nenhuma; o `FakeHttpHandler` com `TimesOut` ligado | `StartAsync` lança **exatamente** `HttpRequestException` (`Assert.ThrowsExactlyAsync`), com `too long` na mensagem: o cancelamento do tempo limite não sai do serviço. Teste novo de 2026-12-24 |
+| `ARequestCancelledByTheProgramStaysACancellation` | nenhuma; o `FakeHttpHandler` com `TimesOut` ligado, e um `CancellationTokenSource` **já cancelado** passado a `StartAsync` | `StartAsync` lança `OperationCanceledException` (`Assert.ThrowsAsync`, que aceita também um tipo derivado): só a resposta que demora vira uma recusa; quando é o programa que cancela, ao ser desligado, o cancelamento continua sendo um cancelamento. Teste novo da segunda revisão de 2026-12-24: até então nada provava que parar o programa não era lido como "o YouTube demorou" |
 | `AnAnswerThatCannotBeReadFailsAsARefusedOne` | 200 com o corpo `<html>` | `StartAsync` lança exatamente `HttpRequestException`, com `could not be read` na mensagem. Teste novo de 2026-12-24 |
 
 O que esses testes garantem: **o programa envia o que o código diz que envia**. O que eles não garantem: que o YouTube aceite essas requisições e reaja como esperado, nem que o site consiga de fato o token no Google. Isso só o teste contra os serviços reais dirá.
@@ -803,7 +804,7 @@ O pedido do token em si (método, endereço, cabeçalho com a chave, respostas 4
 6. O YouTube responde 403 ao pedido de encerramento. O programa fica preso?
    <details><summary>Resposta</summary>Não. O <code>StreamDirector</code> captura a <code>HttpRequestException</code>, registra um aviso e volta para <code>Idle</code>, pronto para a próxima partida.</details>
 7. O que, nesta página, foi verificado contra o YouTube de verdade?
-   <details><summary>Resposta</summary>Nada. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. O teste contra o serviço real ainda não foi feito, e a entrega do token pelo site também não foi testada contra o Google.</details>
+   <details><summary>Resposta</summary>Quase nada. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. Do serviço real, só se viu a noite de 2026-12-24: o site entregou um token (o pedido respondeu <code>200</code>) e o YouTube <strong>recusou</strong> a criação da transmissão 31 vezes, com as lives do canal ainda bloqueadas. Uma criação aceita, a ligação com a chave de stream, a mudança de título e o encerramento ainda não foram vistos.</details>
 8. Por que o `Broadcast` guarda `ScheduledAt`?
    <details><summary>Resposta</summary>Porque a atualização de uma transmissão (<code>liveBroadcasts.update</code> com <code>part=id,snippet</code>) exige o <code>scheduledStartTime</code> de novo. O programa envia de volta o mesmo horário usado na criação, sem precisar ler a transmissão antes.</details>
 9. Com `Kind = Rtmp`, o que acontece com o título e a descrição?

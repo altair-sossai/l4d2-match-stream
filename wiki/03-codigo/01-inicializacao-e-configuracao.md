@@ -27,7 +27,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 > | Quando é lida | Uma vez, na partida do programa | Na partida e de novo a cada minuto (`Stream:Hub:SettingsInterval`) |
 > | Mudar pede reinício? | Sim | Não |
 >
-> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Foi publicado no fim de 2026-12-24: o site está em produção (versão v0.10.92) e o contêiner da máquina roda a imagem publicada, à espera da chave de transmissão. A qualidade do vídeo no site veio depois, no mesmo dia: escrita e testada, pronta para publicar, ainda não mesclada.
+> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Foi publicado no fim de 2026-12-24: o site foi para produção com a versão v0.10.92, e o contêiner da máquina roda a imagem publicada. A qualidade do vídeo no site veio depois, no mesmo dia, e também foi publicada (site v0.10.93). Na noite do mesmo dia o dono do projeto digitou as chaves do YouTube no site e a chave de transmissão na máquina; a versão do site em produção é a v0.10.95.
 
 ## `Program.cs` completo
 
@@ -50,7 +50,7 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 section.Bind(settings);                                                     // (6)
 
 // The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
-if (!settings.Hub.ProtectsTheKey())                                         // (6b)
+if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)              // (6b)
     throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
 
 builder.Services.AddSingleton(settings.Hub);                                // (7)
@@ -96,7 +96,7 @@ host.Run();                                                                 // (
 | 4 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, depois do arquivo | É o que faz a variável de ambiente **vencer** o arquivo. Veja [a ordem importa](#a-ordem-importa-quem-vence-quem) |
 | 5 | `new StreamSettings()` | Cria o objeto raiz, já com todos os padrões do código | Cada propriedade tem o seu valor inicial (`= 27999`, `= TimeSpan.FromSeconds(10)`...) |
 | 6 | `section.Bind(settings)` | Copia a seção `Stream` da configuração para o objeto | Só sobrescreve o que a configuração traz; o resto fica com o padrão |
-| 6b | `if (!settings.Hub.ProtectsTheKey()) throw ...` | **Recusa-se a iniciar** se o endereço do site não protege a chave de transmissão | De 2026-12-24. Antes de registrar qualquer serviço. Veja [O endereço do site tem de ser https](#o-endereço-do-site-tem-de-ser-https) |
+| 6b | `if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp) throw ...` | **Recusa-se a iniciar** se o endereço do site não protege a chave de transmissão e ninguém ligou a exceção para testes | De 2026-12-24. Antes de registrar qualquer serviço. As duas perguntas ficam nesta linha: a regra (`ProtectsTheKey()`) e a exceção (`AllowHttp`). Veja [O endereço do site tem de ser https](#o-endereço-do-site-tem-de-ser-https) |
 | 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `RtmpBroadcastService(BroadcastSettings settings)`. São quatro pedaços; `MatchSettings` deixou de existir em 2026-12-24, quando o que ela guardava foi para o plano |
 | 8 | `AddSingleton(TimeProvider.System)` | O relógio de verdade | Nos testes, as classes recebem um `FakeTimeProvider` no lugar |
 | 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que os caminhos relativos (`api/broadcast/settings`, `api/v1/servers/...`) sejam **acrescentados** e não substituam o caminho do site. `settings.Hub.Site` é o endereço sem a barra final (uma propriedade de `HubSettings` desde 2026-12-24; antes a linha fazia o `TrimEnd('/')` ela mesma) e `AppConsts.UrlSeparator` é a `/`. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
@@ -206,7 +206,7 @@ Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; c
 |---|---|---|---|
 | `Stream:Hub:Url` | vazio | Endereço do site (L4D2 PlayStats Hub). Tem de ser `https`, ou desta própria máquina; senão o programa não inicia | `Program.cs`, na conferência da partida e no endereço base do `HttpClient`; `BroadcastWriter`, nos endereços da descrição |
 | `Stream:Hub:Key` | vazio | A **chave de transmissão** do servidor de jogo, gerada no site: `<id público do servidor>:<segredo>`. Diz ao site qual servidor este contêiner transmite | `HubClient`, no cabeçalho `Authorization` de duas chamadas |
-| `Stream:Hub:AllowHttp` | `false` | `true` deixa o programa iniciar com um endereço `http` que não é desta máquina. Só para testes: a chave de transmissão viaja em texto claro. De 2026-12-24 | `HubSettings.ProtectsTheKey()`, chamado pelo `Program.cs` |
+| `Stream:Hub:AllowHttp` | `false` | `true` deixa o programa iniciar com um endereço `http` que não é desta máquina. Só para testes: a chave de transmissão viaja em texto claro. De 2026-12-24 | `Program.cs`, na conferência da partida, ao lado de `HubSettings.ProtectsTheKey()` |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas consultas ao site ("como está o servidor agora?") | `StreamDirector.TickAsync` |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras do **plano de transmissão** | `StreamDirector.TickAsync` |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das **partidas** do servidor, de onde saem o placar e a descrição da transmissão | `BroadcastJournal` |
@@ -214,41 +214,52 @@ Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; c
 
 `Url` e `Key` não têm padrão útil: sem eles o programa não tem o que vigiar. Vêm do `.env`. `Timeout` existe no código mas não aparece na tabela do README.
 
-A classe tem, além das propriedades que a configuração preenche, uma propriedade calculada e um método:
+A classe tem, além das propriedades que a configuração preenche, uma propriedade calculada e, abaixo de todas as propriedades, um método:
 
 ```csharp
 public bool AllowHttp { get; init; }
 
 public string Site => Url.TrimEnd(AppConsts.UrlSeparator);
 
+// ... PollInterval, SettingsInterval, MatchesInterval, Timeout ...
+
 public bool ProtectsTheKey()
 {
     if (!Uri.TryCreate(Site, UriKind.Absolute, out var site))
         return false;
 
-    return site.Scheme == Uri.UriSchemeHttps || site.IsLoopback || AllowHttp;
+    return site.Scheme == Uri.UriSchemeHttps || (site.Scheme == Uri.UriSchemeHttp && site.IsLoopback);
 }
 ```
 
 | Membro | O que é | Quem usa |
 |---|---|---|
 | `Site` | O endereço do site **sem a barra final**. `https://stats.example.com/` e `https://stats.example.com` dão o mesmo valor | `Program.cs` (o endereço base do `HttpClient`) e `BroadcastWriter` (os endereços da descrição). Até 2026-12-24 cada um tirava a barra por conta própria |
-| `ProtectsTheKey()` | "Este endereço esconde a chave de transmissão no caminho?" | `Program.cs`, uma vez, na partida |
+| `ProtectsTheKey()` | "Este endereço esconde a chave de transmissão no caminho?" Só olha o endereço: `true` para `https`, e para `http` quando o endereço é desta própria máquina. Não olha `AllowHttp` | `Program.cs`, uma vez, na partida |
+| `AllowHttp` | A exceção para testes: "inicie mesmo com um endereço que não esconde a chave" | `Program.cs`, na mesma linha, ao lado da regra |
 
 #### O endereço do site tem de ser https
 
 Desde 2026-12-24 o programa **não inicia** se o endereço do site não protege a chave de transmissão. A chave vai no cabeçalho `Authorization` de duas chamadas (ler o plano, a cada minuto, e pedir o acesso ao YouTube); por `http`, qualquer ponto do caminho a lê. O caso que a regra evita é um erro de digitação: `http://` no lugar de `https://` no `.env` enviava a chave em texto claro, e nada avisava.
 
-| `Stream:Hub:Url` | `Stream:Hub:AllowHttp` | O programa inicia? | Por quê |
-|---|---|---|---|
-| `https://stats.example.com` (com ou sem `/` no fim) | qualquer | Sim | `https` |
-| `http://stats.example.com` | `false` (o padrão) | **Não** | `http` para outra máquina |
-| `http://stats.example.com` | `true` | Sim | Alguém disse, por escrito, que é um teste |
-| `http://localhost:5211`, `http://127.0.0.1:5211` | qualquer | Sim | `IsLoopback`: o endereço é desta própria máquina, e o pedido não sai dela |
-| `stats.example.com` (sem `https://`) | qualquer | **Não** | Não é um endereço absoluto: `Uri.TryCreate` falha, e nem `AllowHttp` o salva |
-| vazio | qualquer | **Não** | Idem |
+A decisão tem duas metades, e desde a segunda revisão do mesmo dia cada uma mora num lugar. **A regra** é o método `ProtectsTheKey()`, que só olha o endereço. **A exceção** é `Stream:Hub:AllowHttp`, que o `Program.cs` lê ao lado da regra: `if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)`.
 
-São as oito linhas de dados do teste `HubSettingsTests.TheKeyOnlyGoesToAnAddressThatHidesIt`. Quando a regra recusa, o programa termina na partida com esta exceção (o texto é do código; o resto da saída não foi registrado):
+| `Stream:Hub:Url` | `ProtectsTheKey()` | A conferência deixa iniciar com `AllowHttp` em `false` (o padrão)? | E com `AllowHttp` em `true`? | Por quê |
+|---|---|---|---|---|
+| `https://stats.example.com` | `true` | Sim | Sim | `https` |
+| `https://stats.example.com/` | `true` | Sim | Sim | `https`; a barra do fim não conta |
+| `http://stats.example.com` | `false` | **Não** | Sim | `http` para outra máquina. Com `AllowHttp`, alguém disse, por escrito, que é um teste |
+| `http://localhost:5211` | `true` | Sim | Sim | `http` e `IsLoopback`: o endereço é desta própria máquina, e o pedido não sai dela |
+| `http://127.0.0.1:5211` | `true` | Sim | Sim | Idem |
+| `ftp://localhost` | `false` | **Não** | Sim, mas o endereço não serve | É desta máquina, mas não é `http` nem `https`: o programa não fala esse esquema. Era o caso que, antes da segunda revisão, iniciava só para falhar a cada pedido |
+| `stats.example.com` (sem `https://`) | `false` | **Não** | Sim, mas o endereço não serve | Não é um endereço absoluto: `Uri.TryCreate` falha. Com `AllowHttp` a conferência deixa passar um endereço que o programa não consegue usar; o que acontece depois não foi observado |
+| vazio | `false` | **Não** | Sim, mas o endereço não serve | Idem |
+
+As duas primeiras colunas são as oito linhas de dados do teste `HubSettingsTests.TheKeyOnlyGoesToAnAddressThatHidesIt`, que só tem o endereço e o resultado esperado: o teste não tem coluna para `AllowHttp`, porque o método não o lê mais. As duas colunas do meio vêm da leitura da linha do `Program.cs`, que não tem teste unitário, e dizem só o que **a conferência** decide: com `AllowHttp` ligado ela não recusa nada, nem um endereço que não serve.
+
+> 📝 **O que a segunda revisão de 2026-12-24 mudou aqui.** Na primeira versão o método terminava em `site.Scheme == Uri.UriSchemeHttps || site.IsLoopback || AllowHttp`. Dois defeitos: um endereço desta máquina com **outro esquema** (`ftp://localhost`) passava pela regra, e o programa iniciava só para falhar a cada pedido; e o nome dizia "protege a chave" de um endereço que era apenas **liberado para testes**. Agora o método responde só pelo endereço, exige `http` no caso desta máquina, e a liberação para testes é lida pelo `Program.cs`. O teste perdeu a coluna `allowHttp` e ganhou a linha `ftp://localhost`; continua com oito.
+
+Quando a conferência recusa, o programa termina na partida com esta exceção (o texto é do código; o resto da saída não foi registrado):
 
 ```text
 System.InvalidOperationException: Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.
@@ -260,7 +271,7 @@ System.InvalidOperationException: Stream:Hub:Url must be an https address. Strea
 | E dentro de um contêiner, `localhost` serve? | Só se o site substituto rodar **no mesmo contêiner**. `localhost` de um contêiner é ele mesmo, não a máquina. O endereço da máquina vista de dentro (o da ponte do Docker, ou `host.docker.internal`) não é de laço: precisa de `AllowHttp` |
 | A regra confere o certificado? | Não é ela: o `HttpClient` já recusa um certificado inválido numa conexão `https`. A regra só olha o esquema do endereço |
 | Vale para o endereço RTMP? | Não. `Stream:Broadcast:RtmpUrl` não passa por ela |
-| Foi publicada? | Não: está na branch `feature/organization-review`, ainda não publicada. A imagem em produção não tem a regra. O modelo de `.env` ([`server.env.example`](../../deploy/server.env.example)) já traz um endereço `https`; um `.env` feito a partir dele não é afetado |
+| Foi publicada? | Sim. Veio com a revisão de organização (pull request #6), mesclada na `main` na noite de 2026-12-24; a imagem foi reconstruída e levada à máquina pelo deploy. Até então a imagem em produção não tinha a regra. O modelo de `.env` ([`server.env.example`](../../deploy/server.env.example)) já traz um endereço `https`; um `.env` feito a partir dele não é afetado |
 
 Três coisas sobre a chave:
 
@@ -593,9 +604,9 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Settings/HubSettingsTests.cs`](../../test
 
 | Teste | Cenário | O que prova |
 |---|---|---|
-| `TheKeyOnlyGoesToAnAddressThatHidesIt` (8 casos) | Um `HubSettings` com cada par de `Url` e `AllowHttp` da [tabela da regra](#o-endereço-do-site-tem-de-ser-https) | `ProtectsTheKey()` devolve `true` para `https` (com ou sem barra no fim), para `http` com `AllowHttp` e para `localhost` e `127.0.0.1`; e `false` para `http` sem `AllowHttp`, para um endereço sem esquema e para o vazio |
+| `TheKeyOnlyGoesToAnAddressThatHidesIt` (8 casos) | Um `HubSettings` com cada `Url` da [tabela da regra](#o-endereço-do-site-tem-de-ser-https) | `ProtectsTheKey()` devolve `true` para `https` (com ou sem barra no fim) e para `http://localhost` e `http://127.0.0.1`; e `false` para `http` de outra máquina, para `ftp://localhost`, para um endereço sem esquema e para o vazio |
 
-O teste cobre o método. A linha do `Program.cs` que o chama e lança a exceção não tem teste unitário. No teste do contêiner o programa passa por ela a cada partida, com `AllowHttp` ligado no `appsettings.json` do teste.
+O teste cobre o método, e só ele: `AllowHttp` não aparece no teste. A linha do `Program.cs` que chama o método, lê `AllowHttp` e lança a exceção não tem teste unitário. No teste do contêiner o programa passa por ela a cada partida, com `AllowHttp` ligado no `appsettings.json` do teste.
 
 ### `StreamWorkerTests` — 1 teste
 
