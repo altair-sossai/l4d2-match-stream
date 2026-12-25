@@ -26,6 +26,10 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool FailsToSayWhetherItIsLive { get; set; }
 
+    public List<string?> AllowedOnOtherSites { get; } = [];
+
+    public bool FailsToAllowOnOtherSites { get; set; }
+
     public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         Started.Add(plan);
@@ -59,6 +63,16 @@ public class FakeBroadcastService : IBroadcastService
             throw new HttpRequestException("YouTube answered 403.");
 
         return Task.FromResult(IsLive);
+    }
+
+    public Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        if (FailsToAllowOnOtherSites)
+            throw new HttpRequestException("YouTube answered 403.");
+
+        AllowedOnOtherSites.Add(broadcast.Id);
+
+        return Task.CompletedTask;
     }
 
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)

@@ -34,7 +34,19 @@ public class BroadcastAnnouncer(
             }
 
             if (onAir)
+            {
                 logger.LogInformation("The broadcast is on the air. The site is told while it lasts.");
+
+                // The site plays the broadcast on the page of the server. YouTube refuses a broadcast created with embedding and ignores the wish on a video that is not on the air yet, so it is asked now, once. A refusal leaves the site with the picture of the broadcast and the way to YouTube.
+                try
+                {
+                    await broadcasts.AllowOnOtherSitesAsync(broadcast, cancellationToken);
+                }
+                catch (HttpRequestException exception)
+                {
+                    logger.LogWarning("YouTube did not let the broadcast be played on other sites: {Message}", exception.Message);
+                }
+            }
         }
 
         // The site forgets a broadcast it stops hearing about, so it is told again at every report.

@@ -10,7 +10,7 @@ using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time, ILogger<YouTubeBroadcastService> logger) : IBroadcastService
+public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time) : IBroadcastService
 {
     public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
@@ -21,7 +21,6 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
         await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
-        await AllowOnOtherSitesAsync(token, id, plan.Privacy, cancellationToken);
 
         return new Broadcast
         {
@@ -62,6 +61,33 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
             .OfType<JsonNode>()
             .Select(item => item["status"]?["lifeCycleStatus"]?.GetValue<string>())
             .Any(status => status == AppConsts.YouTubeLiveStatus);
+    }
+
+    public async Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        if (broadcast.Id is null)
+            return;
+
+        var token = await TokenAsync(cancellationToken);
+        var videoUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeVideoUrl, broadcast.Id);
+        var answer = await SendAsync(HttpMethod.Get, videoUrl, token, null, cancellationToken);
+        var items = answer["items"]?.AsArray() ?? [];
+        var video = items.OfType<JsonNode>().FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
+        var privacy = video["status"]?["privacyStatus"]?.GetValue<string>() ?? throw new HttpRequestException("YouTube sent the video of the broadcast without its privacy.");
+
+        // YouTube takes what is left out of the status as a wish for its default, so the privacy goes back as it was read.
+        var body = new JsonObject
+        {
+            ["id"] = broadcast.Id,
+            ["status"] = new JsonObject
+            {
+                ["privacyStatus"] = privacy,
+                ["selfDeclaredMadeForKids"] = false,
+                ["embeddable"] = true
+            }
+        };
+
+        await SendAsync(HttpMethod.Put, AppConsts.YouTubeVideoStatusUrl, token, body, cancellationToken);
     }
 
     public async Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
@@ -153,32 +179,6 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
             ["description"] = description.Text,
             ["scheduledStartTime"] = scheduledAt.ToString(AppConsts.YouTubeDateFormat, CultureInfo.InvariantCulture)
         };
-    }
-
-    private async Task AllowOnOtherSitesAsync(string token, string id, BroadcastPrivacy privacy, CancellationToken cancellationToken)
-    {
-        var status = privacy.ToString();
-
-        var body = new JsonObject
-        {
-            ["id"] = id,
-            ["status"] = new JsonObject
-            {
-                ["privacyStatus"] = status.ToLowerInvariant(),
-                ["selfDeclaredMadeForKids"] = false,
-                ["embeddable"] = true
-            }
-        };
-
-        // The site plays the broadcast on the page of the server. YouTube refuses a broadcast created with embedding on a channel without its advanced features (invalidEmbedSetting), so it is asked on the video, and a refusal only leaves the site with the picture and the way to YouTube.
-        try
-        {
-            await SendAsync(HttpMethod.Put, AppConsts.YouTubeVideoStatusUrl, token, body, cancellationToken);
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogWarning("YouTube did not let the broadcast be played on other sites: {Message}", exception.Message);
-        }
     }
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string url, string token, JsonObject? body, CancellationToken cancellationToken)
