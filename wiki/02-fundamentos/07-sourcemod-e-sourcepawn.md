@@ -2,7 +2,7 @@
 
 [← RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md) · [Início](../README.md) · Próximo: [Um worker em .NET →](08-dotnet-worker.md)
 
-> Conferida contra o código em 2026-12-25 (`l4d2_stream_camera` 1.5.0). Os trechos do `l4d2_broadcast_accounts` são os da versão 1.2.0, conferidos em 2026-12-24.
+> Conferida contra o código em 2026-12-25 (`l4d2_stream_camera` 1.5.1). Os trechos do `l4d2_broadcast_accounts` são os da versão 1.2.0, conferidos em 2026-12-24.
 
 > **Em uma frase:** o **SourceMod** é a plataforma de plugins que roda dentro do servidor de jogo, e **SourcePawn** é a linguagem deles; é com plugins que o servidor descobre qual conta é a de transmissão, escolhe o que ela filma e a trata "como se não existisse", e a peça que amarra tudo é uma **native** exposta como **biblioteca opcional**: os outros plugins perguntam "este cliente é a conta de transmissão?" e continuam funcionando se ninguém souber responder.
 
@@ -284,16 +284,19 @@ bool IsBroadcastAccount(int client)
 | `OnLibraryAdded` / `OnLibraryRemoved` | O filme: o outro plugin pode ser carregado ou descarregado **depois**, com o servidor rodando |
 | `g_bBroadcastAccountsIsAvailable && ...` | A guarda. Chamar uma native opcional que ninguém implementa é um **erro em tempo de execução**. O `&&` garante que a chamada só acontece quando a biblioteca existe |
 
-A mesma guarda protege as natives do *ready-up*, dentro do timer do diretor (1.4.0):
+A mesma guarda protege as natives do *ready-up*, dentro do timer do diretor (1.4.0; a condição do `GetFeatureStatus` é da 1.5.1):
 
 ```sourcepawn
-if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+// An older ready-up plugin has the same name and no way to hide its panel.
+if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
     ToggleReadyPanel(false, client);
 ```
 
 `IsInReady` e `ToggleReadyPanel` são natives do plugin `readyup`, o do modo de partida. A ordem do `&&` importa: `IsInReady()` só é chamada se `g_bReadyUpIsAvailable` for verdadeiro. Num servidor sem esse plugin, a linha não faz nada e o resto da câmera funciona igual.
 
-Os três `.inc` ficam em [`scripting/include`](../../plugins/left4dead2/addons/sourcemod/scripting/include). O `l4d2_broadcast_accounts.inc` é do site. O `caster_system.inc` (de CanadaRox e Forgetest) e o `readyup.inc` (de CanadaRox e Target) vêm do MoYu_Server_Stupid_Plugins, são distribuídos com o L4D2-Competitive-Rework sob a licença GPL-3.0 e foram copiados como estão.
+A biblioteca existir não basta: um plugin de ready-up mais antigo registra o mesmo nome `readyup` **sem** a native `ToggleReadyPanel`. Com ele, a guarda da biblioteca passava e a chamada falhava a cada segundo, durante o ready-up; como a linha vem antes da escolha da câmera, a câmera também deixava de trocar de jogador. Uma revisão de código de 2026-12-25 achou o caso, e a 1.5.1 pergunta ao SourceMod pela native em si: `GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available`. Testado nesse dia num servidor local em ZoneMod, onde a função existe; com um plugin antigo de verdade, não testado.
+
+Os três `.inc` ficam em [`scripting/include`](../../plugins/left4dead2/addons/sourcemod/scripting/include). O `l4d2_broadcast_accounts.inc` é do site. O `caster_system.inc` (de CanadaRox e Forgetest) e o `readyup.inc` (de CanadaRox e Target) vêm do MoYu_Server_Stupid_Plugins, são distribuídos com o L4D2-Competitive-Rework sob a licença GPL-3.0 e foram copiados como estão. Desde 2026-12-25 os dois estão também na seção Créditos dos READMEs do repositório ([`README.pt.md`](../../README.pt.md#créditos)).
 
 ```mermaid
 sequenceDiagram
@@ -596,6 +599,7 @@ plugins/build.sh --check
 | **O modo de partida não tem as duas linhas `sm plugins load`** | Ao iniciar a partida, os plugins fora da lista são descarregados: a câmera para e a proteção some, bem na hora da transmissão |
 | **A conta entrou, mas a Steam ainda não a confirmou** | A native responde `false`. Passa a responder `true` depois da confirmação |
 | **O servidor não tem o plugin `readyup`** (ou o modo de partida não o carrega) | `LibraryExists("readyup")` é falso e a câmera nunca chama `IsInReady` nem `ToggleReadyPanel`. Não há painel para esconder, e o resto funciona igual |
+| **O servidor tem um plugin de ready-up mais antigo**, com o nome `readyup` e sem a native `ToggleReadyPanel` | Desde a 1.5.1, `GetFeatureStatus` responde que a native não existe, e a linha não faz nada: o painel aparece, e o resto funciona igual. Até a 1.5.0, a chamada falhava a cada segundo durante o ready-up. Leitura do código: com um plugin antigo de verdade, não testado |
 | **O site está fora do ar** | O plugin usa a cópia da lista guardada em `addons/sourcemod/data` e tenta de novo a cada 5 minutos |
 | **A conta de transmissão já é um admin no site** | `FindAdminByIdentity` acha a entrada, e o plugin só sobe a imunidade dela para 101 se estiver abaixo |
 | **Alguém roda `sm_reloadadmins`** | O cache é refeito, `OnRebuildAdminCache` é chamado e a proteção é recriada |

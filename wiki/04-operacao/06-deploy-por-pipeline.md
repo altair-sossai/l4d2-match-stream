@@ -8,11 +8,11 @@
 
 Referências no repositório: [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`.github/workflows/build.yml`](../../.github/workflows/build.yml) e a seção *Atualização* do [`README.pt.md`](../../README.pt.md#atualização).
 
-> 📌 **O que mudou em 2026-12-25.** Até esse dia este repositório tinha um terceiro workflow, o `Deploy to the homelab`, que rodava num runner **deste repositório** instalado na máquina de transmissão. O workflow (`.github/workflows/deploy.yml`), o script `deploy/update.sh` e o serviço `deploy/github-runner.service` foram **apagados**. O repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. O motivo está em [Por que o deploy saiu deste repositório](#por-que-o-deploy-saiu-deste-repositório); o arranjo antigo, e o que ele ensinou, em [Como era até 2026-12-25](#como-era-até-2026-12-25-o-runner-neste-repositório).
+> 📌 **O que mudou em 2026-12-25.** Até esse dia este repositório tinha um terceiro workflow, o `Deploy to the homelab`, que rodava num runner **deste repositório** instalado na máquina de transmissão. O workflow (`.github/workflows/deploy.yml`), o script `deploy/update.sh` e o serviço `deploy/github-runner.service` foram **apagados** (pull request #10, que entrou na `main` nesse dia; commit de merge `651a247`). No mesmo dia o runner que este repositório tinha na máquina foi removido (o serviço, a pasta e o registro dele no GitHub), e o ambiente `homelab` do repositório foi apagado. O repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. O `Build and publish` continua publicando a imagem. O motivo está em [Por que o deploy saiu deste repositório](#por-que-o-deploy-saiu-deste-repositório); o arranjo antigo, e o que ele ensinou, em [Como era até 2026-12-25](#como-era-até-2026-12-25-o-runner-neste-repositório).
 >
 > A automação de hoje mora num **repositório privado** do dono do projeto. Esta página a descreve pelo que ela faz, sem os arquivos: eles não são deste repositório e não aparecem aqui.
 
-> ⚠️ **O que foi e o que não foi testado.** Em 2026-12-25 as partes do arranjo novo que só leem foram experimentadas na máquina. O conjunto **ainda não tinha rodado pelo job agendado** quando esta página foi escrita. O detalhe está em [O que foi e o que não foi testado](#o-que-foi-e-o-que-não-foi-testado).
+> ⚠️ **O que foi e o que não foi testado.** Em 2026-12-25 o arranjo novo rodou **de ponta a ponta**: trouxe a imagem da revisão `651a247`, recriou o `servidor-1`, que estava fora do ar, e mais tarde uma execução agendada, que ninguém começou, achou tudo em dia. Uma transmissão de verdade foi feita com a imagem trazida assim. **Não visto:** uma imagem nova chegando com o servidor no ar, e a máquina desligada na hora da atualização. O detalhe está em [O que foi e o que não foi testado](#o-que-foi-e-o-que-não-foi-testado).
 
 ## O problema
 
@@ -153,11 +153,14 @@ O que se perdeu: o deploy imediato e o registro dele na aba Actions deste reposi
 | A comparação "este servidor já está atualizado?" | Experimentada na máquina: respondeu "atualizado" |
 | A pergunta "este servidor está no ar?" | Experimentada na máquina: respondeu "fora do ar", e era o caso |
 | Os testes do próprio repositório privado | Passam |
-| **O conjunto, de ponta a ponta, pelo job agendado** | **Não tinha rodado** quando esta página foi escrita |
-| Uma execução que encontra uma imagem nova e recria um servidor | Não vista |
-| Uma execução que encontra um servidor no ar e o pula | Não vista |
+| Uma execução começada à mão, sem imagem nova | **Vista**, antes do merge do pull request #10: achou a imagem igual à que estava em uso e não mexeu no servidor |
+| **Uma execução que encontra uma imagem nova e recria um servidor** | **Vista**, depois do merge, com a imagem nova publicada: baixou a imagem, trocou o arquivo do Compose pelo do commit dela, recriou o `servidor-1`, que estava fora do ar, na revisão `651a247`, e apagou a imagem antiga |
+| **Uma execução agendada**, que ninguém começou | **Vista**, mais tarde no mesmo dia: rodou sozinha e achou tudo em dia |
+| Uma transmissão com a imagem trazida assim | Feita no mesmo dia, em produção, com um jogador ([o segundo teste de produção da tarde](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)) |
+| Uma execução que encontra um servidor no ar e o pula | **Não vista.** Pelo desenho, a automação pula o servidor e tenta de novo numa execução seguinte |
+| A máquina desligada na hora da atualização | **Não visto** |
 
-Só as partes que **leem** foram experimentadas. Nenhum contêiner foi recriado por esse caminho ainda.
+O conjunto rodou **de ponta a ponta** em 2026-12-25, e um contêiner foi recriado por esse caminho. O que falta ver são os dois casos das últimas linhas.
 
 ## Por que o deploy saiu deste repositório
 
@@ -184,7 +187,7 @@ Enquanto o runner foi deste repositório, duas travas seguravam esse caminho:
 
 As duas reduziam o risco. Nenhuma o tirava: o runner continuava sendo de um repositório público, e a proteção de verdade era uma pessoa ler cada pull request antes de aprovar a execução. Um clique errado bastava.
 
-A saída foi a que esta página já recomendava em 2026-12-24 como "a alternativa mais segura": tirar o runner do repositório público. Em 2026-12-25 o workflow, o script e o serviço foram apagados daqui, e a automação passou para um repositório privado. O [`README.pt.md`](../../README.pt.md#atualização) diz o mesmo a quem for instalar o projeto: uma automação que atualize a máquina sozinha **não cabe** neste repositório; ela fica num repositório privado ou na própria máquina.
+A saída foi a que esta página já recomendava em 2026-12-24 como "a alternativa mais segura": tirar o runner do repositório público. Em 2026-12-25 o workflow, o script e o serviço foram apagados daqui (pull request #10), e a automação passou para um repositório privado. No mesmo dia o runner deste repositório foi removido da máquina (o serviço, a pasta e o registro dele no GitHub), e o ambiente `homelab` foi apagado. O [`README.pt.md`](../../README.pt.md#atualização) diz o mesmo a quem for instalar o projeto: uma automação que atualize a máquina sozinha **não cabe** neste repositório; ela fica num repositório privado ou na própria máquina.
 
 As travas nunca foram postas à prova por um pull request de fora: o que esta seção diz delas vem da leitura das regras. O registro está no [ponto de atenção 22](../06-pontos-de-atencao.md#22-o-runner-próprio-no-repositório-público-resolvido-em-2026-12-25).
 
@@ -326,6 +329,6 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
    <details><summary>Resposta</summary>O Compose usa o nome da pasta para dar nome aos volumes. Com outro nome, ele cria volumes novos e vazios: o contêiner sobe sem o login da Steam e sem o jogo.</details>
 
 8. O que do arranjo de hoje foi visto funcionar, e o que não foi?
-   <details><summary>Resposta</summary>Em 2026-12-25 foram experimentadas na máquina só as partes que leem: o Compose do commit da imagem foi baixado e validado (era idêntico ao em uso), a comparação respondeu "atualizado" e a pergunta "está no ar?" respondeu certo. Os testes do repositório privado passam. Não visto: o conjunto rodando pelo job agendado, uma execução que recria um servidor, e uma que encontra um servidor no ar e o pula.</details>
+   <details><summary>Resposta</summary>Em 2026-12-25 o conjunto rodou de ponta a ponta. Começado à mão antes do merge do pull request #10, achou a imagem igual e não mexeu no servidor. Depois do merge, baixou a imagem nova, trocou o Compose pelo do commit dela, recriou o <code>servidor-1</code>, que estava fora do ar, na revisão <code>651a247</code>, e apagou a imagem antiga. Mais tarde, uma execução agendada rodou sozinha e achou tudo em dia. Uma transmissão de verdade foi feita com essa imagem. Não visto: uma imagem nova chegando com o servidor no ar (pelo desenho, a automação pula e tenta depois) e a máquina desligada na hora da atualização.</details>
 
 📚 [Runners auto-hospedados (GitHub)](https://docs.github.com/pt/actions/hosting-your-own-runners) · [Aprovação de workflows de forks (GitHub)](https://docs.github.com/pt/actions/managing-workflow-runs/approving-workflow-runs-from-public-forks) · [Rótulos de imagem OCI](https://github.com/opencontainers/image-spec/blob/main/annotations.md)

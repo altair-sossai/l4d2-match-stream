@@ -6,11 +6,11 @@
 
 > **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: o Tank quando ele nasce, quem está na ação quando algo acontece, ou um revezamento com tempo mínimo e máximo quando nada acontece. Em terceira pessoa, a cada frame do servidor, ele mantém a câmera atrás do jogador. Ninguém no servidor escolhe quem ela mostra.
 
-O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.5.0`, o único que mora neste repositório.
+O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.5.1`, o único que mora neste repositório.
 
-> ⚠️ **Estado em 2026-12-25.** Esta página descreve a versão `1.5.0`, que junta as duas novidades desse dia: o que a `1.4.0` trouxe, com teste em servidor local, e o diretor da câmera, testado num servidor local só com bots, sem a imagem. A `1.4.0` chegou à `main` em 2026-12-25 (pull request #8) e aos servidores de jogo na tarde desse dia, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Num teste em produção, das 13:19 às 13:31, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa, atrás do jogador, e o painel do ready-up ficou escondido. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank, as escolhas do diretor e a hipótese das partes do mapa faltando em terceira pessoa continuam **por ver numa partida de verdade** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). O que é só da `1.4.0` ou só da `1.5.0` está marcado ao longo da página.
+> ⚠️ **Estado em 2026-12-25.** Esta página descreve a versão `1.5.1`. A `1.5.0` juntou as duas novidades desse dia: o que a `1.4.0` trouxe, com teste em servidor local, e o diretor da câmera, testado num servidor local só com bots, sem a imagem. A `1.4.0` chegou à `main` em 2026-12-25 (pull request #8) e aos servidores de jogo na tarde desse dia, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Num teste em produção, das 13:19 às 13:31, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa, atrás do jogador, e o painel do ready-up ficou escondido. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank, as escolhas do diretor e a hipótese das partes do mapa faltando em terceira pessoa continuam **por ver numa partida de verdade** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, com a `1.5.0` no servidor de jogo, a câmera em terceira pessoa ficou atrás do jogador, o painel do ready-up ficou escondido, e o diretor foi visto num caso: a câmera foi para o jogador que atirava, em primeira pessoa ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). A `1.5.1`, do mesmo dia, corrige três pontos achados numa revisão de código e só foi testada num servidor local. O que é só da `1.4.0`, da `1.5.0` ou da `1.5.1` está marcado ao longo da página.
 
-A versão `1.2.0`, de 2026-12-24, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-515-a-524).
+A versão `1.2.0`, de 2026-12-24, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-523-a-532).
 
 A versão `1.3.0`, do mesmo dia, **removeu o comando de chat `!cam`**, com que um jogador do servidor pedia quem a transmissão mostrava (a `1.1.0` tinha corrigido duas falhas de segurança nele), e, junto, as três ConVars e as frases de chat dele. O motivo: o dono do projeto nunca quis que os jogadores do servidor de jogo conduzissem a câmera da transmissão. A ideia original era quem **assiste**, pelo site, escolher a câmera de um jogador; isso não foi construído e não está sendo feito por enquanto. Hoje não há como pedir um jogador. A `1.3.0` foi experimentada no mesmo dia num servidor local, com bots (ver [o que foi testado](../05-testes/01-o-que-foi-testado.md)). Em 2026-12-25 ela foi vista numa partida de verdade, na primeira live em produção: a câmera acompanhou o jogador para o lado dos infectados na segunda metade, e o Tank ganhou o foco em terceira pessoa.
 
@@ -18,16 +18,26 @@ Essa mesma live mostrou dois defeitos da câmera, e a versão `1.4.0`, de 2026-1
 
 | O que a live mostrou | Por quê | O que a `1.4.0` faz | Onde está |
 |---|---|---|---|
-| Em terceira pessoa, a câmera olhava para o chão e não acompanhava o jogador | Em terceira pessoa o jogo desenha a câmera para onde **o próprio espectador** olha, e ninguém mexe o mouse da conta de transmissão | A cada frame do servidor, vira a visão da conta para trás do jogador mostrado, com uma inclinação fixa para baixo (ConVar nova `stream_camera_third_person_pitch`) | [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-307) |
+| Em terceira pessoa, a câmera olhava para o chão e não acompanhava o jogador | Em terceira pessoa o jogo desenha a câmera para onde **o próprio espectador** olha, e ninguém mexe o mouse da conta de transmissão | A cada frame do servidor, vira a visão da conta para trás do jogador mostrado, com uma inclinação fixa para baixo (ConVar nova `stream_camera_third_person_pitch`) | [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-314) |
 | O painel do ready-up do modo de partida cobria a esquerda da imagem | O painel é mostrado a todo espectador enquanto os jogadores se preparam | Enquanto o ready-up está ligado, pede ao plugin do ready-up que esconda o painel da conta (ConVar nova `stream_camera_hide_ready_panel`) | [O painel do ready-up](#o-painel-do-ready-up) |
 
 A `1.4.0` foi experimentada em 2026-12-25 num servidor local com bots, com um jogador de verdade no lugar da conta de transmissão, no jogo puro e em ZoneMod: a câmera ficou atrás do jogador, na inclinação configurada, e o painel do ready-up apareceu com a ConVar em `0` e sumiu com ela em `1`. Os outros defeitos dessa live, que não são do plugin, estão em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 A versão `1.5.0`, de 2026-12-25, deu à câmera um **diretor**: o plugin passou a ouvir o que acontece na partida (um infectado que toma um corpo ou ataca, um sobrevivente agarrado ou caído, uma horda, a Witch, o Tank vivo) e leva a câmera para lá, em vez de trocar só por relógio e por sorteio. A câmera continua sendo sempre a de um jogador: a câmera livre ficou de fora. Está em [A ação: o interesse de cada jogador](#a-ação-o-interesse-de-cada-jogador). A `1.5.0` foi experimentada num servidor local só com bots e sem o jogo aberto: as decisões da câmera foram conferidas num registro, e **a imagem dos cortes não foi vista** ([O diretor da câmera](../05-testes/01-o-que-foi-testado.md#o-diretor-da-câmera-2026-12-25)).
 
+A versão `1.5.1`, do mesmo dia, veio de uma **revisão de código** da `1.5.0`. Ela corrige três pontos:
+
+| O que a revisão achou | O que a `1.5.1` faz | Onde está |
+|---|---|---|
+| O giro que o plugin guarda para a câmera em terceira pessoa somava cada volta que o jogador mostrado dava, e nunca voltava. Nada de errado se via na imagem, mas dois laços rodavam uma vez a mais por volta acumulada, a cada frame | Mantém o giro guardado dentro de meia volta (de -180 a 180) | [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-314) |
+| O interesse de quem "acabou de tomar um corpo" (60 pontos) ia também para um fantasma movido para os sobreviventes, numa troca de lados ou por um admin: a câmera cortava para um sobrevivente parado na sala segura | Só dá esse interesse a quem está no time dos infectados | [O timer diretor](#o-timer-diretor-linhas-316-a-368) |
+| Um plugin de ready-up mais antigo registra o mesmo nome de biblioteca **sem** a função que esconde o painel. Com ele, a chamada falhava a cada segundo durante o ready-up, o que também impedia a câmera de trocar de jogador | Só chama a função quando o plugin de ready-up a tem | [O painel do ready-up](#o-painel-do-ready-up) |
+
+A `1.5.1` foi testada em 2026-12-25 num servidor local; os três testes estão em [As revisões de código da tarde](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções). **Em produção ela não foi vista**: o segundo teste de produção desse dia rodou com a `1.5.0` no servidor de jogo.
+
 | Arquivo | O que é |
 |---|---|
-| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (566 linhas) |
+| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (574 linhas) |
 | `plugins/left4dead2/addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin compilado, que o servidor carrega |
 | [`plugins/left4dead2/cfg/stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) | As configurações, com o padrão de cada uma em comentário |
 | `plugins/left4dead2/addons/sourcemod/scripting/include/` | Os contratos de outros plugins que este usa: `caster_system.inc`, `l4d2_broadcast_accounts.inc` e, desde a `1.4.0`, `readyup.inc` |
@@ -39,6 +49,8 @@ Dois desses contratos são de **outros autores** e foram copiados como são, só
 |---|---|---|
 | `caster_system.inc` | CanadaRox e Forgetest | Do MoYu_Server_Stupid_Plugins, distribuído com o L4D2-Competitive-Rework, sob a GPL-3.0 |
 | `readyup.inc` | CanadaRox e Target | A mesma origem e a mesma licença |
+
+Desde 2026-12-25 os dois arquivos e os autores estão também na seção **Créditos** dos três READMEs ([`README.pt.md`](../../README.pt.md#créditos)), ao lado da HUD de casting e da fonte dela, que **não** estão no repositório nem na imagem. A regra escrita lá: um arquivo de outro autor fica aqui só versionado, continua sendo do autor, e sai se o autor pedir numa issue.
 
 O terceiro, `l4d2_broadcast_accounts.inc`, é do site ([página 10](10-plugin-broadcast-accounts-e-imunidade.md)).
 
@@ -58,7 +70,7 @@ Se SourcePawn é novidade, leia antes [SourceMod e SourcePawn](../02-fundamentos
 | Dar foco ao Tank | O mesmo timer procura um Tank vivo e leva a câmera a ele, em terceira pessoa | — |
 | Levar a câmera para a ação (`1.5.0`) | Os eventos do jogo somam interesse a cada jogador, e o mesmo timer leva a câmera a quem tem mais | — |
 | Manter a câmera atrás do jogador, em terceira pessoa (`1.4.0`) | A cada frame do servidor, vira a visão da conta para onde o jogador mostrado olha | — |
-| Esconder o painel do ready-up (`1.4.0`) | `ToggleReadyPanel(false, ...)`, a cada segundo, enquanto o ready-up está ligado | Biblioteca opcional `readyup` (ZoneMod) |
+| Esconder o painel do ready-up (`1.4.0`) | `ToggleReadyPanel(false, ...)`, a cada segundo, enquanto o ready-up está ligado | Biblioteca opcional `readyup` (ZoneMod), numa versão que tenha essa função (conferido desde a `1.5.1`) |
 
 Sem o `l4d2_broadcast_accounts` carregado, ou sem conta escolhida no site, o plugin **não faz nada**: nenhum cliente é "conta de transmissão".
 
@@ -100,7 +112,7 @@ O plugin não tem comando nenhum e não escreve nada no chat: ninguém fala com 
 | `PERCENT 100` | O número de lados do dado de `HasChance` |
 | `PITCH 0`, `YAW 1` | Novos na `1.4.0`. Um ângulo de visão no Source é um vetor de três números. A posição 0 é a inclinação (para cima ou para baixo) e a posição 1 é o giro (para os lados). As constantes dão nome aos índices |
 | `HALF_TURN 180.0`, `FULL_TURN 360.0` | Novos na `1.4.0`: meia volta e uma volta inteira, em graus. Servem para a câmera virar pelo lado mais curto |
-| `FOLLOW_SPEED 4.0` | Novo na `1.4.0`: a rapidez com que a câmera acompanha o giro do jogador. É uma das duas constantes com comentário (a outra é `INTEREST_KEPT_PER_SECOND`, da `1.5.0`), porque o número sozinho não diz o que mede. Está explicada em [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-307) |
+| `FOLLOW_SPEED 4.0` | Novo na `1.4.0`: a rapidez com que a câmera acompanha o giro do jogador. É uma das duas constantes com comentário (a outra é `INTEREST_KEPT_PER_SECOND`, da `1.5.0`), porque o número sozinho não diz o que mede. Está explicada em [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-314) |
 | `ZOMBIE_CLASS_TANK 8` (fora do trecho acima) | O número que o jogo dá à classe do Tank na propriedade `m_zombieClass` de um infectado |
 | `READY_UP_LIBRARY "readyup"` (fora do trecho acima) | Novo na `1.4.0`: o nome com que o plugin do ready-up se registra como biblioteca |
 | `INTEREST_KEPT_PER_SECOND`, `INTEREST_LIMIT`, `ACTION_INTEREST`, `ACTION_LEAD` e as que terminam em `_INTEREST` ou `_INTEREST_PER_DAMAGE` (fora do trecho acima) | Novos na `1.5.0`. Os números do diretor: quanto o interesse cai por segundo, a partir de quanto ele é "ação", e quanto vale cada situação. Estão em [A ação: o interesse de cada jogador](#a-ação-o-interesse-de-cada-jogador) |
@@ -172,7 +184,7 @@ g_hHideReadyPanel = CreateConVar("stream_camera_hide_ready_panel", "1", "Hides t
 
 Aqui os quatro últimos argumentos são "tem mínimo?", o mínimo, "tem máximo?" e o máximo. A inclinação vai de -89 a 89: em 90 a câmera olharia exatamente para baixo, e o giro deixaria de fazer sentido.
 
-Os eventos do jogo só **somam interesse** aos jogadores; nenhum deles mexe na câmera. A decisão continua num lugar só, o timer: **quem** é mostrado é conferido de novo a cada segundo. (Desde a `1.4.0` existe uma segunda batida, mais rápida, só para o ângulo da câmera em terceira pessoa: [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-307).) É menos elegante do que reagir a eventos, mas não há estado para ficar errado: se alguma coisa tirar a conta dos espectadores, ou mudar a câmera dela, o segundo seguinte conserta. (Desde a versão 1.2.0, o `l4d2_broadcast_accounts` também devolve a conta aos espectadores, pelo evento de troca de time e no frame seguinte: [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120). As duas redes se somam.)
+Os eventos do jogo só **somam interesse** aos jogadores; nenhum deles mexe na câmera. A decisão continua num lugar só, o timer: **quem** é mostrado é conferido de novo a cada segundo. (Desde a `1.4.0` existe uma segunda batida, mais rápida, só para o ângulo da câmera em terceira pessoa: [A câmera atrás do jogador](#a-câmera-atrás-do-jogador-ongameframe-e-staybehind-linhas-197-a-207-e-272-a-314).) É menos elegante do que reagir a eventos, mas não há estado para ficar errado: se alguma coisa tirar a conta dos espectadores, ou mudar a câmera dela, o segundo seguinte conserta. (Desde a versão 1.2.0, o `l4d2_broadcast_accounts` também devolve a conta aos espectadores, pelo evento de troca de time e no frame seguinte: [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120). As duas redes se somam.)
 
 ## Quem é a conta de transmissão (linhas 267 a 270)
 
@@ -189,7 +201,7 @@ O `&&` de `IsBroadcastAccount` é o que protege a chamada: `L4D2Broadcast_IsBroa
 
 O código fala em contas, no plural, e anda por todos os slots. Hoje o site guarda **uma** conta por servidor.
 
-## O timer diretor (linhas 309 a 360)
+## O timer diretor (linhas 316 a 368)
 
 ```sourcepawn
 Action Director_Timer(Handle timer)
@@ -214,7 +226,7 @@ Action Director_Timer(Handle timer)
         bool ghost = IsClientInGame(player) && GetClientTeam(player) == TEAM_INFECTED && GetEntProp(player, Prop_Send, GHOST_PROPERTY) == 1;
 
         // An infected player who has just taken a body is about to attack.
-        if (g_bWasGhost[player] && !ghost && IsWatchable(player))
+        if (g_bWasGhost[player] && !ghost && IsWatchable(player) && GetClientTeam(player) == TEAM_INFECTED)
             AddInterest(player, SPAWN_INTEREST);
 
         g_bWasGhost[player] = ghost;
@@ -230,7 +242,8 @@ Action Director_Timer(Handle timer)
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
 
-        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+        // An older ready-up plugin has the same name and no way to hide its panel.
+        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
             ToggleReadyPanel(false, client);
 
         if (GetClientTeam(client) != TEAM_SPECTATOR)
@@ -253,11 +266,11 @@ Action Director_Timer(Handle timer)
 | `LivingTank()` | O jogador que é o Tank vivo agora, ou 0 | Calculado **uma vez** por segundo, fora do laço |
 | `tankUserId != g_iTankUserId` | Nota que o Tank **mudou**: nasceu, morreu ou passou para outro jogador | É o que dispara o foco: o prazo `g_fTankUntil` começa a contar de novo. O plugin guarda o `userid`, que não se repete, e não o slot, que outro jogador pode ocupar depois |
 | `g_fInterest[player] *= INTEREST_KEPT_PER_SECOND` | Multiplica o interesse de todo jogador por 0,87 | A cada segundo ele perde 13%: em 5 s sobra a metade. O que acabou de acontecer vale mais do que o que aconteceu há meio minuto |
-| `g_bWasGhost[player] && !ghost && IsWatchable(player)` | Nota o infectado que era fantasma no segundo anterior e agora tem corpo | É o aviso de que um ataque vem aí: ele ganha `SPAWN_INTEREST` (60 pontos) e a câmera vai para a visão dele. O timer compara o segundo atual com o anterior, guardado em `g_bWasGhost` |
+| `g_bWasGhost[player] && !ghost && IsWatchable(player) && GetClientTeam(player) == TEAM_INFECTED` | Nota o infectado que era fantasma no segundo anterior e agora tem corpo | É o aviso de que um ataque vem aí: ele ganha `SPAWN_INTEREST` (60 pontos) e a câmera vai para a visão dele. O timer compara o segundo atual com o anterior, guardado em `g_bWasGhost`. A última condição é da `1.5.1`: um fantasma movido para os sobreviventes (numa troca de lados, ou por um admin) também deixava de ser fantasma, ganhava os 60 pontos, e a câmera cortava para um sobrevivente parado na sala segura |
 | `!IsClientInGame(client) \|\| !IsBroadcastAccount(client)` + `continue` | Pula os slots vazios e todo cliente que não é a conta de transmissão | É a pergunta da seção anterior, feita a cada slot, a cada segundo |
 | `ServerCommand("sm_caster #%d", ...)` | Registra a conta como caster | Seção "Caster e reconexão", abaixo |
 | `ShowVGUIPanel(client, "info", _, false)` | Manda o cliente **esconder** o painel `info`, o de boas-vindas (MOTD) | O painel cobria a imagem. O programa também manda `hidepanel info` pelo console do jogo ([Imagem e scripts](08-imagem-e-scripts.md#gameconnectedcommands)); aqui o servidor repete o pedido a cada segundo |
-| `ToggleReadyPanel(false, client)` | Novo na `1.4.0`: esconde da conta o painel do ready-up, enquanto ele está ligado | Seção [O painel do ready-up](#o-painel-do-ready-up), abaixo |
+| `ToggleReadyPanel(false, client)` | Novo na `1.4.0`: esconde da conta o painel do ready-up, enquanto ele está ligado. Desde a `1.5.1`, só quando o plugin de ready-up tem essa função (`GetFeatureStatus`) | Seção [O painel do ready-up](#o-painel-do-ready-up), abaixo |
 | `ChangeClientTeam(client, TEAM_SPECTATOR)` + `continue` | Leva a conta para os espectadores e deixa a câmera para o segundo seguinte | A troca de time não é instantânea; mexer na câmera no mesmo instante seria mexer num jogador que ainda não é espectador |
 | `Direct(client, tank, now)` | Decide a câmera | Próxima seção |
 
@@ -295,7 +308,7 @@ flowchart TD
 
 A ordem das decisões, desde a versão `1.5.0`: o foco no Tank, depois a ação em outro jogador, depois manter o jogador atual (enquanto a ação está nele ou o plano não acabou), depois o revezamento (o Tank pelo dado, ou um jogador qualquer). Até a `1.3.0` a ordem era o foco no Tank, manter o jogador atual até o tempo acabar e o sorteio; a `1.4.0` não a mudou: só acrescentou o passo do painel do ready-up, antes dela.
 
-### `Direct` e `Show` (linhas 362 a 413)
+### `Direct` e `Show` (linhas 370 a 421)
 
 ```sourcepawn
 void Direct(int client, int tank, float now)
@@ -358,7 +371,7 @@ Um **plano** é o tempo que a câmera passa num jogador, de um corte ao seguinte
 |---|---|
 | `GetEntPropEnt(client, Prop_Send, "m_hObserverTarget")` | Lê do jogo **quem** a conta está assistindo agora. Devolve o slot do jogador, ou -1 |
 | Bloco `tank > 0 && now < g_fTankUntil` | O foco no Tank: enquanto o prazo de `stream_camera_tank_seconds` não acaba, a câmera vai para ele **em terceira pessoa** e fica. Só mexe se ainda não está nele ou se o modo não é terceira pessoa, para não reiniciar a câmera a cada segundo. É a primeira decisão: nada passa na frente do Tank que acabou de nascer |
-| `g_fNextSwitch[client] = 0.0` | Zera o prazo: quando o foco acabar, o plano do Tank já conta como terminado, e a câmera pode ir para a ação de outro jogador |
+| `g_fNextSwitch[client] = 0.0` | Zera o prazo: quando o foco acabar, o plano do Tank já conta como terminado, e a câmera pode ir para a ação de outro jogador. Nesse primeiro corte a folga de 1,5 vez não vale: qualquer jogador com 30 ou mais leva a câmera, e o Tank a retoma cerca de 4 s depois ([ponto de atenção 36](../06-pontos-de-atencao.md#36-depois-do-foco-no-tank-qualquer-ação-leva-a-câmera-por-alguns-segundos)) |
 | `onAPlayer` | A câmera está num jogador que ainda pode ser mostrado, em primeira ou terceira pessoa |
 | `onTheAction` | O jogador na tela tem interesse de 30 ou mais (`ACTION_INTEREST`): a ação está nele |
 | `canLeave` | O plano já tem `stream_camera_action_seconds` (4 s). Antes disso nenhuma ação tira a câmera de um jogador: é o que impede cortes de um segundo |
@@ -483,7 +496,7 @@ O que isso dá na transmissão:
 | Os números são um primeiro ajuste | Foram escolhidos com bots, num servidor local. Uma partida de pessoas pode pedir outros; mudá-los hoje é mudar os `#define` e compilar |
 | O atraso de um minuto da transmissão não é usado | O diretor decide no instante em que as coisas acontecem. Ele não "volta no tempo" para mostrar o começo de um ataque que só ficou claro depois |
 
-### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 497 a 513)
+### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 505 a 521)
 
 ```sourcepawn
 bool IsOnATeam(int client)
@@ -518,7 +531,7 @@ São duas funções, mas hoje a câmera faz uma pergunta só, `IsWatchable`: "a 
 
 O efeito de deixar o fantasma de fora da câmera: a transmissão nunca mostra onde um infectado pretende nascer. O atraso de um minuto já impede que isso ajude o outro time; esta regra soma a ele.
 
-### O Tank em foco: `LivingTank` (linhas 515 a 524)
+### O Tank em foco: `LivingTank` (linhas 523 a 532)
 
 ```sourcepawn
 int LivingTank()
@@ -551,7 +564,7 @@ O Tank é o momento mais importante de um mapa, e o sorteio comum quase nunca o 
 
 O Tank da final de uma campanha e o segundo Tank de um mapa são Tanks novos: cada um ganha os 20 s. O mesmo vale quando o Tank passa de um jogador para outro (o jogador anterior perdeu o controle): o `userid` muda e o prazo recomeça.
 
-### O sorteio: `RandomTarget` e `Candidates` (linhas 526 a 566)
+### O sorteio: `RandomTarget` e `Candidates` (linhas 534 a 574)
 
 ```sourcepawn
 int RandomTarget(int current)
@@ -608,7 +621,7 @@ int[] candidates =
     Bots(Team.Infected);
 ```
 
-### Mudar a câmera: `Watch` (linhas 415 a 421)
+### Mudar a câmera: `Watch` (linhas 423 a 429)
 
 ```sourcepawn
 void Watch(int client, int target, int mode)
@@ -624,7 +637,7 @@ São duas escritas no jogo e, desde a `1.4.0`, uma anotação do plugin: `g_bCam
 
 No revezamento o modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Num corte para a ação vem de `ActionMode`. O Tank é sempre em terceira.
 
-## A câmera atrás do jogador: `OnGameFrame` e `StayBehind` (linhas 197 a 207 e 272 a 307)
+## A câmera atrás do jogador: `OnGameFrame` e `StayBehind` (linhas 197 a 207 e 272 a 314)
 
 Novo na versão `1.4.0`. As duas escritas de `Watch` dizem **quem** a conta assiste e em que modo. Em primeira pessoa isso basta: o jogo desenha o que o jogador vê. Em terceira pessoa falta uma coisa: **de que lado** a câmera fica. O jogo a desenha para onde o próprio espectador olha, como quando um espectador de carne e osso gira o mouse em volta do jogador. Ninguém mexe o mouse da conta de transmissão. Sem ajuda, a câmera fica com o último ângulo que teve, muitas vezes olhando para o chão. Foi o que a live de 2026-12-25 mostrou.
 
@@ -649,7 +662,7 @@ public void OnGameFrame()
 | Linha | O que faz |
 |---|---|
 | `if (!g_hEnabled.BoolValue) return;` | Com `stream_camera_enabled 0`, nada é feito, como no timer |
-| `IsClientInGame(client) && IsBroadcastAccount(client)` | A mesma pergunta do timer, agora a cada frame: só a conta de transmissão tem a visão mexida. A visão de nenhum jogador é tocada |
+| `IsClientInGame(client) && IsBroadcastAccount(client)` | A mesma pergunta do timer, agora a cada frame: só a conta de transmissão tem a visão mexida. A visão de nenhum jogador é tocada. A pergunta vai a outro plugin, para cada cliente, a cada frame: o custo foi estimado como muito pequeno e não foi medido ([ponto de atenção 37](../06-pontos-de-atencao.md#37-a-cada-frame-o-plugin-pergunta-a-outro-plugin-quem-é-a-conta-de-transmissão)) |
 | `StayBehind(client)` | Põe a câmera atrás do jogador mostrado |
 
 ```sourcepawn
@@ -681,17 +694,24 @@ void StayBehind(int client)
         share = 1.0;                                                             // (7)
 
     g_fCameraYaw[client] += turn * share;                                        // (8)
+
+    // The angle kept stays within half a turn: without this it would add up every turn the player makes.
+    if (g_fCameraYaw[client] > HALF_TURN)
+        g_fCameraYaw[client] -= FULL_TURN;
+    else if (g_fCameraYaw[client] < -HALF_TURN)
+        g_fCameraYaw[client] += FULL_TURN;                                       // (9)
+
     g_bCameraIsBehind[client] = true;
 
     float angles[3];
     angles[PITCH] = g_hThirdPersonPitch.FloatValue;
-    angles[YAW] = g_fCameraYaw[client];                                          // (9)
+    angles[YAW] = g_fCameraYaw[client];                                          // (10)
 
-    TeleportEntity(client, NULL_VECTOR, angles, NULL_VECTOR);                    // (10)
+    TeleportEntity(client, NULL_VECTOR, angles, NULL_VECTOR);                    // (11)
 }
 ```
 
-(Os números entre parênteses são desta página; no arquivo não há esses comentários.)
+(Os números entre parênteses são desta página; no arquivo não há esses comentários. O passo 9 entrou na `1.5.1`, e os dois seguintes ganharam um número a mais.)
 
 | # | O que faz | Por quê |
 |---|---|---|
@@ -702,9 +722,10 @@ void StayBehind(int client)
 | 5 | Traz `turn` para a faixa de -180 a 180 graus | Para a câmera virar pelo lado mais curto. O giro vai de -180 a 180: com a câmera em 170 e o jogador em -170, a conta dá -340; somando uma volta, dá 20. São 20 graus para um lado, e não 340 para o outro |
 | 6 | `share` é a parte do que falta que a câmera gira **neste frame**: `FOLLOW_SPEED` (4.0) vezes a duração do frame | É o que deixa o movimento suave. Veja a tabela abaixo |
 | 7 | Se a câmera acabou de trocar de jogador (`Watch` baixou a anotação), ou se o frame foi longo demais, gira tudo de uma vez | Na troca não há o que suavizar: a câmera estava atrás de outro jogador, e deslizar de um para o outro seria uma volta sem sentido. O `share > 1.0` impede que um frame muito longo faça a câmera passar do ponto |
-| 8 | Soma ao giro da câmera a parte calculada e levanta a anotação | Dali em diante, até a próxima troca, o movimento é suave |
-| 9 | Monta o ângulo: a inclinação vem da ConVar `stream_camera_third_person_pitch`, o giro é o da câmera | No Source, inclinação **positiva** olha para **baixo**: o padrão `10` olha 10 graus para baixo, por cima do ombro do jogador. A terceira posição fica em zero (um vetor novo em SourcePawn nasce zerado) |
-| 10 | `TeleportEntity` com `NULL_VECTOR` na posição e na velocidade | `NULL_VECTOR` é "não mexa nisto". Só o ângulo de visão da conta muda; ela não sai do lugar |
+| 8 | Soma ao giro da câmera a parte calculada | É o passo do movimento suave |
+| 9 | Novo na `1.5.1`: traz o giro guardado de volta para a faixa de -180 a 180. Depois, a linha seguinte levanta a anotação `g_bCameraIsBehind` | Sem isso o giro guardado somava cada volta que o jogador dava e nunca voltava. Nada de errado se via na imagem, mas os dois `while` do passo 5 rodavam uma vez a mais por volta acumulada, a cada frame. Com a anotação levantada, o movimento é suave até a próxima troca |
+| 10 | Monta o ângulo: a inclinação vem da ConVar `stream_camera_third_person_pitch`, o giro é o da câmera | No Source, inclinação **positiva** olha para **baixo**: o padrão `10` olha 10 graus para baixo, por cima do ombro do jogador. A terceira posição fica em zero (um vetor novo em SourcePawn nasce zerado) |
+| 11 | `TeleportEntity` com `NULL_VECTOR` na posição e na velocidade | `NULL_VECTOR` é "não mexa nisto". Só o ângulo de visão da conta muda; ela não sai do lugar |
 
 **O movimento suave, em números.** A câmera não copia o giro do jogador: a cada frame ela anda uma parte do que falta. Com um frame de 1/30 de segundo, a parte é 4.0 × 1/30 ≈ 13%. Se o jogador vira 90 graus de uma vez:
 
@@ -722,7 +743,7 @@ Duas variáveis guardam o estado, uma posição por slot:
 
 | Variável | O que guarda | Quem escreve |
 |---|---|---|
-| `g_fCameraYaw[client]` | O giro que a câmera da conta tem agora | `StayBehind`, a cada frame |
+| `g_fCameraYaw[client]` | O giro que a câmera da conta tem agora (desde a `1.5.1`, sempre entre -180 e 180) | `StayBehind`, a cada frame |
 | `g_bCameraIsBehind[client]` | "A câmera já foi posta atrás do jogador atual?" | `Watch` baixa (a cada troca); `StayBehind` levanta |
 
 O que foi visto e o que não foi:
@@ -731,10 +752,11 @@ O que foi visto e o que não foi:
 |---|---|
 | Servidor local com bots, um jogador de verdade no lugar da conta de transmissão, jogo puro e ZoneMod | Testado em 2026-12-25: a câmera ficou atrás do jogador, na inclinação configurada |
 | Os bots atravessando o primeiro mapa de Dark Carnival, com a câmera em terceira pessoa atrás do jogador | Testado em 2026-12-25, junto com a conferência das partes do mapa (abaixo) |
-| Em produção, com a conta vinda do contêiner | Visto num teste de 2026-12-25 (13:19 a 13:31), com um jogador de verdade, por alguns minutos: a câmera em terceira pessoa ficou atrás do jogador |
+| Em produção, com a conta vinda do contêiner | Visto num teste de 2026-12-25 (13:19 a 13:31), com um jogador de verdade, por alguns minutos: a câmera em terceira pessoa ficou atrás do jogador. No segundo teste do dia (15:22 a 15:36), com a `1.5.0` no servidor de jogo: atrás do jogador, olhando para a frente, 10° para baixo |
+| O giro guardado depois de muitas voltas (`1.5.1`) | Testado em 2026-12-25 num servidor local com bots: o bot mostrado foi girado 24 vezes, 100° de cada vez (mais de seis voltas inteiras). Depois de cada giro, o giro guardado estava dentro de ±180 e era igual ao ângulo de visão do bot, com os 10° para baixo. Em produção: **não visto** |
 | Numa partida inteira, e com um Tank na imagem | **Não visto** |
 
-> ⚠️ **Partes do mapa faltando em terceira pessoa: uma hipótese.** Na live de 2026-12-25, em terceira pessoa, partes do mapa apareceram sem ser desenhadas. Com a câmera nova isso **não foi reproduzido**: no teste local, com os bots atravessando o primeiro mapa de Dark Carnival, inclusive o motel, foram tirados 50 pares de imagens com o jogo pausado, cada par com o jogo escondendo as áreas como sempre faz e depois com todas as áreas desenhadas (`r_portalsopenall 1`). Nenhum par mostrou diferença. A causa provável na live é o ângulo solto da câmera antiga, que via áreas que o jogador mostrado não vê, e que o jogo por isso não desenhava. Isso **não foi provado**. O teste em produção de 2026-12-25, com um jogador e alguns minutos, não bastou para conferir: continua por ver numa partida de verdade ([Pontos de atenção](../06-pontos-de-atencao.md)).
+> ⚠️ **Partes do mapa faltando em terceira pessoa: uma hipótese.** Na live de 2026-12-25, em terceira pessoa, partes do mapa apareceram sem ser desenhadas. Com a câmera nova isso **não foi reproduzido**: no teste local, com os bots atravessando o primeiro mapa de Dark Carnival, inclusive o motel, foram tirados 50 pares de imagens com o jogo pausado, cada par com o jogo escondendo as áreas como sempre faz e depois com todas as áreas desenhadas (`r_portalsopenall 1`). Nenhum par mostrou diferença. A causa provável na live é o ângulo solto da câmera antiga, que via áreas que o jogador mostrado não vê, e que o jogo por isso não desenhava. Isso **não foi provado**. Os dois testes em produção de 2026-12-25, cada um com um jogador e alguns minutos, não bastaram para conferir: continua por ver numa partida de verdade ([Pontos de atenção](../06-pontos-de-atencao.md)).
 
 ## O painel do ready-up
 
@@ -742,7 +764,8 @@ Novo na versão `1.4.0`. Nos modos de partida, antes de cada rodada, os jogadore
 
 ```sourcepawn
 // no timer, a cada segundo:
-if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+// An older ready-up plugin has the same name and no way to hide its panel.
+if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
     ToggleReadyPanel(false, client);
 ```
 
@@ -750,14 +773,17 @@ if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
 |---|---|
 | `g_hHideReadyPanel.BoolValue` | A ConVar `stream_camera_hide_ready_panel`. Com `0`, o plugin não mexe no painel |
 | `g_bReadyUpIsAvailable` | "O plugin `readyup` está carregado?" Mantida por `OnAllPluginsLoaded`, `OnLibraryAdded` e `OnLibraryRemoved`, como as outras duas bibliotecas opcionais |
+| `GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available` | Novo na `1.5.1`. Pergunta ao SourceMod se a função `ToggleReadyPanel` existe de verdade. Um plugin de ready-up mais antigo registra a mesma biblioteca `readyup` **sem** ela: `g_bReadyUpIsAvailable` ficava verdadeiro e a chamada falhava |
 | `IsInReady()` | Função do `readyup`: "o jogo está esperando os jogadores ficarem prontos?" |
 | `ToggleReadyPanel(false, client)` | Função do `readyup`: esconde (`false`) o painel de **um** cliente. Sem o segundo argumento ela valeria para todos; com ele, só a conta de transmissão deixa de ver o painel |
 
 A ordem do `&&` importa, pelo mesmo motivo de `IsBroadcastAccount`: `IsInReady` e `ToggleReadyPanel` são funções de **outro plugin**. Se `g_bReadyUpIsAvailable` é falso, a avaliação para ali e nenhuma das duas é chamada. Fora de um modo de partida (o jogo puro) não há `readyup`, e a linha não faz nada.
 
+A terceira condição entrou na `1.5.1`, depois de uma revisão de código. Com um plugin de ready-up mais antigo, que tem o mesmo nome e não tem `ToggleReadyPanel`, a chamada falhava a cada segundo durante o ready-up. A linha fica **antes** de `Direct` no laço do timer: com o erro, a câmera também deixava de trocar de jogador. Agora, sem a função, a linha não faz nada: o painel aparece, e o resto funciona.
+
 O pedido é repetido a cada segundo enquanto o ready-up dura, como o do painel de boas-vindas. O plugin nunca pede o contrário (`ToggleReadyPanel(true, ...)`): com a ConVar em `0`, ele só deixa de esconder.
 
-O contrato dessas duas funções está em `readyup.inc`, copiado como é para a pasta `include` (os autores estão na tabela do começo da página). Testado em 2026-12-25 num servidor local em ZoneMod, com um jogador de verdade no lugar da conta: o painel apareceu com a ConVar em `0` e sumiu com ela em `1`. Em produção, com a conta vinda do contêiner: o painel ficou escondido no teste de 2026-12-25 (13:19 a 13:31), com um jogador de verdade, por alguns minutos.
+O contrato dessas duas funções está em `readyup.inc`, copiado como é para a pasta `include` (os autores estão na tabela do começo da página). Testado em 2026-12-25 num servidor local em ZoneMod, com um jogador de verdade no lugar da conta: o painel apareceu com a ConVar em `0` e sumiu com ela em `1`. Em produção, com a conta vinda do contêiner: o painel ficou escondido no teste de 2026-12-25 (13:19 a 13:31), com um jogador de verdade, por alguns minutos, e de novo no segundo teste do dia (15:22 a 15:36). A conferência da `1.5.1` foi testada no mesmo dia num servidor local em ZoneMod: a função foi encontrada, o painel ficou escondido com a ConVar em `1` e apareceu com `0`, e não houve erro do plugin no log de erros do SourceMod. Um servidor com o plugin de ready-up antigo **não foi testado**.
 
 ## Caster e reconexão
 
@@ -823,7 +849,7 @@ Três cuidados dos scripts para o resultado sair igual, byte a byte, em qualquer
 | Data e hora fora do arquivo | Passam `__DATE__="reproducible"` e `__TIME__="build"`, no lugar da data e da hora reais que o compilador gravaria |
 | Mesma pasta de trabalho | Copiam o fonte e os includes para uma pasta temporária e compilam de lá, com caminhos relativos |
 
-Antes de gerar o `.smx` há um primeiro passe com `--syntax-only -E`, em que **aviso vira erro**: o plugin não compila com avisos. A pipeline compila no Linux; se o `.smx` gerado no Windows não bater, compile no Linux (WSL) antes do commit. O `.smx` da `1.5.0` que está no repositório foi compilado com o `spcomp64` 1.12.0.7260 do Linux.
+Antes de gerar o `.smx` há um primeiro passe com `--syntax-only -E`, em que **aviso vira erro**: o plugin não compila com avisos. A pipeline compila no Linux; se o `.smx` gerado no Windows não bater, compile no Linux (WSL) antes do commit. O `.smx` da `1.5.1` que está no repositório foi compilado com o `spcomp64` 1.12.0.7260 do Linux, como o da `1.5.0`.
 
 Os includes que os scripts copiam são os três da pasta `include`. Dois são de outros autores, copiados como são (a tabela está no [começo da página](#plugin-da-câmera-l4d2_stream_camera)): sem o `readyup.inc`, o plugin não compila desde a `1.4.0`, mesmo que o servidor onde ele vai rodar não tenha o `readyup.smx`.
 
@@ -835,7 +861,7 @@ Para instalar:
 
 Nos servidores da comunidade ninguém copia a pasta à mão: desde 2026-12-24 o pipeline do `l4d2-zone-server` tem um passo que instala este plugin a partir da `main` deste repositório. A versão `1.2.0` chegou à `main` nesse dia (pull request #2), e a `1.3.0`, sem o `!cam`, depois dela (pull request #5); o pipeline do `l4d2-zone-server` a entregou aos servidores de jogo no mesmo dia. Um servidor carrega a versão nova na troca de mapa seguinte à entrega, e as ConVars antigas, as três do `!cam`, continuam aparecendo na lista até o servidor reiniciar. Uma mudança posterior só chega aos servidores quando aquele pipeline roda de novo (push na branch padrão dele, *release* do site ou execução manual): um commit só de `plugins/` aqui não constrói imagem, e sem imagem nova a máquina que transmite não muda.
 
-> 📝 **A `1.4.0` e a `1.5.0` fizeram o caminho inteiro em 2026-12-25.** A `1.4.0` chegou à `main` deste repositório nesse dia (pull request #8) e aos servidores de jogo na tarde do mesmo dia; depois veio a `1.5.0` (pull request #9), e o servidor de produção a carregou (visto em `sm plugins list`). As quatro ConVars novas valem com os padrões (`10`, `1`, `1` e `4`) mesmo que ninguém mexa no `stream_camera.cfg`. No ZoneMod o `readyup` já vem carregado: foi assim no teste local. Num teste em produção do mesmo dia (13:19 a 13:31, um jogador de verdade, alguns minutos), a câmera em terceira pessoa atrás do jogador e o painel do ready-up escondido **foram vistos**; o enquadramento do Tank e as escolhas do diretor, **não** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
+> 📝 **A `1.4.0` e a `1.5.0` fizeram o caminho inteiro em 2026-12-25.** A `1.4.0` chegou à `main` deste repositório nesse dia (pull request #8) e aos servidores de jogo na tarde do mesmo dia; depois veio a `1.5.0` (pull request #9), e o servidor de produção a carregou (visto em `sm plugins list`). As quatro ConVars novas valem com os padrões (`10`, `1`, `1` e `4`) mesmo que ninguém mexa no `stream_camera.cfg`. No ZoneMod o `readyup` já vem carregado: foi assim no teste local. Num teste em produção do mesmo dia (13:19 a 13:31, um jogador de verdade, alguns minutos), a câmera em terceira pessoa atrás do jogador e o painel do ready-up escondido **foram vistos**; o enquadramento do Tank e as escolhas do diretor, **não** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, o servidor de jogo tinha a `1.5.0`, e uma escolha do diretor foi vista: a câmera foi para o jogador que atirava ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). Até esta página ser escrita, a `1.5.1` só tinha sido testada num servidor local.
 
 ## E se...?
 
@@ -855,6 +881,8 @@ Nos servidores da comunidade ninguém copia a pasta à mão: desde 2026-12-24 o 
 | ...eu puser `stream_camera_third_person_pitch 0`? | A câmera olha reto para a frente, na altura do jogador. Um valor negativo olha para cima. Só o padrão `10` foi experimentado; outros valores **não foram testados** |
 | ...o jogo trocar o alvo da câmera por conta própria, sem passar por `Watch`? | A anotação `g_bCameraIsBehind` continua levantada: a câmera desliza até as costas do alvo novo, em cerca de um segundo, em vez de ir de uma vez. Leitura do código, não testado |
 | ...o servidor não tiver o `readyup` (o jogo puro)? | `g_bReadyUpIsAvailable` é falso e a linha do painel não faz nada. O resto funciona igual (`1.4.0`) |
+| ...o servidor tiver um plugin de ready-up mais antigo, sem `ToggleReadyPanel`? | Desde a `1.5.1`, a linha do painel não faz nada: o painel aparece, e a câmera troca normalmente. Até a `1.5.0`, a chamada falhava a cada segundo durante o ready-up, e a câmera deixava de trocar. Leitura do código: com um plugin antigo de verdade, **não testado** |
+| ...um jogador em fantasma for movido para os sobreviventes (troca de lados, ou um admin)? | Desde a `1.5.1`, nada: o interesse de quem "acabou de tomar um corpo" só vai para quem está no time dos infectados. Até a `1.5.0`, ele ganhava 60 pontos e a câmera cortava para ele, parado na sala segura |
 | ...eu quiser ver o painel do ready-up na transmissão? | `stream_camera_hide_ready_panel 0`: o plugin deixa de escondê-lo (`1.4.0`) |
 | ...a câmera estiver em primeira pessoa? | `StayBehind` sai na primeira linha: o jogo já desenha pelos olhos do jogador, e a inclinação da ConVar não é usada |
 | ...eu quiser a câmera como era antes do diretor? | `stream_camera_director 0`: ficam o foco no Tank e o revezamento. O interesse continua sendo contado, só não é usado (`1.5.0`) |
@@ -958,7 +986,7 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
     <details><summary>Resposta</summary><code>Watch</code> baixa a anotação <code>g_bCameraIsBehind</code>. No frame seguinte, <code>StayBehind</code> vê a anotação baixa e gira tudo o que falta de uma vez (<code>share = 1.0</code>), em vez de uma parte. A câmera estava atrás de outro jogador: deslizar de um para o outro seria uma volta sem sentido.</details>
 
 12. A linha do painel do ready-up chama duas funções de outro plugin. O que impede um erro quando esse plugin não está carregado?
-    <details><summary>Resposta</summary>A ordem do <code>&amp;&amp;</code>: <code>g_bReadyUpIsAvailable</code> vem antes de <code>IsInReady()</code>. Se a biblioteca <code>readyup</code> não existe, a avaliação para ali e nenhuma das duas funções é chamada. O include está entre <code>#undef REQUIRE_PLUGIN</code> e <code>#define REQUIRE_PLUGIN</code>, o que deixa o plugin carregar sem ela.</details>
+    <details><summary>Resposta</summary>A ordem do <code>&amp;&amp;</code>: <code>g_bReadyUpIsAvailable</code> vem antes de <code>IsInReady()</code>. Se a biblioteca <code>readyup</code> não existe, a avaliação para ali e nenhuma das duas funções é chamada. Desde a <code>1.5.1</code> há mais uma guarda, <code>GetFeatureStatus</code>, para o plugin de ready-up mais antigo, que existe com esse nome e não tem <code>ToggleReadyPanel</code>. O include está entre <code>#undef REQUIRE_PLUGIN</code> e <code>#define REQUIRE_PLUGIN</code>, o que deixa o plugin carregar sem ela.</details>
 
 13. O que da versão <code>1.4.0</code> foi testado, e o que não foi?
     <details><summary>Resposta</summary>Testado em 2026-12-25, num servidor local com bots e um jogador de verdade no lugar da conta, no jogo puro e em ZoneMod: a câmera atrás do jogador na inclinação configurada, e o painel do ready-up aparecendo com a ConVar em 0 e sumindo com ela em 1. Visto depois em produção, num teste do mesmo dia com um jogador de verdade, por alguns minutos: a câmera em terceira pessoa atrás do jogador e o painel do ready-up escondido. Não visto: uma partida inteira e o enquadramento do Tank. E a causa das partes do mapa que faltaram em terceira pessoa na live é só uma hipótese: não foi reproduzida com a câmera nova.</details>
@@ -971,3 +999,6 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
 
 16. Por que a câmera nunca enquadra um ataque "de fora", mostrando todos?
     <details><summary>Resposta</summary>Porque o diretor só sabe <strong>quem</strong> fez o quê, pelos eventos do jogo. Ele não sabe onde cada jogador está, o que há entre eles nem para onde olham, e um enquadramento de câmera livre depende disso. Por isso ele só escolhe de quem é a câmera, em primeira ou terceira pessoa.</details>
+
+17. O que a versão <code>1.5.1</code> corrige, e onde ela foi testada?
+    <details><summary>Resposta</summary>Três pontos achados numa revisão de código da <code>1.5.0</code>, em 2026-12-25: o giro guardado da câmera em terceira pessoa, que somava cada volta do jogador (agora fica entre -180 e 180); o interesse de quem acabou de tomar um corpo, que ia também para um fantasma movido para os sobreviventes (agora só para quem está nos infectados); e a chamada que esconde o painel do ready-up, que falhava com um plugin de ready-up mais antigo (agora só é feita quando a função existe). Foi testada num servidor local. Em produção, não: o segundo teste de produção desse dia rodou com a <code>1.5.0</code> no servidor de jogo.</details>
