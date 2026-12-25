@@ -236,8 +236,10 @@ public class StreamDirector(
         if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)
             nextJoin = now + gameSettings.CheckInterval;
 
-        // A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player.
-        if (state == GameState.Offline && now >= nextJoin && !string.IsNullOrEmpty(serverLive?.Server.Configuration))
+        // A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player. A site that does not answer says nothing about the server.
+        var isThePlainGame = serverLive is not null && string.IsNullOrEmpty(serverLive.Server.Configuration);
+
+        if (state == GameState.Offline && now >= nextJoin && !isThePlainGame)
         {
             await RejoinAsync(cancellationToken);
 

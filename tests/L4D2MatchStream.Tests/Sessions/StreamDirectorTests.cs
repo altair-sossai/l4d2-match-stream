@@ -503,6 +503,24 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Detecting(true, 1, 0, 300);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsConnected = false;
+        scenario.Hub.Live = null;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual("connect " + Servers.Address, scenario.Game.Commands.Single());
+    }
+
+    [TestMethod]
     public async Task TheGameHasTimeToJoinBeforeAnotherTry()
     {
         var scenario = new DirectorScenario();
