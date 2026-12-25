@@ -2,7 +2,7 @@
 
 [← Pontos de atenção](06-pontos-de-atencao.md) · [Início](README.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** oito etapas, na ordem em que as coisas dependem umas das outras, para você sair de "sei C#" e chegar a "sei explicar cada peça desta transmissão, do pedido ao site até o vídeo no YouTube".
 
@@ -25,9 +25,11 @@ flowchart LR
     E7 --> E8
 ```
 
-> **A montagem de teste.** Várias práticas usam [`tests/container`](../tests/container), com um jogo de mentira que responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24, com o programa de hoje, ela foi rodada até o começo da captura. O site de mentira dela não serve as partidas: ali o título nunca ganha placar ([Pontos de atenção, item 21](06-pontos-de-atencao.md#21-o-teste-de-contêiner-não-exercita-o-título-com-placar)).
+> **A montagem de teste.** Várias práticas usam [`tests/container`](../tests/container), com um jogo de mentira que responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24, com o programa daquele dia, ela foi rodada até o começo da captura. Desde 2026-12-25 o estado ao vivo de mentira traz também o modo de partida (`configuration`), que o detector passou a exigir. O site de mentira dela não serve as partidas: ali o título nunca ganha placar ([Pontos de atenção, item 21](06-pontos-de-atencao.md#21-o-teste-de-contêiner-não-exercita-o-título-com-placar)).
 
 > ⚠️ **Atenção.** Em todas as etapas vale a mesma leitura crítica: quando uma página diz "**não testado**", o que vem depois é o que o código pretende fazer, não o que alguém viu acontecer. A lista está em [Pontos de atenção](06-pontos-de-atencao.md#5-o-que-não-foi-testado).
+
+> **O estado em 2026-12-25.** A primeira live de verdade no YouTube aconteceu na manhã desse dia, em produção, e funcionou do começo ao fim ([O que foi testado](05-testes/01-o-que-foi-testado.md)). Ela também mostrou defeitos, e as correções estão no código que você vai ler (`+mat_queue_mode 0` nos argumentos de abertura do jogo, a condição do modo de partida no detector, o prazo renovado no diretor, o plugin da câmera 1.4.0). Elas estão **ainda não publicadas** (sem imagem nova; o plugin 1.4.0 ainda não está nos servidores de jogo) e **não foram vistas numa partida de verdade**: a produção roda a imagem de 2026-12-24 e o plugin 1.3.0. Ao estudar, separe sempre as duas coisas: o que o código faz e o que a produção já mostrou.
 
 ---
 
@@ -51,7 +53,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 140` (o número foi contado no código dos testes em 2026-12-24, depois da revisão de organização e da segunda revisão, as duas publicadas; antes delas eram 128; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 142` (foi o que `dotnet test -c Release` mostrou em 2026-12-25, depois das correções desse dia, que trouxeram dois testes e ainda não foram publicadas; eram 140 depois da revisão de organização e da segunda revisão, as duas publicadas em 2026-12-24, e 128 antes delas; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -250,7 +252,7 @@ flowchart LR
 4. Por que o som vem antes do vídeo nos argumentos da captura?
    <details><summary>Resposta</summary>Com o vídeo antes, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros. Com o som antes e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados a 60 quadros por segundo.</details>
 5. Qual a diferença entre a chave de stream e a live, na API do YouTube?
-   <details><summary>Resposta</summary>A chave de stream (<code>liveStream</code>) é o ponto de envio, reaproveitado, um por servidor de jogo, achado no canal pelo nome, que é o identificador público do servidor. A live (<code>liveBroadcast</code>) é o evento que o público abre, criado a cada partida. Uma chamada liga as duas. Tudo isso: não testado contra o serviço real.</details>
+   <details><summary>Resposta</summary>A chave de stream (<code>liveStream</code>) é o ponto de envio, reaproveitado, um por servidor de jogo, achado no canal pelo nome, que é o identificador público do servidor. A live (<code>liveBroadcast</code>) é o evento que o público abre, criado a cada partida. Uma chamada liga as duas. Contra o serviço real, tudo isso funcionou pela primeira vez em 2026-12-25, na primeira live de verdade, com uma transmissão; duas ao mesmo tempo continuam não testadas.</details>
 
 ---
 
@@ -277,7 +279,7 @@ flowchart LR
   dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
   ```
 
-  Esperado: `Passed: 12` e `Passed: 55` (contados no código dos testes, não numa execução registrada aqui).
+  Esperado: `Passed: 13` e `Passed: 56` (contados no código dos testes em 2026-12-25, não numa execução registrada aqui; eram 12 e 55 até 2026-12-24). Os dois testes novos são `AServerThatHasNotLoadedItsMatchModeHasNoMatch` e `AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`.
 - [ ] Rode os testes do título e da descrição. Os de `BroadcastWriterTests` dizem **o que** é escrito; os de `BroadcastJournalTests`, **quando**:
 
   ```bash
@@ -289,6 +291,8 @@ flowchart LR
 - [ ] Em `GoLiveAsync`, ache a linha que decide o atraso (`delay = current.Delay();`) e siga a chamada até [`BroadcastPlan`](../src/L4D2MatchStream/Hub/Models/BroadcastPlan.cs). De onde vem o número, e entre quais limites ele fica? No mesmo arquivo, ache os limites do vídeo.
 - [ ] No começo de `TickAsync`, ache as duas perguntas ao site. Qual delas leva a chave de transmissão? De quanto em quanto tempo cada uma se repete, e o que muda enquanto o site ainda não respondeu nenhuma vez?
 - [ ] Abra [`Plans.cs`](../tests/L4D2MatchStream.Tests/Fakes/Plans.cs) e `MatchDetectorTests`. Ache o teste que prova que desligar a transmissão no site encerra a partida **depois** da espera, e não na hora.
+- [ ] Em [`MatchDetector.cs`](../src/L4D2MatchStream/Matches/MatchDetector.cs), ache a condição que entrou em 2026-12-25 (`live.Server.Configuration`). Em [`Servers.cs`](../tests/L4D2MatchStream.Tests/Fakes/Servers.cs), compare `Live` com `LiveWithoutMatchMode`. O que a primeira live de verdade mostrou que levou a essa condição? Confira com o [passo 2 da jornada](01-visao-geral/03-jornada-de-uma-transmissao.md#passo-2--o-detector-decide-que-é-uma-partida).
+- [ ] Em `StartingAsync`, ache a linha que renova o prazo (`deadline = now + gameSettings.StartTimeout;`). Leia o teste `AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused` e diga, passo a passo, o que ele faz com o relógio, com o YouTube de mentira e com o jogo de mentira.
 - [ ] Para cada seção ["E se...?"](01-visao-geral/03-jornada-de-uma-transmissao.md#e-se) da jornada, abra o teste citado em [`StreamDirectorTests.cs`](../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) e ache: o que o teste prepara, quanto tempo ele faz passar e o que afirma.
 - [ ] Leia [`DirectorScenario.cs`](../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs). Explique como um teste faz "passar" 3 minutos em milissegundos.
 - [ ] Sem olhar a wiki, monte a tabela "estado → o que existe → o que faz sair dele" para `Idle`, `Starting`, `Live` e `Draining`. Confira com a jornada.
@@ -320,14 +324,16 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (263 linhas), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (339 linhas na versão 1.4.0, de 2026-12-25; eram 263 na 1.3.0, a que está nos servidores de jogo), de ponta a ponta
 
 **Prática**
 
 - [ ] No `l4d2_stream_camera.sp`, ache um exemplo de cada: uma ConVar sendo criada, um temporizador que se repete, uma chamada à native de outro plugin, a checagem de que a biblioteca do outro plugin existe.
 - [ ] Siga `Director_Timer` linha a linha e escreva, em português, o que acontece a cada segundo com a conta.
+- [ ] Siga `OnGameFrame` e `StayBehind` (da versão 1.4.0) e escreva o que acontece **a cada frame** com a conta em terceira pessoa. Por que isso não podia ficar no temporizador de 1 s? O que `Watch` muda para a câmera ir de uma vez para trás de um jogador novo?
+- [ ] Ache as duas ConVars novas da 1.4.0 (`stream_camera_third_person_pitch` e `stream_camera_hide_ready_panel`) no `.sp` e em [`stream_camera.cfg`](../plugins/left4dead2/cfg/stream_camera.cfg). Qual defeito da primeira live de verdade cada uma resolve?
 - [ ] Em `RandomTarget`, descubra a ordem de preferência dos candidatos (time sorteado com humanos, o outro time com humanos, bots). O que acontece quando só há um candidato?
-- [ ] Leia [`l4d2_broadcast_accounts.inc`](../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc). O que muda no arquivo quando quem o inclui fez `#undef REQUIRE_PLUGIN` antes?
+- [ ] Leia [`l4d2_broadcast_accounts.inc`](../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc). O que muda no arquivo quando quem o inclui fez `#undef REQUIRE_PLUGIN` antes? Na mesma pasta estão os outros dois contratos que o plugin da câmera inclui, copiados como são de outros projetos: `caster_system.inc` (de CanadaRox e Forgetest) e, desde a 1.4.0, `readyup.inc` (de CanadaRox e Target). Os dois vêm do MoYu_Server_Stupid_Plugins, distribuído com o L4D2-Competitive-Rework, sob a GPL-3.0.
 - [ ] Se você tem o compilador (`spcomp64` 1.12.0.7260), confira que o `.smx` versionado é o resultado do fonte:
 
   ```bash
@@ -380,7 +386,8 @@ flowchart LR
   Depois, devolva a "partida": `cp fixtures/playing.json hub/api/v1/servers/servidor-test`. (Esse arquivo não está no git: o serviço `hub` o recria com uma partida a cada subida.)
 - [ ] Leia [`.github/workflows/build.yml`](../.github/workflows/build.yml) e responda: em que situação a imagem é construída mas **não** publicada? Que mudanças não disparam a pipeline?
 - [ ] Leia [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) e [`deploy/update.sh`](../deploy/update.sh) e responda: por que um build de pull request não leva a um deploy? Como o script sabe que um servidor está no ar? Por que ele procura também o `ffmpeg`, e não só o jogo?
-- [ ] Escreva a sua lista de conferência para o **primeiro teste com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live e os jogadores necessários (os dois na aba **Transmissão** do servidor, no site), se o site tem as três chaves do YouTube, como saber pelo log se o token não veio ou se a criação falhou, e o que olhar no canal depois.
+- [ ] Escreva a sua lista de conferência para **uma live com o YouTube real**. Ela deve cobrir, no mínimo: a privacidade da live e os jogadores necessários (os dois na aba **Transmissão** do servidor, no site), se o site tem as três chaves do YouTube, como saber pelo log se o token não veio ou se a criação falhou, e o que olhar no canal depois. A primeira live de verdade aconteceu em 2026-12-25: compare a sua lista com o que ela mostrou, em [O que foi testado](05-testes/01-o-que-foi-testado.md).
+- [ ] Liste os defeitos que a primeira live de verdade mostrou e, para cada um, diga: qual foi a causa, onde está a correção no código e o que ainda falta para ela valer em produção. Separe o que foi provado do que é hipótese. Confira com [Pontos de atenção](06-pontos-de-atencao.md).
 - [ ] Escolha três linhas da tabela "O que observar em produção" e, para cada uma, diga qual comando você rodaria primeiro.
 - [ ] (Só na máquina real.) Com "Transmitir as partidas deste servidor" **desligado** na aba **Transmissão** do servidor, no site, suba o contêiner e confirme no log que o jogo nunca é aberto. É a fase de preparação segura.
 - [ ] No papel: liste o que existe no `.env` de um contêiner hoje e o que saiu dele em 2026-12-24. Para cada coisa que saiu, diga em qual tela do site ela está. Confira com [O projeto](01-visao-geral/01-o-projeto.md#9-as-configurações-e-as-chaves-moram-no-site).
@@ -392,11 +399,11 @@ flowchart LR
 2. Quais são os passos da primeira configuração de um contêiner?
    <details><summary>Resposta</summary>Definir <code>VNC_PASSWORD</code> no <code>.env</code>; abrir um túnel SSH para a porta 6081; abrir <code>http://localhost:6081/vnc.html</code>; entrar na Steam (senha e Steam Guard digitados pela pessoa); instalar o jogo; tirar <code>VNC_PASSWORD</code>.</details>
 3. O teste ponta a ponta de 2026-12-23 provou o quê, e não provou o quê?
-   <details><summary>Resposta</summary>Provou, na máquina real: o jogo aberto pelo programa, a conta em espectador com a câmera num jogador, vídeo 1280x720 com som chegando 63 s atrasado a um servidor RTMP local, e o fim limpo (fila esvaziada, jogo fechado). Não provou: o YouTube real, duas lives ao mesmo tempo, uso por muitas horas, uma partida com dois times cheios. A segunda rodada, em 2026-12-24, acrescentou: a transmissão só começa com o mapa carregado, o atraso vindo do site, o título com o placar (só no log), os segredos fora do jogo, a chave fora do log e a recuperação de uma queda do destino. E continuou sem provar o YouTube real, duas lives e o workflow de deploy.</details>
+   <details><summary>Resposta</summary>Provou, na máquina real: o jogo aberto pelo programa, a conta em espectador com a câmera num jogador, vídeo 1280x720 com som chegando 63 s atrasado a um servidor RTMP local, e o fim limpo (fila esvaziada, jogo fechado). Não provou: o YouTube real, duas lives ao mesmo tempo, uso por muitas horas, uma partida com dois times cheios. A segunda rodada, em 2026-12-24, acrescentou: a transmissão só começa com o mapa carregado, o atraso vindo do site, o título com o placar (só no log), os segredos fora do jogo, a chave fora do log e a recuperação de uma queda do destino. E continuou sem provar o YouTube real, duas lives e o workflow de deploy. O YouTube real só foi provado depois, em 2026-12-25, na primeira live de verdade em produção, com um jogador; duas lives ao mesmo tempo continuam sem prova.</details>
 4. Onde você olha primeiro quando a live não entrou?
-   <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (o site, a chave de transmissão, a transmissão desligada, o mínimo de jogadores). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
+   <details><summary>Resposta</summary>No log do programa (<code>docker compose logs servidor-1</code>): há a linha <code>A match started on...</code>? Se não, o problema é a detecção (o site, a chave de transmissão, a transmissão desligada, o mínimo de jogadores ou, com o código de 2026-12-25, um servidor que ainda não carregou o modo de partida). Se há, o próximo é o <code>game.log</code> e as linhas de aviso.</details>
 5. Qual é, na sua avaliação, o maior risco do projeto hoje? Justifique com um item de Pontos de atenção.
-   <details><summary>Resposta</summary>Não há uma resposta única. Duas candidatas fortes: a integração com o YouTube, que o programa nunca usou de verdade (item 5), e o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não). Desde 2026-12-24 há uma terceira: o runner próprio num repositório público (item 22). O que importa é a justificativa.</details>
+   <details><summary>Resposta</summary>Não há uma resposta única. Até 2026-12-24 uma candidata forte era a integração com o YouTube, que o programa nunca tinha usado de verdade; em 2026-12-25 a primeira live funcionou do começo ao fim, e o que resta dela é o que essa live não mostrou: duas lives ao mesmo tempo, o YouTube recusando ou deixando de responder no meio de uma live (item 5). As candidatas fortes hoje: o isolamento afrouxado do contêiner, onde rodam programas de terceiros ao lado dos segredos do canal (itens 1 e 3; a herança dos segredos pela Steam e pelo jogo foi corrigida, o resto não); o runner próprio num repositório público (item 22); e as correções de 2026-12-25, que estão só no código, ainda não publicadas nem vistas numa partida de verdade. O que importa é a justificativa.</details>
 
 ---
 

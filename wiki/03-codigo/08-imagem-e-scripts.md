@@ -2,7 +2,7 @@
 
 [← Diretor da sessão](07-diretor-da-sessao.md) · [Início](../README.md) · Próximo: [Plugin da câmera →](09-plugin-stream-camera.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** a imagem é um Ubuntu 24.04 com tela virtual, som, `ffmpeg`, Steam e o programa .NET; dois scripts de shell ligam tudo (`stream-entrypoint` sobe o ambiente, `stream-game` abre o jogo) e um arquivo JSON diz ao programa como abrir o jogo e como capturar.
 
@@ -430,7 +430,7 @@ Quando o `dotnet` termina, o `tini` termina e o contêiner para. Os processos em
 
 ## 3. O `game.sh` (`stream-game`)
 
-O programa não pede à Steam para abrir o jogo. Ele roda este script, que abre o jogo **direto** da pasta onde a Steam o instalou. Os dois motivos estão na ficha de problemas: aberto pela Steam, o jogo parava atrás de uma janela "Processing Vulkan shaders" à espera de um clique, e desenhava por software (processador a ~270%, placa a 0%). Aberto direto: placa entre 13% e 34%, ~880 MiB de memória de vídeo, 60 quadros por segundo.
+O programa não pede à Steam para abrir o jogo. Ele roda este script, que abre o jogo **direto** da pasta onde a Steam o instalou. Os dois motivos estão na ficha de problemas: aberto pela Steam, o jogo parava atrás de uma janela "Processing Vulkan shaders" à espera de um clique, e desenhava por software (processador a ~270%, placa a 0%). Aberto direto: placa entre 13% e 34%, ~880 MiB de memória de vídeo, 60 quadros por segundo. (Em 2026-12-25, na primeira live de verdade, contaram-se as imagens **novas** que o jogo desenhava: cerca de 17 por segundo, com a captura a 60. A causa e a correção estão na nota do argumento `+mat_queue_mode 0`, na [seção 4](#gamearguments).)
 
 ```sh
 #!/bin/sh
@@ -509,7 +509,7 @@ Com o padrão da imagem (`mat_antialias=4 mat_forceaniso=16`), duas linhas do ar
 "setting.mat_forceaniso"   "16"
 ```
 
-Uma linha que não existe no arquivo não é criada: o `sed` só troca o que encontra. E o granulado de filme **não** entra aqui: escrito no `video.txt`, ele não foi obedecido (a variável continuou em 1). Ele é desligado por um argumento, `+mat_grain_scale_override 0`, na seção 4. O porquê dos valores está em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
+Uma linha que não existe no arquivo não é criada: o `sed` só troca o que encontra. E dois valores **não** entram aqui, porque o jogo não os obedece quando vêm do arquivo: o granulado de filme (escrito no `video.txt`, a variável continuou em 1) e, visto em 2026-12-25, a fila de desenho (`mat_queue_mode`). Os dois vão por argumento, `+mat_grain_scale_override 0` e `+mat_queue_mode 0`, na seção 4. O porquê dos valores está em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 ```sh
 set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
@@ -558,7 +558,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
   "Stream": {
     "Game": {
       "Executable": "stream-game",
-      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+connect", "{address}" ],
+      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
     },
@@ -590,7 +590,21 @@ No motor Source, o que começa com `-` é **opção de inicialização** e o que
 | `+rate 100000`, `+cl_cmdrate 100`, `+cl_updaterate 100` | Banda e taxas de envio e de recebimento de atualizações | Taxas de rede altas, no lugar dos padrões do cliente; a de atualização entra na conta do lerp, logo abaixo |
 | `+cl_interp_ratio 2`, `+cl_interp 0.033` | Interpolação ("lerp") | Com o padrão do cliente o lerp é de 100 ms, e o ZoneMod avisava "movido para espectador por lerp". Pela fórmula do motor, lerp = maior entre `cl_interp` e `cl_interp_ratio / cl_updaterate` = maior entre 0,033 e 2/100 = **33 ms** |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | A mesma imagem parada pediu 6804 kbit/s com granulado e 2797 kbit/s sem: 2,4 vezes mais. Este o jogo aceita como comando; escrito no `video.txt`, não foi obedecido |
+| `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Como o granulado, o jogo aceita este como comando; escrito no `video.txt`, não foi obedecido. Entrou em 2026-12-25 e **ainda não foi publicado**: a nota abaixo |
 | `+connect {address}` | Entra no servidor | `{address}` é o endereço que o site informou |
+
+> 📝 **Entrou em 2026-12-25: `+mat_queue_mode 0`.** Na primeira live de verdade a imagem saiu **travando**. A captura rodava a 60 quadros por segundo, mas o jogo só desenhava cerca de **17 imagens novas por segundo**: o resto eram repetições.
+>
+> | Pergunta | Resposta |
+> |---|---|
+> | Como foi medido? | Gravando uma região pequena da tela, sem compressão, e contando as imagens diferentes da anterior |
+> | Qual era a causa? | A fila de desenho do jogo com várias linhas de execução (`mat_queue_mode -1`, a escolha do próprio jogo), por baixo do VirtualGL, dentro do contêiner |
+> | O que foi descartado? | A placa de vídeo (estava a 13 % de uso), um limite de processador e o VirtualGL em si (um programa de teste em 3D chegou a 285 imagens por segundo em 1080p) |
+> | O que `mat_queue_mode 0` mudou? | Posto **ao vivo, pelo console do jogo**, levou a contagem para 53 a 59 imagens novas por segundo, e ela ficou aí. O uso da placa foi de cerca de 18 % para 34 %, a 60–61 °C |
+> | Como a imagem o aplica? | Pelo argumento `+mat_queue_mode 0`, logo depois do argumento do granulado: um comando de console executado quando o jogo abre |
+> | Por que não pelo `video.txt`? | Foi a primeira tentativa: um par `mat_queue_mode=0` em `GAME_VIDEO_SETTINGS`, para o `game.sh` escrever no arquivo. O `video.txt` do volume tem a linha `"setting.mat_queue_mode"`, com `-1`, mas um teste numa cópia do jogo no Windows mostrou que o jogo **não obedece** ao valor escrito ali: com `0` no arquivo, o console respondeu `"mat_queue_mode" = "-1"`. Com `-1` no arquivo e `+mat_queue_mode 0` nos argumentos, respondeu `"mat_queue_mode" = "0" ( def. "-1" )`. O par saiu do `Dockerfile` antes de qualquer publicação ([a história](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
+> | O que **não foi verificado**? | O argumento dentro do contêiner Linux: ele foi conferido na cópia do jogo no Windows. A medição de 53 a 59 continua sendo a da live, com o valor posto pelo console. Um argumento `+comando` é um comando de console executado na abertura: é o mesmo caminho dessa medição. Depois do deploy, confere-se perguntando `mat_queue_mode` ao console do jogo e medindo as imagens novas por segundo |
+> | Em que estado está? | Corrigido no código em 2026-12-25; **ainda não publicado**: a imagem nova não foi construída nem rodada, e a produção segue com a imagem de 2026-12-24. **Não visto numa partida de verdade** |
 
 ### `Game:ConnectedCommands`
 
@@ -704,7 +718,7 @@ networks:
 | `x-stream: &stream` | Um bloco que o Compose ignora (todo nome que começa com `x-`) e que o YAML guarda com o apelido `stream` | Evita repetir as mesmas linhas em cada serviço |
 | `<<: *stream` | Cola o bloco dentro do serviço | É uma "classe base" de YAML |
 | `image: ...:latest` | A imagem publicada pela [pipeline](../04-operacao/05-pipelines.md) | — |
-| `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando |
+| `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando. A volta depois de a máquina ligar foi **testada de verdade** em 2026-12-25: a máquina foi desligada e ligada pelo dono, e tudo voltou sozinho (contêiner de pé, placa de vídeo visível dentro dele, Steam rodando, firewall e Docker ativos, os dois runners ativos) |
 | `stop_grace_period: 45s` | Quanto tempo o Docker espera, depois do `SIGTERM`, antes de matar o contêiner à força (`SIGKILL`) | O padrão é 10 s. Veja [o prazo da parada](#o-prazo-da-parada) |
 | `shm_size: 1gb` | Tamanho da memória compartilhada (`/dev/shm`) | O padrão do Docker é 64 MB; a interface da Steam é um navegador embutido, que usa bem mais |
 | `runtime: nvidia` | Usa o runtime da NVIDIA no lugar do padrão | Com `mode = "legacy"` na máquina, é ele que entrega ao contêiner as bibliotecas do driver, inclusive as de **32 bits**. No modo padrão o contêiner só recebia as de 64, e o jogo é de 32 ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)) |
@@ -729,7 +743,7 @@ Desde 2026-12-24 o arquivo declara duas redes, `servidor-1` e `servidor-2`, e ca
 
 O que a mudança **não** faz: não isola o contêiner da rede da casa nem da própria máquina (isso é assunto do firewall da máquina, em [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)), e não toca nas três opções de `security_opt`.
 
-> ⚠️ **Estado.** A mudança foi publicada na noite de 2026-12-24, com a revisão de organização (pull request #6), e o deploy dessa noite a levou à máquina: foi a primeira vez em que as redes novas foram usadas lá. Quem a leva é o deploy: o `update.sh` copia o Compose para a pasta da instalação e roda `docker compose up -d` em cada serviço que está de pé, esperando o fim de uma transmissão no ar ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)). O esperado, pela documentação do Compose, é que cada contêiner seja recriado na rede nova e que a rede antiga do projeto fique sem uso, até um `docker network prune`. O que **não foi conferido**: que um contêiner deixou mesmo de alcançar o outro, e se a rede antiga ficou para trás. Conferido na máquina depois do deploy: o contêiner está na rede `l4d2-match-stream_servidor-1`, a rede antiga `l4d2-match-stream_default` foi removida, a rede da casa não responde de dentro dele (o roteador e outro computador deram tempo esgotado) e a internet responde. Nenhuma partida de verdade foi transmitida com as redes novas ainda.
+> ⚠️ **Estado.** A mudança foi publicada na noite de 2026-12-24, com a revisão de organização (pull request #6), e o deploy dessa noite a levou à máquina: foi a primeira vez em que as redes novas foram usadas lá. Quem a leva é o deploy: o `update.sh` copia o Compose para a pasta da instalação e roda `docker compose up -d` em cada serviço que está de pé, esperando o fim de uma transmissão no ar ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)). O esperado, pela documentação do Compose, é que cada contêiner seja recriado na rede nova e que a rede antiga do projeto fique sem uso, até um `docker network prune`. O que **não foi conferido**: que um contêiner deixou mesmo de alcançar o outro, e se a rede antiga ficou para trás. Conferido na máquina depois do deploy: o contêiner está na rede `l4d2-match-stream_servidor-1`, a rede antiga `l4d2-match-stream_default` foi removida, a rede da casa não responde de dentro dele (o roteador e outro computador deram tempo esgotado) e a internet responde. A primeira partida de verdade transmitida com as redes novas foi a live de 2026-12-25 ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
 
 > ⚠️ **Atenção.** As três opções de `security_opt` afrouxam o isolamento do contêiner. É o preço para a Steam rodar sem mexer na configuração do host. Por isso a conta Steam é só de transmissão, e a tela remota fica só em `127.0.0.1`. Veja [Pontos de atenção](../06-pontos-de-atencao.md).
 
@@ -793,7 +807,7 @@ O atraso, o molde do título e os tempos da partida não têm mais variável: o 
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
 | ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
 | ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
-| ...eu quiser outros gráficos no jogo? | Defina `GAME_VIDEO_SETTINGS` no ambiente do contêiner (no `.env`, por exemplo), com os pares `nome=valor` que o `video.txt` do jogo tiver. Como toda variável do `.env`, pede recriar o contêiner. Nas medições de 2026-12-24 foram usados 4x com filtro 16x (o padrão) e 8x com filtro 16x; outros valores **não foram testados** |
+| ...eu quiser outros gráficos no jogo? | Defina `GAME_VIDEO_SETTINGS` no ambiente do contêiner (no `.env`, por exemplo), com os pares `nome=valor` que o `video.txt` do jogo tiver. Como toda variável do `.env`, pede recriar o contêiner. Nas medições de 2026-12-24 foram usados 4x com filtro 16x (o padrão) e 8x com filtro 16x; outros valores **não foram testados**. Um par cujo nome não está no `video.txt` não tem efeito: o script só troca linhas que já existem. E nem todo valor do arquivo é obedecido pelo jogo: o granulado e a fila de desenho (`mat_queue_mode`) não foram, e vão pelos argumentos |
 | ...o `video.txt` ainda não existir? | O `stream-game` não escreve nada e abre o jogo assim mesmo. É o caso de um volume novo, com o jogo nunca aberto |
 | ...eu mudar `SCREEN_WIDTH` e `SCREEN_HEIGHT`? | Só a tela muda. O jogo e a captura seguem o site. Uma tela menor que a janela do jogo **não foi testada** |
 | ...eu quiser ver o que o jogo imprimiu? | `docker compose exec servidor-1 cat /tmp/runtime-stream/game.log` |
@@ -869,7 +883,10 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>60. O intervalo entre quadros-chave, em segundos, tem que ser igual à duração do segmento: 2 s × 30 quadros por segundo = 60 quadros. (As configurações do teste de contêiner, que captura a 30, usam exatamente <code>-g 60</code>.) Na imagem, quando o site pede 30 quadros por segundo, o <code>-g 120</code> fica como está: quem garante o quadro-chave a cada 2 s é o <code>-force_key_frames</code> do programa.</details>
 
    6b. Por que o antisserrilhado vai pelo `video.txt` e o granulado vai por um argumento `+`?
-   <details><summary>Resposta</summary>Porque o jogo só lê o antisserrilhado e o filtro anisotrópico do arquivo de vídeo: na linha de comando e no console, responde <code>Unknown command</code>. O granulado é o contrário: como comando (<code>+mat_grain_scale_override 0</code>) funciona; escrito no arquivo, não foi obedecido.</details>
+   <details><summary>Resposta</summary>Porque o jogo só lê o antisserrilhado e o filtro anisotrópico do arquivo de vídeo: na linha de comando e no console, responde <code>Unknown command</code>. O granulado e a fila de desenho são o contrário: como comando (<code>+mat_grain_scale_override 0</code>, <code>+mat_queue_mode 0</code>) funcionam; escritos no arquivo, não foram obedecidos.</details>
+
+   6c. A imagem passou a abrir o jogo com `+mat_queue_mode 0`. Que problema isso ataca, por que o valor não foi pelo `video.txt`, e o que ainda falta verificar?
+   <details><summary>Resposta</summary>Na primeira live de verdade (2026-12-25) a imagem saiu travando: o jogo desenhava cerca de 17 imagens novas por segundo, embora a captura rodasse a 60. A causa era a fila de desenho do jogo com várias linhas de execução (<code>mat_queue_mode -1</code>) por baixo do VirtualGL, no contêiner; com <code>mat_queue_mode 0</code>, posto ao vivo pelo console, a contagem foi para 53 a 59. A primeira tentativa foi um par em <code>GAME_VIDEO_SETTINGS</code>, mas um teste numa cópia do jogo no Windows mostrou que o jogo não obedece ao valor escrito no <code>video.txt</code>; como argumento, obedeceu. Falta verificar o argumento dentro do contêiner Linux: a imagem nova ainda não foi construída nem rodada. Depois do deploy, pergunta-se <code>mat_queue_mode</code> ao console do jogo e medem-se as imagens novas por segundo.</details>
 
 7. Onde ficam o login da Steam e o jogo, e o que acontece com eles num `docker compose pull` seguido de `up -d`?
    <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>

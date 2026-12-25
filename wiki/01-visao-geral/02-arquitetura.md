@@ -2,7 +2,7 @@
 
 [← O projeto](01-o-projeto.md) · [Início](../README.md) · Próximo: [A jornada de uma transmissão →](03-jornada-de-uma-transmissao.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** quatro peças em três repositórios, espalhadas por cinco lugares (a máquina de transmissão, o contêiner, o servidor de jogo, o site e o YouTube), que se falam por HTTP, pelo protocolo do jogo, por uma porta de console e por RTMP — e cujo único contrato em comum é o SteamID64 de uma conta.
 
@@ -23,7 +23,7 @@ O que cada uma faz pela transmissão:
 |---|---|---|
 | Programa | Decide quando transmitir, abre o jogo, captura, atrasa, envia, cria e encerra a live | Não há transmissão |
 | Imagem / contêiner | Dá ao programa uma tela, um som, a placa de vídeo, a Steam e o `ffmpeg` | O programa não tem onde abrir o jogo |
-| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado | A conta entra no servidor e fica parada onde o jogo a puser |
+| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado. Desde a 1.4.0 (2026-12-25, ainda não publicada nos servidores de jogo), mantém a câmera atrás do jogador em terceira pessoa e esconde da conta o painel do ready-up | A conta entra no servidor e fica parada onde o jogo a puser |
 | Site | Diz ao programa como transmitir (o plano de transmissão), quem está no servidor e lhe entrega o acesso ao YouTube; diz aos plugins qual é a conta | O programa não começa nada: sem plano não há partida, e sem o token não há live. Os plugins não reconhecem a conta |
 | `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade; desde a 1.2.0, a devolve aos espectadores e a desconecta quando fica sozinha no servidor | A câmera não age e a conta é tratada como um espectador comum |
 | Plugins que ignoram a conta | Fila, redirecionamento, AFK, verificações e troca de times pulam a conta | A conta entra em fila, parece "alguém esperando vaga", pode ser movida ou expulsa |
@@ -191,7 +191,7 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 | # | De | Para | Protocolo | O que trafega | No código |
 |---|---|---|---|---|---|
 | 0 | Programa | Site | HTTP(S), `GET /api/broadcast/settings`, com a **chave de transmissão** no cabeçalho `Authorization`. Ao iniciar e a cada 1 min (`SettingsInterval`); a cada 10 s enquanto o site não respondeu nenhuma vez | O **plano de transmissão**: o identificador público do servidor, ligada ou desligada, título, privacidade, jogadores, segundos para começar e para terminar, atraso e o vídeo (largura, altura, quadros por segundo, taxa de bits) | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`PlanAsync`) |
-| 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s, sem chave (é a API pública). O `publicId` é o que veio no plano | Estado ao vivo: servidor, sobreviventes, infectados, espectadores. Desde 2026-12-24 **não traz mais o atraso** | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`LiveAsync`) |
+| 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s, sem chave (é a API pública). O `publicId` é o que veio no plano | Estado ao vivo: servidor, sobreviventes, infectados, espectadores. Desde 2026-12-24 **não traz mais o atraso**. Desde 2026-12-25 o programa lê dele também o modo de partida do servidor (`configuration`, por exemplo "ZoneMod ..."): vazio, não há partida | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`LiveAsync`) |
 | 1b | Programa | Site | HTTP(S), `GET /api/v1/matches?server={publicId}` a cada 1 min durante a transmissão, e `GET /api/v1/matches/{id}` quando um mapa termina | As partidas do servidor: campanha, placar, times, jogadores e prêmios | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs), [`BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) |
 | 2 | Programa | Jogo | **TCP local**, porta 27999, texto puro (a porta de console, `-netconport`) | `status` e `getpos`, os comandos de limpeza da tela, `connect`, `quit` | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
 | 3 | Jogo | Servidor de jogo | O protocolo de rede do jogo, sobre **UDP**, no endereço que o site informou | A partida: posições, eventos, chat, som | (é o próprio jogo) |
@@ -265,6 +265,8 @@ sequenceDiagram
 
 O pedido do token (`POST /api/broadcast/youtube-token`) aparece uma vez no desenho, mas se repete: o programa pede um token novo ao site **antes de cada** criação, mudança de título e encerramento.
 
+Essa sequência inteira foi vista de verdade, em produção e com o YouTube real, na manhã de 2026-12-25: da detecção ao encerramento da live. O passo a passo com os horários está em [A jornada de uma transmissão](03-jornada-de-uma-transmissao.md), e o relato, em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+
 ## Dentro do programa
 
 O programa é um **worker**: um processo sem tela e sem API, que roda um laço para sempre. As classes e quem depende de quem:
@@ -305,11 +307,11 @@ flowchart TB
     YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 55 dos 140 testes são dele.
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 56 dos 142 testes são dele.
 - **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
-- **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão.
+- **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão. Desde 2026-12-25 ele também exige que o estado ao vivo traga o modo de partida do servidor (`live.Server.Configuration`): um servidor que ainda é o jogo puro não conta como partida. A mudança está no código, com teste unitário, e ainda não foi publicada ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
-- **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **não foi testada contra o serviço real** com um pedido aceito: na noite de 2026-12-24, em produção, o YouTube recusou a criação, com as lives do canal ainda bloqueadas.
+- **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **funcionou contra o serviço real em 2026-12-25**, na primeira live de verdade: criar, ligar à chave de stream, entrar no ar, mudar o título e encerrar. Na noite de 2026-12-24, em produção, o YouTube tinha recusado a criação, com as lives do canal ainda bloqueadas. Continua **não testado** o YouTube recusando ou deixando de responder no meio de uma live.
 - **O relógio é injetado** (`TimeProvider`). Nenhuma classe chama `DateTime.Now`; nos testes, o tempo avança por comando.
 
 A leitura guiada está em [O código, parte por parte](../03-codigo/README.md) e a máquina de estados em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md).
@@ -425,7 +427,7 @@ services:
 |---|---|
 | `addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin da câmera, compilado |
 | `addons/sourcemod/plugins/optional/l4d2_broadcast_accounts.smx` | O plugin que conhece a conta |
-| `cfg/stream_camera.cfg` | As ConVars (variáveis de console) da câmera, com os padrões comentados |
+| `cfg/stream_camera.cfg` | As ConVars (variáveis de console) da câmera, com os padrões comentados. São dez desde a versão 1.4.0 do plugin ([as ConVars](../03-codigo/09-plugin-stream-camera.md#as-convars)) |
 | `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt` | Cópia da lista de contas, para quando o site não responde |
 | `cfg/cfgogl/<modo>/shared_plugins.cfg` | A lista de plugins de cada modo de partida. **Os dois plugins precisam estar nela**: um modo de partida descarrega todo plugin que não está na lista |
 
@@ -433,13 +435,13 @@ services:
 
 | Peça | Sabe | Não sabe |
 |---|---|---|
-| **Programa** | A chave de transmissão e, pelo plano que o site devolve, o identificador público do servidor e como transmiti-lo; um token de acesso ao canal de cada vez; quantos humanos há nos times; se o jogo está aberto, conectado e com o mapa carregado; quais segmentos existem; o placar das partidas que o site já publicou | O *refresh token* e o *client secret* do canal; qual é a conta Steam; quem está sendo mostrado; se a partida é de campeonato; o que os plugins fazem |
+| **Programa** | A chave de transmissão e, pelo plano que o site devolve, o identificador público do servidor e como transmiti-lo; um token de acesso ao canal de cada vez; quantos humanos há nos times e se o servidor já carregou um modo de partida; se o jogo está aberto, conectado e com o mapa carregado; quais segmentos existem; o placar das partidas que o site já publicou | O *refresh token* e o *client secret* do canal; qual é a conta Steam; quem está sendo mostrado; se a partida é de campeonato; o que os plugins fazem |
 | **Jogo** | O servidor a que está conectado; o que desenhar | Que está sendo gravado; que existe um atraso |
 | **`ffmpeg` nº 1** | A tela `:0` e o som `stream.monitor` | Que existe um jogo: ele grava a tela, com o que estiver nela |
 | **`ffmpeg` nº 2** | Um fluxo de bytes MPEG-TS e um endereço | Que os bytes estão atrasados |
 | **Site** | Quem está em cada servidor; qual é a conta de transmissão e como cada um é transmitido; as chaves do canal do YouTube; o placar de cada partida | Se há uma transmissão no ar (ele entrega o plano e os tokens, mas não acompanha o que o programa faz com eles) |
 | **`l4d2_broadcast_accounts`** | Os SteamID64 das contas do **seu** servidor | Se a conta está transmitindo |
-| **`l4d2_stream_camera`** | Qual cliente é a conta; quem está vivo em cada time | Se alguém está gravando; qual é o atraso |
+| **`l4d2_stream_camera`** | Qual cliente é a conta; quem está vivo em cada time; desde a 1.4.0, para onde o jogador assistido olha e se o ready-up está ligado | Se alguém está gravando; qual é o atraso |
 | **YouTube** | Uma live com um título, uma descrição e um vídeo chegando | Que o vídeo é de um minuto atrás |
 
 Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada e trocada sozinha (o programa foi testado com um jogo de mentira; o plugin, sem programa nenhum). O ruim: **nenhuma peça enxerga o todo**, então nenhuma percebe quando o conjunto falha de um jeito que cada parte, isolada, acha normal. O caso da conta errada, acima, é o exemplo.

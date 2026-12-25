@@ -4,7 +4,7 @@
 
 Pasta: [`src/L4D2MatchStream/`](../../src/L4D2MatchStream/)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o programa é um **worker .NET** pequeno (52 arquivos C#, cerca de 2.200 linhas) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo. Desde 2026-12-24, **como** transmitir cada servidor (ligado ou não, quantos jogadores, título, privacidade, atraso) não está mais no programa: ele lê do site, com uma chave, o **plano de transmissão**.
 
@@ -209,7 +209,7 @@ var now = time.GetUtcNow();
 await Task.Delay(AppConsts.TickInterval, time, stoppingToken);
 ```
 
-Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (45 métodos, 55 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
+Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (46 métodos, 56 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
 
 ### 5. Interface para o que toca o mundo externo, classe concreta para a lógica
 
@@ -225,7 +225,7 @@ Veja a tabela [O que toca o mundo externo](#o-que-toca-o-mundo-externo). A regra
 | **Resultado intermediário ganha nome**, em vez de chamadas encadeadas | `var number = id.ToString(CultureInfo.InvariantCulture);` e, na linha seguinte, `GetAsync<MatchDetails>(... + number, ...)` em `HubClient.MatchAsync` |
 | **Inicializador de objeto com uma propriedade por linha** | Veja `new ProcessStartInfo { ... }` em `GameClient.Start` |
 | **Pequenos métodos no tipo dono do dado**, em vez de funções auxiliares soltas | `ServerSummary.HasAddress()`, `MatchDetails.Score()`, `MatchDetails.Mvp()` |
-| **Quase sem comentários**: o código inteiro tem **um**, que diz um porquê que os nomes não dizem (em `BroadcastJournal.FollowAsync`); no resto, os nomes carregam a intenção | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself` é o nome de um teste |
+| **Poucos comentários**: o código inteiro tem **13** linhas de comentário (contagem de 2026-12-25), e cada uma diz um porquê que os nomes não dizem (por exemplo, em `BroadcastJournal.FollowAsync` e em `MatchDetector.Observe`); no resto, os nomes carregam a intenção | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself` é o nome de um teste |
 | **Mensagens de log em inglês, frases inteiras** | `"The game was started at {Width}x{Height} to join {Address}."` |
 
 ## Testes do módulo
@@ -234,7 +234,7 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 
 | Arquivo de teste | Testes | O que cobre | Página |
 |---|---|---|---|
-| `Matches/MatchDetectorTests.cs` | 12 | A histerese, com as regras vindas do plano; a transmissão desligada; a falta de plano | [02](02-hub-e-deteccao-de-partida.md) |
+| `Matches/MatchDetectorTests.cs` | 13 | A histerese, com as regras vindas do plano; a transmissão desligada; a falta de plano; desde 2026-12-25, o servidor que ainda não carregou o modo de partida | [02](02-hub-e-deteccao-de-partida.md) |
 | `Hub/HubClientTests.cs` | 18 (16 métodos; um deles com três linhas de dados) | As cinco chamadas ao site, a chave de transmissão no cabeçalho (e só nas duas chamadas que a pedem), os erros e, desde 2026-12-24, o vídeo do plano (com e sem os campos) | [02](02-hub-e-deteccao-de-partida.md) |
 | `Hub/BroadcastPlanTests.cs` | 3 | O vídeo do plano vem antes do das configurações; sem ele, vale o das configurações; um número fora dos limites volta para o limite | [02](02-hub-e-deteccao-de-partida.md) |
 | `Capture/VideoFormatTests.cs` | 3 | A troca dos marcadores de vídeo nos argumentos; a folga de dois segundos; um argumento sem marcador fica como está | [04](04-captura.md) |
@@ -244,11 +244,11 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 | `Broadcasts/YouTubeBroadcastServiceTests.cs` | 13 | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site; uma resposta que demora ou que não pode ser lida falha como uma recusada; um pedido cancelado pelo próprio programa continua sendo um cancelamento | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `Broadcasts/BroadcastWriterTests.cs` | 8 | O título (com o molde do plano), a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `Broadcasts/BroadcastJournalTests.cs` | 8 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |
-| `Sessions/StreamDirectorTests.cs` | 55 (45 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano; o vídeo escolhido uma vez por transmissão; os comandos enviados ao jogo | [07](07-diretor-da-sessao.md) |
+| `Sessions/StreamDirectorTests.cs` | 56 (46 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano; o vídeo escolhido uma vez por transmissão; os comandos enviados ao jogo; desde 2026-12-25, o jogo que não é reiniciado enquanto a criação da transmissão é recusada | [07](07-diretor-da-sessao.md) |
 | `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a uma criação que o YouTube recusa, e tenta de novo | [01](01-inicializacao-e-configuracao.md) |
 | `Settings/HubSettingsTests.cs` | 8 (1 método com oito linhas de dados) | A chave só vai para um endereço `https`, ou `http` da própria máquina; `ftp://localhost` não passa. `AllowHttp` não entra no teste: é lido pelo `Program.cs` | [01](01-inicializacao-e-configuracao.md) |
 
-São **140** casos de teste, em 13 classes, todos passando na execução de 2026-12-24 (`dotnet test -c Release` mostrou `Passed: 140`; eram 42 em 2026-12-23; 115 antes da qualidade do vídeo configurável; 128 antes da revisão de organização; 139 antes da segunda revisão, que veio logo depois; as duas estão publicadas desde a noite de 2026-12-24, pelo pull request #6). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e a nova tentativa depois de um erro); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
+São **142** casos de teste, em 13 classes, todos passando na execução de 2026-12-25 (`dotnet test -c Release` mostrou `Passed: 142`; eram 42 em 2026-12-23; 115 antes da qualidade do vídeo configurável; 128 antes da revisão de organização; 139 antes da segunda revisão, que veio logo depois; 140 no fim de 2026-12-24, com as duas revisões publicadas nessa noite, pelo pull request #6). Os dois testes novos de 2026-12-25 acompanham correções de defeitos vistos em produção, na noite de 2026-12-24 e na primeira live de verdade; o código delas **ainda não foi publicado** ([Pontos de atenção](../06-pontos-de-atencao.md)). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e a nova tentativa depois de um erro); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
 
 > 🧪 **Experimente.** Na raiz do repositório:
 >
@@ -256,7 +256,7 @@ São **140** casos de teste, em 13 classes, todos passando na execução de 2026
 > dotnet test
 > ```
 >
-> São 140 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (12 testes).
+> São 142 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (13 testes).
 
 ## ✅ Autoavaliação
 

@@ -2,7 +2,7 @@
 
 [← Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md) · [Início](../README.md) · Próximo: [ffmpeg, captura e segmentos →](05-ffmpeg-captura-e-segmentos.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** a Steam fica aberta dentro do contêiner só para dizer ao jogo **quem é a conta**, e o programa abre o Left 4 Dead 2 **direto**, por um script que junta três coisas: as bibliotecas antigas de 32 bits que o jogo exige (o **Steam Linux Runtime 1.0**), a placa de vídeo (o `vglrun`) e os argumentos do motor Source que fazem o jogo entrar no servidor já pronto para ser filmado.
 
@@ -180,7 +180,7 @@ O caminho óbvio seria pedir à Steam: `steam -applaunch 550 <argumentos>`. Foi 
 | 5 | A cada abertura, uma janela "Processing Vulkan shaders" esperava um clique | É uma etapa da Steam antes de iniciar o jogo. Sem ninguém para clicar, o jogo ficava atrás dela |
 | 5 | O jogo desenhava por software: CPU em ~270%, placa em 0% | A Steam roda sem VirtualGL ([caso 2](03-placa-de-video-no-conteiner.md#caso-2-a-steam-não-roda-sob-o-virtualgl)), e o jogo nascia como filho dela |
 
-Abrir o jogo direto resolve os três de uma vez: não há etapa da Steam no caminho, o jogo não roda dentro do contêiner dela, e o `vglrun` é aplicado só nele. Medido depois da mudança: placa entre ~13% e 34% de uso, ~880 MiB de memória de vídeo, jogo a 60 quadros por segundo.
+Abrir o jogo direto resolve os três de uma vez: não há etapa da Steam no caminho, o jogo não roda dentro do contêiner dela, e o `vglrun` é aplicado só nele. Medido depois da mudança: placa entre ~13% e 34% de uso, ~880 MiB de memória de vídeo, jogo a 60 quadros por segundo. (A medida é de 1280x720. Em 1080p, a primeira live de verdade mostrou cerca de 17 imagens novas por segundo, por outro motivo: a fila de desenho do jogo, em [Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings).)
 
 ```mermaid
 flowchart LR
@@ -268,7 +268,7 @@ exec "$@" > "$log" 2>&1
 vglrun "$runtime" ./hl2.sh -game left4dead2 -steam <os argumentos do programa> > "$log" 2>&1
 ```
 
-> 📝 **Mudou em 2026-12-24.** Até então o script trazia esse comando escrito por extenso, duas vezes: `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1` dentro do `if`, e a mesma linha sem `vglrun` depois dele. Montar a linha uma vez só não muda o comando executado. A forma nova **não foi experimentada na máquina real**: os testes desta página rodaram com a anterior.
+> 📝 **Mudou em 2026-12-24.** Até então o script trazia esse comando escrito por extenso, duas vezes: `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1` dentro do `if`, e a mesma linha sem `vglrun` depois dele. Montar a linha uma vez só não muda o comando executado. A forma nova chegou à máquina real com o deploy da noite de 2026-12-24: naquela noite o jogo foi aberto à mão por ela, e a live de 2026-12-25 rodou com ela. Os testes desta página com data anterior rodaram com a forma antiga.
 
 O comando, lido da esquerda para a direita, é uma fila de programas em que cada um prepara o ambiente e executa o próximo:
 
@@ -295,7 +295,7 @@ O Left 4 Dead 2 roda no motor **Source**, da Valve. A linha de comando dele tem 
 Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json):
 
 ```json
-"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+connect", "{address}" ],
+"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+connect", "{address}" ],
 ```
 
 | Argumento | O que faz | Por que está aqui |
@@ -308,6 +308,7 @@ Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deplo
 | `-x 0 -y 0` | Posição da janela: o canto superior esquerdo da tela | A tela tem sempre 1920x1080, e a captura lê um retângulo a partir do canto ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede | A seção seguinte |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | O granulado mais que dobra a taxa de bits que a imagem pede ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)) |
+| `+mat_queue_mode 0` | Faz o jogo desenhar numa *thread* só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo dentro do contêiner, com a captura a 60. O jogo não lê este valor do arquivo de vídeo ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)). Entrou em 2026-12-25 e **ainda não foi publicado** |
 | `+connect {address}` | Conecta ao servidor. O programa troca `{address}` pelo endereço que o site informou | É o objetivo de abrir o jogo |
 
 A porta de console merece atenção. Ela não tem senha. O que a protege é o lugar: ela existe só dentro do contêiner, e o Compose **não a publica**. O programa fala com ela por `127.0.0.1`.
@@ -327,6 +328,18 @@ GAME_VIDEO_SETTINGS="mat_antialias=4 mat_forceaniso=16"
 | `mat_antialias=4` | Antisserrilhado: suaviza as bordas em escada dos objetos | 4x |
 | `mat_forceaniso=16` | Filtro anisotrópico: deixa nítidas as texturas vistas de lado, como o chão ao longe | 16x |
 
+**A fila de desenho (`mat_queue_mode`) passou por aqui em 2026-12-25, e saiu.** A primeira live de verdade saiu travada: o jogo desenhava cerca de 17 imagens novas por segundo, com a captura a 60. A causa foi a fila de desenho em várias *threads* (`mat_queue_mode -1`, a escolha do próprio jogo) sob o VirtualGL, dentro do contêiner. Com `mat_queue_mode 0` (uma *thread* só), digitado no console do jogo, foi a 53–59 e ficou aí. Como se mediu, e o que foi descartado (a placa, o processador, o VirtualGL sozinho), está em [Placa de vídeo no contêiner](03-placa-de-video-no-conteiner.md#como-medir).
+
+A primeira correção foi escrever o valor como um terceiro par de `GAME_VIDEO_SETTINGS` (`mat_queue_mode=0`), para o `game.sh` gravá-lo no `video.txt`. Um teste mostrou que o jogo **ignora** o valor ali, e o par saiu do `Dockerfile` antes de qualquer publicação. O valor passou para os argumentos, ao lado do granulado: `+mat_queue_mode 0`, em `Stream:Game:Arguments`.
+
+| O que foi feito (2026-12-25) | O que se viu |
+|---|---|
+| Leitura do `video.txt` do volume da máquina real | O arquivo **tem** a linha `"setting.mat_queue_mode"`, com `-1`: o `sed` do `game.sh` teria o que trocar |
+| Numa cópia do jogo no Windows: `"setting.mat_queue_mode" "0"` no `video.txt` | O jogo abriu e o console respondeu `"mat_queue_mode" = "-1"`: o valor do arquivo **não** foi obedecido. Com o jogo fechado, o arquivo ainda tinha `0` |
+| Na mesma cópia: `-1` no arquivo e `+mat_queue_mode 0` nos argumentos | O console respondeu `"mat_queue_mode" = "0" ( def. "-1" )` |
+
+> ⚠️ **Atenção.** A imagem com o argumento novo **ainda não foi construída nem rodada**, e a produção segue com a imagem de 2026-12-24. O argumento foi conferido na cópia do jogo no Windows, **não** no contêiner Linux. A medição de 53–59 continua sendo a da live, com o valor digitado no console. Um argumento `+comando` é um comando de console executado na abertura: é o mesmo caminho dessa medição. Depois do deploy, confere-se perguntando `mat_queue_mode` ao console do jogo e medindo as imagens novas por segundo.
+
 O bloco do script, pedaço a pedaço:
 
 | Pedaço | O que faz |
@@ -337,12 +350,13 @@ O bloco do script, pedaço a pedaço:
 | `${setting#*=}` | O que vem **depois** do primeiro `=`: o valor |
 | `sed --in-place ...` | Na linha `"setting.<nome>"` do arquivo, troca o valor entre aspas pelo novo. Uma linha que não existe no arquivo não é criada |
 
-**E o granulado de filme?** Ele é diferente. O jogo aceita `mat_grain_scale_override` como comando, então ele vai na linha de comando: `+mat_grain_scale_override 0`, em `Stream:Game:Arguments`. Escrito no `video.txt`, ele **não** foi obedecido: a variável continuou em 1.
+**E o granulado de filme?** Ele é diferente. O jogo aceita `mat_grain_scale_override` como comando, então ele vai na linha de comando: `+mat_grain_scale_override 0`, em `Stream:Game:Arguments`. Escrito no `video.txt`, ele **não** foi obedecido: a variável continuou em 1. A fila de desenho (`mat_queue_mode`) é do mesmo tipo, como o teste acima mostrou.
 
 | Opção | Onde é definida | Por quê |
 |---|---|---|
 | Antisserrilhado, filtro anisotrópico | `GAME_VIDEO_SETTINGS` → `video.txt` | O jogo só lê do arquivo |
 | Granulado de filme | `+mat_grain_scale_override 0` nos argumentos | O jogo aceita como comando; no arquivo não valeu |
+| Fila de desenho (`mat_queue_mode`), desde 2026-12-25 | `+mat_queue_mode 0` nos argumentos | O jogo aceita como comando; no arquivo não valeu (teste numa cópia do jogo no Windows) |
 
 Por que estes valores, e por que o granulado saiu, está em [Como a qualidade foi escolhida](05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24). Em resumo: com granulado, a mesma imagem parada pediu 2,4 vezes mais bits; e o antisserrilhado ficou em 4x, e não em 8x, para sobrar placa para um segundo jogo.
 
@@ -404,7 +418,7 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 
 | Passo | Comando |
 |---|---|
-| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +connect 203.0.113.10:27015` |
+| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +mat_queue_mode 0 +connect 203.0.113.10:27015` |
 | 1b. O `stream-game`, antes de abrir o jogo | Escreve `mat_antialias` 4 e `mat_forceaniso` 16 no `video.txt` do jogo |
 | 2. O `stream-game` vira | `vglrun <steam>/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh ./hl2.sh -game left4dead2 -steam -novid -console ... +connect 203.0.113.10:27015` |
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
@@ -454,12 +468,14 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 | **A Steam não está aberta ou perdeu o login** | O jogo não tem conta para apresentar ao servidor. Uma pessoa precisa voltar à tela remota e entrar de novo. O que exatamente aparece nesse caso não foi anotado |
 | **A mesma conta abre o jogo em outro computador** | A Steam não deixa uma conta jogar em dois lugares ao mesmo tempo. Por isso a conta é só de transmissão |
 | **Uma atualização da Steam muda as pastas de novo** | Já aconteceu uma vez (o `run.sh` antigo virou fachada). As conferências do começo do `stream-game` dizem o que não foi encontrado |
-| **O servidor não está num modo de partida** (**caso 9**) | Fora do modo de partida, o jogo expulsa com "All players idle" quando só há espectadores humanos. No ZoneMod isso não acontece |
+| **O servidor não está num modo de partida** (**caso 9**) | Fora do modo de partida, o jogo expulsa com "All players idle" quando só há espectadores humanos. No ZoneMod isso não acontece. A live de 2026-12-25 mostrou outro efeito: o programa entrou quando o servidor ainda era o jogo puro, sem o modo de partida carregado, e a conta de transmissão ficou cerca de um minuto e meio como sobrevivente, com o placar aberto. Corrigido no código em 2026-12-25, com teste unitário: o programa só conta uma partida quando o site informa o modo de partida do servidor; **ainda não publicado** (sem imagem nova) e **não visto numa partida de verdade** ([Pontos de atenção](../06-pontos-de-atencao.md)) |
 | **Tirar os argumentos `+cl_interp...`** | O **caso 10** volta: lerp de 100 ms e o aviso do ZoneMod |
 | **Tirar `hidepanel info` dos `ConnectedCommands`** | O **caso 8** volta: o painel de boas-vindas fica na frente da imagem |
 | **O `video.txt` ainda não existe** (volume novo, jogo nunca aberto) | O `stream-game` não escreve nada daquela vez: o jogo abre com os gráficos que ele mesmo escolher. Os valores entram numa abertura em que o arquivo já exista |
 | **Pôr `mat_grain_scale_override=0` em `GAME_VIDEO_SETTINGS`** | Não funciona: escrito no `video.txt`, o valor não foi obedecido (a variável ficou em 1). O granulado se desliga pelo argumento `+mat_grain_scale_override 0` |
 | **Tentar `+mat_antialias 4` na linha de comando** | O jogo responde `Unknown command`. Só vale pelo arquivo de vídeo |
+| **A imagem sai travada, com a captura a 60** | Foi a primeira live de verdade (2026-12-25): cerca de 17 imagens novas por segundo, por causa da fila de desenho em várias *threads*. `mat_queue_mode 0` no console levou a 53–59. O argumento `+mat_queue_mode 0` está no código e **ainda não foi publicado** ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)) |
+| **Pôr `mat_queue_mode=0` em `GAME_VIDEO_SETTINGS`** | Não funciona, como o granulado. Foi a primeira tentativa, em 2026-12-25. O `video.txt` da máquina real tem a linha `"setting.mat_queue_mode"`, mas numa cópia do jogo no Windows o valor `0` escrito ali não foi obedecido: o console respondeu `-1`. O valor vai pelo argumento `+mat_queue_mode 0` |
 | **`STREAM_STEAM=0`** | O script de entrada não inicia a Steam. Serve para o teste do contêiner, que usa uma janela substituta no lugar do jogo |
 | **O jogo trava ou fecha no meio da partida** | O programa percebe pelo `status` sem resposta e pelo processo que sumiu, e abre o jogo de novo ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md)) |
 | **O servidor troca de mapa no meio da partida** | A resposta passa a ter `hostname:` sem posição: é `Loading`, não queda. O programa espera e, quando o mapa carrega, manda os `ConnectedCommands` de novo. Não manda `connect` (testado em 2026-12-24 com `changelevel`: a conta continuou conectada, sem reconectar) |
@@ -488,7 +504,7 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 | **`hl2.sh` × `hl2_linux` × `stream-game`** | `hl2_linux` é o executável do jogo. `hl2.sh` é o script do jogo que o inicia. `stream-game` é o script **do projeto**, que chama o `hl2.sh` com o ambiente certo |
 | **`steam -applaunch 550` × `SteamAppId=550`** | O primeiro pede à Steam para abrir o jogo. O segundo só diz ao jogo, aberto por fora, qual aplicativo ele é |
 | **`-opção` × `+comando`** | `-` configura o motor na partida. `+` é um comando de console executado depois |
-| **`+comando` × `video.txt`** | Nem tudo é comando. O antisserrilhado e o filtro anisotrópico só são lidos do arquivo de vídeo; o granulado só valeu como comando |
+| **`+comando` × `video.txt`** | Nem tudo é comando. O antisserrilhado e o filtro anisotrópico só são lidos do arquivo de vídeo; o granulado e a fila de desenho (`mat_queue_mode`) só valeram como comando |
 | **`-console` × `-netconport`** | O primeiro habilita o console na tela. O segundo abre uma porta TCP para o mesmo console |
 | **Lerp × ping** | O ping é o tempo de ida e volta até o servidor, coisa da rede. O lerp é um recuo escolhido pelo cliente para suavizar o movimento |
 | **Porta do servidor de jogo × porta de console** | `27015` (ou outra) é onde o **servidor** atende, do outro lado. `27999` é local, do **cliente**, para receber comandos |

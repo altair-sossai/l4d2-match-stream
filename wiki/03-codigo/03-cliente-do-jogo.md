@@ -186,7 +186,7 @@ Com o endereço fictício `203.0.113.10:27015` e a porta padrão, os argumentos 
 ```text
 stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
-            +mat_grain_scale_override 0
+            +mat_grain_scale_override 0 +mat_queue_mode 0
             +connect 203.0.113.10:27015
 ```
 
@@ -200,6 +200,7 @@ O exemplo usa 1080p, o padrão do site.
 | `-windowed -noborder -w 1920 -h 1080` | Janela sem borda, do tamanho escolhido no site (`{width}` e `{height}`) |
 | `-x 0 -y 0` | A janela no canto superior esquerdo da tela virtual, que tem sempre 1920x1080. É dali que a captura lê ([Tela virtual](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo. É um comando de console, por isso cabe aqui; o antisserrilhado e o filtro anisotrópico não cabem, e vão pelo arquivo de vídeo do jogo ([Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
+| `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Também é um comando de console: escrito no arquivo de vídeo, o jogo não o obedeceu. Entrou em 2026-12-25 e **ainda não foi publicado** ([Imagem e scripts](08-imagem-e-scripts.md)) |
 | `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033` | Configurações de rede do cliente. Com as do padrão do jogo (lerp de 100 ms), o ZoneMod avisava que o cliente seria movido para espectador por lerp; estas resolveram |
 | `+connect 203.0.113.10:27015` | Entra no servidor assim que o jogo abre |
 
@@ -569,7 +570,7 @@ A ficha de fatos não registra alternativas avaliadas para a forma de conversar 
 | O executável não existir? | `Process.Start` lança uma exceção. No começo da sessão ela acontece antes de o diretor mudar de estado; o `StreamWorker` registra o erro e a tentativa se repete a cada segundo (leitura do código, não testado) |
 | O script `stream-game` existir, mas o jogo não estiver instalado? | O script termina com erro (`The game is not installed in ...`), mas `Process.Start` deu certo. O programa não percebe na hora: `StateAsync` devolve `Offline` até estourar o `StartTimeout` (3 min), e o diretor tenta de novo |
 | O jogo demorar para abrir a porta de console? | Cada verificação nesse intervalo dá `SocketException` → `Offline`, sem log. É o caso normal dos primeiros segundos |
-| O mapa demorar muito para carregar? | `StateAsync` devolve `Loading` a cada verificação. Em `Starting`, o diretor espera até o `StartTimeout` (3 min contados da abertura do jogo); se passar disso, fecha o jogo e começa de novo. Em `Live` (troca de mapa), só espera: não manda `connect` |
+| O mapa demorar muito para carregar? | `StateAsync` devolve `Loading` a cada verificação. Em `Starting`, o diretor espera até o `StartTimeout` (3 min contados da abertura do jogo; ou, desde 2026-12-25, da última verificação que o encontrou jogando, quando ele já tinha entrado e a transmissão ainda não foi criada: [página 07](07-diretor-da-sessao.md#starting-o-jogo-está-entrando)); se passar disso, fecha o jogo e começa de novo. Em `Live` (troca de mapa), só espera: não manda `connect` |
 | Outro programa estiver usando a porta 27999? | A conexão é aceita por esse outro programa, que provavelmente não responde `hostname:` → `Offline` para sempre. Troque `Stream:Game:ConsolePort`; o `{consolePort}` nos argumentos acompanha |
 | O jogo estiver num servidor e alguém escrever `hostname:` no chat? | Não muda nada: o jogo já está num servidor. O caso inverso (texto com `hostname:` aparecendo no console com o jogo **fora** de um servidor) daria um falso `Loading`; não foi observado |
 | O endereço que veio do site tiver um `;` ou uma quebra de linha? | Ele nunca chega aqui: `HasAddress()` o recusa e o diretor trata o servidor como "sem endereço" ([Hub e detecção](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |

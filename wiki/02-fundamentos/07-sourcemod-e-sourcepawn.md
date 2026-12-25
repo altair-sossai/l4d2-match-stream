@@ -2,7 +2,7 @@
 
 [← RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md) · [Início](../README.md) · Próximo: [Um worker em .NET →](08-dotnet-worker.md)
 
-> Conferida contra o código em 2026-12-24 (`l4d2_broadcast_accounts` 1.2.0, `l4d2_stream_camera` 1.3.0).
+> Conferida contra o código em 2026-12-25 (`l4d2_stream_camera` 1.4.0). Os trechos do `l4d2_broadcast_accounts` são os da versão 1.2.0, conferidos em 2026-12-24.
 
 > **Em uma frase:** o **SourceMod** é a plataforma de plugins que roda dentro do servidor de jogo, e **SourcePawn** é a linguagem deles; é com plugins que o servidor descobre qual conta é a de transmissão, escolhe o que ela filma e a trata "como se não existisse", e a peça que amarra tudo é uma **native** exposta como **biblioteca opcional**: os outros plugins perguntam "este cliente é a conta de transmissão?" e continuam funcionando se ninguém souber responder.
 
@@ -83,6 +83,7 @@ Um plugin não tem `Main`. Ele declara funções com nomes combinados, e o Sourc
 | `OnServerExitHibernation` | O servidor vazio "acordou" porque alguém entrou | Perguntar de novo (um servidor hibernando não roda timers) |
 | `OnRebuildAdminCache` | O cache de admins foi esvaziado e precisa ser refeito | Recriar a proteção da conta |
 | `OnClientPostAdminCheck` | Um jogador terminou de entrar | `l4d2_stream_camera` zera o estado daquele jogador |
+| `OnGameFrame` | A cada **frame** do servidor, dezenas de vezes por segundo | `l4d2_stream_camera`, desde a 1.4.0: mantém a câmera em terceira pessoa atrás do jogador filmado |
 
 Um plugin também pode **criar** forwards para os outros. O `l4d2_stream_camera` implementa `OnCasterRegistered`, que não é do SourceMod: é um forward do plugin `caster_system`, chamado quando alguém é registrado como caster.
 
@@ -100,9 +101,36 @@ CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 
 | Ferramenta | O que é | No exemplo |
 |---|---|---|
-| **ConVar** (*console variable*) | Uma variável de configuração do servidor, com nome, valor padrão, descrição e limites. Muda-se pelo console ou num `.cfg`, e o plugin lê o valor atual quando precisa (`g_hEnabled.BoolValue`) | `stream_camera_enabled`, de `0` a `1`. As do plugin estão no [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
+| **ConVar** (*console variable*) | Uma variável de configuração do servidor, com nome, valor padrão, descrição e limites. Muda-se pelo console ou num `.cfg`, e o plugin lê o valor atual quando precisa (`g_hEnabled.BoolValue`) | `stream_camera_enabled`, de `0` a `1`. As do plugin (dez, desde a 1.4.0) estão no [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
 | **Comando** | Uma função ligada a um nome de comando de console (`RegConsoleCmd`). O SourceMod também aceita comandos `sm_x` digitados no chat como `!x` | `sm_quem_transmite` no console é `!quem_transmite` no chat |
 | **Timer** | Uma função chamada depois de um intervalo, uma vez ou repetidamente (`TIMER_REPEAT`). Roda na mesma thread de tudo | A cada 1 s, o "diretor" confere a conta e escolhe a câmera |
+
+**Timer × `OnGameFrame`.** Uma vez por segundo basta para **escolher** quem filmar. Não basta para **acompanhar** um jogador que gira: em terceira pessoa, o jogo desenha a câmera para onde o próprio espectador olha, e ninguém mexe o mouse da conta de transmissão. Por isso a versão 1.4.0 do plugin usa também o forward `OnGameFrame`, que o SourceMod chama a cada frame do servidor:
+
+```sourcepawn
+public void OnGameFrame()
+{
+    if (!g_hEnabled.BoolValue)
+        return;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsClientInGame(client) && IsBroadcastAccount(client))
+            StayBehind(client);
+    }
+}
+```
+
+| | Timer (`CreateTimer`) | `OnGameFrame` |
+|---|---|---|
+| Quem chama | O SourceMod, no intervalo que o plugin pediu | O SourceMod, a cada frame do servidor, sem pedido nenhum: basta a função existir com esse nome |
+| Ritmo | O que você escolher (aqui, 1 s) | O do servidor: dezenas de vezes por segundo |
+| Serve para | Decisões espaçadas: trocar de jogador, conferir a conta | O que precisa ser liso: virar a câmera aos poucos |
+| Cuidado | Um servidor hibernando não roda timers | Roda tantas vezes que o corpo tem de ser barato: aqui, sai na primeira linha se o plugin está desligado e só age sobre a conta de transmissão |
+
+O que o `StayBehind` faz com os ângulos está em [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md).
+
+> ⚠️ **Atenção.** A 1.4.0 foi escrita em 2026-12-25, depois que a primeira live de verdade mostrou a câmera em terceira pessoa olhando para o chão. Foi testada num servidor local, com bots e uma conta de verdade como conta de transmissão. **Ainda não foi publicada** (os servidores de jogo rodam a 1.3.0) e **não foi vista numa partida de verdade** ([Pontos de atenção](../06-pontos-de-atencao.md)).
 
 ### Eventos do jogo e "no próximo frame"
 
@@ -202,10 +230,11 @@ public void __pl_l4d2_broadcast_accounts_SetNTVOptional()
 #undef REQUIRE_PLUGIN
 #include <caster_system>
 #include <l4d2_broadcast_accounts>
+#include <readyup>
 #define REQUIRE_PLUGIN
 ```
 
-O `#undef REQUIRE_PLUGIN` antes e o `#define REQUIRE_PLUGIN` depois formam um "parêntese": só os includes **entre** eles viram dependências opcionais.
+O `#undef REQUIRE_PLUGIN` antes e o `#define REQUIRE_PLUGIN` depois formam um "parêntese": só os includes **entre** eles viram dependências opcionais. Desde a 1.4.0 são três: o sistema de casters e o *ready-up* (os dois do modo de partida) e a conta de transmissão (do site).
 
 ```sourcepawn
 #define BROADCAST_ACCOUNTS_LIBRARY "l4d2_broadcast_accounts"
@@ -216,6 +245,7 @@ public void OnAllPluginsLoaded()
 {
     g_bCasterSystemIsAvailable = LibraryExists(CASTER_LIBRARY);
     g_bBroadcastAccountsIsAvailable = LibraryExists(BROADCAST_ACCOUNTS_LIBRARY);
+    g_bReadyUpIsAvailable = LibraryExists(READY_UP_LIBRARY);
 }
 
 public void OnLibraryAdded(const char[] name)
@@ -225,6 +255,9 @@ public void OnLibraryAdded(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = true;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = true;
 }
 
 public void OnLibraryRemoved(const char[] name)
@@ -234,6 +267,9 @@ public void OnLibraryRemoved(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = false;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = false;
 }
 
 bool IsBroadcastAccount(int client)
@@ -247,6 +283,17 @@ bool IsBroadcastAccount(int client)
 | `LibraryExists(nome)` em `OnAllPluginsLoaded` | A foto inicial: a biblioteca está carregada agora? |
 | `OnLibraryAdded` / `OnLibraryRemoved` | O filme: o outro plugin pode ser carregado ou descarregado **depois**, com o servidor rodando |
 | `g_bBroadcastAccountsIsAvailable && ...` | A guarda. Chamar uma native opcional que ninguém implementa é um **erro em tempo de execução**. O `&&` garante que a chamada só acontece quando a biblioteca existe |
+
+A mesma guarda protege as natives do *ready-up*, dentro do timer do diretor (1.4.0):
+
+```sourcepawn
+if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+    ToggleReadyPanel(false, client);
+```
+
+`IsInReady` e `ToggleReadyPanel` são natives do plugin `readyup`, o do modo de partida. A ordem do `&&` importa: `IsInReady()` só é chamada se `g_bReadyUpIsAvailable` for verdadeiro. Num servidor sem esse plugin, a linha não faz nada e o resto da câmera funciona igual.
+
+Os três `.inc` ficam em [`scripting/include`](../../plugins/left4dead2/addons/sourcemod/scripting/include). O `l4d2_broadcast_accounts.inc` é do site. O `caster_system.inc` (de CanadaRox e Forgetest) e o `readyup.inc` (de CanadaRox e Target) vêm do MoYu_Server_Stupid_Plugins, são distribuídos com o L4D2-Competitive-Rework sob a licença GPL-3.0 e foram copiados como estão.
 
 ```mermaid
 sequenceDiagram
@@ -408,6 +455,7 @@ Duas consequências para o projeto:
 
 - Um plugin **fora da lista** some quando a partida começa, justamente quando a transmissão precisa dele. Por isso a instalação pede duas linhas na lista de cada modo transmitido: `sm plugins load optional/l4d2_broadcast_accounts.smx` e `sm plugins load l4d2_stream_camera.smx`.
 - Plugins aparecem e somem **com o servidor rodando**. É exatamente o cenário para o qual existem `OnLibraryAdded` e `OnLibraryRemoved`: a foto de `OnAllPluginsLoaded` não basta.
+- **Antes** de o modo carregar, o servidor é o jogo puro. A primeira live de verdade (2026-12-25) caiu nessa janela: o programa entrou com o modo de partida ainda por carregar, o plugin da câmera não estava carregado, e o jogo deu um sobrevivente à conta de transmissão por cerca de um minuto e meio. A correção não é um plugin: é o **programa**, que passou a só contar uma partida quando o site informa o modo de partida do servidor. Corrigido no código em 2026-12-25, com teste unitário; **ainda não publicado** e **não visto numa partida de verdade** ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 
 ### SourcePawn para quem vem do C#
 
@@ -547,6 +595,7 @@ plugins/build.sh --check
 | **Um consumidor chama a native sem conferir a biblioteca** | Erro em tempo de execução: a função em andamento é abortada e o erro vai para o log |
 | **O modo de partida não tem as duas linhas `sm plugins load`** | Ao iniciar a partida, os plugins fora da lista são descarregados: a câmera para e a proteção some, bem na hora da transmissão |
 | **A conta entrou, mas a Steam ainda não a confirmou** | A native responde `false`. Passa a responder `true` depois da confirmação |
+| **O servidor não tem o plugin `readyup`** (ou o modo de partida não o carrega) | `LibraryExists("readyup")` é falso e a câmera nunca chama `IsInReady` nem `ToggleReadyPanel`. Não há painel para esconder, e o resto funciona igual |
 | **O site está fora do ar** | O plugin usa a cópia da lista guardada em `addons/sourcemod/data` e tenta de novo a cada 5 minutos |
 | **A conta de transmissão já é um admin no site** | `FindAdminByIdentity` acha a entrada, e o plugin só sobe a imunidade dela para 101 se estiver abaixo |
 | **Alguém roda `sm_reloadadmins`** | O cache é refeito, `OnRebuildAdminCache` é chamado e a proteção é recriada |
@@ -560,9 +609,10 @@ plugins/build.sh --check
 |---|---|---|
 | `l4d2_broadcast_accounts.sp` (repositório do site) | Lê a conta do site, guarda cópia, expõe a native, cria a imunidade 101, bloqueia `callvote Kick`; desde a 1.2.0, devolve a conta aos espectadores (`player_team` + `RequestFrame`) e a desconecta quando fica sozinha (`l4d2_broadcast_alone_timeout`) | [Conta de transmissão e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
 | `l4d2_broadcast_accounts.inc` | O contrato da native, copiado para este repositório | [`l4d2_broadcast_accounts.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/l4d2_broadcast_accounts.inc) |
-| `l4d2_stream_camera.sp` | Consome a native; mantém a conta nos espectadores, escolhe a câmera, registro como caster | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) · [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
-| `caster_system.inc` | Outro contrato opcional: `IsClientCaster` e o forward `OnCasterRegistered` | [`caster_system.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/caster_system.inc) |
-| `stream_camera.cfg` | As ConVars da câmera, comentadas | [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
+| `l4d2_stream_camera.sp` | Consome a native; mantém a conta nos espectadores, escolhe a câmera, registro como caster; desde a 1.4.0, mantém a câmera em terceira pessoa atrás do jogador (`OnGameFrame`) e esconde o painel do *ready-up* | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) · [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md) |
+| `caster_system.inc` | Outro contrato opcional: `IsClientCaster` e o forward `OnCasterRegistered`. De CanadaRox e Forgetest, do MoYu_Server_Stupid_Plugins, distribuído com o L4D2-Competitive-Rework (GPL-3.0) | [`caster_system.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/caster_system.inc) |
+| `readyup.inc` | O terceiro contrato opcional, desde a 1.4.0: `IsInReady` e `ToggleReadyPanel`. De CanadaRox e Target, da mesma origem e com a mesma licença, copiado como está | [`readyup.inc`](../../plugins/left4dead2/addons/sourcemod/scripting/include/readyup.inc) |
+| `stream_camera.cfg` | As dez ConVars da câmera, comentadas | [`stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) |
 | `l4d2_shared_queue` 1.2.0, `l4d2_server_redirect` 1.3.0 (site), `l4d2_afk_to_spec` 1.2.0 e outros (servidores) | Consomem a mesma native para ignorar a conta | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | `plugins/build.sh`, `build.ps1`, `plugins.yml` | Compilam e conferem o `.smx` | [`build.sh`](../../plugins/build.sh) · [Pipelines](../04-operacao/05-pipelines.md) |
 
@@ -573,6 +623,7 @@ plugins/build.sh --check
 | **Metamod:Source × SourceMod** | O Metamod só carrega extensões no servidor. O SourceMod é uma dessas extensões, e é quem roda os plugins |
 | **Extensão × plugin** | A extensão é binária, em C++, e acrescenta natives. O plugin é SourcePawn compilado (`.smx`) |
 | **Forward × native** | No forward, o SourceMod chama o plugin. Na native, o plugin chama alguém |
+| **Timer × `OnGameFrame`** | O timer roda no intervalo que o plugin pediu (o diretor, a cada 1 s). `OnGameFrame` é um forward chamado a cada frame do servidor: serve para o que precisa ser liso, e o corpo tem de ser barato |
 | **Native × função comum** | A native é implementada **fora** do plugin que a chama (no SourceMod, numa extensão ou em outro plugin) e resolvida em tempo de execução |
 | **`plugins/` × `plugins/optional/`** | O que está em `plugins/` carrega sozinho. O que está em `optional/` só com `sm plugins load` |
 | **Dependência obrigatória × opcional** | Com `REQUIRE_PLUGIN` definido, o plugin não carrega sem o outro. Com `#undef`, carrega e precisa conferir `LibraryExists` antes de chamar |
@@ -635,4 +686,10 @@ plugins/build.sh --check
    <details><summary>Resposta</summary>
 
    Ao iniciar a partida, o modo descarrega todos os plugins e carrega só os da lista. O `l4d2_broadcast_accounts` e o `l4d2_stream_camera` ficam de fora: a câmera para de ser dirigida e a conta perde a proteção, exatamente quando a transmissão começa.
+   </details>
+
+8. O diretor da câmera roda num timer de 1 s. Por que a versão 1.4.0 do plugin precisou também de `OnGameFrame`, e que cuidado esse forward pede?
+   <details><summary>Resposta</summary>
+
+   Em terceira pessoa o jogo desenha a câmera para onde o espectador olha, e ninguém mexe o mouse da conta de transmissão: a câmera ficava com o último ângulo, muitas vezes olhando para o chão. Para ficar atrás de um jogador que gira, o ângulo precisa ser ajustado muitas vezes por segundo, e não uma: `OnGameFrame` é chamado a cada frame do servidor. Por rodar tanto, o corpo tem de ser barato: sai logo se o plugin está desligado e só age sobre a conta de transmissão.
    </details>

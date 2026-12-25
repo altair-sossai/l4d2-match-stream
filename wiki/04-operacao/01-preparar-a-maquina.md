@@ -87,7 +87,7 @@ Com a placa nos dois trabalhos, a medição na máquina do projeto (uma GTX 1060
 O que mais importa na escolha:
 
 - **Fica ligada enquanto há partidas.** O programa pergunta ao site a cada 10 segundos se há partida; máquina desligada não transmite.
-- **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. O envio em 1080p ao YouTube de verdade **não foi testado**.
+- **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. Uma transmissão de verdade chegou ao YouTube em 2026-12-25, mas com que qualidade ela saiu não foi relatado: o envio em 1080p ao YouTube de verdade continua **sem conferência**.
 - **Nada precisa entrar.** A máquina só faz conexões de saída (para o site, para o servidor de jogo, para o YouTube). Não se abre porta no roteador.
 - **Um contêiner por servidor de jogo.** Dois contêineres ao mesmo tempo na mesma placa: **não testado**.
 
@@ -480,7 +480,7 @@ Duas consequências para saber antes de ligar:
 - **Servidor de jogo na mesma rede** (o de testes, por exemplo): o jogo dentro do contêiner deixa de alcançá-lo. Libere o endereço e a porta dele antes da regra que descarta.
 - **DNS no roteador:** um contêiner numa rede criada pelo Compose consulta o DNS da rede de dentro dele. Se o servidor DNS da rede for o roteador, libere a porta 53 dele, ou os contêineres deixam de resolver nomes.
 
-> ✅ **Conferido.** Na máquina do projeto esta proteção foi aplicada em 2026-12-24. Antes, foi testada entre redes de teste (o que passa e o que não passa). Depois de aplicada, um contêiner de teste na rede do Compose deixou de alcançar o roteador, outro computador da rede e o SSH da própria máquina, e continuou alcançando a internet e resolvendo nomes. O contêiner do programa voltou sozinho e ficou em espera. **Não foi exercitada com uma partida de verdade**: a primeira transmissão depois dela ainda não aconteceu.
+> ✅ **Conferido.** Na máquina do projeto esta proteção foi aplicada em 2026-12-24. Antes, foi testada entre redes de teste (o que passa e o que não passa). Depois de aplicada, um contêiner de teste na rede do Compose deixou de alcançar o roteador, outro computador da rede e o SSH da própria máquina, e continuou alcançando a internet e resolvendo nomes. O contêiner do programa voltou sozinho e ficou em espera. A primeira transmissão de verdade, na manhã de 2026-12-25, aconteceu nessa máquina, com a proteção aplicada desde a véspera: o contêiner chegou ao site, ao servidor de jogo e ao YouTube. No mesmo dia a máquina foi desligada e ligada, e o firewall voltou ativo sozinho.
 
 ## Wake on LAN (ideia, não testado)
 
@@ -488,7 +488,7 @@ Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à
 
 A ideia registrada para este projeto é ligar a máquina só quando houver jogo. Ela depende de três coisas: a opção ligada na BIOS, a placa de rede configurada para aceitar o pacote, e alguém na mesma rede para enviá-lo.
 
-> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)).
+> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)). O que foi testado, em 2026-12-25, é desligar e ligar a máquina: o contêiner, a placa de vídeo dentro dele, a Steam, o firewall, o Docker e os dois *runners* voltaram sozinhos.
 
 ## Checklist final
 

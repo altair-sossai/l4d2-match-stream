@@ -2,11 +2,11 @@
 
 [← ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md) · [Início](../README.md) · Próximo: [SourceMod e SourcePawn →](07-sourcemod-e-sourcepawn.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (o da chave de stream), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, com um **access token** que pede ao site; quem guarda o **refresh token** do **OAuth 2.0** e o troca no Google é o **site**, e ninguém nessa cadeia conhece a senha da conta Google.
 
-> ⚠️ **Atenção.** O **programa** ainda não pôs uma live no ar: do YouTube de verdade ele só recebeu recusas, na noite de 2026-12-24, quando pediu a criação de uma transmissão com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). Em 2026-12-24 a configuração do Google foi feita (projeto, tela de consentimento publicada, cliente OAuth) e o *refresh token* do canal foi obtido e conferido lendo o canal pela API, à mão ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Criar, vincular, renomear e encerrar uma transmissão **não foram testados contra o serviço real**. O que existe para isso são 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O pedido do access token ao site, que entrou em 2026-12-24, tem testes unitários (dos dois lados, cada um com o outro de mentira) e foi visto com o Google de verdade na noite desse dia, em produção: o pedido respondeu `200`. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
+> ⚠️ **Atenção.** O **programa** pôs a primeira live de verdade no ar em **2026-12-25**, em produção, com um jogador. Foi a primeira vez em que criar a transmissão, vinculá-la ao fluxo e entrar no ar deram certo no YouTube real. A mesma live mostrou a mudança de título (ele ganhou o nome da campanha minutos depois), uma troca de mapa sem a live cair e o encerramento (`complete`); a gravação, de 56 min, ficou no canal. Antes disso, do YouTube de verdade o programa só tinha recebido recusas, na noite de 2026-12-24, com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). A configuração do Google (projeto, tela de consentimento publicada, cliente OAuth e *refresh token* do canal) é de 2026-12-24 ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). **Continuam não testados:** duas lives simultâneas num canal, o YouTube recusar ou não responder no meio de uma live, a conexão cair durante uma live de verdade e uma live com 4 ou mais jogadores de verdade. Três coisas não foram relatadas nessa live e também seguem em aberto: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p. Para essas situações, o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código. Além da live, existem 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira, e o envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. O relato da live está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 ## O problema que isso resolve
 
@@ -37,7 +37,7 @@ Onde a analogia deixa de valer: uma procuração traz o nome de quem pode usá-l
 **RTMP** (*Real-Time Messaging Protocol*) nasceu para o Flash Player. O Flash morreu, mas o protocolo sobreviveu numa função: é o padrão para um codificador **enviar** vídeo ao vivo a uma plataforma. O nome dessa etapa é **ingestão**.
 
 - Roda sobre **TCP** (porta padrão `1935`). O **RTMPS** é o mesmo protocolo dentro de TLS, como o HTTPS em relação ao HTTP.
-- O vídeo viaja no formato **FLV** (*Flash Video*), que carrega H.264 e AAC. Por isso o `ffmpeg` do envio termina com `-f flv`.
+- O vídeo viaja no formato **FLV** (*Flash Video*), que carrega H.264 e AAC. Por isso o `ffmpeg` do envio termina com `-f flv`. Ao fechar uma live, ele deixa dois avisos esperados sobre o cabeçalho do FLV (`Failed to update header with correct duration` e `... filesize`), explicados em [ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md#o-segundo-ffmpeg-o-envio).
 - O endereço tem três partes:
 
 ```
@@ -113,6 +113,8 @@ Uma transmissão passa por estados: criada, pronta (já vinculada), **ao vivo**,
 | `selfDeclaredMadeForKids: false` | Declaração obrigatória: o conteúdo não é feito para crianças |
 
 No fim da partida, depois de enviar o último segmento, o programa ainda pede explicitamente o encerramento (`transition` para `complete`). O `enableAutoStop` fica como rede de segurança.
+
+Visto na primeira live de verdade (2026-12-25): a transmissão foi criada, vinculada e entrou no ar sem ninguém clicar. No fim, o programa parou a captura às 10:53:00 e registrou o encerramento da transmissão às 10:54:07, depois de enviar o minuto de vídeo que ainda esperava na fila.
 
 ### Várias lives num mesmo canal
 
@@ -193,7 +195,7 @@ A metade de cima do diagrama é feita por uma pessoa, uma vez; o passo a passo e
 |---|---|
 | Por que o programa não guarda o refresh token, como fazia até 2026-12-24? | Porque ele é a senha do canal, e a máquina que transmite roda a Steam e o jogo, programas de terceiros. No site ele fica num lugar só, criptografado, e serve a todos os servidores de jogo. E o dono do projeto prefere configurar pela tela do site a editar arquivos `.env` |
 | O que isso custa? | O site passou a ser necessário também para falar com o YouTube: fora do ar, nenhuma transmissão é criada, renomeada ou encerrada pelo programa. E quem tiver a chave de transmissão de um servidor consegue pedir access tokens do canal |
-| O site guarda o access token para reaproveitar? | Não, pelo código lido em 2026-12-24: cada pedido do programa vira uma troca nova no Google |
+| O site guarda o access token para reaproveitar? | Sim, desde a v0.10.94 do site (em produção desde a noite de 2026-12-24): ele guarda o acesso em memória até 5 minutos antes de vencer e só pergunta ao Google quando não tem um que ainda valha. Até a v0.10.93, cada pedido do programa virava uma troca nova no Google. O **programa** continua sem guardar nada: pede ao site a cada operação |
 
 ### "Testing" × "In production": o token que expira em 7 dias
 
@@ -224,9 +226,9 @@ A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projet
 
 > ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usa.
 
-Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**, e nenhuma dessas chamadas rodou contra a API real.
+Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**. As chamadas rodaram contra a API real, com sucesso, pela primeira vez na live de 2026-12-25: achar ou criar o fluxo, criar a transmissão, vincular, mudar o título e encerrar.
 
-A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site, uma vez a cada pedido do programa: uma no início, uma por mudança de título e uma no fim de cada transmissão.
+A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site. O programa pede um access token ao site uma vez no início, uma por mudança de título e uma no fim de cada transmissão; o site, desde a v0.10.94, responde com o acesso que guardou enquanto ele vale e só faz a troca no Google quando precisa de um novo.
 
 ### O que o código chama
 
@@ -300,7 +302,7 @@ private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, Cance
 | `SendAsync<YouTubeToken>` | Devolve `null` quando o site não responde com sucesso, depois de registrar `The site answered <estado> for <endereço>.` |
 | `?? throw new HttpRequestException(...)` | Sem token não há o que fazer: a operação falha com `The site gave no access to YouTube.` e é tentada de novo depois |
 
-O programa não tem mais o *client id*, o *client secret* nem o *refresh token*: procure por eles no código e não vai achar. A troca no Google mudou de lado. O site, ao receber esse pedido, confere a chave, lê os três valores salvos na administração e faz um `POST` de formulário (`application/x-www-form-urlencoded`, não JSON) para `https://oauth2.googleapis.com/token`, com `grant_type=refresh_token`. Da resposta do Google ele repassa ao programa só o `access_token` e a validade. Esse código está no outro repositório, o do site (`l4d2-playstats-hub`).
+O programa não tem mais o *client id*, o *client secret* nem o *refresh token*: procure por eles no código e não vai achar. A troca no Google mudou de lado. O site, ao receber esse pedido, confere a chave e, se não tem um acesso guardado que ainda valha, lê os três valores salvos na administração e faz um `POST` de formulário (`application/x-www-form-urlencoded`, não JSON) para `https://oauth2.googleapis.com/token`, com `grant_type=refresh_token`. Da resposta do Google ele repassa ao programa só o `access_token` e a validade. Esse código está no outro repositório, o do site (`l4d2-playstats-hub`).
 
 | O site responde | Quando |
 |---|---|
@@ -351,12 +353,12 @@ sequenceDiagram
     Note over Y: a transmissão entra no ar sozinha (enableAutoStart)
     opt o título ou a descrição mudaram
         P->>S: POST api/broadcast/youtube-token
-        S-->>P: access token (o site o pede ao Google)
+        S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
         P->>Y: PUT liveBroadcasts (id, título, descrição, scheduledStartTime)
     end
     Note over P: a partida acaba e a fila esvazia
     P->>S: POST api/broadcast/youtube-token
-    S-->>P: access token (o site o pede ao Google)
+    S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
     P->>Y: POST liveBroadcasts/transition?broadcastStatus=complete
 ```
 
@@ -382,7 +384,7 @@ Qualquer resposta do YouTube que não seja de sucesso vira uma exceção com o c
 | `YouTube` | `YouTubeBroadcastService` | Tudo o que esta página descreve |
 | `Rtmp` (o padrão do código) | `RtmpBroadcastService` | Nada de API: devolve o endereço fixo de `Stream:Broadcast:RtmpUrl`. Não cria nem encerra nada, e não pede token ao site. O plano de transmissão continua sendo lido: é ele que diz se o servidor é transmitido, com quantos jogadores e com que atraso |
 
-O modo `Rtmp` é o que os testes usam: o envio vai para um servidor RTMP local (o **mediamtx**), e dá para assistir com um player. Foi assim que o atraso de 63 segundos foi medido no teste ponta a ponta. O que esse teste prova é a metade de baixo desta página (FLV sobre RTMP, com o atraso certo). A metade de cima (API e OAuth) continua por testar.
+O modo `Rtmp` é o que os testes usam: o envio vai para um servidor RTMP local (o **mediamtx**), e dá para assistir com um player. Foi assim que o atraso de 63 segundos foi medido no teste ponta a ponta. O que esse teste prova é a metade de baixo desta página (FLV sobre RTMP, com o atraso certo). A metade de cima (API e OAuth) foi vista funcionando na primeira live de verdade, em 2026-12-25, em produção, com `Kind=YouTube`.
 
 ### Caso 11: o canal também dá trabalho
 
@@ -489,7 +491,7 @@ A porta 1936 é publicada só em `127.0.0.1`: o `ffplay` precisa rodar na mesma 
 
 O vídeo tem escrita a hora em que foi capturado. Compare com o relógio: a diferença é o atraso.
 
-**A troca de token à mão**, quando você tiver as credenciais (não cole os valores em lugar nenhum além do terminal). É a chamada que o **site** faz ao Google a cada pedido do programa:
+**A troca de token à mão**, quando você tiver as credenciais (não cole os valores em lugar nenhum além do terminal). É a chamada que o **site** faz ao Google quando precisa de um access token novo:
 
 ```bash
 curl --silent https://oauth2.googleapis.com/token \
@@ -503,7 +505,7 @@ Uma resposta com `access_token` quer dizer que as três credenciais estão certa
 
 ## E se...?
 
-O que acontece **no programa** sai da leitura do código. O que acontece **no YouTube** vem da documentação dele e não foi observado.
+O que acontece **no programa** sai da leitura do código. O que acontece **no YouTube** vem da documentação dele. A primeira live de verdade (2026-12-25) correu sem nenhuma destas situações; a única já vista em produção é a do canal sem lives liberadas, na noite de 2026-12-24.
 
 | Situação | O que acontece |
 |---|---|
@@ -511,7 +513,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | **As chaves do YouTube não foram salvas no site** | O site responde `409` sem perguntar nada ao Google. No programa, o efeito é o mesmo da linha de cima |
 | **A chave de transmissão não vale** (vazia, trocada por outra no site, de outro servidor) | O site responde `401` tanto ao plano quanto ao token. Um programa que nunca leu um plano não vê partida nenhuma; um que já tinha lido segue detectando partidas, mas não consegue criar a transmissão |
 | **O site está fora do ar** | Não há token: nenhuma transmissão é criada, renomeada ou encerrada pelo programa. O vídeo de uma transmissão que já está no ar continua indo para o YouTube, que não depende do site |
-| **O canal não tem lives liberadas** | O YouTube recusa a criação da transmissão, e o texto da recusa aparece no log |
+| **O canal não tem lives liberadas** | O YouTube recusa a criação da transmissão, e o texto da recusa aparece no log. Visto em produção na noite de 2026-12-24 (`403 livePermissionBlocked`). Nessa noite apareceu um defeito: enquanto a criação era recusada, o jogo era aberto de novo. Corrigido no código em 2026-12-25, com teste unitário; **ainda não publicado** (sem imagem nova) e **não visto numa partida de verdade** ([Pontos de atenção](../06-pontos-de-atencao.md)) |
 | **A cota do dia acabou** | As chamadas passam a ser recusadas até a cota ser renovada. As partidas desse intervalo não são transmitidas |
 | **Dois contêineres com a chave de transmissão do mesmo servidor de jogo** | Os dois recebem o mesmo identificador, acham o mesmo fluxo e enviam vídeo com a mesma chave de stream |
 | **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa (uma por minuto, desde 2026-12-24), e cada uma gasta cota |
@@ -537,7 +539,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | `Program.cs` | Escolhe a implementação conforme `Kind` | [`Program.cs`](../../src/L4D2MatchStream/Program.cs) |
 | `DelayedPublisher` | O `ffmpeg` que envia em FLV para o endereço de ingestão | [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) · [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md) |
 | `deploy/server.env.example` | O endereço do site, a chave de transmissão e `Kind=YouTube`. Nenhuma variável do YouTube | [`server.env.example`](../../deploy/server.env.example) |
-| Testes | Dez testes das requisições, com respostas de mentira | [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| Testes | Treze testes das requisições, com respostas de mentira | [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | Operação | Ativar as lives, criar o projeto e o cliente OAuth, obter o refresh token e salvar os três valores no site | [Canal do YouTube](../04-operacao/03-canal-do-youtube.md) |
 
 ## Confusões comuns
@@ -572,7 +574,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Não testado: o programa chamando a API real do YouTube com sucesso (criação, vínculo, mudança de título e descrição, encerramento); e duas lives simultâneas num canal.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Visto em produção em 2026-12-25, na primeira live de verdade: o programa chamando a API real do YouTube com sucesso (criação, vínculo, entrada no ar, mudança de título, encerramento), e a gravação no canal. Não testado: duas lives simultâneas num canal; o YouTube recusar ou não responder no meio de uma live; a conexão cair durante uma live de verdade. Não relatado nessa live: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?
@@ -590,7 +592,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 4. Quem guarda o refresh token, e o que o programa faz a cada partida para falar com o YouTube?
    <details><summary>Resposta</summary>
 
-   O site, criptografado, junto com o client secret; o programa não guarda nenhum dos dois, nem o access token. A cada início, a cada mudança de título e a cada fim de transmissão, o programa pede ao site um access token (`POST api/broadcast/youtube-token`, com a chave de transmissão). O site manda o refresh token, o client id e o client secret ao servidor de autorização do Google, recebe um access token de cerca de uma hora e o repassa. É com ele que o programa chama a API.
+   O site, criptografado, junto com o client secret; o programa não guarda nenhum dos dois, nem o access token. A cada início, a cada mudança de título e a cada fim de transmissão, o programa pede ao site um access token (`POST api/broadcast/youtube-token`, com a chave de transmissão). O site manda o refresh token, o client id e o client secret ao servidor de autorização do Google, recebe um access token de cerca de uma hora e o repassa; desde a v0.10.94 ele guarda esse acesso em memória e o entrega de novo enquanto vale, sem perguntar ao Google a cada pedido. É com ele que o programa chama a API.
    </details>
 
 5. Por que a tela de consentimento precisa estar "In production"?

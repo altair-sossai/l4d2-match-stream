@@ -2,20 +2,21 @@
 
 [← Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) · [Início](../README.md) · Próximo: [Teste ponta a ponta →](02-teste-ponta-a-ponta.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o projeto foi testado em quatro níveis, do mais barato ao mais real (testes unitários, contêiner com substitutos, servidor de jogo local, máquina real), e esta página diz o que cada nível prova, o resultado de cada parte e, com a mesma clareza, o que **ainda não foi testado**.
+> **Em uma frase:** o projeto foi testado em quatro níveis, do mais barato ao mais real (testes unitários, contêiner com substitutos, servidor de jogo local, máquina real), e esta página diz o que cada nível prova, o resultado de cada parte, o que a produção mostrou (a primeira transmissão de verdade foi em 2026-12-25) e, com a mesma clareza, o que **ainda não foi testado**.
 
 Um projeto como este não cabe num `dotnet test`. O programa depende de um jogo, de uma placa de vídeo, da Steam, de um site e do YouTube. A saída foi testar em camadas: em cada nível, uma parte a mais deixa de ser de mentira.
 
 ```mermaid
 flowchart TB
-    N1["1. Testes unitários<br/>140 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
+    N1["1. Testes unitários<br/>142 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
     N2["2. Contêiner com substitutos<br/>a imagem de verdade; jogo, site e YouTube de mentira<br/>qualquer máquina com Docker"]
     N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
     N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
     N1 --> N2 --> N3 --> N4
-    N4 -.-> X["Ainda não testado:<br/>YouTube de verdade, duas lives, muitas horas,<br/>dois jogos em 1080p ao mesmo tempo"]
+    N4 -.-> P["Fora dos níveis: produção<br/>2026-12-25: a primeira live de verdade no YouTube,<br/>com um jogador, 56 minutos"]
+    P -.-> X["Ainda não testado:<br/>duas lives, muitas horas, times cheios no ar,<br/>dois jogos em 1080p ao mesmo tempo,<br/>as correções de 2026-12-25 em produção"]
 ```
 
 O que é de verdade em cada nível:
@@ -31,24 +32,24 @@ O que é de verdade em cada nível:
 | Plugins SourceMod | — | — | De verdade | De verdade |
 | YouTube | Só as requisições, conferidas | — | — | — |
 
-A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o YouTube de verdade**. Fora desses níveis, em 2026-12-24, a configuração do Google foi feita à mão e o *refresh token* do canal foi conferido lendo o canal pela API ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); isso prova as credenciais, não o programa. E, na noite do mesmo dia, **em produção**, o programa chamou o YouTube pela primeira vez, com uma partida de verdade no servidor: o YouTube recusou a criação da transmissão, porque as lives do canal ainda estavam bloqueadas, e nenhuma transmissão foi criada ([O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)). O caminho que dá certo continua sem ter sido visto.
+A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o YouTube de verdade**. Fora desses níveis, em 2026-12-24, a configuração do Google foi feita à mão e o *refresh token* do canal foi conferido lendo o canal pela API ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)); isso prova as credenciais, não o programa. E, na noite do mesmo dia, **em produção**, o programa chamou o YouTube pela primeira vez, com uma partida de verdade no servidor: o YouTube recusou a criação da transmissão, porque as lives do canal ainda estavam bloqueadas, e nenhuma transmissão foi criada ([O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)). **O caminho que dá certo foi visto na manhã de 2026-12-25**, também em produção: a primeira transmissão de verdade foi criada, ligada à chave de stream, entrou no ar, teve o título mudado e foi encerrada pelo programa ([O que a produção mostrou em 2026-12-25](#o-que-a-produção-mostrou-em-2026-12-25)). Foi **uma** live, com **um** jogador; ela também mostrou cinco defeitos, e as correções deles ainda não estão publicadas.
 
 **As execuções registradas dos níveis 2 e 4 são de antes de as configurações irem para o site.** Em 2026-12-23 e na manhã de 2026-12-24 os jogadores, os tempos e o atraso eram configurações do programa. Com o **plano de transmissão** lido do site e o **token de acesso** pedido ao site, o que foi testado e o que não foi está em [A mudança das configurações para o site](#a-mudança-das-configurações-para-o-site-2026-12-24).
 
-> 💡 **Analogia.** É como testar um carro: primeiro cada peça na bancada, depois o motor num cavalete, depois o carro numa pista fechada. A analogia deixa de valer no fim: a "estrada de verdade" (uma live pública no YouTube, numa noite inteira de jogos) ainda não foi percorrida.
+> 💡 **Analogia.** É como testar um carro: primeiro cada peça na bancada, depois o motor num cavalete, depois o carro numa pista fechada. A analogia deixa de valer no fim: na "estrada de verdade" o carro só deu a primeira volta. Uma live pública no YouTube aconteceu em 2026-12-25, com um jogador e 56 minutos; uma noite inteira de jogos, com os times cheios, ainda não foi percorrida.
 
 ---
 
 ## Nível 1: testes unitários
 
-Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **140 testes** em 13 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada, 115 antes da qualidade do vídeo configurável, 125 com ela e 128 com os comandos de início; 11 vieram com a revisão de organização e 1 com a segunda revisão, que veio logo depois dela; as duas estão publicadas desde a noite de 2026-12-24, pelo pull request #6). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
+Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **142 testes** em 13 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada, 115 antes da qualidade do vídeo configurável, 125 com ela e 128 com os comandos de início; 11 vieram com a revisão de organização e 1 com a segunda revisão, que veio logo depois dela; as duas estão publicadas desde a noite de 2026-12-24, pelo pull request #6, e levaram o total a 140; os 2 mais novos são de 2026-12-25, das correções que a primeira live motivou, e estão só no código de trabalho, **ainda não publicado**). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
 
-> 📌 **De onde vem o 140.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A última execução copiada inteira para esta página é de 2026-12-24, com o código da qualidade do vídeo, e terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. Com o código de hoje, `dotnet test -c Release` mostrou `Passed: 140` em 2026-12-24; é o único número desta seção que vem de uma execução e bate com a contagem. O resto dessa saída não foi copiado para cá.
+> 📌 **De onde vem o 142.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A última execução copiada inteira para esta página é de 2026-12-24, com o código da qualidade do vídeo, e terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. Com o código de hoje, `dotnet test -c Release` mostrou `Passed: 142` em 2026-12-25 (tinha mostrado `Passed: 140` em 2026-12-24, antes dos dois testes novos); é o único número desta seção que vem de uma execução e bate com a contagem. O resto dessa saída não foi copiado para cá.
 
 | Classe | Testes | O que cobre |
 |---|---|---|
-| `MatchDetectorTests` | 12 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano |
-| `StreamDirectorTests` | 55 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 45 métodos; os três mais novos (2026-12-24) são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; o mais novo (2026-12-24) prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 8 endereços que não são `host:porta` (o oitavo, de 2026-12-24, começa por hífen) e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que recusa encerrar (até 2026-12-24 havia também "o YouTube que demora a encerrar"; saiu quando a demora passou a chegar ao diretor como uma recusa, e o caso foi para `YouTubeBroadcastServiceTests`). Três são dos comandos de início (`StartCommands`): vão antes dos comandos de conexão, com o vídeo da transmissão; uma vez só enquanto o mesmo jogo está aberto; e de novo para um jogo que foi aberto de novo. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
+| `MatchDetectorTests` | 13 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano. O décimo terceiro é de 2026-12-25: um servidor que ainda não carregou o modo de partida não tem partida, mesmo com 8 humanos (`AServerThatHasNotLoadedItsMatchModeHasNoMatch`) |
+| `StreamDirectorTests` | 56 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 46 métodos; o mais novo de todos é de 2026-12-25: um jogo que já entrou no servidor não é aberto de novo enquanto a transmissão é recusada, nem quando um mapa carrega no meio das recusas (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`); três de 2026-12-24 são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; outro do mesmo dia prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 8 endereços que não são `host:porta` (o oitavo, de 2026-12-24, começa por hífen) e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que recusa encerrar (até 2026-12-24 havia também "o YouTube que demora a encerrar"; saiu quando a demora passou a chegar ao diretor como uma recusa, e o caso foi para `YouTubeBroadcastServiceTests`). Três são dos comandos de início (`StartCommands`): vão antes dos comandos de conexão, com o vídeo da transmissão; uma vez só enquanto o mesmo jogo está aberto; e de novo para um jogo que foi aberto de novo. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
 | `SegmentQueueTests` | 6 | A regra do atraso: o arquivo mais novo ainda está sendo escrito, um segmento é segurado pelo atraso inteiro, o atraso conta de quando o segmento ficou completo, um arquivo só é aceito uma vez |
 | `DelayedPublisherTests` | 1 | Um segmento que não pode ser enviado é deixado de fora e o publicador segue. O teste usa um `ffmpeg` que não existe |
 | `HubClientTests` | 18 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). Novos com o vídeo: o vídeo do plano é lido, e o plano de um site que não escolhe o vídeo vem sem ele. São 16 métodos. A revisão de organização não mudou nenhum: só trocou as constantes da classe por `Plans.Server` e `Plans.Site` |
@@ -61,7 +62,16 @@ Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), co
 | `StreamWorkerTests` | 1 | Uma transmissão que o YouTube recusa criar é tentada de novo, em vez de derrubar o programa (`ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`; até 2026-12-24 o teste era o da demora, `...TakesTooLongToCreate...`) |
 | `HubSettingsTests` | 8 | A chave só vai para um endereço que a esconde: um método, oito endereços. `https` passa; `http` só passa nesta máquina (`localhost`, `127.0.0.1`); `ftp://localhost`, vazio e texto que não é endereço não passam. O teste não tem `AllowHttp`: desde a segunda revisão de 2026-12-24 a regra só olha o endereço, e a liberação para testes é lida pelo `Program.cs`, que não tem teste unitário. Classe nova de 2026-12-24 |
 
-A conta: 12 + 55 + 6 + 1 + 18 + 3 + 3 + 4 + 8 + 8 + 13 + 1 + 8 = **140**.
+A conta: 13 + 56 + 6 + 1 + 18 + 3 + 3 + 4 + 8 + 8 + 13 + 1 + 8 = **142**.
+
+Os dois testes de 2026-12-25, de perto:
+
+| Teste | Classe | O que monta | O que afirma |
+|---|---|---|---|
+| `AServerThatHasNotLoadedItsMatchModeHasNoMatch` | `MatchDetectorTests` | Um servidor online com 8 humanos e **sem** modo de partida (`Servers.LiveWithoutMatchMode(8)`), observado duas vezes, com um minuto entre uma e outra | O detector continua sem partida. É a regra que impede o programa de entrar num servidor que ainda é o jogo puro ([o defeito](../06-pontos-de-atencao.md#31-a-conta-de-transmissão-apareceu-como-sobrevivente-com-o-placar-aberto-no-começo-da-live)) |
+| `AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused` | `StreamDirectorTests` | O jogo entra no servidor e o serviço de transmissão falso recusa a criação quatro vezes, uma a cada pausa de `BroadcastRetryInterval` (mais de 3 minutos ao todo); depois o jogo passa a "carregando um mapa" | O jogo não foi fechado (`Stops` = 0), foi aberto uma vez só e o diretor continua em `Starting`. É o defeito visto em produção na noite de 2026-12-24 ([adiante](#o-que-a-produção-mostrou-em-2026-12-24)) |
+
+Para o primeiro existir, o servidor falso dos testes ganhou um modo de partida: `Servers.Live(...)` agora preenche `Configuration` com `"ZoneMod"`, e `Servers.LiveWithoutMatchMode(humans)` devolve o mesmo servidor sem ele.
 
 Os nomes dos testes são frases. Alguns, de `StreamDirectorTests`:
 
@@ -102,7 +112,7 @@ public async Task TheBroadcastWaitsForTheGameToJoinTheServer()
 | Linha | O que faz |
 |---|---|
 | `new DirectorScenario()` | Monta um diretor com os cinco objetos falsos e o relógio falso. O site falso já nasce com um plano de transmissão: ligada, 6 jogadores, esperas de 0 s, atraso de 1 min |
-| `scenario.MatchStarts()` | O site falso passa a dizer que há 8 jogadores humanos |
+| `scenario.MatchStarts()` | O site falso passa a dizer que há 8 jogadores humanos, num servidor com o modo de partida carregado (`Servers.Live(8, 0, ServerState.Online)`) |
 | `scenario.RunAsync(TimeSpan.FromMinutes(1))` | Chama o diretor 60 vezes, avançando o relógio 1 s a cada vez. **Um minuto de transmissão roda em milissegundos** |
 | Os três `Assert` | O jogo falso nunca "entrou no servidor", então o diretor continua esperando: nenhuma transmissão criada, nenhuma captura iniciada |
 
@@ -142,11 +152,12 @@ dotnet test --no-build --configuration Release
 |---|---|
 | Que o `ffmpeg` captura e envia | `CaptureEncoder` e `DelayedPublisher` iniciam processos de verdade; nos testes do diretor são trocados por objetos falsos. O único teste do `DelayedPublisher` exercita justamente o `ffmpeg` que **não** inicia |
 | Que o jogo de verdade responde como o teste supõe | Nos testes do diretor, `GameClient` é trocado por um objeto falso. Os `GameClientTests` usam um console de mentira, com respostas escritas no próprio teste. Que o jogo real responde assim foi visto na máquina real ([segunda rodada](02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)) |
-| Que o YouTube aceita as requisições | O teste confere o que foi **enviado** a um manipulador HTTP falso, com respostas escritas no próprio teste. Vale também para a mudança de título e descrição |
+| Que o YouTube aceita as requisições | O teste confere o que foi **enviado** a um manipulador HTTP falso, com respostas escritas no próprio teste. Vale também para a mudança de título e descrição. Que o YouTube de verdade as aceita foi visto fora dos testes, em produção, em 2026-12-25 ([O que a produção mostrou em 2026-12-25](#o-que-a-produção-mostrou-em-2026-12-25)) |
 | Que o site responde as partidas no formato esperado | Os `HubClientTests` leem JSON escrito no próprio teste. O site de verdade não participou |
 | Que o site entrega o plano e o token de acesso | Nos testes do programa, as respostas também são do próprio teste. O lado do site tem testes no repositório dele (`BroadcastProgramTests`), e a leitura do plano foi vista com o programa de verdade contra um site local. O pedido do token com as chaves de verdade só foi visto fora dos testes: em produção, na noite de 2026-12-24, respondeu `200` ([adiante](#a-mudança-das-configurações-para-o-site-2026-12-24) e [O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)) |
 | O limite de tamanho da resposta do site (1 MB) | Não há teste para ele; é configuração do cliente HTTP |
-| Que o jogo abre no tamanho pedido e que o `ffmpeg` aceita a linha montada | Os testes do vídeo conferem **qual** `VideoFormat` chega ao jogo e à captura falsos, e o texto dos argumentos. As linhas de comando foram rodadas à mão no contêiner de teste ([as medições](#a-qualidade-do-vídeo-2026-12-24)); o caminho inteiro pelo programa, com uma partida real, **não** |
+| Que o jogo abre no tamanho pedido e que o `ffmpeg` aceita a linha montada | Os testes do vídeo conferem **qual** `VideoFormat` chega ao jogo e à captura falsos, e o texto dos argumentos. As linhas de comando foram rodadas à mão no contêiner de teste ([as medições](#a-qualidade-do-vídeo-2026-12-24)). O caminho inteiro pelo programa, com uma partida real, rodou em produção em 2026-12-25, na primeira live; com que tamanho e com que taxa o vídeo saiu **não foi relatado** |
+| Que o site informa o modo de partida do servidor | O teste novo do detector usa um servidor falso com ou sem `Configuration`, e os `HubClientTests` leem um JSON com `"configuration": "ZoneMod v2.9.2b"` escrito no próprio teste. A regra do modo de partida ainda não rodou contra o site de verdade (não está publicada) |
 | Os scripts, a imagem e os plugins | Não são código .NET |
 
 ---
@@ -226,7 +237,7 @@ O servidor de arquivos **não confere chave nenhuma**: a chave de transmissão d
 
 ```json
 {
-  "server": { "publicId": "servidor-test", "name": "Container test", "address": "127.0.0.1:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 4 },
+  "server": { "publicId": "servidor-test", "name": "Container test", "address": "127.0.0.1:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "configuration": "ZoneMod v2.9.2b", "maxPlayers": 30, "players": 4 },
   "survivors": [
     { "name": "One", "isBot": false, "isAdmin": false },
     { "name": "Two", "isBot": false, "isAdmin": false },
@@ -237,6 +248,8 @@ O servidor de arquivos **não confere chave nenhuma**: a chave de transmissão d
   "spectators": []
 }
 ```
+
+O campo `"configuration"` entrou em 2026-12-25. É o modo de partida que o servidor carregou, e desde essa data o detector só conta uma partida quando ele vem preenchido ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). Sem ele, o "há partida" deste arquivo deixaria de ser partida para o programa. O `empty.json` não tem o campo, e não precisa: ele já diz que não há jogadores. Com o arquivo assim, este nível **não foi rodado**.
 
 O arquivo que o `hub` serve, `hub/api/v1/servers/servidor-test`, **não está no git** (desde 2026-12-24; o `.gitignore` o deixa de fora): o serviço `hub` o cria a cada início, como uma cópia do `playing.json`. "Encerrar a partida" é copiar o `empty.json` por cima dele: o programa lê o arquivo de novo a cada 5 s. Na próxima subida o teste começa outra vez com uma partida, e o repositório não fica com um arquivo alterado, que era o que acontecia quando o arquivo era versionado.
 
@@ -356,6 +369,9 @@ Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline gar
 | Câmera: manter nos espectadores, trocar de jogador | Servidor local com bots | Funcionou |
 | Câmera 1.2.0: foco no Tank | Servidor local em ZoneMod, em 2026-12-24, um jogador real como conta de transmissão, sobreviventes de bot e um Tank de bot | Antes do Tank a câmera estava num sobrevivente. Entre 3 e 5,7 s depois de pedir o Tank ela estava nele, em terceira pessoa, e ficou até 24 s; aos 27 s estava de novo num sobrevivente. Nos 90 s seguintes, com o Tank vivo, voltou a ele três vezes, sempre em terceira pessoa, intercalando com um sobrevivente. 2 s depois de o Tank morrer estava num sobrevivente. Uma imagem tirada do jogo mostra o Tank por trás, com o painel de espectador |
 | Câmera 1.3.0: sem o comando `!cam` | Servidor local, em 2026-12-24, um jogador real como conta de transmissão, sobreviventes de bot e um Tank de bot; primeiro sem modo de partida, depois em ZoneMod | `sm_cam` no console do servidor e `!cam coach` no chat de um jogador responderam "Unknown command" e a câmera seguiu no sorteio; `stream_camera_requests` não existe mais. A conta, colocada nos sobreviventes, voltou aos espectadores ao carregar os plugins. A câmera trocou de sobrevivente sozinha a cada 20 a 27 s, em primeira e terceira pessoa. Em ZoneMod a conta foi registrada como caster e reconectada uma vez; a câmera foi para o Tank, em terceira pessoa, 4,6 s depois de ele ser pedido, ficou até 24 s e voltou a um sobrevivente. Sem modo de partida a câmera não foi para o Tank (continuou num sobrevivente), o que não foi investigado; o teste da 1.2.0 também foi em ZoneMod. Nenhum erro do plugin no registro do SourceMod |
+| Câmera 1.4.0: a câmera fica atrás do jogador em terceira pessoa | Servidor local com bots, em 2026-12-25, um jogador real como conta de transmissão; primeiro no jogo puro, depois em ZoneMod | A câmera ficou atrás do jogador observado, na inclinação configurada (`stream_camera_third_person_pitch`, 10 graus por padrão). **Não visto** nos servidores de jogo de produção nem numa partida de verdade: a 1.4.0 ainda não foi publicada |
+| Câmera 1.4.0: o painel do *ready-up* escondido da conta | O mesmo servidor, em ZoneMod, durante o *ready-up* | Com `stream_camera_hide_ready_panel 0` o painel apareceu na tela da conta; com `1` (o padrão), sumiu |
+| Câmera 1.4.0: partes do mapa que faltariam em terceira pessoa | O mesmo servidor, em 2026-12-25: bots atravessando o primeiro mapa de Dark Carnival, o motel incluído, com a câmera em terceira pessoa atrás do jogador. 50 pares de capturas de tela com o jogo pausado: em cada par, uma com o jogo escondendo as áreas como sempre e outra com todas as áreas desenhadas (`r_portalsopenall 1`) | Nenhuma diferença em nenhum dos 50 pares. O defeito visto na live **não foi reproduzido** com a câmera nova ([item 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) |
 | Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** |
 | Imunidade: a entrada de admin | `sm_who` com a conta real conectada | Mostra `Broadcast account`, acesso `none` |
 | Imunidade: `sm_kick` e `sm_ban` | Admin com as flags de kick e ban e imunidade 50 | "You cannot target this player" |
@@ -392,7 +408,9 @@ O notebook de transmissão (Ubuntu Server 24.04, GTX 1060, driver 580), com o co
 |---|---|
 | Cliente da Steam dentro do contêiner | Instala, faz login, guarda o login no volume e baixa o jogo. A Steam em si desenha sem a placa |
 | NVENC dentro do contêiner | Funcionou |
-| Jogo desenhado pela placa (VirtualGL) | Placa entre 13% e 34% de uso, cerca de 880 MiB de memória de vídeo, jogo a 60 quadros por segundo. Antes da correção (jogo aberto pela Steam): processador a ~270%, placa a 0% |
+| Jogo desenhado pela placa (VirtualGL) | Placa entre 13% e 34% de uso, cerca de 880 MiB de memória de vídeo, jogo a 60 quadros por segundo. Antes da correção (jogo aberto pela Steam): processador a ~270%, placa a 0%. ⚠️ Como esses "60 quadros por segundo" foram medidos não está registrado nesta página. Em 2026-12-25, contando os quadros **novos** que chegavam à tela, o jogo desenhava cerca de 17 por segundo com a captura a 60 ([a medição](#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)) |
+| Quantos quadros novos o jogo desenha por segundo | Medido em 2026-12-25: cerca de 17 com `mat_queue_mode -1` (a escolha do próprio jogo); de 53 a 59 com `mat_queue_mode 0`, posto pelo console do jogo ([a medição](#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)) |
+| Desligar e ligar a máquina | Em 2026-12-25 o dono da máquina a desligou e ligou. Tudo voltou sozinho: o contêiner de pé, a placa de vídeo visível dentro dele, a Steam rodando, o firewall e o Docker ativos, os dois *runners* ativos ([o registro](#o-reinício-da-máquina)) |
 | A sessão inteira, da detecção ao fim | O [teste ponta a ponta](02-teste-ponta-a-ponta.md) de 2026-12-23 |
 | O que mudou em 2026-12-24: esperar o mapa, o atraso do site, título e descrição, segredos fora do jogo, a chave fora do log, a parada do contêiner, a queda do destino | A [segunda rodada](02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24), em 2026-12-24 |
 | O runner do deploy e o script `deploy/update.sh` | Runner 2.339.1 registrado e online; o script, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada. No fim de 2026-12-24 **o workflow rodou pela primeira vez**, depois do merge na `main`, com sucesso: a máquina baixou a imagem e recriou o contêiner sozinha. Um deploy que espera uma transmissão **no ar** ainda não foi visto ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)) |
@@ -413,7 +431,7 @@ flowchart LR
     A["Telas do site<br/>(navegador, site local)"] --> B["Site entrega o plano<br/>(testes do site + programa no Windows)"]
     B --> C["Programa usa o plano<br/>(testes unitários)"]
     B --> D["Site troca o refresh token<br/>(testes do site, Google falso)"]
-    D --> E["YouTube de verdade<br/>(não testado)"]
+    D --> E["YouTube de verdade<br/>(não testado nesse dia,<br/>visto em produção em 2026-12-25)"]
     C --> F["Contêiner na máquina, site substituto, RTMP local<br/>(rodada de 2026-12-24)"]
 ```
 
@@ -469,7 +487,7 @@ Depois da rodada, a máquina voltou ao modo de espera, com a imagem de antes. Na
 | Depois da correção | Uma execução em contêiner novo, com a tela amostrada a cada 5 s por 150 s, nunca mostrou o painel |
 | O limite, dito com honestidade | O painel nunca foi pego **abrindo e sendo fechado**. A correção se apoia em uma execução ruim antes e uma limpa depois, não numa reprodução |
 
-> ⚠️ **Atenção.** A mudança foi **publicada no fim de 2026-12-24**, depois das rodadas acima: o site foi para produção com a versão v0.10.92 (`GET /api/broadcast/settings` responde `401` sem chave; a versão no ar desde a noite é a v0.10.94), os plugins foram publicados nos servidores de jogo, e a máquina roda a imagem publicada, levada pelo pipeline. Publicar não é testar. Na noite do mesmo dia o dono do projeto digitou as chaves do YouTube no site e a chave de transmissão na máquina, e o programa rodou contra uma partida de verdade ([O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)); mesmo assim, **nenhuma transmissão passou pelo caminho inteiro**: o YouTube recusou a criação. O que falta fazer está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+> ⚠️ **Atenção.** A mudança foi **publicada no fim de 2026-12-24**, depois das rodadas acima: o site foi para produção com a versão v0.10.92 (`GET /api/broadcast/settings` responde `401` sem chave; a versão no ar desde a noite é a v0.10.94), os plugins foram publicados nos servidores de jogo, e a máquina roda a imagem publicada, levada pelo pipeline. Publicar não é testar. Na noite do mesmo dia o dono do projeto digitou as chaves do YouTube no site e a chave de transmissão na máquina, e o programa rodou contra uma partida de verdade ([O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)); mesmo assim, nessa noite **nenhuma transmissão passou pelo caminho inteiro**: o YouTube recusou a criação. A primeira passou na manhã de 2026-12-25 ([O que a produção mostrou em 2026-12-25](#o-que-a-produção-mostrou-em-2026-12-25)). O que ficou pendente depois dela está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 ---
 
@@ -501,9 +519,13 @@ Até 2026-12-24 o vídeo era fixo na imagem: 1280x720, 60 quadros por segundo, 6
 
 > 📌 **Nota.** A linha de 30 quadros por segundo foi gravada por 20 s, e não 30: por isso os 600 quadros.
 
-Do lado do programa, a mudança tem dez testes unitários novos (`VideoFormatTests`, `BroadcastPlanTests`, dois em `HubClientTests`, três em `StreamDirectorTests`). O que **não** foi testado está na [tabela do fim](#o-que-não-foi-testado): dois jogos e duas capturas em 1080p a 60 ao mesmo tempo, 1080p no YouTube de verdade, e o caminho novo do programa dentro do contêiner com uma partida real.
+> ⚠️ **Atenção (2026-12-25).** O segundo número de cada par é o que a página de fundamentos chama de "quadros distintos": imagens diferentes da anterior, contadas **no arquivo já codificado**. Ali, uma imagem repetida da tela ainda sai um pouco diferente, e quase todas parecem distintas. Por isso esses números **não provam** que o jogo desenhava 60 imagens por segundo. Na primeira live de verdade a contagem foi feita na tela, sem codificar, e deu cerca de 17 ([a medição](#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)). Não se sabe se em 2026-12-24 o jogo já desenhava assim: aquela medição não tinha como ver.
 
-> ⚠️ **Atenção.** Essa mudança foi **publicada em 2026-12-24**, depois das medições: o site v0.10.93 foi para produção, e o pull request #3 deste repositório foi mesclado e levado à máquina pelo deploy. Desde então a imagem da máquina lê o vídeo do plano. Uma transmissão em 1080p que tenha chegado ao YouTube ainda não foi vista.
+Do lado do programa, a mudança tem dez testes unitários novos (`VideoFormatTests`, `BroadcastPlanTests`, dois em `HubClientTests`, três em `StreamDirectorTests`). O que **não** foi testado está na [tabela do fim](#o-que-não-foi-testado): dois jogos e duas capturas em 1080p a 60 ao mesmo tempo e 1080p no YouTube de verdade. O caminho novo do programa dentro do contêiner rodou com uma partida real em 2026-12-25, na primeira live, sem que o tamanho do vídeo fosse conferido.
+
+> ⚠️ **Atenção.** Essa mudança foi **publicada em 2026-12-24**, depois das medições: o site v0.10.93 foi para produção, e o pull request #3 deste repositório foi mesclado e levado à máquina pelo deploy. Desde então a imagem da máquina lê o vídeo do plano. Uma transmissão chegou ao YouTube em 2026-12-25, com essa imagem; com que qualidade ela saiu não foi relatado, então 1080p no YouTube continua **sem conferência**.
+
+> ⚠️ **O que estas medições não contaram.** As tabelas acima contam os quadros que o `ffmpeg` **capturou e codificou**: 60 por segundo. Elas não dizem quantos desses quadros eram imagens novas do jogo. Em 2026-12-25 isso foi medido, e o jogo desenhava cerca de 17 quadros novos por segundo: a captura repetia o mesmo quadro ([a medição](#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)). Se já era assim nas rodadas de 2026-12-24, esta página não tem como dizer.
 
 ---
 
@@ -523,24 +545,142 @@ Na noite de 2026-12-24, entre **20:16 e 20:49** (hora local), o programa rodou p
 | O programa detecta a partida | A partida chegou a 4 jogadores; o programa a detectou, abriu o jogo e entrou no servidor |
 | A conta fica entre os espectadores | Ficou |
 | A HUD de casting com jogadores de verdade | Um quadro capturado da tela do contêiner mostrou a HUD desenhada certa: o placar dos times, os pontos de distância, a vida dos sobreviventes com os avatares, os infectados com o estado de cada um e a porcentagem do Tank. Até então ela só tinha sido vista com bots sobreviventes ([item 29](../06-pontos-de-atencao.md#29-a-hud-de-casting-depende-de-arquivos-de-terceiros-no-volume-e-até-2026-12-24-só-tinha-sido-testada-com-bots)) |
-| O que mais estava na imagem | O chat de texto dos jogadores: tudo o que aparece na tela vai ao ar ([item 10](../06-pontos-de-atencao.md#10-tudo-o-que-aparece-na-tela-vai-ao-ar)). Durante o *ready-up*, o painel de *ready-up* do modo de partida cobre a esquerda da imagem |
+| O que mais estava na imagem | O chat de texto dos jogadores: tudo o que aparece na tela vai ao ar ([item 10](../06-pontos-de-atencao.md#10-tudo-o-que-aparece-na-tela-vai-ao-ar)). Durante o *ready-up*, o painel de *ready-up* do modo de partida cobre a esquerda da imagem ([item 33](../06-pontos-de-atencao.md#33-o-painel-do-ready-up-cobria-a-esquerda-da-imagem): o plugin da câmera 1.4.0, de 2026-12-25, o esconde; ainda não publicado) |
 | O acesso ao YouTube pedido ao site | O site entregou um token: o pedido respondeu `200` |
 | A criação da transmissão no YouTube | **Recusada 31 vezes**, uma por minuto, com `403 livePermissionBlocked` (`The user is blocked from live streaming`). Era o esperado antes das 22:00. **Nenhuma transmissão foi criada** |
 | A pausa de um minuto entre duas tentativas | Vista funcionando (`AppConsts.BroadcastRetryInterval`): uma tentativa por minuto, e não quatro |
 | O fim da partida | A partida acabou às 20:49; o programa fechou o jogo e voltou a esperar |
 
-**Um defeito visto nesse caminho de falha, e não corrigido.** Às 20:35 o log mostrou `The game did not join the server in time and will be started again.`, e o jogo foi fechado e aberto de novo, embora já tivesse entrado no servidor. A explicação está no `StreamDirector`: enquanto o YouTube recusa a criação, o diretor continua no estado `Starting`, e o prazo de `Stream:Game:StartTimeout` (3 minutos), marcado quando o jogo foi aberto, não é renovado. Depois desse prazo, `StartingAsync` reinicia o jogo em qualquer verificação que não o encontre em `Playing`; uma troca de mapa, em que o jogo fica carregando, basta. Foi visto **uma vez**, e só neste caminho: com o YouTube aceitando a criação o estado sai de `Starting`, e isso não acontece. Está registrado em [Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido).
+**Um defeito visto nesse caminho de falha** (naquela noite, não corrigido; a correção veio no código em 2026-12-25 e ainda não foi publicada). Às 20:35 o log mostrou `The game did not join the server in time and will be started again.`, e o jogo foi fechado e aberto de novo, embora já tivesse entrado no servidor. A explicação está no `StreamDirector`: enquanto o YouTube recusa a criação, o diretor continua no estado `Starting`, e o prazo de `Stream:Game:StartTimeout` (3 minutos), marcado quando o jogo foi aberto, não é renovado. Depois desse prazo, `StartingAsync` reinicia o jogo em qualquer verificação que não o encontre em `Playing`; uma troca de mapa, em que o jogo fica carregando, basta. Foi visto **uma vez**, e só neste caminho: com o YouTube aceitando a criação o estado sai de `Starting`, e isso não acontece. Está registrado em [Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido).
 
-**O que essa noite não mostrou:**
+**A correção, em 2026-12-25.** Em `StartingAsync`, um jogo que está em `Playing` passou a renovar o prazo (`deadline = now + gameSettings.StartTimeout;`, antes de chamar `GoLiveAsync`). Uma transmissão recusada, ou um mapa que carrega no meio das recusas, deixou de contar como "o jogo nunca entrou". Tem teste unitário (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`). **Ainda não publicada**: a máquina roda a imagem de 2026-12-24, que tem o defeito, e a correção não foi vista em produção.
+
+**O que essa noite não mostrou** (a coluna da direita diz o que veio depois):
 
 | O quê | Por quê |
 |---|---|
-| O caminho do YouTube que dá certo: criar a transmissão, ligar a chave de stream, entrar no ar, encerrar | O YouTube recusou todas as criações. Continua **não testado** |
-| O plugin da câmera 1.3.0 numa partida de verdade | Ele foi entregue aos servidores de jogo no mesmo dia, e um servidor o carrega na troca de mapa seguinte à entrega. Não foi visto nessa partida |
-| O foco no Tank com jogadores de verdade | Não foi visto |
-| O chat de voz no ar | Não foi visto (nem ouvido): nada foi ao ar |
+| O caminho do YouTube que dá certo: criar a transmissão, ligar a chave de stream, entrar no ar, encerrar | O YouTube recusou todas as criações. Visto na manhã seguinte, em 2026-12-25 |
+| O plugin da câmera 1.3.0 numa partida de verdade | Ele foi entregue aos servidores de jogo no mesmo dia, e um servidor o carrega na troca de mapa seguinte à entrega. Não foi visto nessa partida. Visto em 2026-12-25, com um jogador |
+| O foco no Tank com jogadores de verdade | Não foi visto nessa noite. Em 2026-12-25 o Tank ganhou o foco em terceira pessoa numa live de verdade |
+| O chat de voz no ar | Não foi visto (nem ouvido): nada foi ao ar. Continua sem ter sido ouvido: o relato de 2026-12-25 não fala dele |
 
-A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do dono do projeto.
+A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do dono do projeto, e aconteceu nesse dia: é a seção seguinte.
+
+---
+
+## O que a produção mostrou em 2026-12-25
+
+Na manhã de 2026-12-25 aconteceu a **primeira transmissão de verdade no YouTube**. Foi a primeira vez em que criar a transmissão, ligá-la à chave de stream e entrar no ar deram certo contra o serviço real. Como o registro da noite anterior, isto é uma **observação datada**: o que o log do programa e a live mostraram, uma única vez.
+
+| Peça | O que era |
+|---|---|
+| O site | O de produção |
+| O servidor de jogo | Um servidor de produção, com **um jogador de verdade** |
+| O plano | No site, "Jogadores necessários para transmitir" foi posto em **1** só para esta live e devolvido a vazio (4, o padrão) depois dela |
+| O jogo, a conta e o contêiner | Os de verdade, na máquina de transmissão, com a imagem publicada em 2026-12-24 |
+| O plugin da câmera | O 1.3.0, o que estava nos servidores de jogo |
+| O YouTube | O de verdade, com as lives do canal liberadas desde as 22:00 de 2026-12-24 |
+
+| O que se viu | Resultado |
+|---|---|
+| O programa detecta a partida | Cerca de 30 s depois de o jogador entrar, o log registrou que uma partida começou, e o programa abriu o jogo. Bate com os 30 s de "Segundos antes de a transmissão começar" |
+| **A transmissão é criada no YouTube** | Cerca de 1 min depois. **Criar, ligar à chave de stream (`bind`) e entrar no ar funcionaram pela primeira vez contra o YouTube de verdade** |
+| O atraso | O envio abriu cerca de 1 min depois da criação: o atraso de 60 s |
+| O título muda no YouTube | Alguns minutos depois o título ganhou o nome da campanha. É a primeira mudança de título que chegou ao YouTube de verdade |
+| Uma troca de mapa | A live continuou no ar |
+| A câmera com um jogador de verdade | No segundo tempo, a câmera acompanhou o jogador para o lado dos infectados |
+| O foco no Tank | O Tank ganhou o foco em terceira pessoa. É o plugin da câmera 1.3.0 visto pela primeira vez numa partida de verdade |
+| O fim da partida | O último jogador saiu às **10:48:06**. Às **10:53:00** o log registrou que a partida acabou, e o programa parou a captura e fechou o jogo: os 300 s sem jogadores |
+| O fim da transmissão | Às **10:54:07** o log registrou que a transmissão terminou: os 60 s de atraso sendo enviados. **Encerrar a transmissão (`complete`) funcionou contra o YouTube de verdade** |
+| Avisos no log | Só dois, do `ffmpeg`, ao fechar o envio: `Failed to update header with correct duration/filesize`. É o esperado para uma saída FLV ao vivo, que não tem como voltar ao começo do arquivo para corrigir o cabeçalho |
+| O vídeo no canal | A gravação, de 56 min, ficou no canal |
+
+Os horários batem com os padrões do site: de 10:48:06 a 10:53:00 são 4 min 54 s, perto dos 300 s de espera; de 10:53:00 a 10:54:07 são 67 s, o atraso de 60 s sendo enviado.
+
+### Os defeitos que a live mostrou
+
+Cinco. A causa, a correção e o estado de cada um estão em [Pontos de atenção](../06-pontos-de-atencao.md), itens 30 a 34; aqui fica o que se viu.
+
+| O que se viu na live | Item | Estado em 2026-12-25 |
+|---|---|---|
+| A imagem engasgava: poucos quadros novos por segundo, com a captura a 60 | [30](../06-pontos-de-atencao.md#30-a-imagem-da-live-engasgava) | Causa medida; correção nos argumentos de abertura do jogo; imagem nova ainda não construída |
+| A conta de transmissão apareceu como **sobrevivente**, com o placar aberto, por cerca de um minuto e meio no começo | [31](../06-pontos-de-atencao.md#31-a-conta-de-transmissão-apareceu-como-sobrevivente-com-o-placar-aberto-no-começo-da-live) | Corrigido no código, com teste unitário; ainda não publicado |
+| A câmera em terceira pessoa olhava para o chão e não acompanhava o jogador | [32](../06-pontos-de-atencao.md#32-a-câmera-em-terceira-pessoa-olhava-para-o-chão) | Corrigido no plugin 1.4.0, testado em servidor local; ainda não está nos servidores de jogo |
+| O painel do *ready-up* do modo de partida cobria a esquerda da imagem | [33](../06-pontos-de-atencao.md#33-o-painel-do-ready-up-cobria-a-esquerda-da-imagem) | Idem: plugin 1.4.0 |
+| Partes do mapa faltavam em terceira pessoa | [34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa) | **Não reproduzido.** A causa é uma hipótese; a conferir na próxima live de verdade |
+
+As correções existem só no código de trabalho: têm teste unitário ou teste em servidor local, **não foram publicadas** (sem imagem nova; o plugin 1.4.0 ainda não está nos servidores de jogo) e **não foram vistas numa partida de verdade**. A produção continua com a imagem de 2026-12-24 e o plugin 1.3.0.
+
+### O que essa live não mostrou
+
+| O quê | Situação |
+|---|---|
+| Duas lives ao mesmo tempo | Não testado |
+| O YouTube recusando ou não respondendo **no meio** de uma live | Não visto: nessa live ele aceitou tudo |
+| Uma transmissão com 4 ou mais jogadores de verdade | Não vista: havia um jogador |
+| O placar no título, depois de um mapa terminar | Não relatado |
+| O conteúdo da descrição da live | Não relatado |
+| Uma queda de conexão durante uma live de verdade | Não vista |
+| O carregamento dos addons depois da reconexão como *caster* | Não conferido |
+| A qualidade do vídeo no YouTube (1080p) | Não relatada: esta página não afirma com que qualidade a live saiu |
+| O chat de voz no ar | Não relatado |
+
+### A imagem que engasgava: quantos quadros novos por segundo
+
+Medido em 2026-12-25, com o jogo de verdade no contêiner.
+
+**O método.** Um pedaço pequeno da tela foi capturado sem compressão, e contaram-se os quadros **diferentes do anterior**. Um quadro igual ao anterior é a captura lendo de novo a mesma imagem: a captura pode estar a 60 quadros por segundo e o jogo estar entregando muito menos.
+
+| Medição | Resultado |
+|---|---|
+| Quadros novos por segundo, com `mat_queue_mode -1` (a escolha do próprio jogo) | Cerca de **17**, com a captura a 60 |
+| Uso da placa de vídeo nesse estado | 13 % |
+| Limite de processador no contêiner | Não há |
+| O VirtualGL sozinho: um programa de teste em 3D, em 1080p | **285** quadros por segundo |
+| Quadros novos por segundo, com `mat_queue_mode 0`, posto pelo console do jogo com ele aberto | De **53 a 59**, e ficou aí |
+| A placa com `mat_queue_mode 0` | O uso foi de cerca de 18 % para 34 %; temperatura de 60 a 61 °C |
+
+**A conclusão.** A causa é a fila de desenho em várias *threads* do jogo (`mat_queue_mode -1`) por baixo do VirtualGL, no contêiner. Não é a placa (13 % de uso), não é um limite de processador e não é o VirtualGL em si (285 quadros por segundo no programa de teste).
+
+**O que mudou no código.** `+mat_queue_mode 0` entrou em `Stream:Game:Arguments`, no [`appsettings.json`](../../deploy/docker/appsettings.json) da imagem, logo depois do argumento do granulado: o jogo já abre com o valor ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)).
+
+**A primeira tentativa, e o teste que a derrubou.** Antes do argumento, o valor foi escrito como um par de `GAME_VIDEO_SETTINGS` (`mat_queue_mode=0`), para o `stream-game` gravá-lo no `video.txt`. O par saiu do `Dockerfile` antes de qualquer publicação:
+
+| Conferência (2026-12-25) | Resultado |
+|---|---|
+| O `video.txt` do volume da máquina real, só lido | Tem a linha `"setting.mat_queue_mode"`, com `-1` |
+| Cópia do jogo no Windows, com `"setting.mat_queue_mode" "0"` no `video.txt` | O console respondeu `"mat_queue_mode" = "-1"`: o valor do arquivo **não** foi obedecido. Com o jogo fechado, o arquivo ainda tinha `0` |
+| A mesma cópia, com `-1` no arquivo e `+mat_queue_mode 0` nos argumentos | O console respondeu `"mat_queue_mode" = "0" ( def. "-1" )` |
+
+É o mesmo que o granulado de filme já tinha mostrado: nem todo valor do `video.txt` é obedecido.
+
+**O que não foi conferido.** A imagem nova ainda não foi construída nem rodada. O argumento foi conferido na cópia do jogo no Windows, **não** no contêiner Linux. A medição de 53 a 59 continua sendo a da live, com o valor posto **pelo console, com o jogo aberto**; um argumento `+comando` é um comando de console executado na abertura, o mesmo caminho. Depois do deploy, confere-se perguntando `mat_queue_mode` ao console do jogo e medindo os quadros novos por segundo.
+
+### As correções no programa e no plugin, fora da produção
+
+| Correção | Como foi testada em 2026-12-25 | O que falta |
+|---|---|---|
+| Só há partida com um modo de partida carregado (`MatchDetector`, `ServerSummary.Configuration`) | Teste unitário `AServerThatHasNotLoadedItsMatchModeHasNoMatch` | A regra em produção, contra o site de verdade |
+| O prazo de início renovado quando o jogo já entrou (`StreamDirector.StartingAsync`) | Teste unitário `AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused` | A correção em produção, com o YouTube recusando |
+| Plugin da câmera 1.4.0: a câmera atrás do jogador em terceira pessoa | Servidor local com bots, um jogador real como conta de transmissão, no jogo puro e em ZoneMod: a câmera ficou atrás do jogador, na inclinação configurada | O plugin nos servidores de jogo e numa partida de verdade |
+| Plugin da câmera 1.4.0: o painel do *ready-up* escondido | O mesmo servidor, em ZoneMod: painel visível com a ConVar em `0`, escondido com `1` | Idem |
+| Partes do mapa em terceira pessoa | 50 pares de capturas de tela no primeiro mapa de Dark Carnival, com o jogo pausado, com e sem `r_portalsopenall 1`: nenhuma diferença | Conferir na próxima live de verdade: o defeito não foi reproduzido |
+
+Os testes unitários somam 142 com esses dois, e `dotnet test -c Release` mostrou `Passed: 142` em 2026-12-25. O plugin 1.4.0 foi compilado com o `spcomp64` 1.12.0.7260 do Linux ([Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)).
+
+### O reinício da máquina
+
+Em 2026-12-25 o dono da máquina a desligou e ligou. Era o teste que faltava desde que o Compose passou a nomear os dispositivos da placa de vídeo ([item 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)).
+
+| O que se conferiu depois de ligar | Resultado |
+|---|---|
+| O contêiner | De pé, sem ninguém subi-lo |
+| A placa de vídeo dentro do contêiner | Visível |
+| A Steam | Rodando |
+| O firewall e o Docker | Ativos |
+| Os dois *runners* do GitHub Actions | Ativos |
+
+Tudo voltou sozinho. O que esse teste não cobre: ligar a máquina pela rede (Wake on LAN), que continua **não testado**.
 
 ---
 
@@ -548,8 +688,8 @@ A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do do
 
 | Parte | Como foi testada | Resultado |
 |---|---|---|
-| Detecção de partida | 12 testes unitários | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa |
-| Estados da sessão (diretor) | 55 testes unitários, com objetos falsos e relógio falso | Os 52 que existiam passaram na execução de 2026-12-24 copiada para esta página, os três do vídeo incluídos. A saída de uma execução com os 55 não foi copiada para cá |
+| Detecção de partida | 13 testes unitários; o décimo terceiro, de 2026-12-25, é o do servidor sem modo de partida | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa. `Passed: 142` em 2026-12-25 |
+| Estados da sessão (diretor) | 56 testes unitários, com objetos falsos e relógio falso; o mais novo, de 2026-12-25, é o do jogo que não é aberto de novo enquanto a transmissão é recusada | Os 52 que existiam passaram na execução de 2026-12-24 copiada para esta página, os três do vídeo incluídos. A saída de uma execução com os 56 não foi copiada para cá; o total dela, `Passed: 142`, foi |
 | Fila do atraso | 6 testes unitários | Passam |
 | Publicador que sobrevive a um segmento com erro | 1 teste unitário | Passa |
 | Leitura do site: plano de transmissão, token de acesso, servidor, partidas, e o vídeo do plano | 18 testes unitários | Os 16 de antes do vídeo passam; os dois do vídeo, como na linha do diretor |
@@ -565,8 +705,10 @@ A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do do
 | Imagem do contêiner: tela, som, captura, atraso | Contêiner com substitutos (`tests/container`) | Funcionou com o programa de 2026-12-23. Em 2026-12-24, com o programa de hoje, foi até o começo da captura: `The broadcast "Dark Carnival \| Container test" started.` e `The capture was started.` 15 s depois de o jogo de mentira ser aberto. O fluxo RTMP não foi conferido nessa execução |
 | Cliente da Steam no contêiner | Máquina real | Instala, faz login, guarda o login, baixa o jogo |
 | NVENC no contêiner | Máquina real, GTX 1060, driver 580 | Funcionou |
-| Desenho pela placa (VirtualGL) | Máquina real, com o jogo | Placa a 13–34%, ~880 MiB, 60 quadros por segundo |
-| Jogo e captura em 720p e em 1080p, a 60 quadros por segundo | Contêiner de teste, jogo de verdade, mapa local com bots, 2026-12-24; `ffmpeg` com os argumentos de produção gravando num arquivo, 30 s por rodada | 720p, 6000 kbit/s, `p4`: 1800 quadros capturados e 1768 codificados, placa a 13% (pico 18%), processador a 266%. 1080p, 12000 kbit/s, `p6`: 1800 e 1786, placa a 26% (pico 30%), processador a 298%. As outras rodadas estão em [A qualidade do vídeo](#a-qualidade-do-vídeo-2026-12-24) |
+| Desenho pela placa (VirtualGL) | Máquina real, com o jogo | Placa a 13–34%, ~880 MiB, 60 quadros por segundo (como esse número foi medido não está registrado; veja a linha seguinte) |
+| Quadros **novos** que o jogo desenha por segundo | Contêiner, jogo de verdade, 2026-12-25: um pedaço pequeno da tela capturado sem compressão, contando os quadros diferentes do anterior | Cerca de 17 com `mat_queue_mode -1` (a escolha do jogo), com a captura a 60; de 53 a 59 com `mat_queue_mode 0`, posto pelo console. Placa de cerca de 18 % para 34 %, 60–61 °C. O VirtualGL sozinho, num programa de teste em 3D a 1080p: 285 quadros por segundo. A imagem nova, que abre o jogo com `+mat_queue_mode 0`, **não foi construída nem rodada** |
+| `mat_queue_mode` pelo `video.txt` e pelo argumento de abertura | Cópia do jogo no Windows, 2026-12-25 | Com `0` no `video.txt`, o console respondeu `-1`: o arquivo não foi obedecido. Com `+mat_queue_mode 0` nos argumentos, respondeu `0`. No contêiner Linux, **não testado** |
+| Jogo e captura em 720p e em 1080p, a 60 quadros por segundo | Contêiner de teste, jogo de verdade, mapa local com bots, 2026-12-24; `ffmpeg` com os argumentos de produção gravando num arquivo, 30 s por rodada | 720p, 6000 kbit/s, `p4`: 1800 quadros capturados e 1768 codificados, placa a 13% (pico 18%), processador a 266%. 1080p, 12000 kbit/s, `p6`: 1800 e 1786, placa a 26% (pico 30%), processador a 298%. Os "codificados" foram contados no arquivo já codificado e **não provam** que o jogo desenhava 60 imagens por segundo. As outras rodadas estão em [A qualidade do vídeo](#a-qualidade-do-vídeo-2026-12-24) |
 | 1080p a 30 quadros por segundo | A mesma montagem, 8000 kbit/s, `p6` | 600 quadros capturados e 600 codificados, placa a 26% (pico 27%), processador a 161% |
 | `preset` do NVENC: `p4`, `p6`, `p7` | A mesma montagem, 1080p a 60, 12000 kbit/s | Pico do chip codificador: 27%, 26% e 42%. SSIM a 12000 kbit/s: 0,9296, 0,9317 e 0,9321. Ficou o `p6` |
 | Qualidade por taxa de bits (SSIM) | A mesma montagem, cena rápida e cena calma | 1080p a 12000 kbit/s: 0,9296 (rápida, `p4`) e 0,9595 (calma, `p6`). 720p a 6000 kbit/s: 0,9197 e 0,9488. Na mesma taxa, 720p fica igual ou melhor; 1080p compensa a partir de cerca de 9000 kbit/s |
@@ -586,6 +728,9 @@ A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do do
 | Virada de rodada e troca de mapa | Máquina real, 2026-12-24: `sm_forcestart` e `changelevel` | A conta continuou conectada como espectadora, sem reconectar, com a câmera nos jogadores |
 | Plugin da câmera: espectador, troca | Servidor de jogo local com bots | Funcionou |
 | Plugin da câmera 1.2.0: foco no Tank | Em jogo, 2026-12-24, servidor local em ZoneMod, Tank de bot | A câmera foi para o Tank em terceira pessoa em até 5,7 s, ficou 20 s, voltou a ele três vezes em 90 s e saiu 2 s depois de ele morrer |
+| Plugin da câmera 1.4.0: a câmera atrás do jogador em terceira pessoa | Em jogo, 2026-12-25, servidor local com bots, um jogador real como conta de transmissão, jogo puro e ZoneMod | A câmera ficou atrás do jogador, na inclinação configurada. Não publicado nos servidores de jogo; não visto numa partida de verdade |
+| Plugin da câmera 1.4.0: o painel do *ready-up* | O mesmo servidor, em ZoneMod | Visível com `stream_camera_hide_ready_panel 0`, escondido com `1` |
+| Partes do mapa em terceira pessoa, com a câmera 1.4.0 | O mesmo servidor: bots no primeiro mapa de Dark Carnival, o motel incluído; 50 pares de capturas de tela com o jogo pausado, com e sem `r_portalsopenall 1` | Nenhuma diferença em nenhum par: o defeito da live não foi reproduzido |
 | Plugin da câmera: caster e reconexão | Servidor local em ZoneMod, conta real vinda do contêiner | Funcionou |
 | Imunidade: `sm_who`, `sm_kick`, `sm_ban`, `sm_kickspecs` por admin | Servidor local, conta real | Entrada `Broadcast account` / `none`; "You cannot target this player"; a conta continuou |
 | Imunidade: `sm_votekick`, `sm_voteban` e a votação de kick do jogo | Em jogo, 2026-12-24, admin com imunidade 50 e os direitos de kick, ban e votação | "You cannot target this player" nos dois comandos; a votação de kick do jogo não começou |
@@ -603,53 +748,64 @@ A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do do
 | Deploy: runner e script | Máquina real, 2026-12-24 | Runner 2.339.1 registrado e online; `deploy/update.sh`, à mão, esperou duas vezes por uma transmissão (simulada) e recriou o servidor com a imagem publicada |
 | Deploy: o workflow `Deploy to the homelab` | A primeira execução, no fim de 2026-12-24, depois do merge de `feature/game-in-container` na `main` (pull request #1) | Rodou com sucesso: o **Build and publish** publicou a imagem, e a máquina a baixou e recriou o contêiner sozinha. Não havia transmissão no ar |
 | O site publicado | Produção, 2026-12-24, versão v0.10.92 | `GET /api/broadcast/settings` responde `401` sem chave: a rota existe. O workflow **Databases** do site (a suíte de testes contra PostgreSQL, SQL Server e MySQL) passou na branch; ele não aplica migrações: a produção usa SQLite e migra sozinha ao iniciar. Depois vieram a v0.10.93 (a qualidade do vídeo) e, na noite do mesmo dia, a v0.10.94, que é a que está em produção |
-| Os plugins nos servidores de jogo | Produção, 2026-12-24: o pull request do `l4d2-zone-server` mesclado | O pipeline dele rodou com sucesso, com um passo novo que instala o `l4d2_stream_camera` e as traduções a partir da `main` deste repositório. No mesmo dia esse pipeline entregou aos servidores a versão 1.3.0 do plugin da câmera (sem `!cam`). Em produção, nenhuma partida foi transmitida ainda |
+| Os plugins nos servidores de jogo | Produção, 2026-12-24: o pull request do `l4d2-zone-server` mesclado | O pipeline dele rodou com sucesso, com um passo novo que instala o `l4d2_stream_camera` e as traduções a partir da `main` deste repositório. No mesmo dia esse pipeline entregou aos servidores a versão 1.3.0 do plugin da câmera (sem `!cam`). Foi com ela que a primeira partida foi transmitida em produção, em 2026-12-25. A versão 1.4.0, desse dia, **ainda não foi entregue** aos servidores |
 | **O programa em produção, com uma partida de verdade** | Produção, noite de 2026-12-24, das 20:16 às 20:49: o site de produção, o servidor 1 numa partida 2 contra 2 em ZoneMod, o contêiner da máquina | A partida foi detectada com 4 jogadores; o jogo abriu e entrou; a conta ficou entre os espectadores; a partida acabou e o programa fechou o jogo e voltou a esperar. **Nenhuma transmissão foi criada** ([O que a produção mostrou](#o-que-a-produção-mostrou-em-2026-12-24)) |
 | A HUD de casting com jogadores de verdade | A mesma partida: um quadro capturado da tela do contêiner | Desenhada certa: placar dos times, pontos de distância, vida dos sobreviventes com avatares, infectados com o estado, porcentagem do Tank. O chat de texto dos jogadores aparece na imagem, e o painel de *ready-up* cobre a esquerda dela durante o *ready-up* |
 | O token de acesso entregue pelo site de produção | Produção, noite de 2026-12-24, com as chaves digitadas pelo dono do projeto | O pedido respondeu `200` |
-| A criação de uma transmissão recusada pelo YouTube de verdade | A mesma partida, com as lives do canal ainda bloqueadas | 31 recusas, uma por minuto, com `403 livePermissionBlocked`; a pausa de um minuto entre tentativas funcionou. Numa troca de mapa durante essas tentativas o programa reiniciou o jogo uma vez, sem necessidade: um defeito ainda não corrigido |
+| A criação de uma transmissão recusada pelo YouTube de verdade | A mesma partida, com as lives do canal ainda bloqueadas | 31 recusas, uma por minuto, com `403 livePermissionBlocked`; a pausa de um minuto entre tentativas funcionou. Numa troca de mapa durante essas tentativas o programa reiniciou o jogo uma vez, sem necessidade: um defeito corrigido no código em 2026-12-25, com teste unitário, e ainda não publicado |
+| **A primeira transmissão de verdade no YouTube** | Produção, manhã de 2026-12-25: o site de produção, um servidor de jogo com um jogador de verdade ("Jogadores necessários para transmitir" em 1 só para esta live), o contêiner da máquina com a imagem de 2026-12-24, o plugin da câmera 1.3.0 | Partida detectada cerca de 30 s depois de o jogador entrar; transmissão criada cerca de 1 min depois; envio aberto cerca de 1 min depois disso. **Criar, ligar e entrar no ar funcionaram pela primeira vez.** A gravação, de 56 min, ficou no canal ([O que a produção mostrou em 2026-12-25](#o-que-a-produção-mostrou-em-2026-12-25)) |
+| A mudança de título no YouTube de verdade | A mesma live | O título ganhou o nome da campanha alguns minutos depois. O placar no título e o conteúdo da descrição não foram relatados |
+| Uma troca de mapa com a live no ar | A mesma live | A live continuou |
+| A câmera 1.3.0 e o foco no Tank numa partida de verdade | A mesma live, com um jogador | A câmera acompanhou o jogador para o lado dos infectados no segundo tempo, e o Tank ganhou o foco em terceira pessoa. Em terceira pessoa a câmera olhava para o chão: corrigido na 1.4.0, ainda não publicada |
+| O fim da partida e o encerramento da transmissão no YouTube de verdade | A mesma live | Último jogador fora às 10:48:06; partida dada como acabada, captura parada e jogo fechado às 10:53:00; transmissão encerrada às 10:54:07. Os únicos avisos foram dois do `ffmpeg` ao fechar o envio (`Failed to update header with correct duration/filesize`), esperados numa saída FLV ao vivo |
+| Desligar e ligar a máquina | Máquina real, 2026-12-25, pelo dono dela | Tudo voltou sozinho: contêiner de pé, placa visível dentro dele, Steam rodando, firewall e Docker ativos, os dois *runners* ativos |
 
 ## O que não foi testado
 
-Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
+Dito sem rodeios, para ninguém descobrir numa noite de campeonato.
+
+> 📌 **O que saiu desta lista em 2026-12-25.** A primeira live de verdade provou o caminho do YouTube que dá certo (criar, ligar, entrar no ar, mudar o título, encerrar), o contêiner da máquina com as configurações no site até o fim, o plugin da câmera 1.3.0 e o foco no Tank numa partida de verdade; e a máquina foi desligada e ligada, e voltou sozinha. Essas linhas saíram ou encolheram para o que **ainda** falta. Entraram as correções desse dia, que ainda não foram publicadas.
 
 | Parte | Situação | O risco |
 |---|---|---|
-| **API do YouTube contra o serviço real** | O caminho que dá certo, não testado. Na noite de 2026-12-24 o programa chamou o serviço real pela primeira vez e só recebeu recusas: 31 criações negadas com `403 livePermissionBlocked`, porque as lives do canal só foram liberadas às 22:00. Fora isso, o formato das requisições em testes unitários, e as credenciais obtidas e conferidas à mão em 2026-12-24 (a troca do código pelo token e a leitura do canal) | Criar a live, ligar a chave de stream e encerrar podem falhar por um detalhe que só o serviço de verdade mostra |
-| **O token de acesso pedido ao site, com o Google de verdade** | Visto uma vez: em produção, na noite de 2026-12-24, o pedido respondeu `200`. O que não foi visto: o Google recusando a troca (o `502` do site), e o comportamento ao longo de dias | O *refresh token* pode deixar de valer (revogado, ou o app voltando ao modo de teste), e isso só aparece numa transmissão que não começa |
-| **O contêiner, na máquina, com as configurações no site** | Visto em parte, na noite de 2026-12-24: com a chave de transmissão de verdade no `.env`, o programa leu o plano do site de produção, detectou uma partida, abriu o jogo e pediu a transmissão ao YouTube. Parou aí: o YouTube recusou a criação | A volta completa até o YouTube nunca rodou: a captura, o envio com atraso, o título e o encerramento, em produção |
-| **O contêiner com substitutos, com o plano de mentira** | Não rodado desde que o plano foi para `hub/api/broadcast/settings`, nem desde que a tela da imagem passou a 1920x1080 (o teste continua capturando 1280x720 fixos) | Um erro no arquivo do plano ou no `appsettings.json` do teste só aparece ao rodar. E a janela de engrenagens precisa estar no canto que a captura lê |
-| **Mudança de título e descrição no YouTube** | Não testado contra o serviço real. O texto e o momento foram vistos com um site de mentira e RTMP local, onde a mudança só aparece no log | O YouTube pode recusar a atualização (um campo obrigatório, um caractere, a cota), e a live ficaria com o título inicial |
+| **As correções de 2026-12-25 em produção: a imagem nova** | Não testado. A imagem que abre o jogo com `+mat_queue_mode 0`, com a regra do modo de partida (`Configuration`) e com o prazo de início renovado **não foi construída nem rodada**. A máquina roda a imagem de 2026-12-24. A medição dos quadros foi feita pondo `mat_queue_mode 0` pelo console, com o jogo aberto | O argumento foi conferido numa cópia do jogo no Windows, não no contêiner Linux: se lá ele não valer, a live continuaria engasgando. A regra do modo de partida depende de o site de verdade informar `configuration`: se o campo vier vazio com o modo carregado, nenhuma partida é transmitida |
+| **O plugin da câmera 1.4.0 nos servidores de jogo e numa partida de verdade** | Não testado. Compilado e testado num servidor local com bots em 2026-12-25; os servidores de jogo continuam com o 1.3.0 | A câmera atrás do jogador e o painel do *ready-up* escondido com jogadores de verdade nos dois times. O plugin mexe nos ângulos da conta a cada quadro do servidor |
+| **Partes do mapa faltando em terceira pessoa** | Visto na live de 2026-12-25 e **não reproduzido** depois: 50 pares de capturas de tela com a câmera nova não mostraram diferença. A causa é uma hipótese | Se a hipótese estiver errada, o defeito volta na próxima live, mesmo com o plugin 1.4.0 ([item 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) |
+| **O YouTube recusando ou não respondendo no meio de uma live** | Não visto. Do serviço real o programa recebeu duas coisas: as 31 recusas da noite de 2026-12-24 (`403 livePermissionBlocked`, antes de a live existir) e, em 2026-12-25, uma live inteira em que o YouTube aceitou tudo | Uma mudança de título recusada, uma ligação com a chave que falha (item 15 dos pontos de atenção), um encerramento que não responde: só existem nos testes unitários |
+| **Uma transmissão com 4 ou mais jogadores de verdade** | Não vista. A live de 2026-12-25 teve um jogador, com o mínimo baixado para 1; a partida de 2026-12-24, com 4 jogadores, não foi ao ar | A câmera com dois times cheios, o chat de voz, as pausas, uma campanha inteira |
+| **Uma queda de conexão durante uma live de verdade** | Não vista. A queda do destino só foi provocada com um servidor RTMP local | O envio reabrir contra o YouTube como reabriu contra o MediaMTX |
+| **O token de acesso pedido ao site, com o Google de verdade** | Visto em produção: na noite de 2026-12-24 o pedido respondeu `200`, e a live de 2026-12-25 dependeu dele para criar, renomear e encerrar. O que não foi visto: o Google recusando a troca (o `502` do site), e o comportamento ao longo de dias | O *refresh token* pode deixar de valer (revogado, ou o app voltando ao modo de teste), e isso só aparece numa transmissão que não começa |
+| **O contêiner com substitutos, com o plano de mentira** | Não rodado desde que o plano foi para `hub/api/broadcast/settings`, nem desde que a tela da imagem passou a 1920x1080 (o teste continua capturando 1280x720 fixos), nem desde que o `playing.json` ganhou `"configuration"` (2026-12-25) | Um erro no arquivo do plano ou no `appsettings.json` do teste só aparece ao rodar. E a janela de engrenagens precisa estar no canto que a captura lê |
+| **O placar no título e o conteúdo da descrição, no YouTube** | A mudança de título chegou ao YouTube de verdade em 2026-12-25: o título ganhou o nome da campanha. O placar depois de um mapa terminar e o texto da descrição **não foram relatados**. O texto e o momento de cada um só foram vistos com um site de mentira e RTMP local, onde a mudança aparece no log | O YouTube pode recusar uma atualização (um campo obrigatório, um caractere, a cota), e a live ficaria com o título anterior |
 | **As partidas lidas do site de verdade** | Não testado. O teste usou um site de mentira | O formato real das partidas pode diferir do que o teste escreveu |
 | **Um deploy do workflow com uma transmissão no ar** | Não visto. O workflow rodou uma vez, em 2026-12-24, sem transmissão no ar. A espera só foi vista com o script rodado à mão e a transmissão simulada | O deploy pode recriar o contêiner no meio de uma partida, se a espera não funcionar dentro do workflow como funcionou à mão. Desde 2026-12-24 o deploy não pede aprovação |
 | **Dois jogos e duas capturas em 1080p a 60 ao mesmo tempo** | Não testado. As medições de 2026-12-24 foram com **um** jogo: placa a cerca de 26%, processador a cerca de 300% de 800% | Com dois servidores no ar, faltar processador ou placa: quadros perdidos nas duas transmissões. A saída é baixar a qualidade de um servidor no site (720p ou 30 quadros por segundo) |
-| **1080p no YouTube de verdade** | Não testado. As medições gravaram num arquivo local | O upload de cerca de 12 Mbit/s, e o que o YouTube faz com esse vídeo, só aparecem na primeira live |
-| **O caminho novo do vídeo no programa, dentro do contêiner, com uma partida real** | Não testado. Há testes unitários, e as linhas de comando foram rodadas à mão no contêiner de teste. O programa lendo o vídeo do plano, abrindo o jogo e a captura com ele, não. Na noite de 2026-12-24, em produção, o programa abriu o jogo numa partida de verdade, mas a captura não chegou a começar: ela só começa depois de a transmissão ser criada, e o YouTube recusou a criação | Um marcador que não é trocado, ou um tamanho que o jogo não aceita, só aparece na primeira transmissão depois de publicar |
+| **1080p no YouTube de verdade** | Não conferido. As medições gravaram num arquivo local. A live de 2026-12-25 chegou ao YouTube, mas com que qualidade ela saiu **não foi relatado** | O upload de cerca de 12 Mbit/s, e o que o YouTube faz com esse vídeo |
+| **O caminho novo do vídeo no programa, dentro do contêiner, com uma partida real** | Rodou em produção em 2026-12-25: o programa abriu o jogo e a captura numa partida de verdade, e o vídeo chegou ao YouTube. O que **não** foi conferido: o tamanho, os quadros por segundo e a taxa com que saiu (as linhas `The game was started at ...` e `The capture was started at ...` do log dizem, e não foram copiadas para cá) | Um tamanho diferente do escolhido no site passaria sem ninguém notar |
 | **O contêiner com substitutos, com o programa de hoje, do envio em diante** | Em 2026-12-24 rodou até `The capture was started.`; o fluxo RTMP não foi conferido nessa execução | O envio e o fim da partida com o programa de hoje só foram vistos na máquina real. E o site de mentira deste nível não serve as partidas: o título com placar não é exercitado aqui |
 | **Duas transmissões ao mesmo tempo num canal** | Não testado | O desenho (uma chave de stream por servidor de jogo) segue a regra do YouTube, mas nunca rodou |
-| **Uso por muitas horas** | Não testado. Os testes registrados duraram minutos | Vazamento de memória, disco, Steam pedindo login, o jogo travando |
-| **A revisão de organização (2026-12-24) fora dos testes unitários** | Publicada na noite de 2026-12-24: o pull request #6 foi mesclado na `main`, o **Build and publish** reconstruiu a imagem e o **Deploy to the homelab** a levou à máquina. Antes disso estava só na branch `feature/organization-review`. Esse deploy foi a primeira vez em que o `game.sh` novo (a linha de comando montada uma vez só, com `set --`) e uma rede por servidor foram usados na máquina. **A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. Nenhuma partida de verdade foi transmitida com ele ainda. Conferido na máquina depois do deploy: o contêiner está na rede `l4d2-match-stream_servidor-1`, a rede antiga `l4d2-match-stream_default` foi removida, a rede da casa não responde de dentro dele (o roteador e outro computador deram tempo esgotado) e a internet responde. Nenhuma partida de verdade foi transmitida com as redes novas ainda.** O programa recusando um endereço `http` não foi visto; o contêiner com substitutos não rodou com esse código | Um erro no `game.sh` só aparece quando o jogo não abre. Que um contêiner deixou de alcançar o outro não foi conferido. O resto é reorganização do código, coberta pelos testes unitários |
-| **O reinício do jogo enquanto o YouTube recusa a criação** | Visto uma vez, em produção, na noite de 2026-12-24, e **não corrigido**: às 20:35, numa troca de mapa, o programa reiniciou o jogo com `The game did not join the server in time and will be started again.`, embora ele já tivesse entrado. Não há teste unitário para esse caso | Só acontece enquanto a criação da transmissão falha por mais de 3 minutos (`Stream:Game:StartTimeout`). Com o YouTube aceitando, não acontece ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido)) |
-| **Um reinício de verdade da máquina** | Não testado desde que o Compose passou a nomear os dispositivos da placa (`devices:`). Na noite de 2026-12-24 a máquina ganhou uma espera de até 60 s do Docker pelos arquivos de dispositivo da placa; ela só é usada no próximo boot | O contêiner pode não voltar sozinho, ou voltar sem a placa, depois de uma queda de energia ([item 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)) |
+| **Uso por muitas horas** | Não testado. Os testes registrados duraram minutos, e a live de 2026-12-25, 56 minutos | Vazamento de memória, disco, Steam pedindo login, o jogo travando |
+| **A revisão de organização (2026-12-24) fora dos testes unitários** | Publicada na noite de 2026-12-24: o pull request #6 foi mesclado na `main`, o **Build and publish** reconstruiu a imagem e o **Deploy to the homelab** a levou à máquina. Antes disso estava só na branch `feature/organization-review`. Esse deploy foi a primeira vez em que o `game.sh` novo (a linha de comando montada uma vez só, com `set --`) e uma rede por servidor foram usados na máquina. **A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. Conferido na máquina depois do deploy: o contêiner está na rede `l4d2-match-stream_servidor-1`, a rede antiga `l4d2-match-stream_default` foi removida, a rede da casa não responde de dentro dele (o roteador e outro computador deram tempo esgotado) e a internet responde. A primeira partida de verdade transmitida com o script novo e com as redes novas foi a live de 2026-12-25: a máquina rodava a imagem desse deploy.** O programa recusando um endereço `http` não foi visto; o contêiner com substitutos não rodou com esse código | Um erro no `game.sh` só aparece quando o jogo não abre. Que um contêiner deixou de alcançar o outro não foi conferido. O resto é reorganização do código, coberta pelos testes unitários |
+| **O reinício do jogo enquanto o YouTube recusa a criação: a correção em produção** | O defeito foi visto uma vez, em produção, na noite de 2026-12-24: às 20:35, numa troca de mapa, o programa reiniciou o jogo com `The game did not join the server in time and will be started again.`, embora ele já tivesse entrado. Corrigido no código em 2026-12-25, com teste unitário (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`); **ainda não publicado** e não visto em produção | Até a imagem nova chegar à máquina, o defeito continua lá. Só acontece enquanto a criação da transmissão falha por mais de 3 minutos (`Stream:Game:StartTimeout`). Com o YouTube aceitando, não acontece ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido)) |
 | **O ambiente do `tini` lido de dentro do jogo** | Não testado. Que o primeiro processo guarda `VNC_PASSWORD` e as `Stream__*` vem de como o Linux funciona, não de uma medição | Um jogo explorado poderia ler a chave de transmissão em `/proc/1/environ` |
 | **Wake on LAN** (ligar a máquina só quando houver jogo) | Não testado; é só uma ideia | — |
 | **Addons da conta depois do registro como caster** | Não testado como um caso isolado. O que se viu: a HUD de casting, que é um addon, desenhada num servidor de teste em ZoneMod (item 29 dos pontos de atenção) e, na noite de 2026-12-24, numa partida de verdade em produção | A reconexão acontece; o carregamento de outros addons, ninguém conferiu |
 | **Bloqueio do `callvote Kick`**, isolado | Em 2026-12-24 a votação não começou, mas o registro não separa o bloqueio do plugin do `sv_vote_issue_kick_allowed 0` | Só importa num servidor com a votação de kick do jogo ligada |
 | A votação do `!kickspecs` | Não observada em jogo; a conclusão vem da leitura do código | — |
-| **`l4d2_broadcast_accounts` 1.2.0 em produção** | Visto em parte: na noite de 2026-12-24, numa partida de verdade, a conta entrou e ficou entre os espectadores. O resto (a volta aos espectadores depois de ser movida, o limite de tempo sozinha, a imunidade) só foi testado num servidor local | A conta desconectada no meio de uma noite de jogos, ou a ConVar abaixo dos 5 minutos do programa (a conta sai e volta) |
+| **`l4d2_broadcast_accounts` 1.2.0 em produção** | Visto em parte: na noite de 2026-12-24, numa partida de verdade, a conta entrou e ficou entre os espectadores. Na live de 2026-12-25 ela apareceu como sobrevivente por cerca de um minuto e meio, no começo, porque o servidor ainda era o jogo puro e os plugins do modo de partida não estavam carregados ([item 31](../06-pontos-de-atencao.md#31-a-conta-de-transmissão-apareceu-como-sobrevivente-com-o-placar-aberto-no-começo-da-live)). O resto (a volta aos espectadores depois de ser movida, o limite de tempo sozinha, a imunidade) só foi testado num servidor local | A conta desconectada no meio de uma noite de jogos, ou a ConVar abaixo dos 5 minutos do programa (a conta sai e volta) |
 | **O painel de boas-vindas por cima do jogo** | Visto uma vez, cerca de 100 s depois de ir ao ar, num contêiner novo. Desde então o programa manda os comandos a cada verificação; uma execução depois disso ficou limpa | Não foi reproduzido: ninguém viu o painel abrir e ser fechado |
-| **O acesso ao YouTube pelo site, contra o Google** | Visto uma vez, na noite de 2026-12-24: com as chaves de verdade no site de produção, o pedido de token respondeu `200`. Antes disso o site só tinha sido testado com um Google de mentira, e o contêiner com um site substituto e RTMP local | A primeira live criada pelo programa: o acesso foi entregue, mas o YouTube recusou a criação, com as lives do canal ainda bloqueadas |
+| **O acesso ao YouTube pelo site, contra o Google, ao longo de dias** | Visto na noite de 2026-12-24 (com as chaves de verdade no site de produção, o pedido de token respondeu `200`) e na live de 2026-12-25, criada com esse acesso. Antes disso o site só tinha sido testado com um Google de mentira, e o contêiner com um site substituto e RTMP local | O que acontece quando o Google recusa, e quando o *refresh token* deixa de valer, continua sem ter sido visto |
 | `sm_immunity_mode` 2 e 3 | Não testados; pela regra do SourceMod também protegem | — |
 | Plugins que ignoram a conta: a fila (`l4d2_shared_queue`) e o aviso de outro servidor (`l4d2_server_redirect`) | A ficha do projeto não registra um teste em jogo para estas duas mudanças. As outras quatro (AFK, Confogl, troca de times, `spechud`) estão na tabela acima | As mudanças são pequenas e seguem o mesmo padrão, mas "pequena" não é "testada" |
-| Câmera 1.2.0: o Tank de um jogador de verdade e o Tank que passa de um jogador para outro | Não testado: o teste foi com um Tank de bot. O código trata os dois casos (o `userid` novo recomeça o prazo), mas nenhum foi visto em jogo | A câmera pode demorar a achar o Tank de um jogador ou ficar tempo demais nele; os dois valores mudam por ConVar, sem compilar de novo |
-| **Câmera 1.3.0** numa partida com jogadores de verdade | Não testado: o teste de 2026-12-24 foi num servidor local, com sobreviventes de bot e um Tank de bot. A versão foi entregue aos servidores de jogo no mesmo dia, e um servidor a carrega na troca de mapa seguinte; na partida de verdade dessa noite ela não foi vista, nem o foco no Tank com jogadores de verdade | A câmera ou o registro como caster se comportarem diferente com jogadores nos dois times. A mudança só tirou código (o comando e a lista guardada de quem é a conta) |
+| Câmera 1.2.0: o Tank de um jogador de verdade e o Tank que passa de um jogador para outro | Não testado: o teste local foi com um Tank de bot. Na live de 2026-12-25 o Tank ganhou o foco, mas o relato não diz se era de um jogador, e o Tank que troca de mãos não foi visto. O código trata os dois casos (o `userid` novo recomeça o prazo) | A câmera pode demorar a achar o Tank de um jogador ou ficar tempo demais nele; os dois valores mudam por ConVar, sem compilar de novo |
+| **A câmera com os dois times cheios de jogadores de verdade** | A 1.3.0 foi vista numa partida de verdade em 2026-12-25, com **um** jogador: a câmera o acompanhou para o lado dos infectados, e o Tank ganhou o foco em terceira pessoa. Com jogadores nos dois times, não. A 1.4.0, que conserta a câmera em terceira pessoa, ainda não foi publicada (linha própria, no começo desta tabela) | A câmera ou o registro como caster se comportarem diferente com jogadores nos dois times |
 | `l4d2_fix_team_shuffle` 1.1.0: a conta que herda o lugar de um jogador que saiu | Não testado: precisa de um segundo jogador real que saia antes da troca de mapa. Só o caminho de quem entra foi visto em jogo | A conta ser mandada para o time desse jogador; o `l4d2_broadcast_accounts` 1.2.0 a devolveria aos espectadores no quadro seguinte |
 | A conta posta nos sobreviventes pelo próprio jogo na troca de mapa | Visto uma vez em 2026-12-24, na troca de mapa seguinte a uma rodada em que o `spechud` antigo tinha movido a conta: ela entrou nos sobreviventes e voltou aos espectadores no mesmo segundo. Não se repetiu nas trocas com os plugins novos | Com uma vaga livre nos sobreviventes, a conta ocupar o lugar por um instante |
 
 ## ✅ Autoavaliação
 
 1. Os testes unitários do YouTube passam. O que isso garante, e o que não garante?
-   <details><summary>Resposta</summary>Garante que o programa monta e envia as requisições esperadas (procurar ou criar a chave de stream, criar a transmissão, ligar as duas, encerrar, mandar o token de acesso que o site entregou). Não garante que o YouTube de verdade as aceita: as respostas do teste foram escritas por quem escreveu o teste. Do serviço real, o programa só recebeu recusas: na noite de 2026-12-24 ele pediu a criação de uma transmissão 31 vezes e o YouTube negou todas (<code>403 livePermissionBlocked</code>), porque as lives do canal ainda estavam bloqueadas. Nenhuma transmissão foi criada. O que deu certo de verdade foi obter e conferir as credenciais, à mão, e o site entregar um token.</details>
+   <details><summary>Resposta</summary>Garante que o programa monta e envia as requisições esperadas (procurar ou criar a chave de stream, criar a transmissão, ligar as duas, encerrar, mandar o token de acesso que o site entregou). Não garante que o YouTube de verdade as aceita: as respostas do teste foram escritas por quem escreveu o teste. Isso só se soube em produção. Na noite de 2026-12-24 o programa pediu a criação de uma transmissão 31 vezes e o YouTube negou todas (<code>403 livePermissionBlocked</code>), porque as lives do canal ainda estavam bloqueadas. Na manhã de 2026-12-25, com as lives liberadas, a primeira transmissão foi criada, ligada, posta no ar, renomeada e encerrada. Foi uma live, em que o YouTube aceitou tudo: uma recusa no meio de uma live continua só nos testes.</details>
 
 2. Como um teste do diretor "espera" um minuto sem demorar um minuto?
    <details><summary>Resposta</summary>O diretor recebe um <code>TimeProvider</code>. Nos testes ele é um <code>FakeTimeProvider</code>, que só anda quando o teste chama <code>Advance</code>. O cenário chama o diretor uma vez por "segundo" e avança o relógio falso; 60 voltas do laço são um minuto para o diretor e milissegundos para você.</details>
@@ -664,9 +820,9 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
    <details><summary>Resposta</summary>Prova a imagem, a tela, o som, a captura, o atraso e o envio. Não prova a Steam, o jogo, o NVENC nem o VirtualGL, que no teste estão desligados ou trocados (<code>STREAM_STEAM=0</code>, <code>STREAM_GPU=0</code>, <code>libx264</code>). Essas partes só foram provadas na máquina real.</details>
 
 6. Cite três coisas que ainda não foram testadas.
-   <details><summary>Resposta</summary>Entre outras: a API do YouTube contra o serviço real quando ela aceita o pedido (criar, ligar, entrar no ar, encerrar), incluída a mudança de título e descrição; duas transmissões simultâneas no mesmo canal; dois jogos e duas capturas em 1080p a 60 ao mesmo tempo; 1080p no YouTube de verdade; um deploy que espera uma transmissão no ar; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster.</details>
+   <details><summary>Resposta</summary>Entre outras: as correções de 2026-12-25 em produção (a imagem nova, que abre o jogo com <code>+mat_queue_mode 0</code>, a regra do modo de partida, o prazo renovado, o plugin da câmera 1.4.0); o YouTube recusando ou não respondendo no meio de uma live; uma transmissão com 4 ou mais jogadores de verdade; duas transmissões simultâneas no mesmo canal; dois jogos e duas capturas em 1080p a 60 ao mesmo tempo; 1080p no YouTube de verdade; um deploy que espera uma transmissão no ar; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster. O caminho do YouTube que dá certo e o reinício da máquina saíram desta lista em 2026-12-25.</details>
 
-7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115, 125, 128, 139 e 140). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
+7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115, 125, 128, 139, 140 e 142). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
    <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio), <code>StreamWorkerTests</code> (o YouTube que recusa não derruba o programa) e, as mais novas, <code>VideoFormatTests</code> (os marcadores de vídeo trocados nos argumentos) e <code>BroadcastPlanTests</code> (o vídeo do plano vem antes do das configurações).</details>
 
 8. A leitura do plano de transmissão foi testada de três jeitos. Quais, e o que nenhum deles cobre?
