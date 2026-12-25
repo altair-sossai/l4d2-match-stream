@@ -2,7 +2,7 @@
 
 Bem-vindo à wiki do **L4D2 Match Stream**, o projeto que transmite no YouTube, sozinho e de dentro do jogo, as partidas competitivas dos servidores de Left 4 Dead 2 da comunidade — com **pelo menos um minuto de atraso**, para a live não servir de espião para o outro time.
 
-Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (51 arquivos `.cs`, cerca de 2.100 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
+Ela foi escrita para quem programa bem (em especial em **C#/.NET**), mas não conhece Linux, Docker, vídeo, Steam no Linux nem SourceMod. O programa em si é pequeno (52 arquivos `.cs`, cerca de 2.200 linhas); o que dá trabalho é tudo o que fica em volta dele: uma tela que não existe, um som que ninguém ouve, uma placa de vídeo dentro de um contêiner, um cliente da Steam que não foi feito para rodar ali e um jogo de 2009. Esta wiki explica cada uma dessas peças separadamente, o que foi feito, por que foi feito assim e como tudo se encaixa.
 
 > Conferida contra o código em 2026-12-24.
 
@@ -125,7 +125,7 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 
 | Página | Assunto |
 |---|---|
-| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 125 testes unitários, os testes manuais, o que foi testado da ida das configurações para o site e a lista do que não foi testado |
+| [O que foi testado](05-testes/01-o-que-foi-testado.md) | Os 139 testes unitários, os testes manuais, o que foi testado da ida das configurações para o site e a lista do que não foi testado |
 | [Teste ponta a ponta](05-testes/02-teste-ponta-a-ponta.md) | O teste de 2026-12-23 na máquina real (montagem, medidas e resultado) e a segunda rodada, de 2026-12-24; como montar o mesmo teste hoje, com o plano de transmissão |
 
 ### 6. [Pontos de atenção](06-pontos-de-atencao.md)
@@ -168,7 +168,7 @@ No computador de desenvolvimento, na raiz do repositório:
 
 ```bash
 dotnet build                 # compila o programa e os testes
-dotnet test                  # roda os 125 testes unitários
+dotnet test                  # roda os 139 testes unitários
 bash plugins/build.sh --check   # confere que o .smx versionado é o resultado do .sp (precisa do spcomp 1.12.0.7260)
 ```
 
@@ -233,8 +233,8 @@ Outras regras:
 |---|---|
 | Objetivo | Transmitir no YouTube, sem operador, as partidas competitivas (versus, ZoneMod) de servidores de Left 4 Dead 2 |
 | Requisito duro | A imagem chega ao público com **pelo menos 1 minuto** de atraso. O atraso se define no site, por servidor (60 a 900 s; vazio vale 60). O programa nunca aceita menos de 1 min nem mais de 15 |
-| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 51 arquivos `.cs`, cerca de 2.100 linhas |
-| Testes | **125** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests), todos passando em 2026-12-24 |
+| Programa | Worker em C# / **.NET 11** ([`src/L4D2MatchStream`](../src/L4D2MatchStream)), 52 arquivos `.cs`, cerca de 2.200 linhas |
+| Testes | **139** testes unitários (MSTest) em [`tests/L4D2MatchStream.Tests`](../tests/L4D2MatchStream.Tests), todos passando em 2026-12-24. São 128 no que está publicado; os outros 11 vieram com a revisão de organização, na branch `feature/organization-review`, ainda não publicada |
 | Imagem | `ghcr.io/altair-sossai/l4d2-match-stream` (Ubuntu 24.04; tags `latest`, `sha-<commit>`, `<versão>`). **Não tem o jogo nem conta** |
 | Como roda | Um contêiner por servidor de jogo, cada um com a sua conta Steam, o seu volume, a sua **chave de transmissão** (a do site, no `.env`) e a sua **chave de stream** (a do YouTube, com o nome do servidor) |
 | Configurações | Desde 2026-12-24 moram **no site**: ligar ou desligar, título, privacidade, jogadores, tempos e atraso na aba **Transmissão** de cada servidor de jogo; as três chaves do YouTube em **Administração > Configurações > Transmissões**. O `.env` ficou com a chave de transmissão, o endereço do site e o tipo de destino. O programa lê o plano de transmissão ao iniciar e a cada 1 min, e pede ao site um token de acesso (≈ 1 h) a cada vez que fala com o YouTube |

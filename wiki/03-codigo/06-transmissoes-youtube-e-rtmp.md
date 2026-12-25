@@ -80,10 +80,12 @@ Decidido uma vez, no `Program.cs`:
 
 ```csharp
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>();
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 ```
+
+O `client.Timeout` é de 2026-12-24: cada chamada ao YouTube tem **30 segundos** (`AppConsts.YouTubeTimeout`) para responder. Até então o cliente esperava os 100 s padrão do `HttpClient`, e um passo do diretor podia ficar parado esse tempo todo.
 
 | `Stream:Broadcast:Kind` | Implementação | Usada em |
 |---|---|---|
@@ -330,7 +332,7 @@ public static YouTubeStream From(JsonNode item)
     var name = ingestion?["streamName"];
 
     if (item["id"] is null || item["snippet"]?["title"] is null || address is null || name is null)   // (2)
-        throw new JsonException("YouTube sent a stream without its address.");
+        throw new HttpRequestException("YouTube sent a stream without its address.");
 
     return new YouTubeStream
     {
@@ -344,7 +346,7 @@ public static YouTubeStream From(JsonNode item)
 | # | Trecho | O que faz |
 |---|---|---|
 | 1 | `rtmpsIngestionAddress ?? ingestionAddress` | Prefere o endereço **RTMPS** (RTMP sobre TLS, cifrado). Só usa o RTMP simples se o outro não vier |
-| 2 | A verificação | Sem identificador, título, endereço ou nome, lança `JsonException` |
+| 2 | A verificação | Sem identificador, título, endereço ou nome, lança `HttpRequestException` (era `JsonException` até 2026-12-24; veja [Todas as falhas viram `HttpRequestException`](#todas-as-falhas-viram-httprequestexception)) |
 | 3 | `endereço + "/" + nome` | O endereço de ingestão completo |
 
 Com os dados do teste (fictícios): `rtmps://a.rtmps.youtube.com/live2` + `/` + `key-1` = `rtmps://a.rtmps.youtube.com/live2/key-1`. O `streamName` é a **chave de stream** de verdade: quem a tem pode enviar vídeo para o canal.
@@ -357,12 +359,7 @@ var status = privacy.ToString();
 
 var body = new JsonObject
 {
-    ["snippet"] = new JsonObject
-    {
-        ["title"] = description.Title,
-        ["description"] = description.Text,
-        ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)
-    },
+    ["snippet"] = Snippet(description, scheduledAt),
     ["status"] = new JsonObject
     {
         ["privacyStatus"] = status.ToLowerInvariant(),
@@ -378,8 +375,24 @@ var body = new JsonObject
 };
 
 var answer = await SendAsync(HttpMethod.Post, AppConsts.YouTubeBroadcastsUrl, token, body, cancellationToken);
-var id = answer["id"] ?? throw new JsonException("YouTube sent a broadcast without its identifier.");
+var id = answer["id"] ?? throw new HttpRequestException("YouTube sent a broadcast without its identifier.");
 ```
+
+A parte `snippet` é montada por um método privado, usado aqui e na atualização ([`UpdateAsync`](#updateasync-duas-requisições)). Até 2026-12-24 as três linhas dele estavam escritas nos dois lugares:
+
+```csharp
+private static JsonObject Snippet(BroadcastDescription description, DateTimeOffset scheduledAt)
+{
+    return new JsonObject
+    {
+        ["title"] = description.Title,
+        ["description"] = description.Text,
+        ["scheduledStartTime"] = scheduledAt.ToString(AppConsts.YouTubeDateFormat, CultureInfo.InvariantCulture)
+    };
+}
+```
+
+`AppConsts.YouTubeDateFormat` vale `"O"`, o formato de ida e volta do .NET (ISO 8601 com sete casas de fração de segundo e o deslocamento), que é o que aparece no corpo abaixo.
 
 ```http
 POST https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status,contentDetails
@@ -440,12 +453,7 @@ public async Task UpdateAsync(Broadcast broadcast, BroadcastDescription descript
     var body = new JsonObject
     {
         ["id"] = broadcast.Id,                                      // (3)
-        ["snippet"] = new JsonObject
-        {
-            ["title"] = description.Title,
-            ["description"] = description.Text,
-            ["scheduledStartTime"] = scheduledAt.ToString("O", CultureInfo.InvariantCulture)   // (4)
-        }
+        ["snippet"] = Snippet(description, scheduledAt)             // (4)
     };
 
     await SendAsync(HttpMethod.Put, AppConsts.YouTubeSnippetUrl, token, body, cancellationToken);   // (5)
@@ -474,14 +482,14 @@ Content-Type: application/json
 | 1 | `if (broadcast.Id is null \|\| broadcast.ScheduledAt is null) return` | Uma transmissão que não é do YouTube não tem o que mudar | É o teste `ABroadcastThatIsNotOfYouTubeIsNotChanged`: nenhuma requisição é feita |
 | 2 | `TokenAsync` | Um token de acesso novo, pedido ao site | A mudança pode acontecer horas depois da criação; o token do começo já venceu |
 | 3 | `["id"] = broadcast.Id` | Diz **qual** transmissão mudar | Numa atualização, o identificador vai no corpo |
-| 4 | `scheduledStartTime` | O **mesmo** horário enviado na criação | A API de atualização exige esse campo sempre que a parte `snippet` é enviada. Sem ele, o YouTube recusa. Por isso o `Broadcast` guarda `ScheduledAt` |
+| 4 | `Snippet(description, scheduledAt)`, que põe o `scheduledStartTime` | O **mesmo** horário enviado na criação, pelo mesmo método que montou o corpo dela | A API de atualização exige esse campo sempre que a parte `snippet` é enviada. Sem ele, o YouTube recusa. Por isso o `Broadcast` guarda `ScheduledAt` |
 | 5 | `PUT ...liveBroadcasts?part=id,snippet` | Atualiza só a parte `snippet` | `part=id,snippet` diz ao YouTube que só o título, a descrição e o horário estão no corpo. Privacidade e demais opções ficam como estavam |
 
 | Pergunta | Resposta |
 |---|---|
 | Quanto custa em cota? | Pela tabela oficial de custos consultada em 2026-12-24, `liveBroadcasts.update` custa **1 unidade** (das 10.000 por dia do projeto). Veja [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api) |
 | Com que frequência é chamada? | No máximo **uma vez a cada 30 segundos**, e só quando o que há para escrever é diferente do que já foi escrito. Na prática: quando um mapa termina ou a campanha muda |
-| O que acontece se o YouTube recusar? | `SendAsync` lança `HttpRequestException`. Quem pega é o `BroadcastJournal`: vira um aviso no log, e a mesma mudança é tentada de novo 30 s depois. A live e o envio do vídeo não são afetados |
+| O que acontece se o YouTube recusar, demorar demais ou responder algo ilegível? | `SendAsync` lança `HttpRequestException`, nos três casos. Quem pega é o `BroadcastJournal`: vira um aviso no log, e a mesma mudança é tentada de novo 30 s depois. A live e o envio do vídeo não são afetados |
 | E se o **site** não der o token? | A mesma coisa: `TokenAsync` lança `HttpRequestException("The site gave no access to YouTube.")`, o `BroadcastJournal` registra o aviso e tenta de novo 30 s depois |
 | O título ainda pode "contar o que o público não viu"? | Não: quem decide **quando** chamar é o `BroadcastJournal`, que segura cada mudança pelo atraso da transmissão |
 | Foi testado contra o YouTube? | **Não.** Só contra o servidor HTTP de mentira |
@@ -523,14 +531,26 @@ private async Task<JsonNode> SendAsync(HttpMethod method, string url, string tok
     if (body is not null)
         request.Content = JsonContent.Create(body);
 
-    using var response = await http.SendAsync(request, cancellationToken);
+    // Whoever calls this service handles one kind of failure: a late or unreadable answer fails as a refused one does.
+    try
+    {
+        using var response = await http.SendAsync(request, cancellationToken);
 
-    var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
-    if (!response.IsSuccessStatusCode)
-        throw new HttpRequestException($"YouTube answered {(int)response.StatusCode}: {text}");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"YouTube answered {(int)response.StatusCode}: {text}");
 
-    return JsonNode.Parse(text) ?? throw new JsonException("YouTube sent an empty answer.");
+        return JsonNode.Parse(text) ?? throw new HttpRequestException("YouTube sent an empty answer.");
+    }
+    catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+    {
+        throw new HttpRequestException("YouTube took too long to answer.", exception);
+    }
+    catch (JsonException exception)
+    {
+        throw new HttpRequestException("YouTube sent an answer that could not be read.", exception);
+    }
 }
 ```
 
@@ -540,22 +560,43 @@ A mensagem da exceção leva o **código** e o **corpo** da resposta. Como o You
 
 O que vai para o log é a **resposta**. A requisição, com o token de acesso, nunca é registrada.
 
+### Todas as falhas viram `HttpRequestException`
+
+Desde a noite de 2026-12-24 o serviço falha **de um jeito só**. O comentário acima do `try` diz a regra: quem chama este serviço trata um tipo de falha; uma resposta atrasada ou ilegível falha como uma recusada.
+
+| O que aconteceu | Exceção até então | Agora | Mensagem |
+|---|---|---|---|
+| O YouTube respondeu sem sucesso (401, 403, 500...) | `HttpRequestException` | `HttpRequestException` | `YouTube answered <código>: <corpo>` |
+| O YouTube não respondeu dentro do tempo limite | `TaskCanceledException`, depois de 100 s | `HttpRequestException`, depois de **30 s** | `YouTube took too long to answer.` |
+| A resposta não é JSON (uma página de erro em HTML, por exemplo) | `JsonException` | `HttpRequestException` | `YouTube sent an answer that could not be read.` |
+| A resposta é JSON, mas vazia (`null`) | `JsonException` | `HttpRequestException` | `YouTube sent an empty answer.` |
+| A transmissão criada veio sem identificador | `JsonException` | `HttpRequestException` | `YouTube sent a broadcast without its identifier.` |
+| Uma chave de stream veio sem identificador, título, endereço ou nome | `JsonException` | `HttpRequestException` | `YouTube sent a stream without its address.` |
+| O site não deu o token | `HttpRequestException` | `HttpRequestException` | `The site gave no access to YouTube.` |
+
+Os dois `catch` do `SendAsync` fazem a troca, e cada um guarda a exceção original como causa (`InnerException`):
+
+| `catch` | Detalhe que importa |
+|---|---|
+| `catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)` | O `HttpClient` transforma o estouro do tempo limite num cancelamento. O filtro separa esse cancelamento do da **parada do programa**: se o `cancellationToken` de quem chamou foi cancelado, a exceção passa sem troca, e o laço do `StreamWorker` a reconhece como parada |
+| `catch (JsonException exception)` | `JsonNode.Parse` lança isso quando o texto não é JSON. O `HttpRequestException` da resposta sem sucesso, lançado dentro do mesmo `try`, não é apanhado por nenhum dos dois e sobe como está |
+
+O ganho está em quem chama. O diretor (`EndBroadcastAsync`) e o diário (`SendAsync` do `BroadcastJournal`) tinham **dois** `catch` cada, um para a recusa e outro para o tempo limite, e nenhum dos dois apanhava a `JsonException`: uma resposta ilegível no fim de uma transmissão não era apanhada, e o encerramento era pedido de novo a cada passo. Hoje cada um tem **um** `catch (HttpRequestException)`. Os testes são `AnAnswerThatTakesTooLongFailsAsARefusedOne` e `AnAnswerThatCannotBeReadFailsAsARefusedOne`. Contra o YouTube real, não foi testado.
+
 ### Quem trata cada erro
 
-| Onde falhou | Exceção | Quem pega | Efeito |
+A exceção é sempre `HttpRequestException`; o que muda é quem a pega e o que faz com ela.
+
+| Onde falhou | O que aconteceu | Quem pega | Efeito |
 |---|---|---|---|
-| Qualquer um dos três, o site não deu o token | `HttpRequestException` (`The site gave no access to YouTube.`) | O mesmo de cada linha abaixo, conforme o método | O mesmo efeito de uma resposta sem sucesso do YouTube, sem nenhuma requisição ao YouTube |
-| `StartAsync`, resposta sem sucesso (401, 403, 500...) | `HttpRequestException` | O `StreamWorker` | Erro no log. O diretor continua em `Starting` e tenta de novo **1 minuto depois** (`BroadcastRetryInterval`; eram 15 s até 2026-12-24). Veja [Diretor da sessão](07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) |
-| `StartAsync`, resposta sem um campo esperado | `JsonException` | O `StreamWorker` | Idem |
-| `StartAsync`, sem resposta em 100 s | `TaskCanceledException` (tempo limite padrão do `HttpClient`) | O `StreamWorker` | Erro no log; **o programa continua** e tenta de novo na verificação seguinte |
-| `UpdateAsync`, resposta sem sucesso | `HttpRequestException` | O `BroadcastJournal` | Aviso `The title and the description of the broadcast could not be changed: ...`. Nova tentativa 30 s depois |
-| `UpdateAsync`, sem resposta em 100 s | `TaskCanceledException` | O `BroadcastJournal` | Aviso `... could not be changed: the answer took too long.`. Nova tentativa 30 s depois |
-| `EndAsync`, resposta sem sucesso | `HttpRequestException` | O `StreamDirector` (`EndBroadcastAsync`) | Aviso `The broadcast could not be ended` e a sessão segue para `Idle`. Não trava a próxima partida |
-| `EndAsync`, sem resposta em 100 s | `TaskCanceledException` | O `StreamDirector` (`EndBroadcastAsync`) | Aviso `The broadcast could not be ended: the answer took too long.` e a sessão segue para `Idle` |
+| Qualquer um dos três | O site não deu o token (`The site gave no access to YouTube.`) | O mesmo de cada linha abaixo, conforme o método | O mesmo efeito de uma resposta sem sucesso do YouTube, sem nenhuma requisição ao YouTube |
+| `StartAsync` | Resposta sem sucesso, sem um campo esperado, ilegível, ou sem resposta em 30 s | O `StreamWorker`, depois de o `catch` do `GoLiveAsync` marcar a pausa | Erro no log. O diretor continua em `Starting` e tenta de novo **1 minuto depois** (`BroadcastRetryInterval`; eram 15 s até 2026-12-24). Veja [Diretor da sessão](07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) |
+| `UpdateAsync` | Idem | O `BroadcastJournal` | Aviso `The title and the description of the broadcast could not be changed: <mensagem>`. Nova tentativa 30 s depois |
+| `EndAsync` | Idem | O `StreamDirector` (`EndBroadcastAsync`) | Aviso `The broadcast could not be ended: <mensagem>` e a sessão segue para `Idle`. Não trava a próxima partida |
 
-Até 2026-12-23, as linhas de "sem resposta em 100 s" tinham outro fim: o `TaskCanceledException` do tempo limite passava pelo laço do `StreamWorker` como se fosse a parada do programa, e o host do .NET parava. Hoje o laço só deixa passar o cancelamento da própria parada ([Diretor da sessão](07-diretor-da-sessao.md#quem-chama-o-diretor-o-streamworker-e-os-cancelamentos)). O caminho tem teste unitário; contra o YouTube real, não foi testado.
+A demora teve três fins em dois dias. Até 2026-12-23, o `TaskCanceledException` do tempo limite passava pelo laço do `StreamWorker` como se fosse a parada do programa, e o host do .NET parava. Em 2026-12-24 o laço passou a deixar passar só o cancelamento da própria parada ([Diretor da sessão](07-diretor-da-sessao.md#quem-chama-o-diretor-o-streamworker-e-os-cancelamentos)), e o diretor e o diário ganharam um `catch` a mais cada. Na noite do mesmo dia a troca de tipo passou para dentro deste serviço, e os `catch` a mais saíram.
 
-> ⚠️ **Atenção (leitura do código, não testado).** `StartAsync` não é "tudo ou nada". Se a transmissão for criada (passo 4) e a **ligação** (passo 5) falhar, a exceção sobe antes de o diretor receber o `Broadcast`. Quinze segundos depois, o diretor chama `StartAsync` de novo, que cria **outra** transmissão; a primeira fica no canal, sem vídeo. Já a falha **depois** de `StartAsync` devolver (a captura ou o publicador que não sobe) foi corrigida em 2026-12-24: o diretor guarda a transmissão e a reaproveita na tentativa seguinte ([Diretor da sessão](07-diretor-da-sessao.md#uma-transmissão-por-partida)).
+> ⚠️ **Atenção (leitura do código, não testado).** `StartAsync` não é "tudo ou nada". Se a transmissão for criada (passo 4) e a **ligação** (passo 5) falhar, a exceção sobe antes de o diretor receber o `Broadcast`. Um minuto depois (`BroadcastRetryInterval`), o diretor chama `StartAsync` de novo, que cria **outra** transmissão; a primeira fica no canal, sem vídeo. Já a falha **depois** de `StartAsync` devolver (a captura ou o publicador que não sobe) foi corrigida em 2026-12-24: o diretor guarda a transmissão e a reaproveita na tentativa seguinte ([Diretor da sessão](07-diretor-da-sessao.md#uma-transmissão-por-partida)).
 
 ## O ciclo de vida de uma transmissão
 
@@ -654,11 +695,11 @@ Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 10 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`).
+São 12 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só).
 
 **2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan`, e só ele. Desfaça a mudança.
 
-**3. Entenda o servidor HTTP de mentira.** Abra [`Fakes/FakeHttpHandler.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeHttpHandler.cs). São 44 linhas: uma fila de respostas (`Answer`) e uma lista das requisições recebidas (`Requests`). Depois leia o teste `AStreamNamedAfterTheServerIsCreatedWhenTheChannelHasNone` e responda: por que ele enfileira **quatro** respostas e os outros, três? E por que nenhum deles enfileira a resposta do token?
+**3. Entenda o servidor HTTP de mentira.** Abra [`Fakes/FakeHttpHandler.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeHttpHandler.cs). São 49 linhas: uma fila de respostas (`Answer`), uma lista das requisições recebidas (`Requests`) e, desde 2026-12-24, o interruptor `TimesOut`, que faz o envio lançar o mesmo `TaskCanceledException` de um `HttpClient` que estourou o tempo limite. Depois leia o teste `AStreamNamedAfterTheServerIsCreatedWhenTheChannelHasNone` e responda: por que ele enfileira **quatro** respostas e os outros, três? E por que nenhum deles enfileira a resposta do token?
 
 <details><summary>Resposta</summary>Quatro porque, sem a chave de stream no canal, há uma requisição a mais ao YouTube: a criação da chave. E nenhum enfileira o token porque ele não vem mais por HTTP dentro deste serviço: vem do <code>IHubClient</code>, que nos testes é o <code>FakeHubClient</code> com <code>Token = "token-1"</code>.</details>
 
@@ -669,7 +710,7 @@ São 10 testes, contados no código-fonte (em 2026-12-23 eram 6, e a saída regi
 | Decisão (visível no código ou na ficha do projeto) | O que ela traz |
 |---|---|
 | Uma interface com duas implementações | O programa inteiro pôde ser testado de ponta a ponta sem YouTube. O `StreamDirector` não sabe qual está em uso |
-| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São seis tipos de chamada ao YouTube, todos visíveis em cerca de 160 linhas |
+| Chamadas HTTP diretas, sem biblioteca do Google | O projeto tem só dois pacotes (`Hosting` e `Http`). São seis tipos de chamada ao YouTube, todos visíveis em cerca de 170 linhas |
 | As credenciais do canal no site, e só um token de acesso na máquina (2026-12-24) | O refresh token fica em **um** lugar, criptografado no banco do site, em vez de em um `.env` por contêiner. A máquina que roda o Steam e o jogo guarda só uma chave que lê o plano e pede um token de uma hora. Trocar essa chave é um clique no site, sem autorizar nada de novo no Google. E segue a preferência do dono do projeto: configurar pela interface do site e pelo banco, como o resto, e não em arquivos `.env` |
 | O nome da chave de stream é o identificador do servidor | Uma configuração a menos, e sem risco de dois contêineres ficarem com o mesmo nome padrão |
 | Um canal para vários servidores, uma chave por contêiner | Está na ficha: um canal aguenta várias lives ao mesmo tempo |
@@ -701,7 +742,7 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 | Alguém apagar a chave de stream no YouTube Studio? | Na partida seguinte o passo 2 não a encontra, e o passo 3 cria outra com o mesmo nome |
 | Houver duas chaves com o mesmo nome no canal? | Vale a primeira que o YouTube listar |
 | O canal tiver mais de 50 chaves? | Só a primeira página é lida. Se a chave deste contêiner não estiver nela, o programa cria outra a cada partida |
-| Uma das chaves listadas vier sem endereço ou sem nome? | `YouTubeStream.From` lança `JsonException` ao ler esse item, e a busca inteira falha, mesmo que a chave certa esteja na lista (os itens depois da chave encontrada não chegam a ser lidos) |
+| Uma das chaves listadas vier sem endereço ou sem nome? | `YouTubeStream.From` lança `HttpRequestException` (`YouTube sent a stream without its address.`) ao ler esse item, e a busca inteira falha, mesmo que a chave certa esteja na lista (os itens depois da chave encontrada não chegam a ser lidos) |
 | A partida durar 3 horas? | Nada muda: cada `UpdateAsync` e o `EndAsync` pedem um token novo ao site |
 | O YouTube recusar a mudança de título? | Aviso no log e nova tentativa 30 s depois, até dar certo ou a transmissão terminar. O vídeo não é afetado |
 | O YouTube recusar o encerramento? | Aviso no log, sessão encerrada do lado do programa (teste `ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`). Se a live chegou a entrar no ar, o `enableAutoStop` deve encerrá-la quando o vídeo parar |
@@ -713,9 +754,9 @@ Todas as respostas sobre o `YouTubeBroadcastService` são leitura do código; ne
 
 ## Testes do módulo
 
-### `YouTubeBroadcastServiceTests` — 10 testes
+### `YouTubeBroadcastServiceTests` — 12 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler` (que faz o papel do YouTube), um `FakeHubClient` que entrega o token `token-1` (o papel do site) e um relógio parado em 2026-12-23 20:00 UTC. O plano é `Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60)`: servidor `competitive-1`, privacidade `Unlisted`. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas. As respostas enfileiradas são **só as do YouTube**: o token não passa pelo `FakeHttpHandler`.
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler` (que faz o papel do YouTube), um `FakeHubClient` que entrega o token `token-1` (o papel do site) e um relógio parado em 2026-12-23 20:00 UTC (`Clock.Start`). O plano é `Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60)`: servidor `competitive-1`, privacidade `Unlisted`. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas. As respostas enfileiradas são **só as do YouTube**: o token não passa pelo `FakeHttpHandler`.
 
 | Teste | Respostas enfileiradas | O que prova |
 |---|---|---|
@@ -729,6 +770,8 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.c
 | `ABroadcastThatIsNotOfYouTubeIsNotChanged` | nenhuma | `UpdateAsync` numa transmissão sem `Id` não pede token nem faz requisição |
 | `EndingCompletesTheBroadcast` | resposta do encerramento | A URL tem `liveBroadcasts/transition`, `broadcastStatus=complete` e `id=broadcast-1`, com `Bearer token-1` |
 | `AnErrorSaysWhatYouTubeAnswered` | 403 com uma mensagem de erro | `StartAsync` lança `HttpRequestException` cuja mensagem contém `403` e o texto do YouTube |
+| `AnAnswerThatTakesTooLongFailsAsARefusedOne` | nenhuma; o `FakeHttpHandler` com `TimesOut` ligado | `StartAsync` lança **exatamente** `HttpRequestException` (`Assert.ThrowsExactlyAsync`), com `too long` na mensagem: o cancelamento do tempo limite não sai do serviço. Teste novo de 2026-12-24 |
+| `AnAnswerThatCannotBeReadFailsAsARefusedOne` | 200 com o corpo `<html>` | `StartAsync` lança exatamente `HttpRequestException`, com `could not be read` na mensagem. Teste novo de 2026-12-24 |
 
 O que esses testes garantem: **o programa envia o que o código diz que envia**. O que eles não garantem: que o YouTube aceite essas requisições e reaja como esperado, nem que o site consiga de fato o token no Google. Isso só o teste contra os serviços reais dirá.
 
@@ -741,8 +784,8 @@ O pedido do token em si (método, endereço, cabeçalho com a chave, respostas 4
 | `RtmpBroadcastService` | Sem teste unitário (são 28 linhas sem lógica). Usado no teste do contêiner e no teste ponta a ponta |
 | A privacidade e o nome da chave saindo do plano | `StreamDirectorTests.TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan` ([página 07](07-diretor-da-sessao.md)) |
 | O título e a descrição | `BroadcastWriterTests` (8) e `BroadcastJournalTests` (8), descritos na [página 12](12-titulo-e-descricao-da-transmissao.md); e `StreamDirectorTests.TheTitleHasTheCampaignAndTheServer`: o primeiro título é `Dark Carnival \| Competitive 1` |
-| O encerramento que falha | `StreamDirectorTests.ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`, com o `FakeBroadcastService` configurado para lançar `HttpRequestException("YouTube answered 403.")`; e `...TakesTooLongToEndDoesNotHoldTheNextOne`, com `TaskCanceledException` |
-| A criação que demora demais | `StreamWorkerTests.ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` |
+| O encerramento que falha | `StreamDirectorTests.ABroadcastThatYouTubeRefusesToEndDoesNotHoldTheNextOne`, com o `FakeBroadcastService` configurado para lançar `HttpRequestException("YouTube answered 403.")`. O teste `...TakesTooLongToEndDoesNotHoldTheNextOne`, com `TaskCanceledException`, foi apagado em 2026-12-24: o diretor não recebe mais esse tipo do serviço, e a troca é provada aqui, pelos dois testes novos da tabela de cima |
+| A criação que falha e é tentada de novo pelo laço | `StreamWorkerTests.ABroadcastThatYouTubeRefusesToCreateIsTriedAgain` (até 2026-12-24, `...TakesTooLongToCreateIsTriedAgain`, com `TaskCanceledException`) |
 | Uma transmissão por partida | `StreamDirectorTests.ANewMatchGetsANewBroadcast`: duas partidas, dois títulos registrados |
 
 ## ✅ Autoavaliação

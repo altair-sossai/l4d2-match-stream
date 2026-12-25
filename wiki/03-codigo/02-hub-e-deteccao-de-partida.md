@@ -32,8 +32,8 @@ if (now >= nextPlan)
 
 if (now >= nextPoll)
 {
-    live = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
-    detector.Observe(plan, live, now);
+    serverLive = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
+    detector.Observe(plan, serverLive, now);
     nextPoll = now + hubSettings.PollInterval;
 }
 ```
@@ -91,14 +91,21 @@ public class BroadcastPlan                    // Hub/Models/BroadcastPlan.cs
     public int? FramesPerSecond { get; init; }
     public int? VideoBitrateInKbps { get; init; }
 
+    public TimeSpan Delay()
+    {
+        var seconds = Math.Clamp(DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds);
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
     public VideoFormat VideoOr(VideoFormat fallback)
     {
         return new VideoFormat
         {
-            Width = VideoWidth ?? fallback.Width,
-            Height = VideoHeight ?? fallback.Height,
-            FramesPerSecond = FramesPerSecond ?? fallback.FramesPerSecond,
-            BitrateInKbps = VideoBitrateInKbps ?? fallback.BitrateInKbps
+            Width = Math.Clamp(VideoWidth ?? fallback.Width, AppConsts.MinimumVideoWidth, AppConsts.MaximumVideoWidth),
+            Height = Math.Clamp(VideoHeight ?? fallback.Height, AppConsts.MinimumVideoHeight, AppConsts.MaximumVideoHeight),
+            FramesPerSecond = Math.Clamp(FramesPerSecond ?? fallback.FramesPerSecond, AppConsts.MinimumFramesPerSecond, AppConsts.MaximumFramesPerSecond),
+            BitrateInKbps = Math.Clamp(VideoBitrateInKbps ?? fallback.BitrateInKbps, AppConsts.MinimumVideoBitrateInKbps, AppConsts.MaximumVideoBitrateInKbps)
         };
     }
 }
@@ -131,7 +138,7 @@ O endereço do servidor vem do site e vai para **dois** lugares dentro do jogo:
 
 | Destino | Como | O risco |
 |---|---|---|
-| Os argumentos de abertura do jogo (`+connect {address}`) | Um item de `ArgumentList` | Pequeno: cada item é um argumento inteiro |
+| Os argumentos de abertura do jogo (`+connect {address}`) | Um item de `ArgumentList` | Pequeno, mas não nulo: cada item é um argumento inteiro, só que o jogo lê um argumento que **começa por hífen** como uma opção de abertura (`-novid`, `-insecure`...), e não como o endereço |
 | **Uma linha escrita no console do jogo** (`connect <endereço>`), quando o jogo precisa entrar de novo | Texto enviado pela porta de console | **Grande**: no console, um ponto e vírgula ou uma quebra de linha **começa outro comando** |
 
 Sem conferência, quem conseguisse mudar o endereço do servidor no site poderia fazer a conta de transmissão executar comandos de console: `203.0.113.10:27015;quit`, por exemplo, ou coisa pior. O site é outro sistema, com outras pessoas com acesso, e o programa não deve confiar cegamente no que vem dele.
@@ -139,13 +146,14 @@ Sem conferência, quem conseguisse mudar o endereço do servidor no site poderia
 A defesa é uma regra de formato, aplicada pelo próprio modelo:
 
 ```csharp
-public const string AddressPattern = @"\A[A-Za-z0-9.-]+:[0-9]{1,5}\z";   // AppConsts.Game.cs
+public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";   // AppConsts.Game.cs
 ```
 
 | Pedaço da expressão | Aceita |
 |---|---|
 | `\A` ... `\z` | A expressão tem de casar o texto **inteiro**. `\z` é o fim absoluto: diferente de `$`, não tolera uma quebra de linha no final |
-| `[A-Za-z0-9.-]+` | O host: letras, dígitos, ponto e hífen. Serve para um IP (`203.0.113.10`) e para um nome (`play.example.com`) |
+| `[A-Za-z0-9]` | O **primeiro** caractere do host: letra ou dígito. Nem ponto, nem hífen. É de 2026-12-24: até então a expressão era `[A-Za-z0-9.-]+`, e `-novid:27015` passava |
+| `[A-Za-z0-9.-]*` | O resto do host: letras, dígitos, ponto e hífen. Serve para um IP (`203.0.113.10`) e para um nome (`play.example.com`) |
 | `:` | Os dois-pontos |
 | `[0-9]{1,5}` | A porta: de 1 a 5 dígitos |
 
@@ -158,11 +166,14 @@ public const string AddressPattern = @"\A[A-Za-z0-9.-]+:[0-9]{1,5}\z";   // AppC
 | `203.0.113.10:27015 +quit` | `false` | Não abre |
 | `203.0.113.10:27015"` | `false` | Não abre |
 | `203.0.113.10` (sem porta) | `false` | Não abre |
+| `-novid:27015` (começa por hífen) | `false` | Não abre |
 | vazio ou `null` | `false` | Não abre |
 
-São exatamente os casos do teste `AnAddressThatIsNotAHostAndAPortNeverReachesTheGame` (7 linhas de dados) e de `AnAddressWithAHostNameStartsTheGame`. Um endereço recusado é tratado como **servidor sem endereço**: o diretor fica em `Idle`, sem log. Se o detector estiver ativo e o jogo nunca abrir, confira o endereço cadastrado no site.
+São exatamente os casos do teste `AnAddressThatIsNotAHostAndAPortNeverReachesTheGame` (8 linhas de dados; a do hífen é de 2026-12-24) e de `AnAddressWithAHostNameStartsTheGame`. Um endereço recusado é tratado como **servidor sem endereço**: o diretor fica em `Idle`, sem log. Se o detector estiver ativo e o jogo nunca abrir, confira o endereço cadastrado no site.
 
-O atributo `[MemberNotNullWhen(true, nameof(Address))]` é só um recado para o compilador: "se este método devolver `true`, `Address` não é nulo". É o que deixa o diretor escrever `address = live.Server.Address;` logo depois do `if`, sem aviso de nulidade.
+O atributo `[MemberNotNullWhen(true, nameof(Address))]` é só um recado para o compilador: "se este método devolver `true`, `Address` não é nulo". É o que deixa o diretor escrever `address = serverLive.Server.Address;` logo depois do `if`, sem aviso de nulidade.
+
+**Por que o hífen.** O endereço vira um argumento de abertura do jogo, depois de `+connect`. Um endereço como `-novid:27015` tem o formato `host:porta` da expressão antiga, e o jogo o leria como uma opção de abertura em vez do endereço a entrar. Um nome de host de verdade nunca começa por hífen, então a regra nova não recusa nenhum endereço legítimo.
 
 > ⚠️ **Atenção.** A conferência é feita **no programa**. O site, do lado dele, não valida o formato do endereço que guarda. Está registrado em [Pontos de atenção](../06-pontos-de-atencao.md).
 
@@ -176,7 +187,7 @@ O atraso da transmissão continua vindo do site, mas **mudou de resposta**. Por 
 | E se o site não definir | Valia `Stream:Broadcast:Delay`, do `.env` | O site põe o padrão dele (60 s) no plano. O programa não tem reserva |
 | Na API pública | O objeto `broadcast` aparecia quando havia atraso | Não há mais `broadcast` na resposta |
 
-O que o diretor faz com o número (prender entre 60 e 900 s, decidir uma vez por transmissão) está em [Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso).
+Quem prende o número entre 60 e 900 s é o próprio plano, no método `Delay()` (desde 2026-12-24; antes a conta estava escrita no diretor). O diretor o chama uma vez por transmissão: veja [Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso).
 
 Por que no site, e não numa variável de ambiente? Porque o atraso era uma configuração **da máquina** que roda o contêiner: para mudar, alguém precisava entrar nela por SSH, editar o `.env` e recriar o contêiner. Agora quem administra o servidor de jogo muda o valor pela tela, e ele vale a partir da próxima transmissão. O mesmo raciocínio foi estendido, no mesmo dia, a **todas** as configurações da transmissão: é o assunto da próxima seção.
 
@@ -223,7 +234,7 @@ Cada campo, de onde vem no site e quem o usa no programa:
 | `minimumPlayers` | Jogadores necessários para transmitir (1 a 30) | `4` (era `6` até 2026-12-24) | `MatchDetector` |
 | `startAfterSeconds` | Segundos antes de a transmissão começar (0 a 600) | `30` | `MatchDetector` |
 | `stopAfterSeconds` | Segundos antes de a transmissão terminar (30 a 3600) | `300` | `MatchDetector` |
-| `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync` ([página 07](07-diretor-da-sessao.md)) |
+| `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync`, por `Delay()` ([página 07](07-diretor-da-sessao.md)) |
 | `videoWidth`, `videoHeight` | Qualidade do vídeo: 720p (1280x720) ou 1080p (1920x1080) | 1080p: `1920` e `1080` | `StreamDirector.IdleAsync`, por `VideoOr`; daí para o jogo e para a captura ([página 07](07-diretor-da-sessao.md#o-vídeo-da-transmissão)) |
 | `framesPerSecond` | Quadros por segundo: 30 ou 60 | `60` | O mesmo caminho; só a captura o usa |
 | `videoBitrateInKbps` | Taxa de bits do vídeo, em kbps (2000 a 20000) | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | O mesmo caminho; só a captura a usa |
@@ -236,6 +247,19 @@ Os padrões e as faixas são do **site** (estão no código dele e no manual de 
 |---|---|---|
 | Os quatro campos (1920, 1080, 30, 9000) | 1920x1080, 30, 9000 | `ThePictureOfThePlanComesBeforeTheOneOfTheSettings` |
 | Nenhum (site anterior a estas configurações) | A reserva inteira: 1280x720, 60, 6000 | `APlanWithNoPictureUsesTheOneOfTheSettings` |
+| Números pequenos demais (-1, 0, 1, -9000) | O mínimo de cada um: 640x360, 15, 500 | `APictureOutsideTheLimitsIsBroughtBackToThem` |
+| Números grandes demais (100000, 100000, 1000, `int.MaxValue`) | O máximo de cada um: 3840x2160, 60, 51000 | O mesmo teste |
+
+**Os limites do vídeo.** Desde 2026-12-24, `VideoOr` prende cada número com `Math.Clamp` antes de devolvê-lo, venha ele do plano ou da reserva:
+
+| Número | Mínimo | Máximo | Constantes em `AppConsts` |
+|---|---|---|---|
+| Largura | 640 | 3840 | `MinimumVideoWidth`, `MaximumVideoWidth` |
+| Altura | 360 | 2160 | `MinimumVideoHeight`, `MaximumVideoHeight` |
+| Quadros por segundo | 15 | 60 | `MinimumFramesPerSecond`, `MaximumFramesPerSecond` |
+| Taxa de bits, em kbit/s | 500 | 51000 | `MinimumVideoBitrateInKbps`, `MaximumVideoBitrateInKbps` |
+
+É a mesma ideia do atraso e do endereço: o site valida as faixas dele (720p ou 1080p, 30 ou 60, 2000 a 20000 kbps), e o programa confere de novo, porque os números vão direto para a linha de comando do jogo e do `ffmpeg`. Um plano com largura negativa ou taxa de bits enorme, por engano ou porque o site foi tomado, quebrava a captura. Os limites do programa são mais largos que as faixas do site: a intenção é barrar o absurdo, não repetir a regra de negócio. Duas coisas que a trava **não** faz: não confere a proporção (640x2160 passa) e não troca um valor fora da faixa pela reserva; ele vira o limite mais próximo.
 
 Por que a reserva existe: para o programa novo continuar funcionando com um site que ainda não tem os campos. Por que os padrões do site (1080p, 60, 12000) são diferentes dos da reserva (720p, 60, 6000): a reserva repete o que a imagem fazia antes; os do site saíram das medições de 2026-12-24 ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)).
 
@@ -271,7 +295,7 @@ sequenceDiagram
         D->>H: LiveAsync(plan.Server)
         H->>S: GET api/v1/servers/ + plan.Server, sem chave
         S-->>H: estado ao vivo
-        D->>D: detector.Observe(plan, live, now)
+        D->>D: detector.Observe(plan, serverLive, now)
     end
     Note over D,S: a cada SettingsInterval (1 min) o plano é lido de novo
 ```
@@ -355,20 +379,30 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task<BroadcastPlan?> PlanAsync(CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, AppConsts.BroadcastPlanPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);              // (A)
-
-        return await SendAsync<BroadcastPlan>(request, cancellationToken);
+        return await SendWithKeyAsync<BroadcastPlan>(HttpMethod.Get, AppConsts.BroadcastPlanPath, cancellationToken);
     }
 
-    // YouTubeTokenAsync: igual, com POST em AppConsts.YouTubeTokenPath (página 06)
+    public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellationToken)
+    {
+        return await SendWithKeyAsync<YouTubeToken>(HttpMethod.Post, AppConsts.YouTubeTokenPath, cancellationToken);
+    }
 
     public async Task<ServerLive?> LiveAsync(string server, CancellationToken cancellationToken)
     {
-        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + server, cancellationToken);
+        var escaped = Uri.EscapeDataString(server);                                              // (C)
+
+        return await GetAsync<ServerLive>(AppConsts.ServerLivePath + escaped, cancellationToken);
     }
 
     // MatchesAsync(server) e MatchAsync(id): veja a página 12
+
+    private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);              // (A)
+
+        return await SendAsync<T>(request, cancellationToken);
+    }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class
     {
@@ -414,7 +448,8 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 |---|---|---|---|
 | 1 | `new(JsonSerializerDefaults.Web)` | Opções "web" do `System.Text.Json` | Nomes em camelCase e sem diferenciar maiúsculas: `server.name` casa com `Server.Name` |
 | 2 | `JsonStringEnumConverter` | Lê enum a partir de **texto** | `"state": "Online"` vira `ServerState.Online`, e `"privacy": "Unlisted"` vira `BroadcastPrivacy.Unlisted`. Um texto que não é nome do enum faz a leitura falhar |
-| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Só `PlanAsync` e `YouTubeTokenAsync` fazem isso. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está |
+| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `SendWithKeyAsync<T>`, e só `PlanAsync` e `YouTubeTokenAsync` o chamam. Até 2026-12-24 cada um dos dois montava a requisição e punha o cabeçalho por conta própria; agora quem lê a classe vê num lugar só quais chamadas levam a chave. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está |
+| C | `Uri.EscapeDataString(server)` | Escapa o identificador do servidor antes de colá-lo no caminho | De 2026-12-24. O identificador vem do plano, ou seja, do site. Um valor com `/`, `?` ou `#` mudaria o endereço pedido (`../outra-rota`, por exemplo); escapado, ele é sempre **um** pedaço do caminho. `MatchesAsync` já escapava o dele. Não há teste unitário com um identificador desses: os testes usam `competitive-1`, que sai igual |
 | B | `new HttpRequestMessage(HttpMethod.Get, path)` | Monta um `GET` **sem** a chave | É o caminho das três leituras públicas: estado ao vivo, lista de partidas, detalhe de partida |
 | 3 | `http.SendAsync(request, ...)` | Envia a requisição | O caminho é **relativo** (`api/v1/servers/<id>` na consulta ao vivo); o endereço base (com `/` no fim), o tempo limite e o **tamanho máximo da resposta** foram postos no `HttpClient` pelo `Program.cs` |
 | 4 | `ReadAsStringAsync` | Lê o corpo inteiro como texto | Feito antes de olhar o código de resposta |
@@ -618,7 +653,7 @@ $listener.Start()
 $listener.Stop()
 ```
 
-Em outro terminal, rode o programa apontando para ele. O `"enabled": false` do plano garante que nenhum jogo será aberto (é a trava que antes era `MinimumPlayers=99`), a chave pode ser qualquer texto porque este site de mentira não a confere, e a última opção liga o log de cada requisição:
+Em outro terminal, rode o programa apontando para ele. O `"enabled": false` do plano garante que nenhum jogo será aberto (é a trava que antes era `MinimumPlayers=99`), a chave pode ser qualquer texto porque este site de mentira não a confere, e a última opção liga o log de cada requisição. O endereço é `http`, mas é `localhost`: a [regra do https](01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https) aceita o endereço desta própria máquina sem `Stream:Hub:AllowHttp`:
 
 ```bash
 dotnet run --project src/L4D2MatchStream -- --Stream:Hub:Url=http://localhost:8080 --Stream:Hub:Key=servidor-test:teste --Logging:LogLevel:System.Net.Http.HttpClient=Information
@@ -675,7 +710,7 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 | O site passar a devolver um `state` novo, que o enum não conhece? | A leitura falha com `JsonException`, vira `null` e um aviso por consulta. Com isso, nunca há partida até o enum ser atualizado |
 | O site mandar `"address": null`? | A leitura funciona (`Address` é opcional) e o detector pode ficar ativo, mas o diretor não abre o jogo enquanto não houver endereço |
 | O site mandar um endereço com `;`, espaço ou quebra de linha? | `HasAddress()` devolve `false`: é como se não houvesse endereço. O jogo não é aberto e nada é escrito no console |
-| O plano trouxer `"delayInSeconds": 5`? | A leitura funciona; o diretor sobe o valor para 60 s. Com `100000`, desce para 900 s. O site, do lado dele, só aceita de 60 a 900 |
+| O plano trouxer `"delayInSeconds": 5`? | A leitura funciona; `BroadcastPlan.Delay()` sobe o valor para 60 s. Com `100000`, desce para 900 s. O site, do lado dele, só aceita de 60 a 900 |
 | A resposta do site tiver 5 MB? | O `HttpClient` desiste ao passar de 1 MB; vira o aviso `The site could not be reached` e `null` |
 | Os jogadores oscilarem entre 5 e 6 a cada consulta? | A partida nunca começa: cada observação com 5 zera a contagem. É o comportamento do teste `PlayersWhoLeaveBeforeTheWaitAreNotAMatch` |
 | O plano trouxer `startAfterSeconds = 0`? | A primeira observação com jogadores suficientes já ativa. O site aceita `0` nesse campo. É o que o `DirectorScenario` faz nos testes do diretor, para não esperar |
@@ -683,7 +718,7 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 
 ## Testes do módulo
 
-### `HubClientTests` — 14 testes, 16 casos
+### `HubClientTests` — 16 testes, 18 casos
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs). Usam o `FakeHttpHandler`: um `HttpMessageHandler` de mentira que guarda as requisições enviadas e devolve as respostas enfileiradas pelo teste. Se a fila está vazia, ele lança `HttpRequestException("No connection.")`.
 
@@ -692,6 +727,8 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 | `TheLiveServerOfTheSiteIsRead` | O JSON do exemplo acima é lido: nome, endereço, estado, campanha, **3** humanos. E a URL chamada é exatamente `https://stats.example.com/api/v1/servers/competitive-1` |
 | `AServerTheSiteDoesNotKnowIsNoServer` | 404 → `null` |
 | `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole` | O plano é pedido com `GET` em `.../api/broadcast/settings`, com a chave inteira no cabeçalho `Authorization`, e os oito campos são lidos (entre eles `Unlisted`, 4 jogadores, 45 s, 240 s, 120 s) |
+| `ThePictureOfThePlanIsRead` | Um plano com os quatro campos do vídeo é lido: 1920, 1080, 60 e 12000 |
+| `APlanOfASiteThatDoesNotChooseThePictureHasNone` | Um plano sem os campos do vídeo continua sendo um plano, e os quatro ficam `null` |
 | `AKeyTheSiteRefusesIsNoPlan` | 401 → `null` |
 | `APlanWithoutAllItsFieldsIsNoPlan` | 200 com só `server` e `enabled` → `null` |
 | `ASiteThatCannotBeReachedIsNoPlan` | Sem conexão → `null`, sem exceção |
@@ -704,7 +741,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 | `ASiteThatCannotBeReachedIsNoServer` | Sem conexão (fila vazia) → `null`, sem exceção |
 | `AnAnswerThatIsNotTheLiveServerIsNoServer` | 200 com `<html></html>` → `null` |
 
-O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de dentro do estado ao vivo, foi removido junto com o campo. Não há teste para o tempo limite (linha 9 do código) nem para o limite de 1 MB. A regra do endereço é testada pelo lado do diretor (`AnAddressThatIsNotAHostAndAPortNeverReachesTheGame`, [página 07](07-diretor-da-sessao.md)).
+O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de dentro do estado ao vivo, foi removido junto com o campo. Não há teste para o tempo limite (linha 9 do código), para o limite de 1 MB nem para o identificador escapado na consulta ao vivo (linha C). A regra do endereço é testada pelo lado do diretor (`AnAddressThatIsNotAHostAndAPortNeverReachesTheGame`, [página 07](07-diretor-da-sessao.md)).
 
 ### `MatchDetectorTests` — 12 testes
 

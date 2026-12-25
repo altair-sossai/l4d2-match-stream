@@ -114,8 +114,13 @@ jobs:
     timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
-      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
       - run: deploy/update.sh
       - if: always()
         run: docker logout ghcr.io
@@ -132,8 +137,10 @@ jobs:
 | `environment: homelab` | O job roda **no ambiente** `homelab`: o GitHub confere as regras do ambiente antes de começar | O ambiente só aceita a `main`. Desde 2026-12-24 ele não tem revisor: o job começa sozinho. Com um revisor, o job ficaria esperando a aprovação |
 | `timeout-minutes: 720` | O job pode durar até **12 horas** | Ele pode ficar esperando uma transmissão acabar. O padrão do GitHub (6 horas) cortaria uma noite longa de jogos |
 | `actions/checkout@v4` | Baixa o repositório para a pasta de trabalho do runner | É de onde saem o `update.sh` e o `docker-compose.yml` |
+| `persist-credentials: false` | O checkout **não deixa** o `GITHUB_TOKEN` gravado na configuração do git da pasta de trabalho | Por padrão ele fica lá até o fim do job, para os passos seguintes poderem dar `git push`. Este job não usa o git depois do checkout, e a pasta fica numa máquina de casa, entre uma execução e outra. De 2026-12-24 |
 | `DOCKER_CONFIG=$RUNNER_TEMP/docker` | Faz o Docker guardar o login numa pasta **temporária desta execução** | O login no GHCR não fica gravado na pasta do usuário, nem se mistura com um login que já exista lá |
 | `docker login ghcr.io ... --password-stdin` | Entra no GHCR com o `GITHUB_TOKEN` | Para o `pull` funcionar mesmo que o pacote da imagem não seja público. A senha vai pela entrada padrão, e não na linha de comando |
+| `env:` com `REGISTRY_TOKEN` e `REGISTRY_USER` | Entrega o token e o usuário ao passo como **variáveis de ambiente**; o comando os lê com `$REGISTRY_TOKEN` e `$REGISTRY_USER` | Até 2026-12-24 o comando trazia `${{ secrets.GITHUB_TOKEN }}` e `${{ github.actor }}` dentro do próprio texto. O GitHub troca essas expressões **antes** de entregar o script ao shell: o token ia escrito no arquivo de script que o runner grava em disco, e um valor com aspas ou `$` seria lido pelo shell como código. Pela variável, o texto do script é sempre o mesmo e o shell só expande o valor |
 | `deploy/update.sh` | Faz o deploy | Próxima seção |
 | `if: always()` + `docker logout ghcr.io` | Sai do GHCR **mesmo que o passo anterior tenha falhado** | A credencial não fica para trás |
 
@@ -272,6 +279,7 @@ WantedBy=default.target
 | Os volumes (login da Steam, o jogo) | No Docker da máquina | Não |
 | O runner e o registro dele | `~/actions-runner` | Não |
 | O login no GHCR desta execução | Numa pasta temporária do runner | Criado e apagado na mesma execução |
+| A cópia do repositório que o checkout baixa | Na pasta de trabalho do runner | Sim, a cada execução. Desde 2026-12-24 ela fica **sem credencial** (`persist-credentials: false`): o `GITHUB_TOKEN` não é mais gravado na configuração do git dessa pasta |
 
 A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar só, o arquivo `.env` na máquina, com permissão de leitura só para o dono (o site guarda apenas o hash dela). As chaves do canal do YouTube nem estão na máquina: desde 2026-12-24 elas ficam no site, criptografadas, e o programa recebe dele só um token de acesso de cerca de uma hora ([Canal do YouTube](03-canal-do-youtube.md)). O único segredo que o workflow usa é o `GITHUB_TOKEN`, que o GitHub cria para cada execução, só com leitura, e que deixa de valer quando ela termina.
 
@@ -408,6 +416,7 @@ As proteções, da mais importante para a menos:
 | **Ambiente `homelab`, que só aceita a `main`** | Settings > Environments | O job de **deploy** não roda a partir de outra branch | Não pede aprovação: o revisor foi tirado em 2026-12-24 ([abaixo](#sem-aprovação-a-cada-deploy-a-escolha-de-2026-12-24)). E não segura um workflow **diferente**, que não use o ambiente: o ambiente protege o job que o declara, não o runner |
 | **`if` do job** (`success` + `push`) | `deploy.yml` | Um build disparado por pull request não leva a deploy | — |
 | **Permissões mínimas** (`contents: read`, `packages: read`) | `deploy.yml` | O token da execução não escreve no repositório nem publica pacote | O que o código faz **na máquina** |
+| **O checkout não guarda o token** (`persist-credentials: false`, de 2026-12-24) | `deploy.yml` | O `GITHUB_TOKEN` não fica gravado na configuração do git da pasta de trabalho, ao alcance de quem lê essa pasta durante o job | O token continua existindo durante a execução (o passo do `docker login` o recebe); e o risco de um workflow de fora rodar no runner **é o mesmo** |
 | **Serviço de usuário, sem `root`** | `github-runner.service` | O runner não é administrador do sistema | O usuário usa o Docker, o que na prática equivale |
 
 > ⚠️ **Atenção.** Ao revisar um pull request de fora, olhe **primeiro** se ele toca em `.github/workflows/`, em `deploy/update.sh` ou em qualquer script que um workflow execute. Uma mudança ali é código que vai rodar na sua máquina. Na dúvida, não aprove a execução: dá para ler e discutir o PR sem rodar nada.

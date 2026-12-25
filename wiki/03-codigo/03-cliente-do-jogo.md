@@ -34,11 +34,11 @@ public interface IGameClient
 
 | Membro | Pergunta ou ordem | Quem chama (no `StreamDirector`) |
 |---|---|---|
-| `IsRunning` | "O processo do jogo existe?" | `LiveAsync` e `RejoinAsync` |
-| `Start(address, video)` | "Abra o jogo, com uma janela deste tamanho, e entre neste servidor" | `IdleAsync` (começo da sessão) e `RejoinAsync` (o jogo fechou no meio), as duas com o **mesmo** `video` |
-| `StateAsync` | "O jogo está **fora** de um servidor, **carregando** o mapa ou **jogando**?" | `StartingAsync` e `LiveAsync`, a cada `CheckInterval` |
-| `SendAsync(commands)` | "Execute estes comandos de console" | `GoLiveAsync` (os `ConnectedCommands`, antes de criar a transmissão), `LiveAsync` (os `ConnectedCommands` de novo, a cada verificação em que o jogo está no servidor) e `RejoinAsync` (`connect <endereço>`) |
-| `StopAsync` | "Feche o jogo" | `IdleAsync` (antes de abrir), `StartingAsync`, `LiveAsync` (fim da partida) e `StopAsync` (parada do programa) |
+| `IsRunning` | "O processo do jogo existe?" | `WatchGameAsync` (a verificação do jogo dentro de `LiveAsync`) e `RejoinAsync` |
+| `Start(address, video)` | "Abra o jogo, com uma janela deste tamanho, e entre neste servidor" | `StartGame`, o único lugar que abre o jogo desde 2026-12-24. Quem o chama: `IdleAsync` (começo da sessão) e `RejoinAsync` (o jogo fechou no meio), as duas com o **mesmo** `video` |
+| `StateAsync` | "O jogo está **fora** de um servidor, **carregando** o mapa ou **jogando**?" | `StartingAsync` e `WatchGameAsync`, a cada `CheckInterval` |
+| `SendAsync(commands)` | "Execute estes comandos de console" | `SendCommandsAsync` (os `StartCommands`, uma vez a cada abertura do jogo, e os `ConnectedCommands`; chamado por `GoLiveAsync`, antes de criar a transmissão, e por `WatchGameAsync`, a cada verificação em que o jogo está no servidor) e `RejoinAsync` (`connect <endereço>`) |
+| `StopAsync` | "Feche o jogo" | `IdleAsync` (antes de abrir), `StartDrainingAsync` (fim da partida) e o `StopAsync` do diretor (as desistências de `StartingAsync` e a parada do programa) |
 
 A resposta de `StateAsync` é um enum de três valores, em [`Game/Enums/GameState.cs`](../../src/L4D2MatchStream/Game/Enums/GameState.cs):
 
@@ -66,7 +66,7 @@ Nos testes do diretor, quem está atrás dessa interface é o `FakeGameClient`. 
 ```csharp
 public const string AddressPlaceholder = "{address}";
 public const string ConsolePortPlaceholder = "{consolePort}";
-public const string AddressPattern = @"\A[A-Za-z0-9.-]+:[0-9]{1,5}\z";
+public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";
 public const string StatusCommand = "status";
 public const string PositionCommand = "getpos";
 public const string ConnectCommand = "connect ";
@@ -91,7 +91,7 @@ public static readonly TimeSpan ProcessPollInterval = TimeSpan.FromMilliseconds(
 | `ProcessPollInterval` | 500 ms | Intervalo entre duas olhadas "o processo ainda existe?" durante essa espera |
 | `ConsoleBufferSize` | 65.536 bytes | Tamanho do bloco de leitura da resposta |
 | `ConsoleLineBreak` | `\n` | Fim de cada comando |
-| `AddressPattern` | `\A[A-Za-z0-9.-]+:[0-9]{1,5}\z` | O formato que um endereço precisa ter para chegar ao jogo: um nome ou IP, dois-pontos e uma porta. Quem aplica é `ServerSummary.HasAddress()` ([Hub e detecção](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
+| `AddressPattern` | `\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z` | O formato que um endereço precisa ter para chegar ao jogo: um nome ou IP que **não começa por hífen nem por ponto** (desde 2026-12-24), dois-pontos e uma porta. Quem aplica é `ServerSummary.HasAddress()` ([Hub e detecção](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
 | `ConnectedMarker` | `hostname:` | O que a resposta do `status` tem quando o jogo está num servidor |
 | `PositionMarker` | `setpos ` | O que a resposta do `getpos` tem |
 | `LoadingPosition` | `setpos 0.000000 0.000000 0.000000` | A posição que o `getpos` dá **enquanto o mapa carrega** |
@@ -140,7 +140,7 @@ public void Start(string address, VideoFormat video)
 | 2 | `UseShellExecute = false` | Inicia o processo direto, sem passar por um shell | É o que permite usar `ArgumentList` e mexer em `Environment` |
 | 3 | `start.Environment.Remove(name)` | Tira do ambiente do jogo toda variável que começa com `Stream__` | O jogo **não herda** as configurações do programa. Veja [O jogo não recebe os segredos](#o-jogo-não-recebe-os-segredos) |
 | 4 | `foreach (var argument in settings.Arguments)` | Percorre os argumentos configurados | Cada argumento passa pelas três trocas (endereço, porta e vídeo), mesmo que não tenha placeholder |
-| 5 | `start.ArgumentList.Add(withVideo)` | Um item da lista = um argumento do processo | Não há texto único a ser "quebrado" por espaços ou aspas. Um endereço estranho não vira dois argumentos |
+| 5 | `start.ArgumentList.Add(withVideo)` | Um item da lista = um argumento do processo | Não há texto único a ser "quebrado" por espaços ou aspas. Um endereço estranho não vira dois argumentos. O que a lista não impede é um argumento que **começa por hífen** ser lido pelo jogo como opção; disso cuida a regra do endereço, mais abaixo |
 | 6 | `using var process = Process.Start(start)` | Inicia e **solta** o objeto | O `using` descarta o `Process` ao sair do método. Isso não fecha o jogo: só libera o "cabo" que o .NET tinha para ele |
 
 ### O jogo não recebe os segredos
@@ -153,11 +153,14 @@ Até a manhã de 2026-12-24 o que estava em jogo era ainda mais sério: as vari�
 
 | Processo | Variáveis `Stream__*` no ambiente | `VNC_PASSWORD` |
 |---|---|---|
-| O programa (`dotnet`) | Todas (9 no teste, feito com o `.env` daquele dia; o modelo de `.env` de hoje tem 3) | Não (o `entrypoint.sh` a apaga depois de guardar a senha) |
+| O `tini` (PID 1) | **Todas**, do início ao fim do contêiner | **Sim**, do início ao fim do contêiner, se ela foi definida |
+| O programa (`dotnet`) | Todas (9 no teste, feito com o `.env` daquele dia; o modelo de `.env` de hoje tem 3), entre elas `Stream__Hub__Key` | Não (o `entrypoint.sh` a apaga para o que inicia depois de guardar a senha) |
 | A Steam | Nenhuma (o `entrypoint.sh` a inicia sem elas) | Não |
 | O jogo (`hl2_linux`) | Nenhuma (este trecho) | Não |
 
-Os números da tabela foram medidos no teste de 2026-12-24 ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)). A outra metade dessa proteção, a da Steam, está em [Imagem e scripts](08-imagem-e-scripts.md).
+Os números da tabela foram medidos no teste de 2026-12-24 ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#segunda-rodada-2026-12-24)), menos a linha do `tini`, que **não foi medida**: ela vem de como o Linux funciona. A outra metade dessa proteção, a da Steam, está em [Imagem e scripts](08-imagem-e-scripts.md).
+
+> ⚠️ **O que esta proteção não cobre.** Tirar uma variável do ambiente de um processo não a tira dos outros. O `tini`, o primeiro processo do contêiner, recebeu do Docker o ambiente **original** e fica com ele enquanto o contêiner existir: o `unset` do `entrypoint.sh` vale para o script e para o que ele inicia, não para quem o iniciou. O ambiente de um processo fica em `/proc/<pid>/environ`, e todos os processos do contêiner rodam com o mesmo usuário (`stream`). Em princípio, então, um processo desse usuário que queira ler `/proc/1/environ` encontra ali a chave de transmissão e, se estiver definida, a senha da tela remota; e o `dotnet` guarda a `Stream__Hub__Key` no próprio ambiente. O que a proteção garante é mais estreito: a Steam e o jogo **não carregam** os segredos no ambiente deles, e por isso não os repassam aos processos que iniciam nem os deixam num despejo de memória ou num relatório de erro. A leitura de `/proc/1/environ` de dentro do jogo **não foi testada**. Está em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 ### O tamanho da janela vem do site
 
@@ -174,7 +177,7 @@ A linha de log passou a dizer o tamanho: `The game was started at 1920x1080 to j
 
 ### O endereço chega aqui já conferido
 
-`Start` troca `{address}` pelo endereço sem conferir nada. Quem confere é o diretor, **antes** de chamar: ele só abre o jogo quando `live.Server.HasAddress()` é verdadeiro, e esse método exige o formato `host:porta` (`AppConsts.AddressPattern`). O motivo é o `RejoinAsync`, mais abaixo: o mesmo endereço é escrito numa **linha de console** (`connect <endereço>`), e num console um ponto e vírgula ou uma quebra de linha começa outro comando. A explicação completa está em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta).
+`Start` troca `{address}` pelo endereço sem conferir nada. Quem confere é o diretor, **antes** de chamar: ele só abre o jogo quando `serverLive.Server.HasAddress()` é verdadeiro, e esse método exige o formato `host:porta` (`AppConsts.AddressPattern`). São dois motivos. O primeiro é este método: um endereço que começasse por hífen (`-novid:27015`) chegaria ao jogo como uma **opção de abertura**, e não como o servidor a entrar; desde 2026-12-24 a expressão o recusa. O segundo é o `RejoinAsync`, mais abaixo: o mesmo endereço é escrito numa **linha de console** (`connect <endereço>`), e num console um ponto e vírgula ou uma quebra de linha começa outro comando. A explicação completa está em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta).
 
 ### Os argumentos, com os valores da imagem
 

@@ -365,6 +365,8 @@ unset VNC_PASSWORD
 
 Uma linha só, acrescentada em 2026-12-24. A senha da tela remota já foi gravada (embaralhada) no arquivo que o `x11vnc` usa; a partir daqui ninguém mais precisa dela em texto. `unset` a apaga do ambiente do script, e tudo o que o script iniciar **depois** desta linha (a Steam, o programa, e por herança o jogo) nasce sem ela. O `unset` fica fora do `if` de propósito: vale também quando a variável está vazia.
 
+> ⚠️ **O `unset` não alcança quem veio antes.** O script é filho do `tini`, o processo nº 1 do contêiner, e o `tini` recebeu do Docker o ambiente **original**, com a senha e com todas as `Stream__*`. Ele fica com esse ambiente enquanto o contêiner existir, e o Linux o mostra em `/proc/1/environ` a qualquer processo do mesmo usuário; no contêiner, todos rodam como `stream`. O `unset` tira a senha do que nasce **daqui em diante**; não a tira do contêiner.
+
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
     (
@@ -389,7 +391,8 @@ Por que tudo isso? As variáveis `Stream__...` do arquivo `.env` configuram o pr
 
 ```mermaid
 flowchart TD
-    D["Docker<br/>(.env: Stream__*, VNC_PASSWORD)"] --> E["entrypoint.sh"]
+    D["Docker<br/>(.env: Stream__*, VNC_PASSWORD)"] --> T["tini (PID 1)<br/>fica com tudo"]
+    T --> E["entrypoint.sh"]
     E -->|"unset VNC_PASSWORD"| E2["o resto do script"]
     E2 -->|"subshell sem Stream__*"| S["Steam<br/>0 variáveis Stream__*"]
     E2 -->|"exec, ambiente inteiro"| P["dotnet (o programa)<br/>todas as Stream__*"]
@@ -398,11 +401,14 @@ flowchart TD
 
 | Processo | `Stream__*` | `VNC_PASSWORD` | Quem tira |
 |---|---|---|---|
-| O programa (`dotnet`) | Todas | Não | — (ele precisa delas) |
+| O `tini` (PID 1) | **Todas** | **Sim**, se foi definida | Ninguém: é o ambiente que o Docker entregou, e dura o contêiner inteiro |
+| O programa (`dotnet`) | Todas, entre elas `Stream__Hub__Key` | Não | O `unset` tira a senha; as `Stream__*` ficam (ele precisa delas) |
 | A Steam | Nenhuma | Não | O subshell do `entrypoint.sh` |
 | O jogo (`hl2_linux`) | Nenhuma | Não | `GameClient.Start` ([Cliente do jogo](03-cliente-do-jogo.md)) |
 
-Foi conferido no teste de 2026-12-24, lendo o ambiente dos processos dentro do contêiner: a Steam e o `hl2_linux` tinham **0** variáveis `Stream__*` e nenhuma `VNC_PASSWORD`; o programa manteve as suas **9**.
+Foi conferido no teste de 2026-12-24, lendo o ambiente dos processos dentro do contêiner: a Steam e o `hl2_linux` tinham **0** variáveis `Stream__*` e nenhuma `VNC_PASSWORD`; o programa manteve as suas **9**. O ambiente do `tini` **não foi lido** naquele teste; a linha dele na tabela vem de como o Linux funciona.
+
+O que essa proteção garante, então, é que a Steam e o jogo **não carregam** os segredos no próprio ambiente: não os repassam aos processos que iniciam e não os deixam num relatório de erro. Ela **não** impede um processo do usuário `stream` de ler `/proc/1/environ`, nem o ambiente do `dotnet`. Fechar isso pede outra coisa, que **não está feita**: entregar os segredos por arquivo, e não por variável de ambiente (está em [Pontos de atenção](../06-pontos-de-atencao.md)).
 
 O subshell é o que permite tirar as variáveis **só da Steam**: se o `unset` fosse feito no script principal, o `dotnet` da última linha também nasceria sem configuração.
 
@@ -506,12 +512,24 @@ Com o padrão da imagem (`mat_antialias=4 mat_forceaniso=16`), duas linhas do ar
 Uma linha que não existe no arquivo não é criada: o `sed` só troca o que encontra. E o granulado de filme **não** entra aqui: escrito no `video.txt`, ele não foi obedecido (a variável continuou em 1). Ele é desligado por um argumento, `+mat_grain_scale_override 0`, na seção 4. O porquê dos valores está em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 ```sh
+set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
+
 if [ "$STREAM_GPU" = "1" ]; then
-    exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+    set -- vglrun "$@"
 fi
 
-exec "$runtime" ./hl2.sh -game left4dead2 -steam "$@" > "$log" 2>&1
+exec "$@" > "$log" 2>&1
 ```
+
+A linha de comando é montada **uma vez** e executada num lugar só. `set --` troca os argumentos do script (`"$@"`) pelo que vem depois dele:
+
+| Linha | O que `"$@"` passa a ser |
+|---|---|
+| `set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"` | O `run.sh`, o lançador e as duas opções fixas, seguidos dos argumentos que o programa passou |
+| `set -- vglrun "$@"` | O mesmo, com `vglrun` na frente. Só com `STREAM_GPU=1` |
+| `exec "$@" > "$log" 2>&1` | Executado como está: cada item é um argumento, com as aspas preservadas |
+
+> 📝 **Mudou em 2026-12-24, e ainda não rodou na máquina.** Até então o fim do script tinha a linha de comando escrita **duas vezes**, uma com `vglrun` e uma sem (`exec vglrun "$runtime" ./hl2.sh ... "$@"` dentro do `if`, e `exec "$runtime" ./hl2.sh ... "$@"` depois dele). O comando que resulta é o mesmo nos dois casos; o que muda é que uma opção nova agora entra num lugar só. A forma nova está na branch `feature/organization-review`, ainda não publicada, e **não foi experimentada na máquina real** nem com o jogo de verdade: o que está escrito aqui é leitura do script.
 
 Leia o comando de dentro para fora:
 
@@ -527,7 +545,7 @@ flowchart LR
 | `-steam` | Usar a Steam para autenticar |
 | `"$@"` | Os argumentos que vieram do `appsettings.json` (seção 4) |
 | `> "$log" 2>&1` | Saída normal e de erro para o `game.log`. O `>` **zera** o arquivo: cada abertura do jogo começa um log novo |
-| `exec` | O script vira o jogo. Depois de um `exec` nada mais do arquivo roda; por isso o primeiro `if` não precisa de `else` |
+| `exec` | O script vira o jogo: o processo do shell é substituído pela cadeia abaixo, e nada mais do arquivo roda |
 
 O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`ProcessName`) que o programa sabe se o jogo está aberto ([Cliente do jogo](03-cliente-do-jogo.md)).
 
@@ -638,6 +656,13 @@ x-stream: &stream
   stop_grace_period: 45s
   shm_size: 1gb
   runtime: nvidia
+  # Named here so that the container keeps the video card when systemd reloads its units on the machine.
+  devices:
+    - /dev/nvidia0:/dev/nvidia0
+    - /dev/nvidiactl:/dev/nvidiactl
+    - /dev/nvidia-modeset:/dev/nvidia-modeset
+    - /dev/nvidia-uvm:/dev/nvidia-uvm
+    - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
   security_opt:
     - seccomp:unconfined
     - apparmor:unconfined
@@ -651,6 +676,8 @@ services:
       - "127.0.0.1:6081:6080"
     volumes:
       - servidor-1-home:/home/stream
+    networks:
+      - servidor-1
 
   servidor-2:
     <<: *stream
@@ -659,10 +686,17 @@ services:
       - "127.0.0.1:6082:6080"
     volumes:
       - servidor-2-home:/home/stream
+    networks:
+      - servidor-2
 
 volumes:
   servidor-1-home:
   servidor-2-home:
+
+# One network for each server, so that a game cannot reach the console or the remote screen of the other.
+networks:
+  servidor-1:
+  servidor-2:
 ```
 
 | Trecho | O que faz | Por quê |
@@ -678,6 +712,24 @@ volumes:
 | `env_file: servidor-1.env` | Lê as variáveis de um arquivo | Segredos ficam fora do Compose e fora do git (`deploy/*.env` está no `.gitignore`) |
 | `"127.0.0.1:6081:6080"` | Publica a porta 6080 do contêiner na 6081 da máquina, **só no endereço local** | A tela remota nunca fica aberta para a rede; chega-se a ela por túnel SSH |
 | `servidor-1-home:/home/stream` | Um volume com nome, por serviço | Cada contêiner tem a sua Steam, o seu login e a sua cópia do jogo |
+| `devices:` com os cinco `/dev/nvidia*` | Nomeia os dispositivos da placa que o contêiner usa | Sem isso o contêiner perdia a placa quando o systemd da máquina recarregava as unidades ([Pontos de atenção](../06-pontos-de-atencao.md)) |
+| `networks: - servidor-1` e o bloco `networks:` do fim | Põe cada serviço numa rede **só dele** | Veja [uma rede por servidor](#uma-rede-por-servidor) |
+
+### Uma rede por servidor
+
+Sem nada escrito, o Compose cria **uma** rede para o projeto e liga todos os serviços a ela. Os dois contêineres ficavam então na mesma rede, cada um alcançando as portas do outro pelo nome do serviço. Nenhuma dessas portas precisa ser alcançada pelo vizinho:
+
+| O que escuta no contêiner | Onde | Alcançável pelo outro contêiner, na rede única? |
+|---|---|---|
+| A tela remota (`websockify`, porta 6080), só com `VNC_PASSWORD` | Em todos os endereços do contêiner | **Sim** |
+| O console do jogo (`-netconport 27999`) | O `GameClient` o usa por `127.0.0.1`; em que endereços o jogo escuta **não foi conferido** | Não conferido |
+| O `x11vnc` (porta 5900) | Só em `localhost` (`-localhost`) | Não |
+
+Desde 2026-12-24 o arquivo declara duas redes, `servidor-1` e `servidor-2`, e cada serviço entra só na sua. Um jogo que carregasse algo malicioso de um servidor de terceiros deixa de ter caminho de rede até a tela remota ou o console do **outro** contêiner. A saída para a internet não muda: cada rede continua tendo a sua.
+
+O que a mudança **não** faz: não isola o contêiner da rede da casa nem da própria máquina (isso é assunto do firewall da máquina, em [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)), e não toca nas três opções de `security_opt`.
+
+> ⚠️ **Estado.** A mudança está no arquivo, na branch `feature/organization-review`, ainda não publicada, e **não foi aplicada na máquina**. Depois de publicada, quem a leva é o deploy: o `update.sh` copia o Compose para a pasta da instalação e roda `docker compose up -d` em cada serviço que está de pé, esperando o fim de uma transmissão no ar ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)). O esperado, pela documentação do Compose, é que cada contêiner seja recriado na rede nova e que a rede antiga do projeto fique sem uso, até um `docker network prune`. **Não foi experimentado.**
 
 > ⚠️ **Atenção.** As três opções de `security_opt` afrouxam o isolamento do contêiner. É o preço para a Steam rodar sem mexer na configuração do host. Por isso a conta Steam é só de transmissão, e a tela remota fica só em `127.0.0.1`. Veja [Pontos de atenção](../06-pontos-de-atencao.md).
 
@@ -716,13 +768,15 @@ Stream__Broadcast__Kind=YouTube
 |---|---|
 | `TZ` | O fuso horário do contêiner |
 | `VNC_PASSWORD` | A senha da tela remota, só enquanto a Steam precisa de uma pessoa |
-| `Stream__Hub__Url` | O endereço do site |
+| `Stream__Hub__Url` | O endereço do site. Tem de ser `https`: com um endereço `http` que não seja o da própria máquina o programa se recusa a iniciar, para a chave não viajar em texto claro ([a regra](01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `Stream__Hub__Key` | A **chave de transmissão** do servidor de jogo, `<id público do servidor>:<segredo>`, gerada no site. É ela que diz ao site qual servidor este contêiner transmite |
 | `Stream__Broadcast__Kind` | `YouTube` na vida real; `Rtmp` nos testes, com `Stream__Broadcast__RtmpUrl` |
 
+Uma sexta variável só aparece em testes: `Stream__Hub__AllowHttp=true`, que aceita um site `http` em outra máquina (um site de mentira na rede do teste, por exemplo). Não a use em produção.
+
 É o arquivo inteiro. Até 2026-12-24 ele trazia também o identificador do servidor, o atraso, o molde do título, as três chaves do YouTube, o nome da chave de stream e a privacidade. Tudo isso passou para o site: o que é de **um servidor** fica na aba Transmissão dele, e as chaves do canal ficam em Administração > Configurações > Transmissões ([Primeira configuração](../04-operacao/02-primeira-configuracao.md), [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)).
 
-Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente depois de usar.
+Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente do que inicia depois de usar (o `tini`, que veio antes, fica com ela).
 
 O atraso, o molde do título e os tempos da partida não têm mais variável: o programa os lê do site, no plano de transmissão, ao iniciar e uma vez por minuto ([Inicialização e configuração](01-inicializacao-e-configuracao.md)). A qualidade do vídeo (tamanho, quadros por segundo, taxa de bits) nasceu assim, em 2026-12-24: nunca teve variável no `.env`, vem no plano. O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 
@@ -821,7 +875,7 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>No volume <code>servidor-N-home</code>, montado em <code>/home/stream</code>. A imagem nova troca o contêiner, mas o volume é o mesmo: login e jogo continuam lá. Só <code>docker compose down -v</code> ou <code>docker volume rm</code> os apagam.</details>
 
 8. A Steam e o jogo enxergam a chave de transmissão que está no `.env`? Como isso é garantido? E o refresh token do YouTube?
-   <details><summary>Resposta</summary>Não. O refresh token nem está na máquina: desde 2026-12-24 ele fica no site, que entrega ao programa só um token de acesso de cerca de uma hora. Quanto à chave de transmissão: o <code>entrypoint.sh</code> inicia a Steam num subshell que apaga todas as variáveis <code>Stream__*</code> antes do <code>exec</code>, e o <code>GameClient</code> remove as mesmas variáveis do ambiente do processo do jogo. Só o programa fica com elas. A <code>VNC_PASSWORD</code> é apagada do ambiente de todos logo depois de a tela remota ser configurada.</details>
+   <details><summary>Resposta</summary>Não a recebem, mas poderiam alcançá-la. O refresh token nem está na máquina: desde 2026-12-24 ele fica no site, que entrega ao programa só um token de acesso de cerca de uma hora. Quanto à chave de transmissão: o <code>entrypoint.sh</code> inicia a Steam num subshell que apaga todas as variáveis <code>Stream__*</code> antes do <code>exec</code>, e o <code>GameClient</code> remove as mesmas variáveis do ambiente do processo do jogo. Dos processos que o script inicia, só o programa fica com elas. A <code>VNC_PASSWORD</code> é apagada do ambiente do script, e de tudo o que ele inicia, logo depois de a tela remota ser configurada. O que a garantia <b>não</b> cobre: o primeiro processo do contêiner (<code>tini</code>) foi iniciado antes e guarda o ambiente original inteiro, que um processo do mesmo usuário pode ler em <code>/proc/1/environ</code>; o do programa também traz a chave.</details>
 
 9. Por que o Compose define `stop_grace_period: 45s`?
    <details><summary>Resposta</summary>Porque o padrão do Docker é matar o contêiner 10 s depois do pedido de parada, e o programa pode precisar de mais do que isso para parar a captura, fechar o jogo, parar o publicador e encerrar a transmissão no YouTube. Morto antes do fim, a live ficaria sem o pedido de encerramento.</details>

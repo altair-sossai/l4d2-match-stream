@@ -6,7 +6,7 @@ Pasta: [`src/L4D2MatchStream/`](../../src/L4D2MatchStream/)
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** o programa é um **worker .NET** pequeno (51 arquivos C#, cerca de 2.100 linhas) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo. Desde 2026-12-24, **como** transmitir cada servidor (ligado ou não, quantos jogadores, título, privacidade, atraso) não está mais no programa: ele lê do site, com uma chave, o **plano de transmissão**.
+> **Em uma frase:** o programa é um **worker .NET** pequeno (52 arquivos C#, cerca de 2.200 linhas) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo. Desde 2026-12-24, **como** transmitir cada servidor (ligado ou não, quantos jogadores, título, privacidade, atraso) não está mais no programa: ele lê do site, com uma chave, o **plano de transmissão**.
 
 Esta seção percorre o código C# do repositório, uma pasta por página. Cada página mostra o código real, explica linha a linha, diz o que foi testado e termina com perguntas para você conferir se entendeu.
 
@@ -18,11 +18,12 @@ Esta seção percorre o código C# do repositório, uma pasta por página. Cada 
 src/L4D2MatchStream/
 ├── Program.cs                  ← monta a configuração e registra os serviços
 ├── appsettings.json            ← só o formato do log
-├── AppConsts.cs                ← constantes gerais (seção "Stream", intervalo do tick, caminhos do site, placeholders e limites do título e da descrição, limites do atraso)
+├── AppConsts.cs                ← constantes gerais (seção "Stream", intervalo do tick, caminhos do site, placeholders e limites do título e da descrição, limites do atraso e do vídeo)
 ├── AppConsts.Game.cs           ← constantes do jogo (comandos do console, marcadores das respostas, formato do endereço, tempos de escuta)
 ├── AppConsts.Capture.cs        ← constantes da captura e da publicação (nomes dos segmentos, argumentos fixos do ffmpeg)
 ├── AppConsts.YouTube.cs        ← constantes do YouTube (endereços da API)
 ├── Settings/                   ← as classes que recebem a configuração da máquina: Hub, Game, Capture, Broadcast
+├── Extensions/                 ← ProcessExtensions: esperar um processo sair e matá-lo se passar do prazo
 ├── Sessions/                   ← o ciclo de vida de uma transmissão
 │   ├── StreamWorker.cs         ← o laço de 1 segundo
 │   ├── StreamDirector.cs       ← a máquina de estados
@@ -57,7 +58,7 @@ src/L4D2MatchStream/
     └── Models/                 ← Broadcast, BroadcastDescription, ScheduledDescription, YouTubeStream
 ```
 
-Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.Tests/), com a mesma divisão de pastas, mais `Fakes/` (as peças de mentira que os testes do diretor usam).
+Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.Tests/), com a mesma divisão de pastas, mais `Fakes/`: as peças de mentira que os testes do diretor usam e o que os testes repetiam em cada classe (`Clock`, com o instante em que o relógio falso começa e o laço que o adianta; `Plans`, `Servers` e `Games`, com os dados de exemplo).
 
 ## As páginas desta seção
 
@@ -188,10 +189,10 @@ Nenhuma classe guarda texto ou número "mágico". Tudo que é fixo mora em `AppC
 
 | Arquivo | Exemplos |
 |---|---|
-| [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) | `SettingsSection = "Stream"`, `TickInterval` (1 s), `DrainGrace` (2 min), `BroadcastPlanPath`, `YouTubeTokenPath`, `KeyHeader = "Authorization"`, `{server}`, `{campaign}`, `{score}`, `{date}`, `TitleMaxLength` (100), `DescriptionMaxLength` (5000), `MinimumDelaySeconds` (60), `MaximumDelaySeconds` (900) |
-| [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) | `StatusCommand = "status"`, `PositionCommand = "getpos"`, `ConnectedMarker = "hostname:"`, `AddressPattern`, `GameQuitTimeout` (10 s) |
+| [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs) | `SettingsSection = "Stream"`, `TickInterval` (1 s), `DrainGrace` (2 min), `BroadcastPlanPath`, `YouTubeTokenPath`, `KeyHeader = "Authorization"`, `{server}`, `{campaign}`, `{score}`, `{date}`, `TitleMaxLength` (100), `DescriptionMaxLength` (5000), `MinimumDelaySeconds` (60), `MaximumDelaySeconds` (900) e, desde 2026-12-24, os limites do vídeo do plano (`MinimumVideoWidth` 640 a `MaximumVideoWidth` 3840, altura de 360 a 2160, de 15 a 60 quadros por segundo, de 500 a 51000 kbit/s) |
+| [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) | `StatusCommand = "status"`, `PositionCommand = "getpos"`, `ConnectedMarker = "hostname:"`, `AddressPattern` (`host:porta`, sem começar por hífen), `GameQuitTimeout` (10 s) |
 | [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs) | `SegmentNumberPattern = "-%06d.ts"`, `CaptureStallTimeout` (15 s), os argumentos fixos do `ffmpeg`, os marcadores de vídeo (`{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}`, `{videoBuffer}`) e `VideoBufferSeconds` (2) |
-| [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) | Os endereços da API do YouTube. O endereço de token do Google e o `grant_type` saíram daqui em 2026-12-24: quem troca o refresh token é o site |
+| [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) | Os endereços da API do YouTube, `YouTubeTimeout` (30 s, o limite de cada chamada) e `YouTubeDateFormat`. O endereço de token do Google e o `grant_type` saíram daqui em 2026-12-24: quem troca o refresh token é o site |
 
 A divisão, desde 2026-12-24, tem **três** lugares: o que é da máquina (onde está o site, como abrir o jogo, como capturar) está em `Settings/`; o que é detalhe de implementação está em `AppConsts`; e o que o administrador de um servidor de jogo pode querer mudar (ligar a transmissão, jogadores, título, privacidade, atraso) está no **site** e chega no plano de transmissão. As exceções são os nomes de campos de JSON (`"items"`, `"snippet"`) e as mensagens de log, que ficam no lugar onde são usados.
 
@@ -208,7 +209,7 @@ var now = time.GetUtcNow();
 await Task.Delay(AppConsts.TickInterval, time, stoppingToken);
 ```
 
-Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (43 métodos, 52 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
+Em produção ele é `TimeProvider.System`. Nos testes é um `FakeTimeProvider`, que só anda quando o teste manda. É por isso que os testes do diretor (45 métodos, 55 casos) simulam minutos de transmissão em milissegundos. Mais sobre isso em [.NET Worker](../02-fundamentos/08-dotnet-worker.md).
 
 ### 5. Interface para o que toca o mundo externo, classe concreta para a lógica
 
@@ -235,18 +236,19 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 |---|---|---|---|
 | `Matches/MatchDetectorTests.cs` | 12 | A histerese, com as regras vindas do plano; a transmissão desligada; a falta de plano | [02](02-hub-e-deteccao-de-partida.md) |
 | `Hub/HubClientTests.cs` | 18 (16 métodos; um deles com três linhas de dados) | As cinco chamadas ao site, a chave de transmissão no cabeçalho (e só nas duas chamadas que a pedem), os erros e, desde 2026-12-24, o vídeo do plano (com e sem os campos) | [02](02-hub-e-deteccao-de-partida.md) |
-| `Hub/BroadcastPlanTests.cs` | 2 | O vídeo do plano vem antes do das configurações; sem ele, vale o das configurações | [02](02-hub-e-deteccao-de-partida.md) |
+| `Hub/BroadcastPlanTests.cs` | 3 | O vídeo do plano vem antes do das configurações; sem ele, vale o das configurações; um número fora dos limites volta para o limite | [02](02-hub-e-deteccao-de-partida.md) |
 | `Capture/VideoFormatTests.cs` | 3 | A troca dos marcadores de vídeo nos argumentos; a folga de dois segundos; um argumento sem marcador fica como está | [04](04-captura.md) |
 | `Game/GameClientTests.cs` | 4 | Os três estados do jogo, contra um console de mentira numa porta TCP de verdade | [03](03-cliente-do-jogo.md) |
 | `Publishing/SegmentQueueTests.cs` | 6 | O atraso | [05](05-atraso-e-publicacao.md) |
 | `Publishing/DelayedPublisherTests.cs` | 1 | O publicador sobrevive a um segmento que não pôde ser enviado | [05](05-atraso-e-publicacao.md) |
-| `Broadcasts/YouTubeBroadcastServiceTests.cs` | 10 | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site | [06](06-transmissoes-youtube-e-rtmp.md) |
+| `Broadcasts/YouTubeBroadcastServiceTests.cs` | 12 | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site; uma resposta que demora ou que não pode ser lida falha como uma recusada | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `Broadcasts/BroadcastWriterTests.cs` | 8 | O título (com o molde do plano), a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `Broadcasts/BroadcastJournalTests.cs` | 8 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |
-| `Sessions/StreamDirectorTests.cs` | 52 (43 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano; o vídeo escolhido uma vez por transmissão | [07](07-diretor-da-sessao.md) |
-| `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a um tempo limite do YouTube | [01](01-inicializacao-e-configuracao.md) |
+| `Sessions/StreamDirectorTests.cs` | 55 (45 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano; o vídeo escolhido uma vez por transmissão; os comandos enviados ao jogo | [07](07-diretor-da-sessao.md) |
+| `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a uma criação que o YouTube recusa, e tenta de novo | [01](01-inicializacao-e-configuracao.md) |
+| `Settings/HubSettingsTests.cs` | 8 (1 método com oito linhas de dados) | A chave só vai para um endereço `https`, para o da própria máquina ou com `AllowHttp` | [01](01-inicializacao-e-configuracao.md) |
 
-São **125** casos de teste, todos passando na execução de 2026-12-24 (eram 42 em 2026-12-23; 115 antes da qualidade do vídeo configurável). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e o tempo limite); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
+São **139** casos de teste, em 13 classes, todos passando na execução de 2026-12-24 (eram 42 em 2026-12-23; 115 antes da qualidade do vídeo configurável; 128 antes da revisão de organização, que está na branch `feature/organization-review`, ainda não publicada). Não têm teste unitário as classes que só fazem sentido com o mundo real: `CaptureEncoder`, `SegmentDirectory`, `RtmpBroadcastService` e `Program.cs`. `GameClient`, `DelayedPublisher` e `StreamWorker` têm teste só para uma parte do que fazem (a leitura do estado, a falha de um segmento e a nova tentativa depois de um erro); o resto delas, como iniciar o jogo ou enviar vídeo de verdade, foi exercitado no teste do contêiner e no teste ponta a ponta ([O que foi testado](../05-testes/01-o-que-foi-testado.md)).
 
 > 🧪 **Experimente.** Na raiz do repositório:
 >
@@ -254,7 +256,7 @@ São **125** casos de teste, todos passando na execução de 2026-12-24 (eram 42
 > dotnet test
 > ```
 >
-> São 125 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (12 testes).
+> São 139 casos (a saída registrada em 2026-12-23, com o código daquele dia, foi `Passed!  - Failed: 0, Passed: 42, Skipped: 0, Total: 42`). Para rodar uma pasta só: `dotnet test --filter "FullyQualifiedName~MatchDetectorTests"` (12 testes).
 
 ## ✅ Autoavaliação
 

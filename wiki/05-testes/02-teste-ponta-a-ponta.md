@@ -166,6 +166,7 @@ services:
     environment:
       TZ: America/Sao_Paulo
       Stream__Hub__Url: http://hub:8080
+      Stream__Hub__AllowHttp: "true"
       Stream__Hub__Key: servidor-test:e2e
       Stream__Hub__PollInterval: "00:00:05"
       Stream__Broadcast__Kind: Rtmp
@@ -181,9 +182,10 @@ volumes:
 
 | Trecho | De onde veio | Por quê |
 |---|---|---|
-| `rtmp` e `hub` | `tests/container` | Os dois substitutos. A porta do servidor RTMP é publicada só em `127.0.0.1`: ele não pede senha |
+| `rtmp` e `hub` | `tests/container` | Os dois substitutos. A porta do servidor RTMP é publicada só em `127.0.0.1`: ele não pede senha. O `hub` daqui é o mais simples: só serve a pasta, e é você quem copia o arquivo do servidor (passos 1 e 5). O de `tests/container`, desde 2026-12-24, copia o `playing.json` sozinho a cada início |
 | `shm_size`, `runtime`, `security_opt` | `deploy/docker-compose.yml` | O que a Steam e a placa exigem ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#5-o-compose-de-produção)) |
 | As variáveis `Stream__...` | As configurações de `tests/container/appsettings.json`, escritas como variáveis | O `appsettings.json` da imagem fica intacto: jogo de verdade, NVENC, 60 quadros por segundo |
+| `Stream__Hub__AllowHttp: "true"` | A regra do `https`, de 2026-12-24 | O site de mentira é `http` e fica em outro contêiner (`hub`). Sem esta linha, o programa com a regra **não inicia**: `Stream:Hub:Url must be an https address.` ([a regra](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)). As rodadas registradas nesta página são de antes dela e não tinham a linha; um programa de antes da regra a ignora |
 | `Stream__Hub__Key: servidor-test:e2e` | Um texto qualquer no formato `<id>:<segredo>` | O servidor de arquivos não confere a chave. Com o site de verdade, aqui iria a chave gerada na aba **Chave de transmissão** |
 | Os jogadores, as esperas e o atraso | **Não estão aqui**: ficam no plano do passo 1 | Em 2026-12-23 eram variáveis deste arquivo (`Stream__Match__MinimumPlayers: "4"`, `...StartAfter: "00:00:05"`, `...StopAfter: "00:00:20"`, `Stream__Broadcast__Delay: "00:01:00"`). Essas variáveis não existem mais |
 | O volume `external` | O volume de produção | Reaproveita a Steam logada e o jogo já baixado. O nome é `<pasta-do-compose>_<volume>`; confira o seu com `docker volume ls` |
@@ -418,8 +420,11 @@ docker compose exec stream sh -c 'tr "\0" "\n" < /proc/$(pidof dotnet)/environ |
 | A Steam | 0 | Não |
 | O jogo (`hl2_linux`) | 0 | Não |
 | O programa (`dotnet`) | 9 | — |
+| O primeiro processo do contêiner (`tini`, PID 1) | **Não medido** | **Não medido** |
 
-O programa fica com as dele: é ele quem precisa delas. O 9 é a conta das variáveis `Stream__` do Compose daquele dia; com o Compose do passo 3, são 5.
+O programa fica com as dele: é ele quem precisa delas. O 9 é a conta das variáveis `Stream__` do Compose daquele dia; com o Compose do passo 3, são 6.
+
+> ⚠️ **O que esta medição não olhou.** Ela conta o que a Steam e o jogo **herdam**. O primeiro processo do contêiner (`tini`) é iniciado antes do script de entrada e guarda o ambiente como o Docker o montou, com todas as `Stream__*` e o `VNC_PASSWORD`, enquanto o contêiner existir; um processo do mesmo usuário pode lê-lo. A conta seria a mesma dos comandos acima, com `/proc/1/environ` no lugar de `/proc/$(pidof ...)/environ`. Esse comando **não foi rodado**: a afirmação vem de como o Linux funciona e do `ENTRYPOINT` da imagem ([Pontos de atenção, item 3](../06-pontos-de-atencao.md)).
 
 ### A chave fora do log (linha 8)
 

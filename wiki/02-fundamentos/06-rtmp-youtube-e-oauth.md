@@ -280,17 +280,23 @@ E quem fala com o site é o [`HubClient`](../../src/L4D2MatchStream/Hub/HubClien
 ```csharp
 public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellationToken)
 {
-    using var request = new HttpRequestMessage(HttpMethod.Post, AppConsts.YouTubeTokenPath);
+    return await SendWithKeyAsync<YouTubeToken>(HttpMethod.Post, AppConsts.YouTubeTokenPath, cancellationToken);
+}
+
+private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
+{
+    using var request = new HttpRequestMessage(method, path);
     request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
 
-    return await SendAsync<YouTubeToken>(request, cancellationToken);
+    return await SendAsync<T>(request, cancellationToken);
 }
 ```
 
 | Trecho | O que faz |
 |---|---|
 | `AppConsts.YouTubeTokenPath` | `api/broadcast/youtube-token`, no endereço do site |
-| `AppConsts.KeyHeader`, `settings.Key` | O cabeçalho `Authorization` leva a chave de transmissão (`Stream:Hub:Key`), pura, sem `Bearer` na frente |
+| `SendWithKeyAsync<T>` | O único lugar do `HubClient` que põe a chave numa requisição (desde 2026-12-24). Só duas chamadas passam por ele: esta e a leitura do plano |
+| `AppConsts.KeyHeader`, `settings.Key` | O cabeçalho `Authorization` leva a chave de transmissão (`Stream:Hub:Key`), pura, sem `Bearer` na frente. Por ela viajar assim, o programa só inicia com um site `https` ([a regra](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `SendAsync<YouTubeToken>` | Devolve `null` quando o site não responde com sucesso, depois de registrar `The site answered <estado> for <endereço>.` |
 | `?? throw new HttpRequestException(...)` | Sem token não há o que fazer: a operação falha com `The site gave no access to YouTube.` e é tentada de novo depois |
 
@@ -510,7 +516,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | **Dois contêineres com a chave de transmissão do mesmo servidor de jogo** | Os dois recebem o mesmo identificador, acham o mesmo fluxo e enviam vídeo com a mesma chave de stream |
 | **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa (uma por minuto, desde 2026-12-24), e cada uma gasta cota |
 | **A mudança de título e descrição falha** | O programa registra `The title and the description of the broadcast could not be changed: ...`, a transmissão segue com o título anterior e a mudança é tentada de novo (no mínimo 30 s depois) |
-| **O YouTube demora demais para responder** | Vale como uma falha comum: registrada e tentada de novo. Até 2026-12-23, uma resposta que estourava o tempo limite derrubava o programa |
+| **O YouTube demora demais para responder** | Depois de 30 s (`YouTubeTimeout`, de 2026-12-24; antes eram os 100 s padrão do `HttpClient`) o serviço desiste e lança o mesmo tipo de erro de uma recusa (`YouTube took too long to answer.`): registrada e tentada de novo. Até 2026-12-23, uma resposta que estourava o tempo limite derrubava o programa |
 | **O pedido de encerramento falha** | O programa registra um aviso e segue. Pela documentação, o `enableAutoStop` encerra a transmissão quando o vídeo para de chegar |
 | **O programa é morto no meio de uma live** (queda de energia, `SIGKILL`) | Ao voltar, ele não lembra da transmissão que tinha criado (ela fica só na memória): não pede o encerramento dela e, ao detectar a partida de novo, cria **outra**. Num encerramento normal é diferente: ele para a captura e o envio e pede o encerramento antes de sair |
 | **A conexão RTMP cai** | O `ffmpeg` do envio morre, o programa percebe ao escrever nele, abre outro e tenta de novo a cada 2 s, a partir do segmento em que parou. Testado em 2026-12-24 com um servidor RTMP local reiniciado no meio da transmissão: o envio abriu de novo 2 s depois, sem deixar segmento de fora (o teste achou e corrigiu um defeito que deixava um de fora). Como o YouTube trata a reconexão não foi testado |

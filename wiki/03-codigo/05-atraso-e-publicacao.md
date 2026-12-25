@@ -62,9 +62,9 @@ Um `Segment` é só isto: **um caminho de arquivo e um carimbo de hora**. O víd
 | Membro de `IStreamPublisher` | Significado | Quem chama (no `StreamDirector`) |
 |---|---|---|
 | `Start(ingestUrl, delay)` | "Comece a publicar neste endereço, segurando cada segmento por este tempo" | `GoLiveAsync` |
-| `Complete()` | "A captura terminou; não virão mais arquivos" | `LiveAsync`, quando a partida acaba |
+| `Complete()` | "A captura terminou; não virão mais arquivos" | `StartDrainingAsync` (chamado por `LiveAsync` quando a partida acaba) |
 | `IsDrained` | "Tudo o que foi capturado já foi enviado?" | `DrainingAsync`, a cada passo |
-| `StopAsync` | "Pare e feche o envio" | `DrainingAsync`, `StopAsync`, e também `GoLiveAsync` e `StartingAsync` (para não deixar um publicador ligado depois de uma entrada no ar que falhou no meio) |
+| `StopAsync` | "Pare e feche o envio" | O `StopAsync` do diretor, que desde 2026-12-24 é o caminho único de parada (quem o chama: `DrainingAsync`, quando a fila esvaziou ou o prazo venceu, as duas desistências de `StartingAsync` e a parada do programa), e `GoLiveAsync`, logo antes de iniciar o publicador (para não deixar um publicador ligado depois de uma entrada no ar que falhou no meio) |
 
 O atraso é um **parâmetro do `Start`**, e não uma leitura da configuração. Até 2026-12-23 o publicador recebia o `BroadcastSettings` e lia `Delay` dele. Agora quem decide o atraso é o diretor, uma vez por transmissão: o valor que vem no **plano de transmissão** lido do site, sempre preso entre 1 e 15 minutos ([Diretor da sessão](07-diretor-da-sessao.md#de-onde-vem-o-atraso)). Desde 2026-12-24 não há mais reserva no `.env`: `Stream:Broadcast:Delay` foi apagado, e quem não define um atraso no site recebe o padrão dele, 60 s. O publicador só obedece.
 
@@ -447,16 +447,12 @@ private async Task<Stream> OutputAsync(string segmentRun, CancellationToken canc
         ingestUrl
     ];
 
-    var start = new ProcessStartInfo
+    var start = new ProcessStartInfo(capture.FfmpegPath, arguments)
     {
-        FileName = capture.FfmpegPath,
         UseShellExecute = false,
         RedirectStandardInput = true,                               // (3)
         RedirectStandardError = true                                // (4)
     };
-
-    foreach (var argument in arguments)
-        start.ArgumentList.Add(argument);
 
     process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
     process.ErrorDataReceived += LogWithoutIngest;                  // (5)
@@ -468,6 +464,8 @@ private async Task<Stream> OutputAsync(string segmentRun, CancellationToken canc
     return process.StandardInput.BaseStream;
 }
 ```
+
+O executável e a lista de argumentos entram juntos no construtor do `ProcessStartInfo`, como na captura (desde 2026-12-24; antes havia `FileName = ...` e um `foreach` sobre a `ArgumentList`). Cada item continua chegando ao `ffmpeg` como um argumento inteiro.
 
 A linha de comando, inteira em constantes (nada aqui é configurável, fora o endereço):
 
@@ -568,17 +566,7 @@ private async Task CloseAsync(CancellationToken cancellationToken)
         {
         }
 
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        waiting.CancelAfter(AppConsts.FfmpegExitTimeout);  // (2)
-
-        try
-        {
-            await process.WaitForExitAsync(waiting.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            process.Kill(true);                            // (3)
-        }
+        await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);   // (2) e (3)
     }
 
     process.Dispose();
@@ -587,6 +575,8 @@ private async Task CloseAsync(CancellationToken cancellationToken)
 ```
 
 A captura é parada com a tecla `q`. O publicador é parado de outro jeito: **fechando a entrada**. Para um programa que lê da entrada padrão, entrada fechada significa "acabou o arquivo": o `ffmpeg` envia o que ainda tinha, encerra a conexão RTMP e sai. Se não sair em 10 s, é morto. É o mesmo "pedir primeiro, matar depois" do jogo e da captura.
+
+A espera de 10 s (2) e a morte (3) são o método de extensão `WaitForExitOrKillAsync`, de [`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), o mesmo que a captura usa; o código dele está em [Captura](04-captura.md#parar-a-captura-a-tecla-q). Até 2026-12-24 as mesmas linhas estavam escritas aqui e lá.
 
 O `try`/`catch` em volta do `Close()` (1b) é de 2026-12-24, e conserta um defeito que só aparece **junto** com uma queda de conexão. Quando a conexão cai, fechar a entrada do `ffmpeg` que acabou de falhar levanta **outro** erro de escrita. Essa segunda `IOException` sai de dentro do `CloseAsync`, que é chamado justamente de dentro do `catch (IOException)` de `TryWriteAsync`, e por isso escapava do tratamento:
 
@@ -742,7 +732,7 @@ docker compose up --build
 ffplay rtmp://localhost:1936/live/servidor-test
 ```
 
-Compare a hora escrita no vídeo com o relógio do seu computador. Para encerrar a "partida" e ver a drenagem: `cp fixtures/empty.json hub/api/v1/servers/servidor-test`.
+Compare a hora escrita no vídeo com o relógio do seu computador. Para encerrar a "partida" e ver a drenagem: `cp fixtures/empty.json hub/api/v1/servers/servidor-test`. Esse arquivo não está mais no git (desde 2026-12-24): o serviço `hub` do teste o cria a cada início, copiando `fixtures/playing.json`, e por isso cada `docker compose up` começa de novo com uma partida.
 
 ## Perguntas "e se...?"
 
@@ -782,7 +772,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../
 
 | Teste | Cenário | O que prova |
 |---|---|---|
-| `ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` | Um `DelayedPublisher` de verdade, numa pasta temporária, com atraso zero e um `ffmpeg` que não existe; um segmento de 1 byte; `Complete()` | `IsDrained` chega a `true`: o erro de iniciar o `ffmpeg` não matou a tarefa, e o segmento foi deixado de fora |
+| `ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` | Um `DelayedPublisher` de verdade, numa pasta temporária, com atraso zero e um `ffmpeg` que não existe; um segmento de 1 byte; `Complete()`; `Clock.AdvanceUntilAsync` adianta o relógio falso até a fila esvaziar | `IsDrained` chega a `true`: o erro de iniciar o `ffmpeg` não matou a tarefa, e o segmento foi deixado de fora |
 
 É o único teste unitário da classe. O resto dela é processo, cano e arquivos, e é exercitado assim:
 

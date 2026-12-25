@@ -289,20 +289,20 @@ A descrição tem uma forma fixa: um **cabeçalho**, um **bloco** por jogo detal
 ```csharp
 private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<MatchDetails> matches)
 {
-    var site = hubSettings.Url.TrimEnd(AppConsts.UrlSeparator);
+    var site = hubSettings.Site;                                                                                      // (0)
     var header = server.Name + AppConsts.LineBreak + site + AppConsts.ServerPagePath + plan.Server;                   // (1)
     var blocks = matches.Select(match => Block(match, site)).ToList();                                                // (2)
     var lines = matches.Select(match => Line(match, site)).ToList();                                                  // (3)
 
     for (var detailed = matches.Count; detailed > 0; detailed--)                                                      // (4)
     {
-        var text = Text(header, blocks.Take(detailed), lines.Skip(detailed));
+        var text = Join(header, blocks.Take(detailed), lines.Skip(detailed));
 
         if (text.Length <= AppConsts.DescriptionMaxLength)
             return text;
     }
 
-    var summary = Text(header, [], lines);                                                                            // (5)
+    var summary = Join(header, [], lines);                                                                            // (5)
 
     return summary.Length > AppConsts.DescriptionMaxLength ? summary[..AppConsts.DescriptionMaxLength] : summary;     // (6)
 }
@@ -310,12 +310,31 @@ private string Text(BroadcastPlan plan, ServerSummary server, IReadOnlyList<Matc
 
 | # | Trecho | O que faz |
 |---|---|---|
+| 0 | `hubSettings.Site` | O endereço do site **sem a barra final**: `Stream:Hub:Url` com `TrimEnd('/')`. Desde 2026-12-24 essa conta mora em `HubSettings` (a propriedade `Site`), e não mais aqui nem no `Program.cs`, que a repetiam |
 | 1 | `header` | Duas linhas: o nome do servidor e o endereço da página dele no site (`<site>/servers/<publicId>`) |
 | 2 | `blocks` | A forma **longa** de cada jogo |
 | 3 | `lines` | A forma **curta** de cada jogo |
 | 4 | O laço | Tenta com **todos** os jogos detalhados. Se não couber em 5000 caracteres, tenta com um a menos (o mais antigo vira linha), e assim por diante |
 | 5 | `summary` | Nem com um só jogo detalhado coube: todos viram linha |
 | 6 | O corte | Último recurso: se nem assim couber, corta em 5000 |
+
+Quem junta as três partes é `Join`, um método estático da mesma classe: o cabeçalho, os blocos e as linhas (estas juntas num parágrafo só), separados por uma linha em branco, já sem `<` e `>`. Até 2026-12-24 ele também se chamava `Text`, como o método acima, e a classe tinha dois métodos com o mesmo nome e papéis diferentes.
+
+```csharp
+private static string Join(string header, IEnumerable<string> blocks, IEnumerable<string> lines)
+{
+    var summary = string.Join(AppConsts.LineBreak, lines);
+
+    var parts = blocks
+        .Prepend(header)
+        .Append(summary)
+        .Where(part => part.Length > 0);
+
+    var text = string.Join(AppConsts.BlockBreak, parts);
+
+    return WithoutBrackets(text);
+}
+```
 
 Um **bloco** (`Block`) e uma **linha** (`Line`):
 
@@ -631,10 +650,6 @@ private async Task SendAsync(Broadcast broadcast, CancellationToken cancellation
     {
         logger.LogWarning("The title and the description of the broadcast could not be changed: {Message}", exception.Message);
     }
-    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)     // (3)
-    {
-        logger.LogWarning("The title and the description of the broadcast could not be changed: the answer took too long.");
-    }
 }
 
 public async Task CloseAsync(Broadcast broadcast, CancellationToken cancellationToken)
@@ -642,12 +657,14 @@ public async Task CloseAsync(Broadcast broadcast, CancellationToken cancellation
     if (server is null || plan is null)
         return;
 
-    await ReadMatchesAsync(plan.Server, cancellationToken);                             // (4)
+    await ReadMatchesAsync(plan.Server, cancellationToken);                             // (3)
 
-    scheduled.Clear();                                                                  // (5)
+    scheduled.Clear();                                                                  // (4)
 
     wanted = writer.Write(plan, server, startedAt, Newest());
-    server = null;                                                                      // (6)
+
+    // No server means the journal is closed: nothing is followed or closed again until it is opened.
+    server = null;                                                                      // (5)
 
     if (wanted != sent)
         await SendAsync(broadcast, cancellationToken);
@@ -657,10 +674,10 @@ public async Task CloseAsync(Broadcast broadcast, CancellationToken cancellation
 | # | Trecho | O que faz |
 |---|---|---|
 | 1 | `sent = wanted` | Só depois de o YouTube aceitar. É isso que torna a nova tentativa automática |
-| 2 e 3 | Os dois `catch` | O YouTube recusou ou demorou demais: um aviso no log. `sent` **não muda**, então `wanted != sent` continua verdadeiro e o próximo `FollowAsync` (depois dos 30 s) tenta de novo. É o teste `AChangeThatYouTubeRefusesIsSentAgain` |
-| 4 | `ReadMatchesAsync` em `CloseAsync` | Uma última leitura, **fora** do intervalo de um minuto |
-| 5 | `scheduled.Clear()` | Joga fora a fila de espera: o que vale agora é o texto final |
-| 6 | `server = null` | Fecha o diário. Um `FollowAsync` depois disso não faz nada |
+| 2 | O `catch` | O YouTube recusou, demorou demais ou respondeu algo que não dá para ler: um aviso no log, com o motivo na mensagem. `sent` **não muda**, então `wanted != sent` continua verdadeiro e o próximo `FollowAsync` (depois dos 30 s) tenta de novo. É o teste `AChangeThatYouTubeRefusesIsSentAgain`. Há **um** `catch` só porque o serviço de transmissões entrega toda falha como `HttpRequestException` ([página 06](06-transmissoes-youtube-e-rtmp.md#todas-as-falhas-viram-httprequestexception)). Entre a manhã e a noite de 2026-12-24 havia um segundo, `catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)`, para o tempo limite; ele saiu quando a troca de tipo passou para dentro do serviço |
+| 3 | `ReadMatchesAsync` em `CloseAsync` | Uma última leitura, **fora** do intervalo de um minuto |
+| 4 | `scheduled.Clear()` | Joga fora a fila de espera: o que vale agora é o texto final |
+| 5 | `server = null` | Fecha o diário. Um `FollowAsync` ou outro `CloseAsync` depois disso não faz nada, até o próximo `Open`. Desde 2026-12-24 um comentário no código diz isso |
 
 Por que o fechamento **não espera** o atraso? Porque `CloseAsync` só é chamado quando a transmissão vai ser encerrada: a fila de vídeo já esvaziou (ou o prazo venceu), e o público já viu tudo o que havia para ver. Segurar o último resultado seria perder a única chance de escrevê-lo: depois do encerramento ninguém mais mexe nessa live. É o teste `ClosingSendsWhatIsKnownWithoutWaiting`, e, pelo lado do diretor, `TheScoreOfTheLastMapIsOnTheBroadcastBeforeItEnds`.
 
@@ -819,7 +836,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ### `BroadcastWriterTests` — 8 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs). Usam o servidor fictício `Competitive 1` jogando `Dark Carnival`, o site `https://stats.example.com/`, um plano de mentira (`Plans.Of(...)`, servidor `competitive-1`, molde padrão) e as partidas de `Games.Of(...)` (Time A: Alice e Bob; Time B: Carol e Dave).
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastWriterTests.cs). Usam o servidor fictício `Competitive 1` jogando `Dark Carnival`, o site `https://stats.example.com/` (`Plans.Site` com uma barra no fim), um plano de mentira (`Plans.Of(...)`, servidor `competitive-1`, molde padrão) e as partidas de `Games.Of(...)` (Time A: Alice e Bob; Time B: Carol e Dave).
 
 | Teste | O que prova |
 |---|---|
