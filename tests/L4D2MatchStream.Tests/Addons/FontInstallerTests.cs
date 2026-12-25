@@ -32,9 +32,11 @@ public class FontInstallerTests
 
         var installed = await Installer(Archive).InstallAsync(CancellationToken.None);
 
-        var fonts = Directory.GetFiles(directory, "*.*tf")
+        // On Linux a search pattern tells upper case from lower case and would leave NARROW.TTF out.
+        var fonts = Directory.GetFiles(directory)
             .Select(Path.GetFileName)
-            .Order()
+            .Where(name => name!.EndsWith("tf", StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         Assert.IsTrue(installed);
