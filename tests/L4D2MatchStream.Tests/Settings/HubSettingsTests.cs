@@ -6,20 +6,19 @@ namespace L4D2MatchStream.Tests.Settings;
 public class HubSettingsTests
 {
     [TestMethod]
-    [DataRow("https://stats.example.com", false, true)]
-    [DataRow("https://stats.example.com/", false, true)]
-    [DataRow("http://stats.example.com", false, false)]
-    [DataRow("http://stats.example.com", true, true)]
-    [DataRow("http://localhost:5211", false, true)]
-    [DataRow("http://127.0.0.1:5211", false, true)]
-    [DataRow("stats.example.com", false, false)]
-    [DataRow("", false, false)]
-    public void TheKeyOnlyGoesToAnAddressThatHidesIt(string url, bool allowHttp, bool expected)
+    [DataRow("https://stats.example.com", true)]
+    [DataRow("https://stats.example.com/", true)]
+    [DataRow("http://stats.example.com", false)]
+    [DataRow("http://localhost:5211", true)]
+    [DataRow("http://127.0.0.1:5211", true)]
+    [DataRow("ftp://localhost", false)]
+    [DataRow("stats.example.com", false)]
+    [DataRow("", false)]
+    public void TheKeyOnlyGoesToAnAddressThatHidesIt(string url, bool expected)
     {
         var settings = new HubSettings
         {
-            Url = url,
-            AllowHttp = allowHttp
+            Url = url
         };
 
         Assert.AreEqual(expected, settings.ProtectsTheKey());
