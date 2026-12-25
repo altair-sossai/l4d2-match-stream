@@ -11,7 +11,8 @@ public class MatchDetector
 
     public void Observe(BroadcastPlan? plan, ServerLive? live, DateTimeOffset now)
     {
-        var playing = plan is not null && plan.Enabled && live is not null && live.Server.State == ServerState.Online && live.HumanPlayers() >= plan.MinimumPlayers;
+        // A server that has not loaded its match mode yet is still the plain game, where the account that broadcasts would be given a survivor.
+        var playing = plan is not null && plan.Enabled && live is not null && live.Server.State == ServerState.Online && !string.IsNullOrEmpty(live.Server.Configuration) && live.HumanPlayers() >= plan.MinimumPlayers;
 
         if (playing == IsActive)
         {
