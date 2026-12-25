@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Settings;
@@ -60,14 +61,21 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
     {
         try
         {
-            var output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand], AppConsts.ConsoleStatusListen, cancellationToken);
+            var output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand, AppConsts.NameCommand], AppConsts.ConsoleStatusListen, cancellationToken);
 
             if (!output.Contains(AppConsts.ConnectedMarker))
                 return GameState.Offline;
 
             var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);
+            var name = Regex.Match(output, AppConsts.NamePattern, RegexOptions.Multiline);
+            var player = $"\"{name.Groups["name"].Value}\"";
+            var lines = output.Split(AppConsts.ConsoleLineBreak);
+            var own = lines.LastOrDefault(line => name.Success && line.StartsWith(AppConsts.PlayerLineStart) && line.Contains(player));
 
-            return spawned ? GameState.Playing : GameState.Loading;
+            // A game sent back into the server, as a new match does with the account, or one changing map keeps answering its last position while it loads. Commands sent then can leave the picture black, so its own line of the status has the last word.
+            var loading = own is not null && !own.Contains(AppConsts.ActivePlayerMarker);
+
+            return spawned && !loading ? GameState.Playing : GameState.Loading;
         }
         catch (SocketException)
         {
