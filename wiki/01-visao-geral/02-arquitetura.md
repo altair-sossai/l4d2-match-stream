@@ -12,7 +12,7 @@ O trabalho ficou dividido em **quatro peças**, guardadas em **três repositóri
 
 | # | Peça | Repositório | O que é | Linguagem |
 |---|---|---|---|---|
-| 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, o plugin `l4d2_stream_camera` e as pipelines | C# (.NET 11), shell, SourcePawn |
+| 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, o plugin `l4d2_stream_camera` e as pipelines (duas: uma constrói e publica a imagem, a outra confere o plugin; nenhuma toca numa máquina) | C# (.NET 11), shell, SourcePawn |
 | 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda, para cada servidor de jogo, a "Conta de transmissão" e **como ele é transmitido** (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso e, desde 2026-12-24, a qualidade do vídeo: tamanho, quadros por segundo e taxa de bits); guarda as **chaves do canal do YouTube**; e responde às APIs que o projeto usa: o plano de transmissão e o acesso ao YouTube (para o programa, com a chave de transmissão), o estado ao vivo do servidor, as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
 | 3 | **Plugins do site** | `l4d2-playstats-hub`, pasta `plugins/` | `l4d2_broadcast_accounts` (novo), `l4d2_shared_queue` 1.2.0 e `l4d2_server_redirect` 1.3.0 | SourcePawn |
 | 4 | **Configuração dos servidores** (ZoneMod) | `l4d2-zone-server` | Carrega os plugins nas listas dos modos de partida; `l4d2_afk_to_spec` 1.2.0 e os ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` | SourcePawn, arquivos `.cfg` |
@@ -23,7 +23,7 @@ O que cada uma faz pela transmissão:
 |---|---|---|
 | Programa | Decide quando transmitir, abre o jogo, captura, atrasa, envia, cria e encerra a live | Não há transmissão |
 | Imagem / contêiner | Dá ao programa uma tela, um som, a placa de vídeo, a Steam e o `ffmpeg` | O programa não tem onde abrir o jogo |
-| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado. Desde a 1.4.0 (2026-12-25, ainda não entregue aos servidores de jogo), mantém a câmera atrás do jogador em terceira pessoa e esconde da conta o painel do ready-up | A conta entra no servidor e fica parada onde o jogo a puser |
+| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado. Desde a 1.4.0 (2026-12-25, nos servidores de jogo desde a tarde desse dia), mantém a câmera atrás do jogador em terceira pessoa e esconde da conta o painel do ready-up | A conta entra no servidor e fica parada onde o jogo a puser |
 | Site | Diz ao programa como transmitir (o plano de transmissão), quem está no servidor e lhe entrega o acesso ao YouTube; diz aos plugins qual é a conta | O programa não começa nada: sem plano não há partida, e sem o token não há live. Os plugins não reconhecem a conta |
 | `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade; desde a 1.2.0, a devolve aos espectadores e a desconecta quando fica sozinha no servidor | A câmera não age e a conta é tratada como um espectador comum |
 | Plugins que ignoram a conta | Fila, redirecionamento, AFK, verificações e troca de times pulam a conta | A conta entra em fila, parece "alguém esperando vaga", pode ser movida ou expulsa |
@@ -74,11 +74,13 @@ Cinco lugares, e o que vive em cada um:
 
 | Lugar | O que roda | Quem cuida |
 |---|---|---|
-| **Máquina de transmissão** | O sistema operacional, o driver da placa, o Docker. Do projeto, só o *runner* do deploy roda direto nela ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)); todo o resto roda em contêiner | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
+| **Máquina de transmissão** | O sistema operacional, o driver da placa, o Docker. Do projeto, nada roda direto nela: tudo roda em contêiner. Até 2026-12-25 havia uma exceção, o *runner* do deploy deste repositório, que deixou de existir ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-era-até-2026-12-25-o-runner-neste-repositório)) | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 | **Contêiner** (um por servidor de jogo) | Tela virtual, som, Steam, o jogo, o programa e os dois `ffmpeg` | [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | **Servidor de jogo** | O servidor dedicado do L4D2 (`srcds`) com SourceMod e os plugins | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md), [Conta de transmissão](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
 | **Site** | A conta de transmissão e as configurações da transmissão de cada servidor, as chaves do canal do YouTube (criptografadas), as estatísticas das partidas e as APIs | [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
 | **YouTube** | A live e o vídeo que o público vê | [Canal do YouTube](../04-operacao/03-canal-do-youtube.md) |
+
+> 📌 **Como uma imagem nova chega à máquina.** Não é por este repositório. Desde 2026-12-25 ele não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados, e o repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. Quem busca a imagem é a própria máquina: um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê no rótulo `org.opencontainers.image.revision` o commit de que ela foi construída, baixa o `deploy/docker-compose.yml` desse commit e recria cada servidor que não está no ar. O conjunto ainda não tinha rodado pelo job agendado quando esta página foi escrita. Veja [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem) e, sobre o que ainda liga a máquina a este repositório, [O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório).
 
 > 💡 **Analogia.** Pense numa emissora que cobre jogos em vários estádios. O **site** é a central de escalas ("tem jogo no estádio 1"). O **contêiner** é a unidade móvel estacionada, com câmera, mesa de corte e antena. A **conta de transmissão** é o cinegrafista que entra no estádio. Os **plugins** são a organização do estádio, que dá um crachá ao cinegrafista e avisa os seguranças para não o tirarem de lá. **Onde a analogia deixa de valer:** o cinegrafista não decide para onde aponta a câmera. Quem decide é o estádio (o plugin, no servidor de jogo); a unidade móvel só grava o que aparece.
 
@@ -309,7 +311,7 @@ flowchart TB
 
 - **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 56 dos 142 testes são dele.
 - **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
-- **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão. Desde 2026-12-25 ele também exige que o estado ao vivo traga o modo de partida do servidor (`live.Server.Configuration`): um servidor que ainda é o jogo puro não conta como partida. A mudança está no código, com teste unitário, e ainda não foi publicada ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
+- **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão. Desde 2026-12-25 ele também exige que o estado ao vivo traga o modo de partida do servidor (`live.Server.Configuration`): um servidor que ainda é o jogo puro não conta como partida. A mudança tem teste unitário, foi publicada no mesmo dia (pull request #8) e foi vista num teste de produção com um jogador: com o servidor ainda no jogo comum, o programa não abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 - **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **funcionou contra o serviço real em 2026-12-25**, na primeira live de verdade: criar, ligar à chave de stream, entrar no ar, mudar o título e encerrar. Na noite de 2026-12-24, em produção, o YouTube tinha recusado a criação, com as lives do canal ainda bloqueadas. Continua **não testado** o YouTube recusando ou deixando de responder no meio de uma live.
 - **O relógio é injetado** (`TimeProvider`). Nenhuma classe chama `DateTime.Now`; nos testes, o tempo avança por comando.
@@ -390,7 +392,7 @@ services:
 - `env_file` é o arquivo de configuração daquele servidor, com um segredo: a chave de transmissão (e a senha da tela remota, enquanto existir). Fica fora do git (`deploy/*.env` no `.gitignore`).
 - `"127.0.0.1:6081:6080"`: a porta 6080 do contêiner aparece como 6081 na máquina, **só para quem está na própria máquina**. De outro computador da rede, ela não responde. Por isso o acesso é por túnel SSH.
 - `servidor-1-home:/home/stream` é o volume com o login da Steam e o jogo.
-- `networks: - servidor-1` põe o contêiner numa rede **só dele** (o `servidor-2` tem a `servidor-2`). Sem isso o Compose ligava os dois à mesma rede, e de dentro de um dava para alcançar a porta 6080 do outro. É de 2026-12-24, da revisão de organização, publicada na noite desse dia (pull request #6): o deploy levou o arquivo à máquina, e foi a primeira vez em que as redes novas foram usadas lá. Que um contêiner deixou de alcançar o outro não foi experimentado ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)).
+- `networks: - servidor-1` põe o contêiner numa rede **só dele** (o `servidor-2` tem a `servidor-2`). Sem isso o Compose ligava os dois à mesma rede, e de dentro de um dava para alcançar a porta 6080 do outro. É de 2026-12-24, da revisão de organização, publicada na noite desse dia (pull request #6): o deploy que este repositório tinha na época levou o arquivo à máquina, e foi a primeira vez em que as redes novas foram usadas lá. Que um contêiner deixou de alcançar o outro não foi experimentado ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)).
 
 ## Arquivos e pastas
 
@@ -416,7 +418,7 @@ services:
 
 | Caminho | O que é |
 |---|---|
-| `deploy/docker-compose.yml` | Um serviço por servidor de jogo |
+| `deploy/docker-compose.yml` | Um serviço por servidor de jogo. Na máquina, fica na pasta da instalação (`~/l4d2-match-stream`). A atualização automática da máquina usa o do commit de que a imagem foi construída: os dois mudam juntos ([O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório)) |
 | `deploy/servidor-1.env`, `servidor-2.env` | O endereço do site e a **chave de transmissão** de cada servidor (copiados de [`server.env.example`](../../deploy/server.env.example)). Fora do git. As chaves do YouTube não ficam mais aqui |
 | `/etc/nvidia-container-runtime/config.toml` | Onde fica `mode = "legacy"`, sem o qual o contêiner não recebe as bibliotecas de 32 bits do driver |
 | Volumes `servidor-1-home`, `servidor-2-home` | Guardados pelo Docker |
@@ -450,7 +452,7 @@ Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada
 
 | Par | A diferença |
 |---|---|
-| **Máquina** × **contêiner** | A máquina é o computador com Ubuntu. O contêiner é um ambiente isolado dentro dela. O projeto roda no contêiner; na máquina ficam só o driver, o Docker e o runner do deploy |
+| **Máquina** × **contêiner** | A máquina é o computador com Ubuntu. O contêiner é um ambiente isolado dentro dela. O projeto roda no contêiner; na máquina ficam só o driver e o Docker. O runner do deploy, que também ficava nela, saiu deste repositório em 2026-12-25 |
 | **Imagem** × **volume** | A imagem é igual para todos e não guarda nada. O volume é de cada contêiner e guarda o que não pode se perder: o login da Steam e o jogo |
 | **`Xvfb`** × **VNC** | `Xvfb` **é** a tela (sempre ligada). VNC é uma **janela para ver** essa tela de fora (ligada só durante a configuração) |
 | **Cliente da Steam** × **jogo** | A Steam é o programa que guarda o login e baixa o jogo; roda sem a placa. O jogo é outro processo (`hl2_linux`), aberto direto, e usa a placa |

@@ -2,7 +2,7 @@
 
 [← O que foi testado](01-o-que-foi-testado.md) · [Início](../README.md) · Próximo: [Pontos de atenção →](../06-pontos-de-atencao.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** em 2026-12-23, na máquina real, o contêiner abriu o jogo de verdade, entrou num servidor de teste em ZoneMod, capturou tela e som, e entregou o vídeo a um servidor RTMP local **63 segundos depois**; esta página é o roteiro para repetir o teste e conferir cada resultado. Em 2026-12-24 houve uma [segunda rodada](#segunda-rodada-2026-12-24), para o que mudou no programa naquele dia.
 
@@ -21,7 +21,7 @@ Este é o teste em que quase tudo é de verdade: a imagem, a Steam, o jogo, a pl
 | O vídeo chega em H.264 1280x720 com o som do jogo em AAC 48 kHz | O site de verdade (o estado ao vivo foi um arquivo escrito à mão) |
 | O atraso de um minuto existe de fato | |
 | No fim da partida: a captura para, o jogo fecha, a fila esvazia | |
-| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; um deploy do workflow com uma transmissão no ar; o vídeo em 1080p (as rodadas foram em 1280x720) |
+| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; um deploy com uma transmissão no ar (nem pelo workflow de então, apagado em 2026-12-25, nem pelo arranjo de hoje); o vídeo em 1080p (as rodadas foram em 1280x720) |
 
 ## A montagem
 
@@ -316,11 +316,11 @@ Esse fim em duas etapas é de propósito. Se a transmissão fechasse junto com a
 
 ```bash
 docker compose down
-cd <pasta-do-repositório>/deploy
+cd ~/l4d2-match-stream
 docker compose up -d servidor-1
 ```
 
-O `down` remove os três contêineres do teste. O volume, por ser `external`, fica intacto: a Steam e o jogo continuam lá para a produção.
+O `down` remove os três contêineres do teste. O volume, por ser `external`, fica intacto: a Steam e o jogo continuam lá para a produção. O `up -d` é dado na **pasta da instalação** (`~/l4d2-match-stream`, a que a [Primeira configuração](../04-operacao/02-primeira-configuracao.md) cria): é do nome dela que sai o nome do volume do passo 3.
 
 ## Segunda rodada (2026-12-24)
 
@@ -347,7 +347,7 @@ No dia seguinte, o programa mudou em vários pontos: passou a esperar o mapa car
 | 13 | O fim da partida, com o tempo de terminar em 20 s | A captura parou **24 s** depois de o servidor esvaziar; a transmissão foi encerrada **64 s** depois |
 | 14 | O atraso vindo do site (de mentira), 90 s | O log disse `reaches the viewers 00:01:30 late`; o envio abriu **93 s** depois da captura |
 | 15 | O título com o placar | O título virou `Dark Carnival 812 x 640 \| Local test` **2 min 34 s** depois de a transmissão ir ao ar: 1 min até as partidas serem lidas, mais os 90 s do atraso |
-| 16 | O deploy | Runner 2.339.1 registrado e online; `deploy/update.sh`, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada |
+| 16 | O deploy, como era então (o arranjo foi apagado em 2026-12-25) | Runner 2.339.1 registrado e online; `deploy/update.sh`, rodado à mão, esperou duas vezes por uma transmissão (simulada) e depois recriou o servidor com a imagem publicada |
 
 ### O mapa carregado (linhas 1 e 2)
 
@@ -534,7 +534,13 @@ O destino era um servidor RTMP, e um servidor RTMP não tem título. Com `Kind=R
 
 ### O deploy (linha 16)
 
-O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e apareceu online. O script [`deploy/update.sh`](../../deploy/update.sh) foi rodado à mão: esperou **duas vezes** por uma transmissão (simulada) e, quando ela terminou, recriou o servidor com a imagem publicada. Naquele momento o workflow que chama o script não tinha rodado: ele só passa a valer quando chega à `main`. No fim do mesmo dia chegou (pull request #1) e **rodou pela primeira vez, com sucesso**: a máquina baixou a imagem e recriou o contêiner sozinha. Tudo em [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md).
+> ⚠️ **Atenção: esta linha é história.** O que ela conferiu não existe mais. Desde 2026-12-25 este repositório não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados. O repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina ([Por que o deploy saiu deste repositório](../04-operacao/06-deploy-por-pipeline.md#por-que-o-deploy-saiu-deste-repositório)).
+
+**Como foi, em 2026-12-24.** O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e apareceu online. O script `deploy/update.sh` foi rodado à mão: esperou **duas vezes** por uma transmissão (simulada) e, quando ela terminou, recriou o servidor com a imagem publicada. Naquele momento o workflow que chamava o script não tinha rodado: ele só passava a valer quando chegasse à `main`. No fim do mesmo dia chegou (pull request #1) e **rodou pela primeira vez, com sucesso**: a máquina baixou a imagem e recriou o contêiner sozinha. O arranjo inteiro está contado em [Como era até 2026-12-25](../04-operacao/06-deploy-por-pipeline.md#como-era-até-2026-12-25-o-runner-neste-repositório).
+
+**Como é hoje.** Quem busca a imagem é a própria máquina: um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou ([Como é hoje](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)). Duas diferenças do script antigo: o novo nunca espera uma transmissão acabar (pula o servidor que está no ar e deixa para a execução seguinte), e pode levar até meia hora para notar uma imagem nova.
+
+Do arranjo novo, em 2026-12-25 as partes só de leitura foram experimentadas na máquina: o arquivo de Compose do commit da imagem foi baixado e validado, e era idêntico ao que estava em uso; a comparação "está atualizado?" respondeu "atualizado"; "não está no ar" respondeu certo. Os testes do próprio repositório privado passam. O conjunto ainda não tinha rodado pelo job agendado quando esta página foi escrita ([O que foi e o que não foi testado](../04-operacao/06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)).
 
 ### O que continua sem teste
 
@@ -543,9 +549,9 @@ O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e aparec
 | O programa chamando a API real do YouTube, incluída a mudança de título e descrição | Não testado **neste roteiro**. Visto em produção, na primeira transmissão de verdade, em 2026-12-25: criar, ligar, entrar no ar, mudar o título e encerrar ([O que foi testado](01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25)). O YouTube recusando no meio de uma transmissão continua não testado |
 | Este roteiro com o plano de transmissão (passos 1 e 3 como estão hoje) | Os passos, como escritos, não foram rodados: as duas rodadas desta página usaram as configurações antigas. Uma terceira rodada, com o plano lido de um site substituto, está em [O que foi testado](01-o-que-foi-testado.md#a-rodada-de-contêiner-com-o-plano-2026-12-24) |
 | O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado neste roteiro. Visto em produção: o plano lido desde a noite de 2026-12-24, e o token usado na transmissão de 2026-12-25 ([O que foi testado](01-o-que-foi-testado.md)) |
-| Este roteiro com o campo `configuration` (a regra do modo de partida, de 2026-12-25) | Não rodado. A regra tem teste unitário e ainda não foi publicada |
+| Este roteiro com o campo `configuration` (a regra do modo de partida, de 2026-12-25) | Não rodado. A regra tem teste unitário, foi publicada em 2026-12-25 (pull request #8) e foi vista em produção no mesmo dia, fora deste roteiro: com o servidor ainda no jogo comum o programa não abriu o jogo, e com o ZoneMod carregado a transmissão abriu ([O que foi testado](01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)) |
 | Duas transmissões ao mesmo tempo | Não testadas |
-| Um deploy do workflow com uma transmissão no ar | Não visto. O workflow rodou uma vez, no fim de 2026-12-24, sem transmissão no ar |
+| Um deploy com uma transmissão no ar | Nunca visto. O workflow de então foi apagado em 2026-12-25 sem que isso tivesse acontecido diante de alguém: a espera só foi vista com o script rodado à mão e a transmissão simulada. No arranjo de hoje, uma execução que encontra um servidor no ar e o pula também não foi vista, e o conjunto ainda não tinha rodado pelo job agendado quando esta página foi escrita ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)) |
 | O vídeo em 1080p, de ponta a ponta | Não conferido. As rodadas desta página foram em 1280x720; a transmissão de 2026-12-25 chegou ao YouTube, mas com que qualidade ela saiu não foi relatado; as medições de 1080p gravaram num arquivo local ([O que foi testado](01-o-que-foi-testado.md#a-qualidade-do-vídeo-2026-12-24)) |
 
 ## Os problemas que o teste revelou
@@ -657,7 +663,7 @@ Com o teste montado e a partida rodando:
    <details><summary>Resposta</summary>Fora de um modo de partida, o jogo expulsa todos com "All players idle" quando os únicos humanos são espectadores, e a conta de transmissão é sempre espectadora. No ZoneMod isso não acontece. Com o código de 2026-12-25 há mais um motivo: o programa só conta uma partida num servidor que informa um modo de partida carregado.</details>
 
 7. O que este teste deixou sem provar?
-   <details><summary>Resposta</summary>Neste roteiro: a API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, um deploy do workflow com uma transmissão no ar, e o vídeo em 1080p de ponta a ponta. A primeira dessas partes foi vista depois, fora do roteiro: em 2026-12-25 a primeira transmissão de verdade foi criada, posta no ar, renomeada e encerrada pelo programa, com o estado ao vivo lido do site de verdade.</details>
+   <details><summary>Resposta</summary>Neste roteiro: a API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, um deploy com uma transmissão no ar (o workflow de então foi apagado em 2026-12-25 sem que isso fosse visto), e o vídeo em 1080p de ponta a ponta. A primeira dessas partes foi vista depois, fora do roteiro: em 2026-12-25 a primeira transmissão de verdade foi criada, posta no ar, renomeada e encerrada pelo programa, com o estado ao vivo lido do site de verdade.</details>
 
 8. Na segunda rodada, o console respondeu `hostname:` aos 14 s e o programa só foi ao ar depois dos 33 s. O que ele esperava?
    <details><summary>Resposta</summary>O mapa terminar de carregar. Entre os 14 s e os 33 s o jogo já estava no servidor, mas o <code>getpos</code> dava posição zero e o cliente aparecia como <code>spawning</code>. Ir ao ar ali mostraria a tela de carregamento, e os comandos de conexão podiam deixar a imagem preta.</details>

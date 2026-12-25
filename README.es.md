@@ -17,11 +17,12 @@ Transmite las partidas de un servidor de Left 4 Dead 2 a YouTube desde dentro de
 - [Qué necesitas](#qué-necesitas)
 - [La imagen del contenedor](#la-imagen-del-contenedor)
 - [Instalación](#instalación)
-- [Actualización por pipeline](#actualización-por-pipeline)
+- [Actualización](#actualización)
 - [Ajustes](#ajustes)
 - [El plugin](#el-plugin)
 - [Desarrollo](#desarrollo)
 - [Qué se verificó](#qué-se-verificó)
+- [Créditos](#créditos)
 - [Licencia](#licencia)
 
 ## Cómo funciona
@@ -220,26 +221,19 @@ Sin transmisión al aire y con la pantalla remota encendida, como en el primer i
 2. En **Notifications**, pon **Show Notification Toasts...** en **Never**. El sonido de los avisos se apaga con él.
 3. Cierra la ventana. Una ventana de Steam que queda abierta sigue en la pantalla que sale al aire, y la primera página de los ajustes muestra el correo de la cuenta.
 
-## Actualización por pipeline
+## Actualización
 
-El workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) actualiza la máquina que ejecuta los contenedores. Se ejecuta cuando `Build and publish` termina en `main`, o a mano, en un runner de GitHub Actions instalado en esa máquina con la etiqueta `homelab`, en el entorno `homelab` del repositorio, que solo acepta `main`. Nadie tiene que aprobarlo.
-
-Ejecuta `deploy/update.sh`, que copia `deploy/docker-compose.yml` a la carpeta de la instalación (`~/l4d2-match-stream`, o la de `STREAM_DIRECTORY`), descarga la imagen y recrea los servidores que están en ejecución. Un servidor que está en el aire solo se recrea cuando termina su transmisión. Los archivos `.env`, con los secretos, se quedan en la máquina: el workflow no lee ni cambia ninguno.
-
-El runner pertenece al usuario que ejecuta los contenedores y no necesita derechos de administrador, salvo en el último comando, que lo mantiene en ejecución cuando nadie tiene una sesión abierta:
+`Build and publish` publica una imagen nueva con cada cambio en `main`. Este repositorio no actualiza ninguna máquina: quien ejecuta los contenedores trae la imagen nueva, a mano o con una automatización propia.
 
 ```bash
-mkdir ~/actions-runner && cd ~/actions-runner
-# descarga y descomprime el runner como GitHub muestra en Settings > Actions > Runners > New self-hosted runner
-./config.sh --url https://github.com/<owner>/l4d2-match-stream --token <token> --name homelab --labels homelab
-
-mkdir -p ~/.config/systemd/user
-cp <repository>/deploy/github-runner.service ~/.config/systemd/user/
-systemctl --user enable --now github-runner
-sudo loginctl enable-linger $USER
+cd ~/l4d2-match-stream
+docker compose pull
+docker compose up -d servidor-1
 ```
 
-Este repositorio es público, así que el runner nunca debe ejecutar el código de un pull request de otra persona: mantén `Require approval for all external contributors` en Settings > Actions > General y aprueba solo lo que hayas leído.
+`docker compose up -d` recrea el contenedor, lo que termina una transmisión que está en el aire. Sin transmisión en el aire, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` no imprime nada. Toma `deploy/docker-compose.yml` del commit con el que se construyó la imagen (su etiqueta `org.opencontainers.image.revision`): los dos cambian juntos.
+
+Una automatización que lo haga sola no corresponde aquí. Este repositorio es público, y un runner de GitHub Actions de un repositorio público, instalado en la máquina, puede ser llevado a ejecutar el código de un pull request de otra persona. Déjala en un repositorio privado o en la propia máquina.
 
 ## Ajustes
 
@@ -389,6 +383,19 @@ La imagen siempre va al GitHub Container Registry, con el token del workflow. Ta
 | Dibujo por la tarjeta de video dentro del contenedor (VirtualGL) | Probado con el juego, en la misma máquina. |
 | Proyecto en Google Cloud, pantalla de consentimiento, cliente de OAuth y refresh token del canal | Hecho de verdad el 2026-12-24, como describe el paso 3 de [Instalación](#instalación). El refresh token se comprobó leyendo el canal por la API. |
 | API de YouTube contra el servicio real | **No se probó** con una solicitud que YouTube acepte. El 2026-12-24, en producción, con una partida real y las transmisiones en vivo todavía bloqueadas en el canal, YouTube rechazó crear la transmisión (`403 livePermissionBlocked`) y el programa lo intentó de nuevo una vez por minuto hasta que la partida terminó. No se creó ninguna transmisión. |
+
+## Créditos
+
+Este proyecto usa el trabajo de otras personas. Nada de eso es mío: cada elemento pertenece a su autor, y está citado aquí para que nadie lo tome por parte de este proyecto.
+
+| Qué | Autores | De dónde viene | ¿Está en este repositorio? |
+| --- | --- | --- | --- |
+| The Neutral Casting HUD, la HUD de la transmisión | Zeon; publicada en el Workshop de Steam por Xbye | [Workshop de Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | No. Se instala en la máquina que transmite |
+| Highway Gothic, la fuente de esa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. Se instala en la máquina que transmite |
+| `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distribuido con [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Sí, en `plugins/left4dead2/addons/sourcemod/scripting/include`, copiado tal cual, solo para que el plugin de la cámara compile |
+| `readyup.inc` | CanadaRox, Target | Lo mismo | Sí, en la misma carpeta, copiado tal cual, por el mismo motivo |
+
+Un archivo de otro autor que está en este repositorio solo se mantiene aquí bajo control de versiones: sigue siendo propiedad de su autor. Si eres autor de uno de ellos y quieres que se quite, o que se acredite de otra forma, abre una [issue](https://github.com/altair-sossai/l4d2-match-stream/issues) y se hace. Lo mismo vale para cualquier addon que se añada después: entra en esta lista, con sus autores y su dirección en el Workshop, antes de usarse.
 
 ## Licencia
 

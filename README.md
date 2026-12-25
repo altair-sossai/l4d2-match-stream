@@ -17,11 +17,12 @@ Broadcasts the matches of a Left 4 Dead 2 server to YouTube from inside the game
 - [What you need](#what-you-need)
 - [The container image](#the-container-image)
 - [Installing](#installing)
-- [Updating by pipeline](#updating-by-pipeline)
+- [Updating](#updating)
 - [Settings](#settings)
 - [The plugin](#the-plugin)
 - [Development](#development)
 - [What was verified](#what-was-verified)
+- [Credits](#credits)
 - [License](#license)
 
 ## How it works
@@ -220,26 +221,19 @@ With no broadcast on air and the remote screen on, as for the first sign-in:
 2. In **Notifications**, set **Show Notification Toasts...** to **Never**. The sound of the notifications goes off with it.
 3. Close the window. A Steam window left open stays on the screen that goes on air, and the first page of the settings shows the e-mail address of the account.
 
-## Updating by pipeline
+## Updating
 
-The workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) updates the machine that runs the containers. It runs when `Build and publish` finishes on `main`, or by hand, on a GitHub Actions runner installed on that machine with the label `homelab`, in the `homelab` environment of the repository, which only takes `main`. Nobody has to approve it.
-
-It runs `deploy/update.sh`, which copies `deploy/docker-compose.yml` to the folder of the installation (`~/l4d2-match-stream`, or the one in `STREAM_DIRECTORY`), downloads the image and recreates the servers that are running. A server that is on air is recreated only when its broadcast ends. The `.env` files, with the secrets, stay on the machine: the workflow neither reads nor changes them.
-
-The runner belongs to the user that runs the containers and needs no administrator rights, except for the last command, which keeps it running when nobody is signed in:
+`Build and publish` publishes a new image on every change of `main`. This repository updates no machine: whoever runs the containers brings the new image, by hand or with an automation of their own.
 
 ```bash
-mkdir ~/actions-runner && cd ~/actions-runner
-# download and unpack the runner as GitHub shows in Settings > Actions > Runners > New self-hosted runner
-./config.sh --url https://github.com/<owner>/l4d2-match-stream --token <token> --name homelab --labels homelab
-
-mkdir -p ~/.config/systemd/user
-cp <repository>/deploy/github-runner.service ~/.config/systemd/user/
-systemctl --user enable --now github-runner
-sudo loginctl enable-linger $USER
+cd ~/l4d2-match-stream
+docker compose pull
+docker compose up -d servidor-1
 ```
 
-This repository is public, so the runner must never run the code of a pull request of someone else: keep `Require approval for all external contributors` in Settings > Actions > General and approve only what you have read.
+`docker compose up -d` recreates the container, which ends a broadcast that is on air. With no broadcast on air, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` prints nothing. Take `deploy/docker-compose.yml` from the commit the image was built from (its label `org.opencontainers.image.revision`): the two change together.
+
+An automation that does this by itself does not belong here. This repository is public, and a GitHub Actions runner of a public repository, installed on the machine, can be made to run the code of a pull request of someone else. Keep it in a private repository or on the machine itself.
 
 ## Settings
 
@@ -389,6 +383,19 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | Drawing by the video card inside the container (VirtualGL) | Tested with the game, on the same machine. |
 | Google Cloud project, consent screen, OAuth client and refresh token of the channel | Done for real on 2026-12-24, as step 3 of [Installing](#installing) describes. The refresh token was checked by reading the channel through the API. |
 | YouTube API against the real service | **Not tested** with a request that YouTube accepts. On 2026-12-24, in production, with a real match and live streaming still blocked on the channel, YouTube refused to create the broadcast (`403 livePermissionBlocked`) and the program tried again once a minute until the match ended. No broadcast was created. |
+
+## Credits
+
+This project uses the work of other people. None of it is mine: each item belongs to its author, and is named here so that nobody takes it for part of this project.
+
+| What | Authors | Where it comes from | Is it in this repository? |
+| --- | --- | --- | --- |
+| The Neutral Casting HUD, the HUD of the broadcast | Zeon; published on the Steam Workshop by Xbye | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | No. It is installed on the machine that broadcasts |
+| Highway Gothic, the font of that HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. It is installed on the machine that broadcasts |
+| `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Yes, in `plugins/left4dead2/addons/sourcemod/scripting/include`, copied as it is, only so that the camera plugin compiles |
+| `readyup.inc` | CanadaRox, Target | The same | Yes, in the same folder, copied as it is, for the same reason |
+
+A file of another author that is in this repository is only kept here under version control: it stays the property of its author. If you are the author of one of these and want it removed, or credited in another way, open an [issue](https://github.com/altair-sossai/l4d2-match-stream/issues) and it is done. The same goes for any addon added later: it is listed here with its authors and its Workshop address before it is used.
 
 ## License
 
