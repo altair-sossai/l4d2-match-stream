@@ -10,7 +10,7 @@ using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time) : IBroadcastService
+public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time, ILogger<YouTubeBroadcastService> logger) : IBroadcastService
 {
     public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
@@ -21,6 +21,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
         await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+        await AllowOnOtherSitesAsync(token, id, plan.Privacy, cancellationToken);
 
         return new Broadcast
         {
@@ -134,8 +135,6 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
                 ["enableAutoStart"] = true,
                 ["enableAutoStop"] = true,
                 ["enableDvr"] = true,
-                // The site plays the broadcast on the page of the server, and YouTube refuses that for a broadcast created without this.
-                ["enableEmbed"] = true,
                 ["latencyPreference"] = AppConsts.YouTubeLatency
             }
         };
@@ -154,6 +153,32 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
             ["description"] = description.Text,
             ["scheduledStartTime"] = scheduledAt.ToString(AppConsts.YouTubeDateFormat, CultureInfo.InvariantCulture)
         };
+    }
+
+    private async Task AllowOnOtherSitesAsync(string token, string id, BroadcastPrivacy privacy, CancellationToken cancellationToken)
+    {
+        var status = privacy.ToString();
+
+        var body = new JsonObject
+        {
+            ["id"] = id,
+            ["status"] = new JsonObject
+            {
+                ["privacyStatus"] = status.ToLowerInvariant(),
+                ["selfDeclaredMadeForKids"] = false,
+                ["embeddable"] = true
+            }
+        };
+
+        // The site plays the broadcast on the page of the server. YouTube refuses a broadcast created with embedding on a channel without its advanced features (invalidEmbedSetting), so it is asked on the video, and a refusal only leaves the site with the picture and the way to YouTube.
+        try
+        {
+            await SendAsync(HttpMethod.Put, AppConsts.YouTubeVideoStatusUrl, token, body, cancellationToken);
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning("YouTube did not let the broadcast be played on other sites: {Message}", exception.Message);
+        }
     }
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string url, string token, JsonObject? body, CancellationToken cancellationToken)

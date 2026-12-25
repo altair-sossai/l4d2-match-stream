@@ -5,6 +5,7 @@ using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Tests.Fakes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace L4D2MatchStream.Tests.Broadcasts;
@@ -61,12 +62,13 @@ public class YouTubeBroadcastServiceTests
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{OtherStream}}, {{Stream}} ] }""");
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
 
         var broadcast = await Service().StartAsync(Plan, Description, CancellationToken.None);
 
         Assert.AreEqual("broadcast-1", broadcast.Id);
         Assert.AreEqual("rtmps://a.rtmps.youtube.com/live2/key-1", broadcast.IngestUrl);
-        Assert.HasCount(3, handler.Requests);
+        Assert.HasCount(4, handler.Requests);
         Assert.Contains("liveBroadcasts/bind", handler.Requests[2].Url);
         Assert.Contains("id=broadcast-1", handler.Requests[2].Url);
         Assert.Contains("streamId=stream-1", handler.Requests[2].Url);
@@ -91,6 +93,42 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
+    public async Task TheVideoOfTheBroadcastIsAllowedOnOtherSitesWithThePrivacyOfThePlan()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        await Service().StartAsync(Plan, Description, CancellationToken.None);
+
+        var allowed = JsonNode.Parse(handler.Requests[3].Body)!;
+
+        Assert.AreEqual(HttpMethod.Put, handler.Requests[3].Method);
+        Assert.AreEqual("https://www.googleapis.com/youtube/v3/videos?part=id,status", handler.Requests[3].Url);
+        Assert.AreEqual("broadcast-1", allowed["id"]!.GetValue<string>());
+        Assert.IsTrue(allowed["status"]!["embeddable"]!.GetValue<bool>());
+        Assert.AreEqual("unlisted", allowed["status"]!["privacyStatus"]!.GetValue<string>());
+        Assert.IsFalse(allowed["status"]!["selfDeclaredMadeForKids"]!.GetValue<bool>());
+    }
+
+    [TestMethod]
+    public async Task ABroadcastYouTubeDoesNotAllowOnOtherSitesStillStartsAndIsNotCreatedWithEmbedding()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "Forbidden" } }""");
+
+        var broadcast = await Service().StartAsync(Plan, Description, CancellationToken.None);
+
+        var created = JsonNode.Parse(handler.Requests[1].Body)!;
+
+        Assert.AreEqual("broadcast-1", broadcast.Id);
+        Assert.IsNull(created["contentDetails"]!["enableEmbed"]);
+    }
+
+    [TestMethod]
     public async Task TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan()
     {
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
@@ -106,7 +144,6 @@ public class YouTubeBroadcastServiceTests
         Assert.AreEqual("unlisted", created["status"]!["privacyStatus"]!.GetValue<string>());
         Assert.IsTrue(created["contentDetails"]!["enableAutoStart"]!.GetValue<bool>());
         Assert.IsTrue(created["contentDetails"]!["enableAutoStop"]!.GetValue<bool>());
-        Assert.IsTrue(created["contentDetails"]!["enableEmbed"]!.GetValue<bool>());
         Assert.AreEqual("normal", created["contentDetails"]!["latencyPreference"]!.GetValue<string>());
     }
 
@@ -117,11 +154,12 @@ public class YouTubeBroadcastServiceTests
         handler.Answer(HttpStatusCode.OK, Stream);
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
 
         await Service().StartAsync(Plan, Description, CancellationToken.None);
 
         Assert.AreEqual(1, hub.TokenReads);
-        Assert.HasCount(4, handler.Requests);
+        Assert.HasCount(5, handler.Requests);
         Assert.IsTrue(handler.Requests.All(request => request.Authorization == "Bearer token-1"));
         Assert.IsTrue(handler.Requests.All(request => request.Url.StartsWith("https://www.googleapis.com/youtube/v3/")));
     }
@@ -169,13 +207,14 @@ public class YouTubeBroadcastServiceTests
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
         handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, Bound);
 
         var service = Service();
         var broadcast = await service.StartAsync(Plan, Description, CancellationToken.None);
 
         await service.UpdateAsync(broadcast, Description, CancellationToken.None);
 
-        var update = handler.Requests[3];
+        var update = handler.Requests[4];
         var body = JsonNode.Parse(update.Body);
         var snippet = body?["snippet"];
 
@@ -315,6 +354,6 @@ public class YouTubeBroadcastServiceTests
         var http = new HttpClient(handler);
         var time = new FakeTimeProvider(Clock.Start);
 
-        return new YouTubeBroadcastService(http, hub, time);
+        return new YouTubeBroadcastService(http, hub, time, NullLogger<YouTubeBroadcastService>.Instance);
     }
 }
