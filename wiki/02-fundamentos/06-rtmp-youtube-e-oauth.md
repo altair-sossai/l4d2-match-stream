@@ -6,7 +6,7 @@
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (o da chave de stream), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, com um **access token** que pede ao site; quem guarda o **refresh token** do **OAuth 2.0** e o troca no Google é o **site**, e ninguém nessa cadeia conhece a senha da conta Google.
 
-> ⚠️ **Atenção.** O **programa** ainda não falou com o YouTube de verdade. Em 2026-12-24 a configuração do Google foi feita (projeto, tela de consentimento publicada, cliente OAuth) e o *refresh token* do canal foi obtido e conferido lendo o canal pela API, à mão ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Criar, vincular, renomear e encerrar uma transmissão **não foram testados contra o serviço real**. O que existe para isso são dez testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O pedido do access token ao site, que entrou em 2026-12-24, também só tem testes unitários (dos dois lados, cada um com o outro de mentira): **o site nunca trocou o refresh token no Google de verdade**. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
+> ⚠️ **Atenção.** O **programa** ainda não pôs uma live no ar: do YouTube de verdade ele só recebeu recusas, na noite de 2026-12-24, quando pediu a criação de uma transmissão com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). Em 2026-12-24 a configuração do Google foi feita (projeto, tela de consentimento publicada, cliente OAuth) e o *refresh token* do canal foi obtido e conferido lendo o canal pela API, à mão ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Criar, vincular, renomear e encerrar uma transmissão **não foram testados contra o serviço real**. O que existe para isso são 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira. O pedido do access token ao site, que entrou em 2026-12-24, tem testes unitários (dos dois lados, cada um com o outro de mentira) e foi visto com o Google de verdade na noite desse dia, em produção: o pedido respondeu `200`. O envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. Tudo o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código, não de uma live que foi ao ar.
 
 ## O problema que isso resolve
 
@@ -458,7 +458,7 @@ O título vem do modelo que o site manda no plano (o campo **Título da transmis
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São dez testes. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
+São 13 testes. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
 
 **RTMP de verdade, sem YouTube** (precisa de Docker e do `ffmpeg`). Suba um servidor RTMP local, envie uma imagem de teste e assista:
 
@@ -572,7 +572,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em dez testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Não testado: o site trocando o refresh token no Google de verdade e entregando o access token ao programa; o programa chamando a API real do YouTube (criação, vínculo, mudança de título e descrição, encerramento); e duas lives simultâneas num canal.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Não testado: o programa chamando a API real do YouTube com sucesso (criação, vínculo, mudança de título e descrição, encerramento); e duas lives simultâneas num canal.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?

@@ -464,7 +464,8 @@ A proteção é uma regra de firewall **na máquina**, na passagem (*forward*) d
 |---|---|
 | Contêiner → internet | Passa |
 | Contêiner → endereço privado (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local) | Descartado |
-| Contêiner ↔ contêiner na mesma rede do Docker | Não é afetado. Por isso o Compose passou a dar **uma rede a cada servidor** (2026-12-24, na branch `feature/organization-review`, ainda não publicada e não aplicada na máquina): em redes diferentes, quem separa os dois contêineres é o próprio Docker ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)) |
+| Contêiner → qualquer endereço **IPv6** | Descartado, na máquina do projeto, desde a noite de 2026-12-24: as faixas da linha acima são IPv4, e um contêiner com IPv6 teria outro caminho para a rede de casa |
+| Contêiner ↔ contêiner na mesma rede do Docker | Não é afetado. Por isso o Compose passou a dar **uma rede a cada servidor** (2026-12-24; publicado na noite desse dia, pelo pull request #6, e usado na máquina pela primeira vez pelo deploy que veio com ele): em redes diferentes, quem separa os dois contêineres é o próprio Docker ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)) |
 | Rede → contêiner (conexão nova) | Descartado: a tela remota fica em `127.0.0.1` e é vista por túnel SSH |
 
 Em nftables, a ideia cabe em duas linhas de uma cadeia `forward` (as interfaces `docker0` e `br-*` são as redes do Docker):
@@ -487,7 +488,7 @@ Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à
 
 A ideia registrada para este projeto é ligar a máquina só quando houver jogo. Ela depende de três coisas: a opção ligada na BIOS, a placa de rede configurada para aceitar o pacote, e alguém na mesma rede para enviá-lo.
 
-> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas.
+> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)).
 
 ## Checklist final
 

@@ -305,11 +305,11 @@ flowchart TB
     YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 55 dos 139 testes são dele.
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 55 dos 140 testes são dele.
 - **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
 - **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão.
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
-- **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **não foi testada contra o serviço real**.
+- **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **não foi testada contra o serviço real** com um pedido aceito: na noite de 2026-12-24, em produção, o YouTube recusou a criação, com as lives do canal ainda bloqueadas.
 - **O relógio é injetado** (`TimeProvider`). Nenhuma classe chama `DateTime.Now`; nos testes, o tempo avança por comando.
 
 A leitura guiada está em [O código, parte por parte](../03-codigo/README.md) e a máquina de estados em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md).
@@ -388,7 +388,7 @@ services:
 - `env_file` é o arquivo de configuração daquele servidor, com um segredo: a chave de transmissão (e a senha da tela remota, enquanto existir). Fica fora do git (`deploy/*.env` no `.gitignore`).
 - `"127.0.0.1:6081:6080"`: a porta 6080 do contêiner aparece como 6081 na máquina, **só para quem está na própria máquina**. De outro computador da rede, ela não responde. Por isso o acesso é por túnel SSH.
 - `servidor-1-home:/home/stream` é o volume com o login da Steam e o jogo.
-- `networks: - servidor-1` põe o contêiner numa rede **só dele** (o `servidor-2` tem a `servidor-2`). Sem isso o Compose ligava os dois à mesma rede, e de dentro de um dava para alcançar a porta 6080 do outro. É de 2026-12-24, está na branch `feature/organization-review`, ainda não publicada, e **não foi aplicado na máquina** ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)).
+- `networks: - servidor-1` põe o contêiner numa rede **só dele** (o `servidor-2` tem a `servidor-2`). Sem isso o Compose ligava os dois à mesma rede, e de dentro de um dava para alcançar a porta 6080 do outro. É de 2026-12-24, da revisão de organização, publicada na noite desse dia (pull request #6): o deploy levou o arquivo à máquina, e foi a primeira vez em que as redes novas foram usadas lá. Que um contêiner deixou de alcançar o outro não foi experimentado ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#uma-rede-por-servidor)).
 
 ## Arquivos e pastas
 

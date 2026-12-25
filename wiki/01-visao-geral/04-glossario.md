@@ -182,7 +182,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 30% / 30% | Chance de terceira pessoa / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
 | 10 | Fluxos ativos ao mesmo tempo que um canal do YouTube aguenta | Limite do YouTube |
-| 139 | Testes unitários, todos passando em 2026-12-24 (eram 42 em 2026-12-23; 128 no que está publicado) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
+| 140 | Testes unitários, todos passando em 2026-12-24 (eram 42 em 2026-12-23; 128 antes da revisão de organização, publicada na noite de 2026-12-24) | [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests) |
 | **63 s** | Atraso medido no teste ponta a ponta de 2026-12-23 | [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md) |
 | **≈ 64 s** | Atraso medido na segunda rodada, em 2026-12-24, com atraso de 1 min | idem |
 | 14 s / 33 s | Na segunda rodada: quando o jogo respondeu `hostname:` / quando terminou de carregar o mapa, contados de quando foi aberto | idem |

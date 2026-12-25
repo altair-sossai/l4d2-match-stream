@@ -31,7 +31,7 @@ Os horários são os do **teste ponta a ponta de 2026-12-23**, feito na máquina
 
 > ⚠️ **Atenção: de onde esses valores vêm mudou depois do teste.** Em 2026-12-23 o atraso, os jogadores e os tempos eram configurações do programa (`Stream:Broadcast:Delay`, `Stream:Match:*`), e foi por elas que o teste os encurtou. Desde 2026-12-24 eles vêm **do site**, no **plano de transmissão** que o programa lê com a chave de transmissão (passo 1). A jornada é a mesma; o que mudou é o primeiro pedido e de onde saem os números. Com o plano, esta jornada só foi vista em testes unitários e com o programa no Windows lendo um site local; **no contêiner, não**.
 
-Tudo o que diz respeito ao YouTube nesta página vem da leitura do código e dos testes unitários: contra o serviço real, **não testado**.
+Tudo o que diz respeito ao YouTube nesta página vem da leitura do código e dos testes unitários: contra o serviço real, **não testado**, com uma exceção, a criação recusada que a produção mostrou na noite de 2026-12-24 ([E se o YouTube recusa criar a transmissão?](#o-youtube-recusa-criar-a-transmissão)).
 
 ---
 
@@ -346,7 +346,7 @@ fi
 exec "$@" > "$log" 2>&1
 ```
 
-(O trecho omite a escrita dos gráficos, que fica entre o `cd` e o `set`. O fim do script foi reescrito em 2026-12-24 para montar a linha de comando uma vez só; essa forma **ainda não rodou na máquina real**. No teste desta jornada o comando executado era o mesmo, escrito numa linha: `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@"`. Veja [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#3-o-gamesh-stream-game).)
+(O trecho omite a escrita dos gráficos, que fica entre o `cd` e o `set`. O fim do script foi reescrito em 2026-12-24 para montar a linha de comando uma vez só; essa forma chegou à máquina com o deploy da noite de 2026-12-24. A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. Nenhuma partida de verdade foi transmitida com ele ainda. No teste desta jornada o comando executado era o mesmo, escrito numa linha: `exec vglrun "$runtime" ./hl2.sh -game left4dead2 -steam "$@"`. Veja [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#3-o-gamesh-stream-game).)
 
 No log do programa, às **23:11:51** (o formato das linhas é o real; o nome do servidor é fictício e o endereço foi trocado por `<...>`):
 
@@ -953,15 +953,15 @@ Acontece em três casos, e para o programa os três são iguais: `YouTubeTokenAs
 | `409` (`NotConfigured`) | O site não tem os três valores do YouTube | Digitar em **Administração > Configurações > Transmissões** |
 | `502` (`Refused`) | O Google recusou, ou não respondeu | Conferir o *refresh token* ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)) |
 
-Na criação, o efeito é o do caso seguinte: nova tentativa um minuto depois. Teste: `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`. Contra o site e o Google de verdade, **não testado**.
+Na criação, o efeito é o do caso seguinte: nova tentativa um minuto depois. Teste: `WithoutTheAccessOfTheSiteNothingIsAskedOfYouTube`. Contra o site e o Google de verdade, as recusas da tabela **não foram testadas**; o caminho que dá certo foi visto uma vez, na noite de 2026-12-24 (o pedido respondeu `200`). Desde a v0.10.94 do site, o `401` não diz mais o motivo, e há um `429` para quem passa de 60 pedidos por minuto.
 
 ### ...o YouTube recusa criar a transmissão?
 
-`broadcasts.StartAsync` lança um erro com o que o YouTube respondeu. O erro sobe até o `StreamWorker`, que registra `The broadcast step failed and will be tried again.` O estado continua `Starting` e o jogo continua aberto, dentro do servidor. O programa tenta de novo **um minuto depois** (`AppConsts.BroadcastRetryInterval`), e assim de minuto em minuto enquanto a partida durar. Até 2026-12-24 a nova tentativa vinha a cada 15 s, e cada uma gastava pedidos da cota diária do YouTube; a pausa está explicada em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) e é provada pelo teste `ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause` (contra o YouTube de verdade, não observada). O mesmo vale quando o YouTube **não responde**: até 2026-12-23 esse caso parava o programa, depois de 100 s. Hoje o serviço do YouTube desiste em 30 s (`YouTubeTimeout`) e lança o mesmo tipo de erro de uma recusa (teste `YouTubeBroadcastServiceTests.AnAnswerThatTakesTooLongFailsAsARefusedOne`), e o laço segue (teste `StreamWorkerTests.ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`).
+`broadcasts.StartAsync` lança um erro com o que o YouTube respondeu. O erro sobe até o `StreamWorker`, que registra `The broadcast step failed and will be tried again.` O estado continua `Starting` e o jogo continua aberto, dentro do servidor. O programa tenta de novo **um minuto depois** (`AppConsts.BroadcastRetryInterval`), e assim de minuto em minuto enquanto a partida durar. Até 2026-12-24 a nova tentativa vinha a cada 15 s, e cada uma gastava pedidos da cota diária do YouTube; a pausa está explicada em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto) e é provada pelo teste `ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause`. Foi vista contra o YouTube de verdade na noite de 2026-12-24, em produção: 31 recusas, uma por minuto, com `403 livePermissionBlocked`, porque as lives do canal ainda estavam bloqueadas. O mesmo vale quando o YouTube **não responde**: até 2026-12-23 esse caso parava o programa, depois de 100 s. Hoje o serviço do YouTube desiste em 30 s (`YouTubeTimeout`) e lança o mesmo tipo de erro de uma recusa (teste `YouTubeBroadcastServiceTests.AnAnswerThatTakesTooLongFailsAsARefusedOne`), e o laço segue (teste `StreamWorkerTests.ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`).
 
 O título não é mais um motivo de recusa: ele sai sempre com no máximo 100 caracteres e sem `<` nem `>`.
 
-Lido do código; contra o YouTube real, **não testado**.
+Lido do código. Contra o YouTube real, só a recusa por canal bloqueado foi vista (a da noite de 2026-12-24); o caso do YouTube que não responde, **não testado**. Essa noite mostrou também um defeito, ainda não corrigido: enquanto a criação é recusada, uma troca de mapa pode fazer o programa reiniciar o jogo sem necessidade ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido)).
 
 ### ...o contêiner é parado no meio da transmissão?
 
