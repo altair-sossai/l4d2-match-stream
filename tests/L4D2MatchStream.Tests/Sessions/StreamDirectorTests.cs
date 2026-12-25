@@ -479,6 +479,30 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Detecting(true, 1, 0, 300);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsConnected = false;
+        scenario.Hub.Live = Servers.LiveWithoutMatchMode(8);
+
+        await scenario.RunAsync(DirectorScenario.JoinTimeout);
+
+        Assert.IsEmpty(scenario.Game.Commands);
+
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual("connect " + Servers.Address, scenario.Game.Commands.Single());
+    }
+
+    [TestMethod]
     public async Task TheGameHasTimeToJoinBeforeAnotherTry()
     {
         var scenario = new DirectorScenario();
