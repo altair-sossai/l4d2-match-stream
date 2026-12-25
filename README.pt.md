@@ -17,7 +17,7 @@ Transmite as partidas de um servidor de Left 4 Dead 2 para o YouTube de dentro d
 - [Do que você precisa](#do-que-você-precisa)
 - [A imagem do contêiner](#a-imagem-do-contêiner)
 - [Instalação](#instalação)
-- [Atualização por pipeline](#atualização-por-pipeline)
+- [Atualização](#atualização)
 - [Configurações](#configurações)
 - [O plugin](#o-plugin)
 - [Desenvolvimento](#desenvolvimento)
@@ -220,26 +220,19 @@ Sem transmissão no ar e com a tela remota ligada, como no primeiro login:
 2. Em **Notifications**, coloque **Show Notification Toasts...** em **Never**. O som dos avisos é desligado junto.
 3. Feche a janela. Uma janela da Steam deixada aberta fica na tela que vai ao ar, e a primeira página das configurações mostra o e-mail da conta.
 
-## Atualização por pipeline
+## Atualização
 
-O workflow `Deploy to the homelab` (`.github/workflows/deploy.yml`) atualiza a máquina que roda os contêineres. Ele roda quando o `Build and publish` termina na `main`, ou à mão, num runner do GitHub Actions instalado nessa máquina com o rótulo `homelab`, no ambiente `homelab` do repositório, que só aceita a `main`. Ninguém precisa aprovar.
-
-Ele executa o `deploy/update.sh`, que copia o `deploy/docker-compose.yml` para a pasta da instalação (`~/l4d2-match-stream`, ou a de `STREAM_DIRECTORY`), baixa a imagem e recria os servidores que estão rodando. Um servidor que está no ar só é recriado quando a transmissão dele termina. Os arquivos `.env`, com os segredos, ficam na máquina: o workflow não lê nem altera nenhum deles.
-
-O runner pertence ao usuário que roda os contêineres e não precisa de direitos de administrador, a não ser no último comando, que o mantém rodando quando ninguém está conectado:
+O `Build and publish` publica uma imagem nova a cada mudança na `main`. Este repositório não atualiza nenhuma máquina: quem roda os contêineres traz a imagem nova, à mão ou com uma automação própria.
 
 ```bash
-mkdir ~/actions-runner && cd ~/actions-runner
-# baixe e descompacte o runner como o GitHub mostra em Settings > Actions > Runners > New self-hosted runner
-./config.sh --url https://github.com/<owner>/l4d2-match-stream --token <token> --name homelab --labels homelab
-
-mkdir -p ~/.config/systemd/user
-cp <repository>/deploy/github-runner.service ~/.config/systemd/user/
-systemctl --user enable --now github-runner
-sudo loginctl enable-linger $USER
+cd ~/l4d2-match-stream
+docker compose pull
+docker compose up -d servidor-1
 ```
 
-Este repositório é público, então o runner nunca pode rodar o código de um pull request de outra pessoa: mantenha `Require approval for all external contributors` em Settings > Actions > General e aprove só o que você leu.
+O `docker compose up -d` recria o contêiner, o que encerra uma transmissão que está no ar. Sem transmissão no ar, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` não imprime nada. Pegue o `deploy/docker-compose.yml` do commit de que a imagem foi construída (o rótulo `org.opencontainers.image.revision` dela): os dois mudam juntos.
+
+Uma automação que faça isso sozinha não cabe aqui. Este repositório é público, e um runner do GitHub Actions de um repositório público, instalado na máquina, pode ser levado a rodar o código de um pull request de outra pessoa. Deixe-a num repositório privado ou na própria máquina.
 
 ## Configurações
 
