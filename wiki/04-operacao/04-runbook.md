@@ -64,6 +64,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | A criação da transmissão deu certo e a captura ou o envio falharam ao iniciar | A tentativa seguinte **reaproveita** a transmissão que já existe, em vez de criar outra | Próximo ciclo |
 | O título ou a descrição não puderam ser mudados | Registra o aviso; a transmissão segue com o título anterior, e o programa tenta de novo | No mínimo 30 s depois |
 | Um passo lançou uma exceção | Registra `The broadcast step failed and will be tried again.` e segue | Próximo ciclo |
+| Um addon ou uma fonte da lista falta, mudou ou não pôde ser baixado (na branch de 2026-12-25, ainda não publicada) | Baixa o que falta ou mudou e remove o que saiu da lista, sempre com o jogo fechado. Um download que falha deixa o addon instalado como estava | Ao iniciar e a cada 6 h; 10 min depois de uma falha; com o jogo aberto, olha de novo a cada minuto |
 
 ## Onde olhar
 
@@ -223,7 +224,7 @@ Depois de **Salvar**, não há nada a fazer na máquina: o programa relê o plan
 
 **Como conferir:** o comando do plano, em [Onde olhar](#onde-olhar), mostra o que o site está entregando. O programa não escreve linha nenhuma no log quando lê o plano.
 
-O que continua no `.env`, e ainda pede `docker compose up -d servidor-1` para mudar: o endereço do site, a chave de transmissão, `Stream__Broadcast__Kind` e a senha da tela remota.
+O que continua no `.env`, e ainda pede `docker compose up -d servidor-1` para mudar: o endereço do site, a chave de transmissão, `Stream__Broadcast__Kind` e a senha da tela remota. O mesmo vale para o segundo arquivo do servidor, o dos addons, das fontes e dos comandos da HUD ([Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão)).
 
 ### Trocar a chave de transmissão
 
@@ -239,6 +240,46 @@ Entre o passo 1 e o 3 o programa segue com o último plano que leu, mas o site r
 Trocar a chave **não** mexe nas chaves do YouTube nem no canal. Este roteiro vem do código e dos manuais. A primeira chave do servidor foi gerada no site e posta no `.env` pelo dono do projeto na noite de 2026-12-24; a **troca** de uma chave por outra não foi executada.
 
 Desde a v0.10.94 do site, a mesma aba tem o botão **Remover a chave de transmissão**: o servidor fica sem chave nenhuma, e o programa passa a receber `401` até alguém gerar outra e colá-la no `.env`. Serve para cortar o acesso de uma máquina sem pôr outra no lugar. A aba mostra também o último pedido do programa, contado desde que o site iniciou: é um jeito de saber, pelo site, se a máquina está perguntando.
+
+### Acrescentar ou tirar um addon da transmissão
+
+> ⚠️ **Na branch, ainda não publicado (2026-12-25).** Este roteiro vale para a imagem que tem o instalador de addons e de fontes ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). A imagem publicada nesse dia não tem: nela, um addon só entra copiando o arquivo para a pasta `addons` do jogo, no volume. O roteiro vem do código e de uma execução do programa novo no contêiner de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)); na imagem publicada, **não foi testado**.
+
+Um addon da transmissão é um item da Workshop da Steam. Para o programa, ele é **um número numa lista**: o número no fim do endereço do item. A lista fica no `servidor-1.settings.env`, o segundo arquivo do servidor, ao lado do `servidor-1.env`. Esse arquivo não tem segredo.
+
+| Quero... | O que fazer no `servidor-1.settings.env` |
+|---|---|
+| Acrescentar um addon | Mais uma linha `Stream__Addons__Workshop__N=<número>`, com o índice seguinte (`__0`, `__1`, `__2`...). Antes disso, o addon entra na seção **Créditos** dos três READMEs |
+| Tirar um addon | Apagar a linha dele |
+| Acrescentar uma fonte | Mais uma linha `Stream__Addons__Fonts__N=<endereço https>`, de um arquivo `.ttf` ou `.otf`, ou de um `.zip` com fontes |
+| Tirar todos os addons | Apagar todas as linhas `Stream__Addons__Workshop__N`. O programa remove todo `workshop_*` da pasta |
+
+Depois:
+
+1. **Recriar o contêiner, fora de uma partida.** As variáveis só entram num contêiner quando ele é criado: `docker compose up -d servidor-1`. Recriar encerra uma transmissão que esteja no ar (a regra 2 de [Antes de tudo](#antes-de-tudo-três-regras)). Onde uma automação cuida dos contêineres, é esperar que ela recrie o servidor, com ele fora do ar.
+2. **Esperar o programa.** Ele confere as listas ao iniciar: baixa o que falta, baixa de novo o que o autor atualizou e remove o que saiu da lista. Depois confere a cada 6 horas, e 10 minutos depois de uma falha. **Nunca com o jogo aberto**: se há uma partida, ele espera o jogo fechar, olhando a cada minuto.
+3. **Ler o log.** `docker compose logs servidor-1 | grep -i -E "addon|workshop|font"`.
+4. **Ver na transmissão seguinte.** O jogo só carrega um addon quando é aberto, e liga sozinho todo `.vpk` que encontra na pasta.
+
+O que as linhas do log dizem, no formato das outras (data e hora, nível, classe):
+
+```text
+... info: L4D2MatchStream.Addons.FontInstaller[0] 5 font files of <endereço> were installed.
+... info: L4D2MatchStream.Addons.WorkshopInstaller[0] The addon <título> (Workshop item <número>) was installed.
+... info: L4D2MatchStream.Addons.WorkshopInstaller[0] The addon workshop_<número>.vpk left the list and was removed.
+... warn: L4D2MatchStream.Addons.WorkshopInstaller[0] The Workshop item <número> was not installed: Steam gave no file of the game for it.
+```
+
+O trecho mostra o **texto** das linhas, lido no código, e não uma saída copiada. Um addon que já está em dia não escreve linha nenhuma: o silêncio, depois da primeira vez, é o normal.
+
+| O que saber | |
+|---|---|
+| Um `.vpk` posto à mão na pasta | O programa não toca nele, e o jogo o carrega. Só os arquivos `workshop_<número>.vpk` são do programa |
+| A Steam fora do ar | Nada é instalado nem removido; o que está na pasta fica. Nova tentativa em 10 minutos |
+| Uma fonte | É baixada uma vez por endereço e **nunca** é atualizada nem removida pelo programa |
+| O primeiro download num volume novo | Um dos addons em uso tem 603 MB. Espere a linha `was installed` antes de contar com ele ([ponto de atenção 41](../06-pontos-de-atencao.md#41-um-volume-novo-baixa-centenas-de-megabytes-antes-de-ter-os-addons)) |
+| A HUD de casting | Além do addon e da fonte, pede quatro linhas de comandos no mesmo arquivo (`Stream__Game__StartCommands__0` a `__2` e `Stream__Game__ConnectedCommands__4`). O modelo `deploy/server.settings.env.example` traz todas |
+| Onde conferir os arquivos | `docker compose exec servidor-1 ls -l "/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons"` (não executado para esta página) |
 
 ### Desligar e ligar a máquina
 
@@ -298,6 +339,10 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
 | `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos`. Até a imagem de 2026-12-24, os 3 minutos contavam desde a abertura do jogo; desde a de 2026-12-25, contam desde a última verificação em que ele estava dentro do mapa |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
+| `The addon ... (Workshop item ...) was installed.` | `WorkshopInstaller` | Um addon foi baixado, novo ou atualizado. Na branch de 2026-12-25, ainda não publicada, como as três linhas de baixo ([todas as linhas](../03-codigo/13-addons-e-fontes.md#o-que-aparece-no-log)) |
+| `The addon ... left the list and was removed.` | `WorkshopInstaller` | Um addon que o programa tinha trazido saiu da lista e foi apagado |
+| `... font files of ... were installed.` | `FontInstaller` | Um endereço de fonte foi instalado, pela primeira e única vez |
+| `The Workshop item ... was not installed: ...`, `... could not be downloaded: ...`, `Steam ... about the Workshop items.` | `WorkshopInstaller` | A Steam não entregou um item, um download falhou ou a Steam não respondeu. O que está instalado fica; nova tentativa em 10 minutos |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
 | `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de stream aparece como `<hidden>` |
@@ -371,6 +416,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
 | A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | A conta sai do servidor com `The server has no players` | Ela ficou sozinha por mais de `l4d2_broadcast_alone_timeout` segundos e o `l4d2_broadcast_accounts` a desconectou | O log do SourceMod do servidor de jogo | [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
+| A live sai sem a HUD de casting, ou sem as texturas e os céus novos (com a imagem que tem o instalador, na branch de 2026-12-25) | A lista não chegou ao contêiner (o `servidor-1.settings.env` não existe, ou o contêiner não foi recriado depois da mudança), a Steam não entregou o item, ou o download ainda não terminou | `docker compose exec servidor-1 env \| grep Stream__Addons`; as linhas dos addons no log | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) |
 | A transmissão continua cerca de um minuto depois que o jogo fechou | Nada: é a fila esvaziando | `The match ended. ...` seguido de `The broadcast ended.` | Esperar |
 | Uma mudança entrou na `main` e a máquina continua com o código antigo | A imagem nova ainda não chegou: o build não terminou ou não construiu imagem, a meia hora da busca ainda não passou, ou o servidor estava no ar e foi pulado | O rótulo `org.opencontainers.image.revision` da imagem que a máquina tem, comparado com o commit da `main` | Veja [A imagem nova não chegou](#a-imagem-nova-não-chegou) |
 | O disco da máquina enche | O buffer acumulando, ou imagens antigas do Docker | `du -sh` do buffer; `docker system df` | Veja [O disco do buffer](#o-disco-do-buffer) |

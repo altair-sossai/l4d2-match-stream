@@ -111,7 +111,7 @@ concurrency:
 | `actions/setup-dotnet@v4`, com `11.0.x` | Instala o SDK do .NET 11 | — |
 | `dotnet restore` | Baixa os pacotes NuGet | Pacote indisponível |
 | `dotnet build --no-restore --configuration Release` | Compila o programa e os testes | Erro de compilação |
-| `dotnet test --no-build --configuration Release` | Roda os testes unitários (143 em 2026-12-25: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição) | Um teste vermelho |
+| `dotnet test --no-build --configuration Release` | Roda os testes unitários (143 em 2026-12-25, no código publicado: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição; 167 na branch do fim desse dia, com os dos addons e das fontes) | Um teste vermelho |
 
 O que esses testes cobrem, e o que não cobrem, está em [O que foi testado](../05-testes/01-o-que-foi-testado.md). Eles não abrem o jogo, não capturam tela e não falam com o YouTube.
 
@@ -300,6 +300,7 @@ O caminho depende do que mudou:
 | O programa (`src/`), o `Dockerfile` ou os arquivos de `deploy/docker/` (entrada do contêiner, `stream-game`, `appsettings.json` da imagem) | Build and publish | Imagem nova no GHCR; na máquina, `docker compose pull` e `docker compose up -d` |
 | `deploy/docker-compose.yml` | Build and publish roda, mas o arquivo **não está na imagem** | A automação da máquina baixa o arquivo do commit de que a imagem foi construída. À mão: copiar o arquivo e rodar `up -d` |
 | `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma variável nova precisa ser acrescentada à mão em cada `.env`. Foi o caso em 2026-12-24: `Stream__Hub__Key` entrou e as variáveis da partida, do título, do atraso e do YouTube saíram, porque passaram para o site |
+| `deploy/server.settings.env.example` (2026-12-25, na branch) | Idem | Também é só um modelo: o do segundo arquivo de cada servidor, sem segredo, com os addons, as fontes e os comandos da HUD. Nenhum workflow daqui mexe no arquivo de verdade ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)) |
 | O plugin (`plugins/`) | Plugins (só confere o `.smx`; **não** constrói imagem nem faz deploy) | Desde 2026-12-24, o pipeline do repositório `l4d2-zone-server` tem um passo que instala o `l4d2_stream_camera` a partir da `main` deste repositório. Uma mudança no plugin só chega aos servidores de jogo quando **aquele** pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. À mão: copiar `plugins/left4dead2` (o artefato do workflow traz a mesma pasta) |
 | Só documentação (`.md`) | Nenhum | — |
 

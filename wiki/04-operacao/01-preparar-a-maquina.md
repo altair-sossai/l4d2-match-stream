@@ -1,6 +1,6 @@
 # Preparar a máquina
 
-[← Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
+[← Addons e fontes](../03-codigo/13-addons-e-fontes.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
 
 > Conferida contra o código em 2026-12-25.
 

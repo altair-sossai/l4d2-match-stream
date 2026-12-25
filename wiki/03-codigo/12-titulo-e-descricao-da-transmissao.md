@@ -1,6 +1,6 @@
 # Título e descrição da transmissão
 
-[← Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) · [Início](../README.md) · Próximo: [Preparar a máquina →](../04-operacao/01-preparar-a-maquina.md)
+[← Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) · [Início](../README.md) · Próximo: [Addons e fontes →](13-addons-e-fontes.md)
 
 Arquivos: [`Broadcasts/BroadcastWriter.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastWriter.cs) · [`Broadcasts/BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) · [`Broadcasts/Models/BroadcastDescription.cs`](../../src/L4D2MatchStream/Broadcasts/Models/BroadcastDescription.cs) · [`Broadcasts/Models/ScheduledDescription.cs`](../../src/L4D2MatchStream/Broadcasts/Models/ScheduledDescription.cs) · [`Hub/Models/MatchDetails.cs`](../../src/L4D2MatchStream/Hub/Models/MatchDetails.cs) · [`Hub/HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)
 

@@ -539,8 +539,10 @@ private async Task WatchGameAsync(DateTimeOffset now, CancellationToken cancella
     if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)   // (6)
         nextJoin = now + gameSettings.CheckInterval;
 
-    // A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player.
-    if (state == GameState.Offline && now >= nextJoin && !string.IsNullOrEmpty(serverLive?.Server.Configuration))   // (7)
+    // A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player. A site that does not answer says nothing about the server.
+    var isThePlainGame = serverLive is not null && string.IsNullOrEmpty(serverLive.Server.Configuration);
+
+    if (state == GameState.Offline && now >= nextJoin && !isThePlainGame)   // (7)
     {
         await RejoinAsync(cancellationToken);
 
@@ -569,7 +571,7 @@ O jogo fecha de imediato; a **transmissão** continua. O público ainda vai ver 
 
 **Captura (bloco 3).** Se `IsCapturing()` devolve `false` (o `ffmpeg` morreu ou travou), para e inicia outro. Os segmentos já gravados continuam na fila ([página 04](04-captura.md)).
 
-**Estado do jogo (blocos 4 a 8, `WatchGameAsync`).** São três `if` independentes, avaliados em sequência. A tabela mostra todas as combinações. Desde 2026-12-25 o bloco 7 tem mais uma condição, que a tabela não repete em cada linha: o servidor tem de ter um modo de partida (a nota logo abaixo da tabela).
+**Estado do jogo (blocos 4 a 8, `WatchGameAsync`).** São três `if` independentes, avaliados em sequência. A tabela mostra todas as combinações. Desde 2026-12-25 o bloco 7 tem mais uma condição, que a tabela não repete em cada linha: o site não pode ter respondido que o servidor está sem modo de partida (a nota logo abaixo da tabela).
 
 | Estado agora (`state`) | Estado na verificação anterior (`previousGameState`) | O processo existe? | Já pode tentar de novo? (`now >= nextJoin`) | O que o diretor faz |
 |---|---|---|---|---|
@@ -583,15 +585,17 @@ O jogo fecha de imediato; a **transmissão** continua. O público ainda vai ver 
 
 No fim, `previousGameState = state`: a "memória" para a próxima verificação.
 
-> 📝 **Mudou em 2026-12-25: o jogo só volta a um servidor que tem modo de partida.** Uma revisão de código desse dia achou um caso: o jogo sai do servidor durante uma transmissão, e o servidor volta como o jogo comum (reiniciou, por exemplo). O bloco 7 mandava o jogo entrar de novo fosse qual fosse o estado do servidor. No jogo comum o plugin da câmera pode não estar carregado, e a conta de transmissão tomaria o lugar de um jogador, no ar, enquanto a espera de parada corria. Agora o bloco 7 tem uma terceira condição: `!string.IsNullOrEmpty(serverLive?.Server.Configuration)`.
+> 📝 **Mudou em 2026-12-25: o jogo só volta a um servidor que tem modo de partida.** Uma revisão de código desse dia achou um caso: o jogo sai do servidor durante uma transmissão, e o servidor volta como o jogo comum (reiniciou, por exemplo). O bloco 7 mandava o jogo entrar de novo fosse qual fosse o estado do servidor. No jogo comum o plugin da câmera pode não estar carregado, e a conta de transmissão tomaria o lugar de um jogador, no ar, enquanto a espera de parada corria. Agora o bloco 7 tem uma terceira condição, `!isThePlainGame`: o servidor é "o jogo comum" quando o site **respondeu** e a resposta veio sem modo de partida (`serverLive is not null && string.IsNullOrEmpty(serverLive.Server.Configuration)`).
+>
+> A primeira forma da condição, do mesmo dia, era `!string.IsNullOrEmpty(serverLive?.Server.Configuration)`. Ela lia um site que não respondeu como um servidor sem modo de partida: um jogo que saísse do servidor durante uma falha curta do site ficava de fora até o site voltar. Um site que não responde não diz nada sobre o servidor, e a segunda forma, a de cima, deixa o jogo entrar de novo como sempre entrou. Em 2026-12-25 a segunda forma estava na branch, ainda não publicada.
 >
 > | Pergunta | Resposta |
 > |---|---|
 > | O que acontece sem modo de partida? | Nada: nem `connect`, nem reabertura do jogo. `nextJoin` não é empurrado: na primeira verificação em que o modo estiver de volta, o bloco 7 age |
 > | E se o modo não voltar? | A transmissão termina pela espera de parada do plano, como em qualquer fim de partida: o detector também conta um servidor sem modo de partida como "sem partida" ([página 02](02-hub-e-deteccao-de-partida.md)) |
-> | E se o site não responder? | `serverLive` é `null`, e a condição também é falsa: um jogo que saia do servidor nesse intervalo só é mandado de volta quando o site responder. Leitura do código, não testado |
-> | Qual é o teste? | `AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack`: em `Live`, o jogo sai e o servidor fica com 8 jogadores e sem modo de partida; em 90 s (`JoinTimeout`), nenhum comando; o modo volta e, 16 s depois, exatamente um `connect` |
-> | Foi visto em produção? | **Não.** A imagem que a máquina tinha no segundo teste de produção desse dia (revisão `651a247`) é anterior a esta mudança ([as revisões](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções)) |
+> | E se o site não responder? | `serverLive` é `null`, e `isThePlainGame` é falso: o jogo é mandado entrar de novo, como antes da regra. Teste `AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer`: em `Live`, o jogo sai e o site para de responder; 31 s depois (a folga e mais uma verificação), exatamente um `connect` |
+> | Qual é o teste da regra? | `AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack`: em `Live`, o jogo sai e o servidor fica com 8 jogadores e sem modo de partida; em 90 s (`JoinTimeout`), nenhum comando; o modo volta e, 16 s depois, exatamente um `connect` |
+> | Foi visto em produção? | **Não.** A imagem que a máquina tinha no segundo teste de produção desse dia (revisão `651a247`) é anterior a esta mudança, e a do terceiro teste, das 17:00, era a mesma ([as revisões](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções)) |
 
 > 📝 **Entrou em 2026-12-24: os `StartCommands`, uma vez a cada abertura do jogo.** Além dos `ConnectedCommands`, que se repetem, o diretor tem uma segunda lista, `Stream:Game:StartCommands`, vazia por padrão. Ela vai **uma vez** depois de cada `game.Start`, na primeira vez em que o jogo está `Playing`, e sempre **antes** dos `ConnectedCommands`: em `GoLiveAsync`, antes de a captura começar, e no bloco 5, para um jogo que fechou e foi aberto de novo no meio da transmissão. O campo `startCommandsPending` é a memória disso: `StartGame` o liga logo depois do `game.Start` (se a lista não for vazia) e o envio, em `SendCommandsAsync`, o desliga, então uma troca de mapa ou uma reconexão do mesmo jogo não repetem os comandos. Os dois métodos estão em [Os comandos enviados ao jogo](#os-comandos-enviados-ao-jogo-startgame-e-sendcommandsasync). `{width}` e `{height}` são trocados pela imagem da transmissão. Existe para o que só pode ser feito uma vez e não a cada 15 s, como definir de novo o modo de vídeo, que a HUD de casting pede para acertar as fontes e que pisca a imagem ([Pontos de atenção, item 29](../06-pontos-de-atencao.md#29-a-hud-de-casting-depende-de-arquivos-de-terceiros-no-volume-e-até-2026-12-24-só-tinha-sido-testada-com-bots)). Testes: `TheStartCommandsAreSentBeforeTheConnectedCommandsWithThePictureOfTheBroadcast`, `TheStartCommandsAreSentOnlyOnceWhileTheSameGameIsOpen` e `TheStartCommandsAreSentAgainToAGameThatWasStartedAgain`.
 
@@ -921,7 +925,8 @@ Três diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... 
 | ...e a partida acaba antes de dar certo | `Starting` | `!detector.IsActive` | Fecha o jogo; para o publicador; **encerra a transmissão**; `Idle` | Até 1 s depois do detector | `AMatchThatEndsAfterTheCaptureFailedToStartEndsTheBroadcast` |
 | O servidor troca de mapa | `Live` | `state` = `Loading` | Nada enquanto carrega; reenvia os `ConnectedCommands` quando volta a `Playing` | Na verificação seguinte ao fim do carregamento | `AGameThatLoadsAnotherMapIsNotToldToJoinAgain`, `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading` |
 | O jogo cai do servidor, mas continua aberto | `Live` | `state` = `Offline` | Uma verificação de folga; depois `connect`; depois a cada `JoinTimeout` | 15 s de folga + 15 s | `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`, `...AndDoesNotComeBackJoinsItAgain`, `TheGameHasTimeToJoinBeforeAnotherTry` |
-| O jogo cai do servidor, e o servidor está sem modo de partida | `Live` | `state` = `Offline` e o estado ao vivo sem `configuration` | Nada: nem `connect`, nem reabertura (desde 2026-12-25). Quando o modo volta, o jogo é mandado entrar; se não volta, a transmissão termina pela espera de parada | Na verificação seguinte à volta do modo | `AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack` |
+| O jogo cai do servidor, e o site não responde | `Live` | `state` = `Offline` e `serverLive` = `null` | O mesmo de sempre: a folga, depois `connect`. Um site que não responde não diz que o servidor é o jogo comum (na branch desde 2026-12-25) | 15 s de folga + 15 s | `AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer` |
+| O jogo cai do servidor, e o servidor está sem modo de partida | `Live` | `state` = `Offline` e o estado ao vivo, **respondido pelo site**, sem `configuration` | Nada: nem `connect`, nem reabertura (desde 2026-12-25). Quando o modo volta, o jogo é mandado entrar; se não volta, a transmissão termina pela espera de parada | Na verificação seguinte à volta do modo | `AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack` |
 | O jogo fecha no meio | `Live` | `state` = `Offline` e `IsRunning` = `false` | Abre o jogo de novo, sem folga | Na verificação seguinte (até 15 s) | `AGameThatClosedIsStartedAgain` |
 | O jogo volta ao servidor | `Live` | `state` = `Playing` | Envia os `ConnectedCommands`, como em toda verificação com o jogo no servidor | Na verificação seguinte | `TheConnectedCommandsAreSentAgainAfterJoiningAgain` |
 | O servidor abre o painel de boas-vindas com o jogo já nele | `Live` | Nada: o programa não vê a tela | Os `ConnectedCommands` da verificação seguinte fecham o painel | Até 15 s | `TheConnectedCommandsAreSentAgainAtEveryCheckWhileTheGameIsOnTheServer` (o envio; o painel em si não foi reproduzido) |
@@ -945,7 +950,7 @@ A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 47 métodos de teste, que o executor conta como **57** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem é do código-fonte de 2026-12-25, depois da revisão de código da tarde (eram 45 e 55 até 2026-12-24, e 46 e 56 antes dessa revisão). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
+São 48 métodos de teste, que o executor conta como **58** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem é do código-fonte de 2026-12-25, na branch, com o teste do site que não responde (eram 45 e 55 até 2026-12-24, 46 e 56 antes da revisão de código da tarde de 2026-12-25, e 47 e 57 com ela). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
 
 **2. Tire a folga e veja o teste que a protege.** Numa cópia local, apague o bloco (6) de `WatchGameAsync` (as duas linhas do `if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)`) e rode de novo. Deve falhar `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`: sem a folga, o `connect` é enviado já na primeira verificação. Desfaça a mudança.
 
@@ -992,7 +997,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 | O jogo demorar 4 min para abrir? | Aos 3 min é fechado e aberto de novo, e o ciclo se repete. Seria preciso aumentar `Stream:Game:StartTimeout` |
 | O jogo estiver aberto mas travado, sem entrar em servidor nenhum, em `Live`? | O diretor manda `connect` a cada 90 s. Ele **não** fecha e reabre um jogo que está aberto: em `Live` só existe reabertura quando o processo some. Leitura do código, não testado |
 | O jogo fechar logo depois de uma tentativa de reconexão? | Não é reaberto na hora: `nextJoin` ainda aponta para o fim do `JoinTimeout` da tentativa anterior. Espera até lá (no máximo 90 s) |
-| O site cair por 2 min durante a live? | Nada. O detector segura (a espera de parada do plano, 5 min por padrão), o plano anterior continua valendo, e o endereço para reconectar está guardado em `address`. Desde 2026-12-25 há um porém: o bloco 7 olha em `serverLive` se o servidor tem modo de partida, e sem resposta do site um jogo que saia do servidor nesses 2 min só é mandado de volta quando o site responder (leitura do código, não testado) |
+| O site cair por 2 min durante a live? | Nada. O detector segura (a espera de parada do plano, 5 min por padrão), o plano anterior continua valendo, e o endereço para reconectar está guardado em `address`. O bloco 7 olha em `serverLive` se o servidor tem modo de partida, mas só quando há resposta: sem resposta do site, um jogo que saia do servidor nesses 2 min é mandado de volta como sempre (teste `AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer`; a primeira forma da regra, do mesmo dia, o deixava de fora até o site voltar) |
 | A partida recomeçar 3 min depois de "acabar"? | Não chegou a acabar para o diretor: a espera de parada é de 5 min (padrão do site). É a mesma live |
 | O programa iniciar com o site fora do ar? | Fica em `Idle`, perguntando pelo plano a cada 10 s. Quando o site volta, o plano chega e a detecção começa dali |
 | Alguém desligar a transmissão do servidor no site durante a live? | Em até 1 min o plano novo chega; o detector passa a ver "sem partida" e, depois da espera de parada, a live termina pelo caminho normal (`Draining`). Não é um corte seco |
@@ -1012,7 +1017,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ## Testes do módulo
 
-Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (47 métodos, 57 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
+Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (48 métodos, 58 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
 
 > 📝 **A segunda revisão de 2026-12-24 deixou estes testes como estão.** Alguns parecem repetir o que os testes de outra classe já provam (o detector, o diário, o serviço do YouTube). Não são duplicados: aqueles provam **a peça**; estes provam **a ligação** entre o diretor e a peça.
 
@@ -1077,6 +1082,7 @@ Os tempos são os padrões de produção: atraso de 1 min (no plano), `SettingsI
 | `TheConnectedCommandsAreSentAgainWhenAnotherMapFinishesLoading` | `Live`; carrega (16 s); termina de carregar (16 s) | Os `ConnectedCommands` são enviados de novo |
 | `AGameThatLeavesTheServerAndDoesNotComeBackJoinsItAgain` | `Live`; o jogo sai; 31 s | Exatamente um comando: `connect 203.0.113.10:27015` |
 | `AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack` | `Live`, com a espera de parada em 300 s; o jogo sai e o servidor fica com 8 jogadores e sem modo de partida; 90 s; o modo volta; 16 s | Nos 90 s, nenhum comando. Depois da volta do modo, exatamente um: `connect 203.0.113.10:27015`. Teste novo de 2026-12-25, da revisão de código |
+| `AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer` | `Live`, com a espera de parada em 300 s; o jogo sai e o site para de responder; 31 s | Exatamente um comando: `connect 203.0.113.10:27015`. Teste novo de 2026-12-25, do ajuste da regra acima |
 | `TheGameHasTimeToJoinBeforeAnotherTry` | `Live`; o jogo sai; 90 s; mais 30 s | Aos 90 s, 1 `connect`; 30 s depois, 2. O intervalo entre tentativas é o `JoinTimeout` |
 | `TheConnectedCommandsAreSentAgainAfterJoiningAgain` | `Live`; o jogo sai (16 s); volta (16 s) | Os `ConnectedCommands` são enviados de novo |
 | `AGameThatClosedIsStartedAgain` | `Live`; o processo some; 16 s | 2 aberturas no total; continua em `Live` |
@@ -1109,7 +1115,7 @@ O que os testes **não** cobrem: a parada do programa em `Starting` ou `Draining
 2. Por que, em `GoLiveAsync`, `publisher.Start` vem antes de `encoder.Start`?
    <details><summary>Resposta</summary>Porque <code>publisher.Start</code> limpa a pasta de buffer. Na ordem inversa, a limpeza poderia apagar os primeiros segmentos da captura nova.</details>
 3. O jogo caiu do servidor, mas o processo continua aberto. O que o diretor faz nas três verificações seguintes?
-   <details><summary>Resposta</summary>Primeira: nada (a folga; <code>nextJoin</code> vai para 15 s adiante). Segunda: envia <code>connect &lt;endereço&gt;</code> e arma <code>nextJoin</code> para 90 s adiante (desde 2026-12-25, só se o servidor tem um modo de partida; sem ele, nada é enviado até o modo voltar). Terceira: nada, a tentativa ainda está no prazo.</details>
+   <details><summary>Resposta</summary>Primeira: nada (a folga; <code>nextJoin</code> vai para 15 s adiante). Segunda: envia <code>connect &lt;endereço&gt;</code> e arma <code>nextJoin</code> para 90 s adiante (desde 2026-12-25, a não ser que o site tenha respondido que o servidor está sem modo de partida; aí nada é enviado até o modo voltar). Terceira: nada, a tentativa ainda está no prazo.</details>
 4. Qual é a diferença de reação entre "o jogo não entra" em `Starting` e em `Live`?
    <details><summary>Resposta</summary>Em <code>Starting</code>, vencido o <code>StartTimeout</code>, o jogo é fechado e a sessão volta a <code>Idle</code> para recomeçar. Em <code>Live</code>, a sessão nunca sai do ar por isso: o diretor manda <code>connect</code> (ou reabre o jogo, se o processo sumiu) a cada <code>JoinTimeout</code>.</details>
 5. A partida acabou. Em que ordem as coisas são desligadas, e o que fica ligado?

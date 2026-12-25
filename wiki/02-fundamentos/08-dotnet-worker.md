@@ -4,7 +4,7 @@
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o programa é um **worker**: um processo sem tela e sem porta HTTP, sustentado pelo **host genérico** do .NET, com um único `BackgroundService` que a cada segundo pergunta ao diretor "o que fazer agora?"; a configuração vem de JSON e de variáveis `Stream__A__B`, o relógio vem de um `TimeProvider` (para os testes adiantarem o tempo) e o trabalho pesado é de **processos filhos** (o jogo e dois `ffmpeg`), com quem ele fala por argumentos, entrada padrão e um socket TCP.
+> **Em uma frase:** o programa é um **worker**: um processo sem tela e sem porta HTTP, sustentado pelo **host genérico** do .NET, com um `BackgroundService` (desde 2026-12-25, na branch, há um segundo, só para instalar os addons do jogo) que a cada segundo pergunta ao diretor "o que fazer agora?"; a configuração vem de JSON e de variáveis `Stream__A__B`, o relógio vem de um `TimeProvider` (para os testes adiantarem o tempo) e o trabalho pesado é de **processos filhos** (o jogo e dois `ffmpeg`), com quem ele fala por argumentos, entrada padrão e um socket TCP.
 
 ## O problema que isso resolve
 
@@ -121,12 +121,12 @@ host.Run();
 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, por cima do arquivo. É o que faz o `.env` do contêiner vencer o JSON da imagem |
 | `new StreamSettings()` + `section.Bind(settings)` | Preenche o objeto de configurações com a seção `Stream`. O que não vier da configuração fica com o valor padrão escrito na classe |
 | `if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp) throw ...` | A única validação de configuração do programa, de 2026-12-24: com um endereço de site que não é `https` (nem `http` da própria máquina, nem liberado por `Stream:Hub:AllowHttp`), o programa **não sobe**, para a chave de transmissão não viajar em texto claro ([Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
-| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São quatro grupos (`Hub`, `Game`, `Capture`, `Broadcast`); até 2026-12-24 havia um quinto, `Match`, que foi para o site (veja a nota mais abaixo) |
+| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São quatro grupos (`Hub`, `Game`, `Capture`, `Broadcast`), e um quinto, `Addons`, desde 2026-12-25, na branch; até 2026-12-24 havia um quinto, `Match`, que foi para o site (veja a nota mais abaixo) |
 | `AddSingleton(TimeProvider.System)` | Registra o relógio de verdade |
 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base, o tempo limite e o tamanho máximo de uma resposta (1 MB; uma resposta maior conta como site fora do ar) |
 | `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo. O cliente do YouTube sai com tempo limite de 30 s (`YouTubeTimeout`) em vez dos 100 s padrão do `HttpClient` |
 | `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada. `BroadcastWriter` e `BroadcastJournal` são as que escrevem e acompanham o título e a descrição da transmissão ([Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
-| `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para |
+| `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para. Desde 2026-12-25, na branch, o programa registra um segundo, o `AddonWorker`, que instala os addons e as fontes do jogo; o host inicia e para os dois ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#addonworker-quando-conferir)) |
 | `host.Run()` | Inicia os serviços hospedados e **bloqueia** até o processo receber `SIGTERM` ou Ctrl+C |
 
 ### Configuração: as camadas e quem vence
@@ -326,7 +326,7 @@ public async Task RunAsync(TimeSpan duration)
 }
 ```
 
-O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 143; o tempo não foi medido de novo.
+O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 167, na branch de 2026-12-25; o tempo não foi medido de novo.
 
 Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e decide. Quem tem o laço é o `StreamWorker`. Essa separação é o que torna o diretor testável.
 
@@ -517,7 +517,7 @@ A viagem de um valor, da operação até o código. O valor é a **chave de tran
 | Etapa | Onde | Valor |
 |---|---|---|
 | 1. Arquivo do contêiner | `deploy/servidor-1.env` | `Stream__Hub__Key=<id público do servidor>:<segredo>` |
-| 2. Compose | `env_file: servidor-1.env` | Vira variável de ambiente do contêiner |
+| 2. Compose | `env_file: servidor-1.env` (desde 2026-12-25, na branch, uma lista: esse arquivo e, se existir, o `servidor-1.settings.env`) | Vira variável de ambiente do contêiner |
 | 3. Fonte de configuração | `AddEnvironmentVariables()` (a segunda) | Chave `Stream:Hub:Key` |
 | 4. Vínculo | `section.Bind(settings)` | `settings.Hub.Key` (`string`) |
 | 5. Registro | `AddSingleton(settings.Hub)` | O objeto `HubSettings` |
@@ -550,7 +550,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **143** casos. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`; em 2026-12-25, com os dois testes das correções da primeira live, `Passed: 142`; o teste da revisão de código da tarde desse dia fez 143. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **167** casos, com o código da branch de 2026-12-25. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`; em 2026-12-25, com os dois testes das correções da primeira live, `Passed: 142`; o teste da revisão de código da tarde desse dia fez 143; com o código da branch do fim desse dia, `Passed: 167`. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -623,7 +623,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 143 casos de teste (todos passando em 2026-12-25), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 167 casos de teste (todos passando em 2026-12-25, com o código da branch desse dia), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 

@@ -31,7 +31,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 
 ## `Program.cs` completo
 
-São 61 linhas, sem classe e sem `Main` (instruções de nível superior):
+São 71 linhas, sem classe e sem `Main` (instruções de nível superior). As linhas do passo 12b e a quinta do passo 7 são de 2026-12-25 e, nesse dia, estavam na branch, ainda não publicadas ([Addons e fontes](13-addons-e-fontes.md)):
 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);                          // (1)
@@ -57,6 +57,7 @@ builder.Services.AddSingleton(settings.Hub);                                // (
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
+builder.Services.AddSingleton(settings.Addons);
 builder.Services.AddSingleton(TimeProvider.System);                         // (8)
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>             // (9)
@@ -81,6 +82,14 @@ builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();                          // (12)
 
+builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);   // (12b)
+builder.Services.AddHttpClient<FontInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
+});
+builder.Services.AddHostedService<AddonWorker>();
+
 var host = builder.Build();
 
 host.Run();                                                                 // (13)
@@ -97,12 +106,13 @@ host.Run();                                                                 // (
 | 5 | `new StreamSettings()` | Cria o objeto raiz, já com todos os padrões do código | Cada propriedade tem o seu valor inicial (`= 27999`, `= TimeSpan.FromSeconds(10)`...) |
 | 6 | `section.Bind(settings)` | Copia a seção `Stream` da configuração para o objeto | Só sobrescreve o que a configuração traz; o resto fica com o padrão |
 | 6b | `if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp) throw ...` | **Recusa-se a iniciar** se o endereço do site não protege a chave de transmissão e ninguém ligou a exceção para testes | De 2026-12-24. Antes de registrar qualquer serviço. As duas perguntas ficam nesta linha: a regra (`ProtectsTheKey()`) e a exceção (`AllowHttp`). Veja [O endereço do site tem de ser https](#o-endereço-do-site-tem-de-ser-https) |
-| 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `RtmpBroadcastService(BroadcastSettings settings)`. São quatro pedaços; `MatchSettings` deixou de existir em 2026-12-24, quando o que ela guardava foi para o plano |
+| 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `RtmpBroadcastService(BroadcastSettings settings)`. São cinco pedaços (o quinto, `settings.Addons`, é de 2026-12-25); `MatchSettings` deixou de existir em 2026-12-24, quando o que ela guardava foi para o plano |
 | 8 | `AddSingleton(TimeProvider.System)` | O relógio de verdade | Nos testes, as classes recebem um `FakeTimeProvider` no lugar |
 | 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que os caminhos relativos (`api/broadcast/settings`, `api/v1/servers/...`) sejam **acrescentados** e não substituam o caminho do site. `settings.Hub.Site` é o endereço sem a barra final (uma propriedade de `HubSettings` desde 2026-12-24; antes a linha fazia o `TrimEnd('/')` ela mesma) e `AppConsts.UrlSeparator` é a `/`. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
 | 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso. O `HttpClient` do YouTube tem tempo limite de 30 s (`AppConsts.YouTubeTimeout`, de 2026-12-24; antes, os 100 s padrão) |
 | 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner. `BroadcastWriter` e `BroadcastJournal`, que escrevem o título e a descrição, entraram em 2026-12-24 ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
-| 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | É o único serviço em segundo plano registrado |
+| 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | Até 2026-12-25 era o único serviço em segundo plano registrado; o passo 12b registra o segundo |
+| 12b | `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddHostedService<AddonWorker>()` | Registra os dois instaladores, cada um com o seu `HttpClient` (30 s de limite), e o **segundo** serviço em segundo plano, que os chama | De 2026-12-25, na branch. O `AddonWorker` roda ao lado do `StreamWorker` e só instala com o jogo fechado ([Addons e fontes](13-addons-e-fontes.md#addonworker-quando-conferir)) |
 | 13 | `host.Run()` | Sobe o host e bloqueia até o processo receber o sinal de parar | Ao parar, o host chama `StreamWorker.StopAsync` |
 
 O `appsettings.json` da pasta do programa ([`src/L4D2MatchStream/appsettings.json`](../../src/L4D2MatchStream/appsettings.json)) **não tem** a seção `Stream`. Ele só configura o log: uma linha por mensagem, com data e hora, e as mensagens do `HttpClient` só a partir de `Warning` (senão cada consulta ao site geraria quatro linhas).
@@ -124,8 +134,9 @@ No contêiner de produção, cada camada tem um papel:
 | Camada | Arquivo | O que costuma estar nela | Quem escreve |
 |---|---|---|---|
 | Padrões do código | [`Settings/*.cs`](../../src/L4D2MatchStream/Settings/) | Intervalos de consulta ao site, tempos do jogo, porta de console | O programador |
-| Arquivo da imagem | [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json), copiado para `/etc/match-stream/appsettings.json` | Como abrir o jogo e como capturar: `Game` e `Capture` | O programador (vale para todos os contêineres) |
+| Arquivo da imagem | [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json), copiado para `/etc/match-stream/appsettings.json` | Como abrir o jogo e como capturar: `Game` e `Capture`. Desde 2026-12-25, na branch, também as duas pastas de `Addons` | O programador (vale para todos os contêineres) |
 | Arquivo `.env` do servidor | `deploy/servidor-1.env` (modelo: [`server.env.example`](../../deploy/server.env.example)) | O endereço do site, a **chave de transmissão** do servidor (um segredo) e o tipo de destino | O operador. Fica **fora do git** |
+| Segundo arquivo do servidor (2026-12-25, na branch) | `deploy/servidor-1.settings.env` (modelo: [`server.settings.env.example`](../../deploy/server.settings.env.example)). Pode não existir | O que não é segredo: os addons, as fontes e os comandos da HUD | O operador. Sem segredo: quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado |
 
 O `.env` não é lido pelo programa. Quem o lê é o Docker Compose (`env_file: servidor-1.env`), que transforma cada linha numa **variável de ambiente** do contêiner. O programa só enxerga variáveis de ambiente.
 
@@ -195,10 +206,11 @@ public class StreamSettings
     public GameSettings Game { get; init; } = new();
     public CaptureSettings Capture { get; init; } = new();
     public BroadcastSettings Broadcast { get; init; } = new();
+    public AddonSettings Addons { get; init; } = new();
 }
 ```
 
-Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; cada uma recebe um dos quatro pedaços.
+Ela só existe durante o `Program.cs`. Nenhuma classe recebe `StreamSettings`; cada uma recebe um dos cinco pedaços.
 
 ### `HubSettings` — o site
 
@@ -369,6 +381,19 @@ O valor do plano é **limitado** pelo programa a ficar entre 1 e 15 minutos (`Mi
 
 Detalhes em [Transmissões: YouTube e RTMP](06-transmissoes-youtube-e-rtmp.md).
 
+### `AddonSettings` — os addons e as fontes
+
+De 2026-12-25; nesse dia, na branch, ainda não publicada. Quatro chaves, na seção `Stream:Addons`:
+
+| Chave | Padrão | Na imagem | Efeito |
+|---|---|---|---|
+| `Directory` | vazio | A pasta `left4dead2/addons` do jogo, no volume | Onde os addons são instalados. Vazia, nada é instalado nem removido |
+| `Workshop` | lista vazia | — | Os números dos itens da Workshop da Steam |
+| `FontsDirectory` | vazio | `/home/stream/.fonts` | Onde as fontes são instaladas |
+| `Fonts` | lista vazia | — | Endereços `https` de um arquivo de fonte ou de um `.zip` com fontes |
+
+A imagem diz as duas pastas; as duas listas vêm do ambiente de cada servidor. Quem as usa, e como, está em [Addons e fontes](13-addons-e-fontes.md).
+
 ### O modelo de `.env`
 
 O arquivo [`deploy/server.env.example`](../../deploy/server.env.example), com os segredos em branco. Ele encolheu de doze variáveis para cinco:
@@ -390,6 +415,8 @@ Stream__Broadcast__Kind=YouTube
 | `Stream__Hub__Url` | Endereço do site. Tem de ser `https` ([a regra](#o-endereço-do-site-tem-de-ser-https)) |
 | `Stream__Hub__Key` | A chave de transmissão do servidor de jogo, `<id público do servidor>:<segredo>` |
 | `Stream__Broadcast__Kind` | `YouTube` em produção. Nos testes, `Rtmp` e mais uma linha, `Stream__Broadcast__RtmpUrl`; e, se o site do teste for `http` em outra máquina, `Stream__Hub__AllowHttp=true` |
+
+Desde 2026-12-25, na branch, o repositório tem um **segundo modelo**, o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example), para o que não é segredo: os addons, as fontes e os comandos da HUD de casting. O Compose lê os dois arquivos de cada servidor, e o segundo pode não existir ([Addons e fontes](13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)).
 
 `TZ` e `VNC_PASSWORD` não começam com `Stream__`: não são lidas pelo `Bind`. `VNC_PASSWORD` é do `entrypoint.sh` ([Imagem e scripts](08-imagem-e-scripts.md)), que a apaga do próprio ambiente logo depois de usar (o primeiro processo do contêiner continua com ela: veja a página). `TZ` é do sistema, mas **afeta o programa**: é ela que define o fuso da data que entra no título, quando o molde usa `{date}`.
 
@@ -442,12 +469,14 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 | `TitleMaxLength` / `DescriptionMaxLength` | 100 / 5000 | Os limites do YouTube para o título e a descrição | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `HubResponseMaxBytes` | 1 MB | Tamanho máximo de uma resposta do site | [02](02-hub-e-deteccao-de-partida.md) |
 | `AddressPattern` | `host:porta`, sem começar por hífen | O formato que o endereço do servidor precisa ter para chegar ao jogo | [02](02-hub-e-deteccao-de-partida.md) |
+| `AddonsInterval` / `AddonsRetryInterval` / `AddonsBusyInterval` | 6 h / 10 min / 1 min | De quanto em quanto tempo os addons e as fontes são conferidos: em dia, depois de uma falha, com o jogo aberto (2026-12-25, na branch) | [13](13-addons-e-fontes.md#as-constantes) |
+| `AddonRequestTimeout` / `AddonDownloadTimeout` | 30 s / 30 min | O limite de um pedido e o do download inteiro de um addon. As outras constantes dos addons ficam em `AppConsts.Addons.cs` | [13](13-addons-e-fontes.md#as-constantes) |
 
 ## O registro de serviços, visto de perto
 
 | Registro | Tempo de vida | Observação |
 |---|---|---|
-| `settings.Hub`, `.Game`, `.Capture`, `.Broadcast` | Singleton (o objeto já criado) | Quatro objetos. `MatchSettings` e `YouTubeSettings` foram apagadas em 2026-12-24 |
+| `settings.Hub`, `.Game`, `.Capture`, `.Broadcast`, `.Addons` | Singleton (o objeto já criado) | Cinco objetos (`.Addons` é de 2026-12-25, na branch). `MatchSettings` e `YouTubeSettings` foram apagadas em 2026-12-24 |
 | `TimeProvider.System` | Singleton | |
 | `IHubClient` → `HubClient` | Transitório (padrão do `AddHttpClient`) | Na prática é criado um para cada classe que o pede, uma vez só: um para o `StreamDirector`, um para o `BroadcastJournal` e, com `Kind=YouTube`, um para cada `YouTubeBroadcastService`. O `HubClient` não guarda estado, então tanto faz |
 | `IBroadcastService` → `YouTubeBroadcastService` | Transitório (idem) | Só se `Kind` for `YouTube`. São dois (o do diretor e o do diário), pelo mesmo motivo; a classe não guarda estado (pede um token novo **ao site** a cada operação, pelo `IHubClient` que recebe). Sem `Timeout` configurado: vale o padrão do `HttpClient`, 100 s |
@@ -455,6 +484,8 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 | `MatchDetector`, `SegmentDirectory`, `IGameClient`, `ICaptureEncoder`, `IStreamPublisher`, `BroadcastJournal`, `StreamDirector` | Singleton | Guardam estado (o processo do `ffmpeg`, o estado da sessão, o contador de execuções da captura, os jogos da transmissão) |
 | `BroadcastWriter` | Singleton | Não guarda estado: só monta texto |
 | `StreamWorker` | Serviço hospedado | Criado quando o host sobe |
+| `WorkshopInstaller`, `FontInstaller` | Transitório (padrão do `AddHttpClient`) | De 2026-12-25, na branch. Sem interface: só o `AddonWorker` os usa, e é criado um de cada |
+| `AddonWorker` | Serviço hospedado | O segundo. Recebe o mesmo `IGameClient` do diretor, só para perguntar se o jogo está aberto |
 
 Dois detalhes:
 
@@ -623,7 +654,8 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings` e `GameSettings`. O que antes vinha de `MatchSettings` e `BroadcastSettings` agora vem de um plano de mentira, montado em [`Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs): `Plans.Of(...)` no cenário do diretor (6 jogadores, esperas zeradas, o título, a privacidade e o atraso que o teste pedir) e `Plans.Detecting(...)` nos `MatchDetectorTests` (6 jogadores, 30 s e 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `Key`, `PollInterval`, `Kind`, listas de argumentos. Os tempos de partida do teste saíram desse arquivo: estão no plano que o site de mentira serve |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 47 métodos de teste, 57 casos ([página 07](07-diretor-da-sessao.md)) |
+| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 48 métodos de teste, 58 casos ([página 07](07-diretor-da-sessao.md)) |
+| `AddonSettings`, os instaladores e o `AddonWorker` | Os instaladores têm 23 casos de teste; o `AddonWorker` e o registro no `Program.cs` não têm teste unitário ([página 13](13-addons-e-fontes.md#testes-do-módulo)) |
 | O atraso vindo do plano e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits`, com quatro valores ([página 07](07-diretor-da-sessao.md)) |
 | A chave de transmissão no cabeçalho, e só onde deve | `HubClientTests`: `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`, `TheAccessToYouTubeIsAskedWithTheKey`, `WhatAnyoneCanReadIsAskedWithoutTheKey` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 

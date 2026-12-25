@@ -1091,7 +1091,7 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 57 casos em 47 métodos de teste, contados no código em 2026-12-25 (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 58 casos em 48 métodos de teste, contados no código da branch em 2026-12-25 (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 

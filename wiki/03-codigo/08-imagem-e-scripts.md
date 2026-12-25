@@ -562,6 +562,10 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
     },
+    "Addons": {
+      "Directory": "/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons",
+      "FontsDirectory": "/home/stream/.fonts"
+    },
     "Capture": {
       "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
       "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
@@ -572,6 +576,8 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
 ```
 
 O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código.
+
+A seção `Addons` é de 2026-12-25 e, nesse dia, estava na branch, ainda não publicada. Ela segue a mesma divisão: a imagem diz as **duas pastas** (a de addons do jogo e a das fontes), que são as mesmas em todo contêiner; as **listas** do que instalar vêm do ambiente de cada servidor. Uma imagem com as pastas e um servidor sem lista não instalam nada ([Addons e fontes](13-addons-e-fontes.md)).
 
 Desde 2026-12-24 há cinco **marcadores** de vídeo no arquivo: `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` e `{videoBuffer}`. O programa os troca pelo vídeo escolhido no site, na aba **Transmissão** do servidor de jogo (1920, 1080, 60, 12000 e 24000 com os padrões). O arquivo guarda o que depende da máquina (o codificador, o `preset`, a ordem das entradas); os números da qualidade são de quem administra o servidor. Quem faz a troca é o `VideoFormat.Fill` ([Captura](04-captura.md#videoformat-o-vídeo-da-transmissão)). O arquivo não tem `Capture:Video`: a reserva para um site antigo usa os padrões do código (1280x720, 60, 6000). Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
 
@@ -616,6 +622,8 @@ Enviados pela porta de console na primeira verificação em que o jogo aparece *
 | `gameui_hide` | Esconde o console e os menus |
 | `net_graph 0` | Desliga o gráfico de rede |
 | `cl_showpos 0` | Desliga o texto de posição no canto |
+
+> ⚠️ **Atenção: são quatro, e isso é contado fora daqui.** Quem liga a HUD de casting acrescenta um quinto comando com a variável `Stream__Game__ConnectedCommands__4`, no arquivo do servidor. O índice `4` supõe que esta lista tem quatro itens: um quinto comando aqui seria trocado por aquela linha, em silêncio ([ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos)).
 
 ### `Capture:InputArguments`
 
@@ -682,10 +690,14 @@ x-stream: &stream
     - apparmor:unconfined
     - systempaths=unconfined
 
+# Each server reads two files: servidor-N.env, with its broadcast key, and servidor-N.settings.env, which has no secret and may not exist.
 services:
   servidor-1:
     <<: *stream
-    env_file: servidor-1.env
+    env_file:
+      - servidor-1.env
+      - path: servidor-1.settings.env
+        required: false
     ports:
       - "127.0.0.1:6081:6080"
     volumes:
@@ -695,7 +707,10 @@ services:
 
   servidor-2:
     <<: *stream
-    env_file: servidor-2.env
+    env_file:
+      - servidor-2.env
+      - path: servidor-2.settings.env
+        required: false
     ports:
       - "127.0.0.1:6082:6080"
     volumes:
@@ -723,7 +738,8 @@ networks:
 | `shm_size: 1gb` | Tamanho da memória compartilhada (`/dev/shm`) | O padrão do Docker é 64 MB; a interface da Steam é um navegador embutido, que usa bem mais |
 | `runtime: nvidia` | Usa o runtime da NVIDIA no lugar do padrão | Com `mode = "legacy"` na máquina, é ele que entrega ao contêiner as bibliotecas do driver, inclusive as de **32 bits**. No modo padrão o contêiner só recebia as de 64, e o jogo é de 32 ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)) |
 | `seccomp:unconfined`, `apparmor:unconfined`, `systempaths=unconfined` | Desligam três proteções do Docker **para este contêiner** | A Steam nova roda dentro de um contêiner próprio e precisa criar *user namespaces*; com as proteções ligadas ela para em "Steam now requires user namespaces to be enabled". Sem o perfil do Docker por cima, o comando `/usr/games/steam` cai no perfil de AppArmor `steam` que o próprio Ubuntu traz, e que libera isso. Nada muda no host |
-| `env_file: servidor-1.env` | Lê as variáveis de um arquivo | Segredos ficam fora do Compose e fora do git (`deploy/*.env` está no `.gitignore`) |
+| `env_file:` com `servidor-1.env` | Lê as variáveis de um arquivo | Segredos ficam fora do Compose e fora do git (`deploy/*.env` está no `.gitignore`) |
+| `- path: servidor-1.settings.env` com `required: false` | Lê um **segundo** arquivo, se ele existir | De 2026-12-25, na branch, ainda não publicada. É o arquivo do que **não** é segredo: os addons, as fontes e os comandos da HUD. Sem ele o servidor sobe como antes. Veja [os dois arquivos](#o-arquivo-env-de-cada-servidor) |
 | `"127.0.0.1:6081:6080"` | Publica a porta 6080 do contêiner na 6081 da máquina, **só no endereço local** | A tela remota nunca fica aberta para a rede; chega-se a ela por túnel SSH |
 | `servidor-1-home:/home/stream` | Um volume com nome, por serviço | Cada contêiner tem a sua Steam, o seu login e a sua cópia do jogo |
 | `devices:` com os cinco `/dev/nvidia*` | Nomeia os dispositivos da placa que o contêiner usa | Sem isso o contêiner perdia a placa quando o systemd da máquina recarregava as unidades ([Pontos de atenção](../06-pontos-de-atencao.md)) |
@@ -791,6 +807,28 @@ Uma sexta variável só aparece em testes: `Stream__Hub__AllowHttp=true`, que ac
 É o arquivo inteiro. Até 2026-12-24 ele trazia também o identificador do servidor, o atraso, o molde do título, as três chaves do YouTube, o nome da chave de stream e a privacidade. Tudo isso passou para o site: o que é de **um servidor** fica na aba Transmissão dele, e as chaves do canal ficam em Administração > Configurações > Transmissões ([Primeira configuração](../04-operacao/02-primeira-configuracao.md), [Canal do YouTube](../04-operacao/03-canal-do-youtube.md)).
 
 Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente do que inicia depois de usar (o `tini`, que veio antes, fica com ela).
+
+**O segundo arquivo (2026-12-25, na branch, ainda não publicado).** Ao lado do `servidor-1.env` pode haver um `servidor-1.settings.env`, sem segredo nenhum. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example):
+
+```text
+Stream__Addons__Workshop__0=545743473
+Stream__Addons__Fonts__0=https://dl.dafont.com/dl/?f=highway_gothic
+
+Stream__Game__StartCommands__0=-score
+Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 0
+Stream__Game__StartCommands__2=mat_setvideomode {width} {height} 1
+Stream__Game__ConnectedCommands__4=+score
+```
+
+(O arquivo de verdade tem também os comentários, com o nome e o endereço de cada item.)
+
+| Variável | Para quê |
+|---|---|
+| `Stream__Addons__Workshop__N` | O número de um item da Workshop da Steam que o programa instala no jogo |
+| `Stream__Addons__Fonts__N` | O endereço `https` de uma fonte, ou de um `.zip` com fontes |
+| `Stream__Game__StartCommands__0` a `__2` e `Stream__Game__ConnectedCommands__4` | Os comandos da HUD de casting, que até aqui ficavam no arquivo do segredo |
+
+Por que dois arquivos: o primeiro tem a chave de transmissão e não pode sair da máquina; o segundo não tem segredo, e quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado. Neste repositório os dois continuam fora do git (`deploy/*.env`). A forma longa do `env_file`, com `path` e `required`, não é aceita por versões antigas do Docker Compose. O Compose novo **não foi visto em uso na máquina**: chega com a imagem nova. O que o programa faz com as listas está em [Addons e fontes](13-addons-e-fontes.md).
 
 O atraso, o molde do título e os tempos da partida não têm mais variável: o programa os lê do site, no plano de transmissão, ao iniciar e uma vez por minuto ([Inicialização e configuração](01-inicializacao-e-configuracao.md)). A qualidade do vídeo (tamanho, quadros por segundo, taxa de bits) nasceu assim, em 2026-12-24: nunca teve variável no `.env`, vem no plano. O molde do título e os seus placeholders estão em [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md).
 

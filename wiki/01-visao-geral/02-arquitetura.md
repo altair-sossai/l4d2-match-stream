@@ -309,7 +309,7 @@ flowchart TB
     YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 57 dos 143 testes são dele.
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 58 dos 167 testes são dele (contagem da branch de 2026-12-25).
 - **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
 - **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão. Desde 2026-12-25 ele também exige que o estado ao vivo traga o modo de partida do servidor (`live.Server.Configuration`): um servidor que ainda é o jogo puro não conta como partida. A mudança tem teste unitário, foi publicada no mesmo dia (pull request #8) e foi vista num teste de produção com um jogador: com o servidor ainda no jogo comum, o programa não abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
@@ -379,7 +379,10 @@ O Compose publica **uma única porta por contêiner**, e presa ao endereço loca
 services:
   servidor-1:
     <<: *stream
-    env_file: servidor-1.env
+    env_file:
+      - servidor-1.env
+      - path: servidor-1.settings.env
+        required: false
     ports:
       - "127.0.0.1:6081:6080"
     volumes:
@@ -405,7 +408,7 @@ services:
 | `/usr/local/bin/stream-entrypoint` | O [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) | Vem da imagem |
 | `/usr/local/bin/stream-game` | O [`game.sh`](../../deploy/docker/game.sh), que abre o jogo | Vem da imagem |
 | `/home/stream` | **Volume.** A Steam, o login e o jogo | **Sim** |
-| `/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2` | O jogo (`hl2.sh`, `hl2_linux`, `left4dead2/addons`) | Sim (está no volume) |
+| `/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2` | O jogo (`hl2.sh`, `hl2_linux`, `left4dead2/addons`). Desde 2026-12-25, na branch, o programa instala em `left4dead2/addons` os addons da lista, como `workshop_<número>.vpk`, e as fontes em `/home/stream/.fonts` ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)) | Sim (está no volume) |
 | `/home/stream/.steam/debian-installation/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh` | O Steam Linux Runtime 1.0, as bibliotecas antigas de que o jogo precisa | Sim |
 | `/var/lib/match-stream/buffer` | **A fila de segmentos**: arquivos como `0001-000000.ts`, `0001-000001.ts`... | Não. E é limpa a cada transmissão nova |
 | `/tmp/runtime-stream/game.log` | A saída do jogo | Não |
@@ -420,6 +423,7 @@ services:
 |---|---|
 | `deploy/docker-compose.yml` | Um serviço por servidor de jogo. Na máquina, fica na pasta da instalação (`~/l4d2-match-stream`). A atualização automática da máquina usa o do commit de que a imagem foi construída: os dois mudam juntos ([O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório)) |
 | `deploy/servidor-1.env`, `servidor-2.env` | O endereço do site e a **chave de transmissão** de cada servidor (copiados de [`server.env.example`](../../deploy/server.env.example)). Fora do git. As chaves do YouTube não ficam mais aqui |
+| `deploy/servidor-1.settings.env`, `servidor-2.settings.env` (2026-12-25, na branch, ainda não publicado) | O que não é segredo: os addons, as fontes e os comandos da HUD de cada servidor (copiados de [`server.settings.env.example`](../../deploy/server.settings.env.example)). Podem não existir. Fora do git neste repositório; quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado |
 | `/etc/nvidia-container-runtime/config.toml` | Onde fica `mode = "legacy"`, sem o qual o contêiner não recebe as bibliotecas de 32 bits do driver |
 | Volumes `servidor-1-home`, `servidor-2-home` | Guardados pelo Docker |
 

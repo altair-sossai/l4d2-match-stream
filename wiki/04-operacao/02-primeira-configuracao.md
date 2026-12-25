@@ -298,6 +298,8 @@ chmod 600 servidor-1.env
 
 O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e a chave de transmissão.
 
+> 📌 **Um segundo arquivo, opcional (2026-12-25, na branch, ainda não publicado).** Com a imagem que tem o instalador de addons e de fontes, cada servidor pode ter também um `servidor-1.settings.env`, para o que **não** é segredo: os addons, as fontes e os comandos da HUD de casting. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example): leve-o junto no `scp` e faça `cp server.settings.env.example servidor-1.settings.env`. Sem esse arquivo o servidor sobe do mesmo jeito, sem addons. Com ele, ninguém copia a HUD nem a fonte para o volume: o programa as baixa ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). Estes comandos vêm do modelo e do Compose da branch; na máquina, **não foram executados**.
+
 > ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`l4d2-match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
 >
 > `~/l4d2-match-stream` é também a pasta que os comandos de [atualizar à mão](06-deploy-por-pipeline.md#atualizar-à-mão) usam. A variável `STREAM_DIRECTORY`, que apontava outra pasta, era lida pelo `deploy/update.sh`, apagado em 2026-12-25 junto com o deploy deste repositório: ela não existe mais.
@@ -313,7 +315,7 @@ O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) tem um bloco co
 | `shm_size: 1gb` | Memória compartilhada (`/dev/shm`) de 1 GB, no lugar dos 64 MB padrão do Docker | A interface da Steam é feita com um motor de navegador, e navegadores usam bastante memória compartilhada |
 | `runtime: nvidia` | Cria o contêiner pelo NVIDIA Container Toolkit | A placa de vídeo dentro do contêiner ([Preparar a máquina](01-preparar-a-maquina.md)) |
 | `security_opt` (três linhas) | Desliga os perfis seccomp e AppArmor do Docker e libera os caminhos de sistema | A Steam precisa criar *user namespaces* (caso 1 em [E se...?](#e-se)) |
-| `env_file: servidor-1.env` | As variáveis deste contêiner | Uma configuração por servidor |
+| `env_file: servidor-1.env` | As variáveis deste contêiner | Uma configuração por servidor. No Compose da branch de 2026-12-25, o `env_file` é uma lista: o `servidor-1.env` e, se existir, o `servidor-1.settings.env` (`required: false`) |
 | `ports: "127.0.0.1:6081:6080"` | A porta 6080 do contêiner aparece na 6081 da máquina, **só no loopback** | A tela remota não fica visível na rede |
 | `volumes: servidor-1-home:/home/stream` | O volume com a Steam, o login e o jogo | Sobrevive a recriações e a imagens novas |
 

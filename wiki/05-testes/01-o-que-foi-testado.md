@@ -4,13 +4,13 @@
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o projeto foi testado em quatro níveis, do mais barato ao mais real (testes unitários, contêiner com substitutos, servidor de jogo local, máquina real), e esta página diz o que cada nível prova, o resultado de cada parte, o que a produção mostrou (a primeira transmissão de verdade foi em 2026-12-25, e as correções que ela motivou passaram por dois testes em produção na tarde do mesmo dia, cada um com um jogador e por alguns minutos) e, com a mesma clareza, o que **ainda não foi testado**.
+> **Em uma frase:** o projeto foi testado em quatro níveis, do mais barato ao mais real (testes unitários, contêiner com substitutos, servidor de jogo local, máquina real), e esta página diz o que cada nível prova, o resultado de cada parte, o que a produção mostrou (a primeira transmissão de verdade foi em 2026-12-25, e as correções que ela motivou passaram por dois testes em produção na tarde do mesmo dia, cada um com um jogador e por alguns minutos; um terceiro, no fim da tarde, viu os addons da transmissão) e, com a mesma clareza, o que **ainda não foi testado**.
 
 Um projeto como este não cabe num `dotnet test`. O programa depende de um jogo, de uma placa de vídeo, da Steam, de um site e do YouTube. A saída foi testar em camadas: em cada nível, uma parte a mais deixa de ser de mentira.
 
 ```mermaid
 flowchart TB
-    N1["1. Testes unitários<br/>143 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
+    N1["1. Testes unitários<br/>167 testes, poucos segundos, em qualquer máquina<br/>tudo em volta do programa é falso"]
     N2["2. Contêiner com substitutos<br/>a imagem de verdade; jogo, site e YouTube de mentira<br/>qualquer máquina com Docker"]
     N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
     N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
@@ -42,14 +42,14 @@ A última linha é o resumo da lacuna: **em nenhum nível o programa falou com o
 
 ## Nível 1: testes unitários
 
-Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **143 testes** em 13 classes (eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada, 115 antes da qualidade do vídeo configurável, 125 com ela e 128 com os comandos de início; 11 vieram com a revisão de organização e 1 com a segunda revisão, que veio logo depois dela; as duas estão publicadas desde a noite de 2026-12-24, pelo pull request #6, e levaram o total a 140; 2 são de 2026-12-25, das correções que a primeira live motivou, e foram publicados no mesmo dia, pelo pull request #8; o mais novo, do mesmo dia, veio da [revisão de código da tarde](#as-revisões-de-código-da-tarde-e-as-correções)). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
+Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), com **167 testes** em 15 classes (eram 143 em 13 classes antes do instalador de addons e de fontes, de 2026-12-25, que trouxe 23 em duas classes novas, e do ajuste da regra de reentrada, que trouxe 1; os 24 estavam na branch, ainda não publicados, quando esta página foi escrita; eram 42 em 5 classes em 2026-12-23, 90 antes de as configurações irem para o site, 114 antes da pausa depois de uma criação recusada, 115 antes da qualidade do vídeo configurável, 125 com ela e 128 com os comandos de início; 11 vieram com a revisão de organização e 1 com a segunda revisão, que veio logo depois dela; as duas estão publicadas desde a noite de 2026-12-24, pelo pull request #6, e levaram o total a 140; 2 são de 2026-12-25, das correções que a primeira live motivou, e foram publicados no mesmo dia, pelo pull request #8; o mais novo, do mesmo dia, veio da [revisão de código da tarde](#as-revisões-de-código-da-tarde-e-as-correções)). O framework é o MSTest (`[TestClass]`, `[TestMethod]`).
 
-> 📌 **De onde vem o 143.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A última execução copiada inteira para esta página é de 2026-12-24, com o código da qualidade do vídeo, e terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. Com o código de hoje, os 143 testes passaram em 2026-12-25 (`dotnet test -c Release` tinha mostrado `Passed: 140` em 2026-12-24, e `Passed: 142` em 2026-12-25, antes do teste da revisão da tarde); é o único número desta seção que vem de uma execução e bate com a contagem. O resto dessa saída não foi copiado para cá.
+> 📌 **De onde vem o 167.** Os números desta seção foram **contados no código dos testes** (cada `[TestMethod]`, e cada `[DataRow]` como um caso). A última execução copiada inteira para esta página é de 2026-12-24, com o código da qualidade do vídeo, e terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`. Com o código da branch, `dotnet test -c Release` mostrou `Passed: 167` em 2026-12-25 (tinha mostrado `Passed: 140` em 2026-12-24, e `Passed: 142` em 2026-12-25, antes do teste da revisão da tarde, que fez 143); é o único número desta seção que vem de uma execução e bate com a contagem. O resto dessa saída não foi copiado para cá.
 
 | Classe | Testes | O que cobre |
 |---|---|---|
 | `MatchDetectorTests` | 13 | Quando uma partida começa e quando acaba: jogadores suficientes pelo tempo de espera, bots não contam, servidor offline, jogadores que saem e voltam a tempo, site que para de responder. Novos com o plano: transmissão desligada no site não é partida; desligada com uma partida no ar, a partida acaba depois da espera; sem plano não há partida; os jogadores necessários e as esperas são os do plano. O décimo terceiro é de 2026-12-25: um servidor que ainda não carregou o modo de partida não tem partida, mesmo com 8 humanos (`AServerThatHasNotLoadedItsMatchModeHasNoMatch`) |
-| `StreamDirectorTests` | 57 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 47 métodos; os dois mais novos são de 2026-12-25. O da revisão da tarde: um jogo que saiu de um servidor sem modo de partida só é mandado entrar de novo quando o modo volta (`AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack`). O das correções da primeira live: um jogo que já entrou no servidor não é aberto de novo enquanto a transmissão é recusada, nem quando um mapa carrega no meio das recusas (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`); três de 2026-12-24 são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; outro do mesmo dia prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 8 endereços que não são `host:porta` (o oitavo, de 2026-12-24, começa por hífen) e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que recusa encerrar (até 2026-12-24 havia também "o YouTube que demora a encerrar"; saiu quando a demora passou a chegar ao diretor como uma recusa, e o caso foi para `YouTubeBroadcastServiceTests`). Três são dos comandos de início (`StartCommands`): vão antes dos comandos de conexão, com o vídeo da transmissão; uma vez só enquanto o mesmo jogo está aberto; e de novo para um jogo que foi aberto de novo. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
+| `StreamDirectorTests` | 58 | A máquina de estados da sessão inteira, do "nada começa sem partida" ao "uma partida nova ganha uma transmissão nova". São 48 métodos; os três mais novos são de 2026-12-25. O da revisão da tarde: um jogo que saiu de um servidor sem modo de partida só é mandado entrar de novo quando o modo volta (`AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack`). O do ajuste dessa regra, na branch: um jogo que saiu do servidor entra de novo enquanto o site não responde (`AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer`). O das correções da primeira live: um jogo que já entrou no servidor não é aberto de novo enquanto a transmissão é recusada, nem quando um mapa carrega no meio das recusas (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`); três de 2026-12-24 são do vídeo: o jogo e a captura usam o vídeo do plano, um plano sem vídeo usa o das configurações, e um vídeo mudado no site espera a próxima transmissão; outro do mesmo dia prova que uma transmissão que falha ao ser criada só é tentada de novo depois de uma pausa de 1 minuto; dois deles rodam com vários valores (`[DataRow]`): 8 endereços que não são `host:porta` (o oitavo, de 2026-12-24, começa por hífen) e 4 atrasos do plano (60 e 300 ficam como estão, 5 vira 60, 100000 vira 900). Novos em 2026-12-24: esperar o mapa carregar, os comandos antes da captura e de novo a cada mapa, não mandar reconectar um jogo que só está carregando, uma transmissão só mesmo quando a captura falha ao iniciar, o YouTube que recusa encerrar (até 2026-12-24 havia também "o YouTube que demora a encerrar"; saiu quando a demora passou a chegar ao diretor como uma recusa, e o caso foi para `YouTubeBroadcastServiceTests`). Três são dos comandos de início (`StartCommands`): vão antes dos comandos de conexão, com o vídeo da transmissão; uma vez só enquanto o mesmo jogo está aberto; e de novo para um jogo que foi aberto de novo. Novos com o plano: nada começa enquanto o site não entrega um plano, um plano que chega depois inicia a partida que já está acontecendo, o plano só é pedido de novo depois do intervalo, o servidor perguntado é o do plano, um plano que não pôde ser lido mantém o anterior, a transmissão desligada no site encerra a que está no ar, o título segue o molde do plano, a live é criada com a privacidade e o servidor do plano |
 | `SegmentQueueTests` | 6 | A regra do atraso: o arquivo mais novo ainda está sendo escrito, um segmento é segurado pelo atraso inteiro, o atraso conta de quando o segmento ficou completo, um arquivo só é aceito uma vez |
 | `DelayedPublisherTests` | 1 | Um segmento que não pode ser enviado é deixado de fora e o publicador segue. O teste usa um `ffmpeg` que não existe |
 | `HubClientTests` | 18 | Ler o estado ao vivo do site, a lista de partidas do servidor e uma partida com os times, o placar e os prêmios; site que não conhece o servidor, que não responde ou que responde outra coisa viram "sem servidor" ou "sem partidas". Novos com o plano: o plano é pedido **com a chave** e lido inteiro; chave recusada, plano sem todos os campos e site fora do ar viram "sem plano"; o acesso ao YouTube é pedido com a chave; o que qualquer um pode ler é pedido **sem** a chave; um site que recusa não dá acesso ao YouTube (um método, três respostas: 401, 409 e 502). Novos com o vídeo: o vídeo do plano é lido, e o plano de um site que não escolhe o vídeo vem sem ele. São 16 métodos. A revisão de organização não mudou nenhum: só trocou as constantes da classe por `Plans.Server` e `Plans.Site` |
@@ -62,7 +62,10 @@ Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), co
 | `StreamWorkerTests` | 1 | Uma transmissão que o YouTube recusa criar é tentada de novo, em vez de derrubar o programa (`ABroadcastThatYouTubeRefusesToCreateIsTriedAgain`; até 2026-12-24 o teste era o da demora, `...TakesTooLongToCreate...`) |
 | `HubSettingsTests` | 8 | A chave só vai para um endereço que a esconde: um método, oito endereços. `https` passa; `http` só passa nesta máquina (`localhost`, `127.0.0.1`); `ftp://localhost`, vazio e texto que não é endereço não passam. O teste não tem `AllowHttp`: desde a segunda revisão de 2026-12-24 a regra só olha o endereço, e a liberação para testes é lida pelo `Program.cs`, que não tem teste unitário. Classe nova de 2026-12-24 |
 
-A conta: 13 + 57 + 6 + 1 + 18 + 3 + 3 + 4 + 8 + 8 + 13 + 1 + 8 = **143**.
+| `WorkshopInstallerTests` | 15 | Os addons da Workshop, contra um servidor HTTP de mentira e uma pasta temporária de verdade: o pedido à Steam e o download; o addon em dia que não é baixado de novo; o atualizado que é; o que saiu da lista é removido e o copiado à mão fica; a lista vazia; o download com outro tamanho ou que falha deixa o addon instalado; sem resposta da Steam nada muda; o item que a Steam não entrega (um método, quatro respostas); o item que não é número; a pasta do jogo que ainda não existe. São 12 métodos. Classe nova de 2026-12-25, na branch ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#testes-do-módulo)) |
+| `FontInstallerTests` | 8 | As fontes: de um `.zip` só saem os arquivos de fonte, sem as pastas dele; um endereço de arquivo de fonte é salvo com o nome; um endereço já instalado não é baixado de novo; um que falhou é tentado de novo; um endereço que não é `https` nunca é pedido (um método, dois endereços); um endereço sem fonte não instala nada; sem lista, nada é pedido nem criado. São 7 métodos. Classe nova de 2026-12-25, na branch |
+
+A conta: 13 + 58 + 6 + 1 + 18 + 3 + 3 + 4 + 8 + 8 + 13 + 1 + 8 + 15 + 8 = **167**.
 
 Os dois testes de 2026-12-25, de perto:
 
@@ -373,7 +376,7 @@ Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline gar
 | Câmera 1.4.0: o painel do *ready-up* escondido da conta | O mesmo servidor, em ZoneMod, durante o *ready-up* | Com `stream_camera_hide_ready_panel 0` o painel apareceu na tela da conta; com `1` (o padrão), sumiu. Fora deste nível: no teste em produção de 2026-12-25 o painel ficou escondido ([o teste](#o-teste-de-produção-com-as-correções-1319-a-1331)) |
 | Câmera 1.4.0: partes do mapa que faltariam em terceira pessoa | O mesmo servidor, em 2026-12-25: bots atravessando o primeiro mapa de Dark Carnival, o motel incluído, com a câmera em terceira pessoa atrás do jogador. 50 pares de capturas de tela com o jogo pausado: em cada par, uma com o jogo escondendo as áreas como sempre e outra com todas as áreas desenhadas (`r_portalsopenall 1`) | Nenhuma diferença em nenhum dos 50 pares. O defeito visto na live **não foi reproduzido** com a câmera nova ([item 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) |
 | Câmera 1.5.0: o diretor, que leva a câmera para a ação | Segundo servidor local, em 2026-12-25, só com bots e sem o jogo aberto: uma cópia de teste do plugin registrou cada decisão da câmera. As regras, onze cenários de jogo e duas sessões longas | Todas as regras passaram. A câmera foi para o agarrado ou o caído em terceira pessoa, para o infectado que ataca em primeira, ficou no Tank e voltou ao revezamento quando a ação acabou; nas sessões longas, 7,7 e 8,1 cortes por minuto. Nenhum erro no SourceMod. A imagem não foi vista. Detalhes em [O diretor da câmera](#o-diretor-da-câmera-2026-12-25). Fora deste nível: a 1.5.0 chegou aos servidores de jogo em 2026-12-25 (pull request #9) e o servidor de produção a carregou (visto em `sm plugins list`); o diretor com jogadores de verdade **não foi conferido** |
-| Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** |
+| Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** neste nível; foi visto em produção em 2026-12-25 ([o terceiro teste da tarde](#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
 | Imunidade: a entrada de admin | `sm_who` com a conta real conectada | Mostra `Broadcast account`, acesso `none` |
 | Imunidade: `sm_kick` e `sm_ban` | Admin com as flags de kick e ban e imunidade 50 | "You cannot target this player" |
 | Imunidade: `sm_votekick` e `sm_voteban` | Em 2026-12-24, admin com os direitos de kick, ban e votação e imunidade 50 | "You cannot target this player" |
@@ -623,7 +626,7 @@ As correções têm teste unitário ou teste em servidor local, e foram publicad
 | O placar no título, depois de um mapa terminar | Não relatado |
 | O conteúdo da descrição da live | Não relatado |
 | Uma queda de conexão durante uma live de verdade | Não vista |
-| O carregamento dos addons depois da reconexão como *caster* | Não conferido |
+| O carregamento dos addons depois da reconexão como *caster* | Não conferido nessa live. Visto mais tarde no mesmo dia, no [terceiro teste da tarde](#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons) |
 | A qualidade do vídeo no YouTube (1080p) | Não relatada: esta página não afirma com que qualidade a live saiu |
 | O chat de voz no ar | Não relatado |
 
@@ -680,7 +683,7 @@ Esta tabela é o registro dos testes feitos **fora da produção**, em 2026-12-2
 | Plugin da câmera 1.4.0: o painel do *ready-up* escondido | O mesmo servidor, em ZoneMod: painel visível com a ConVar em `0`, escondido com `1` | Em produção, o painel ficou escondido |
 | Partes do mapa em terceira pessoa | 50 pares de capturas de tela no primeiro mapa de Dark Carnival, com o jogo pausado, com e sem `r_portalsopenall 1`: nenhuma diferença | Continua por ver numa partida de verdade: o defeito não foi reproduzido |
 
-Os testes unitários somaram 142 com esses dois, e `dotnet test -c Release` mostrou `Passed: 142` em 2026-12-25 (hoje são 143, com o da [revisão da tarde](#as-revisões-de-código-da-tarde-e-as-correções)). O plugin 1.4.0 foi compilado com o `spcomp64` 1.12.0.7260 do Linux ([Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)).
+Os testes unitários somaram 142 com esses dois, e `dotnet test -c Release` mostrou `Passed: 142` em 2026-12-25 (depois vieram o da [revisão da tarde](#as-revisões-de-código-da-tarde-e-as-correções), que fez 143, e os 24 da branch do fim do dia, que fazem 167). O plugin 1.4.0 foi compilado com o `spcomp64` 1.12.0.7260 do Linux ([Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)).
 
 ### O teste de produção com as correções (13:19 a 13:31)
 
@@ -842,6 +845,101 @@ O `.smx` do repositório foi compilado de novo com o compilador do Linux (Source
 | Uma ligação com a chave de stream que falha deixa uma transmissão órfã a cada tentativa | [Item 15](../06-pontos-de-atencao.md#15-uma-falha-na-ligação-com-a-chave-deixa-uma-live-órfã) (já existia; não foi corrigido) |
 | O que a produção ainda não mostrou com jogadores de verdade | [Item 5](../06-pontos-de-atencao.md#5-o-que-não-foi-testado) e [O que não foi testado](#o-que-não-foi-testado) |
 
+**O ajuste do mesmo dia, na branch.** A primeira forma dessa correção lia um site que não respondeu como um servidor sem modo de partida: um jogo que saísse do servidor durante uma falha curta do site ficava de fora até o site voltar. A regra foi ajustada no mesmo dia: só o site **respondendo** "sem modo de partida" segura o jogo; sem resposta, ele entra de novo como sempre entrou. Teste unitário `AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer`. Em 2026-12-25 o ajuste estava na branch, ainda não publicado ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#a-manutenção-blocos-3-a-8)).
+
+### Os addons e as fontes instalados pelo programa (2026-12-25)
+
+No fim da tarde de 2026-12-25 o programa ganhou um instalador de addons e de fontes ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). **Em 2026-12-25 isso estava na branch, ainda não publicado:** a imagem publicada não tem o instalador. Três coisas foram testadas, todas no contêiner de verdade: a comparação dos addons visuais, o programa novo rodando uma vez, e um teste em produção com os addons na pasta.
+
+**O programa novo no contêiner de verdade.** O programa da branch rodou **uma vez** dentro do contêiner da máquina, ao lado do publicado, e apontado para longe do site.
+
+| Passo | O que se viu |
+|---|---|
+| A HUD de casting na lista | Baixada da Workshop. O arquivo é **byte a byte** o mesmo que tinha sido copiado à mão em 2026-12-24 (conferido com `cmp`) |
+| Dois addons que já estavam em dia | Não foram tocados |
+| A fonte na lista | 5 arquivos de fonte instalados, tirados do `.zip` do dafont. O da Highway Gothic Narrow tem o mesmo md5 do arquivo copiado à mão |
+| Uma lista mais curta, sem o addon dos céus | O addon dos céus foi removido |
+| A lista inteira de novo | O addon dos céus foi baixado de novo (47 MB) |
+| O número `1` na lista | Recusado, com um aviso no log |
+| O jogo | Ligou sozinho os arquivos novos: o `addonlist.txt` dele ganhou os nomes com `"1"` |
+
+Depois disso, o arquivo da HUD copiado à mão foi apagado do volume: a HUD que o jogo carrega passou a ser a que o programa baixou.
+
+**O que não foi testado:** o instalador dentro da **imagem publicada** (só existe depois do merge), o Compose com os dois arquivos de configurações na máquina (chega com a imagem nova), e um volume novo recebendo tudo do zero.
+
+#### A comparação dos addons visuais
+
+Antes de escolher, quatro conjuntos foram comparados no contêiner de verdade, com o jogo de verdade:
+
+| Conjunto | Addons |
+|---|---|
+| 1 | Nenhum |
+| 2 | Left 4 Dead 2 HD REMASTERED 2.0 (texturas e modelos) |
+| 3 | O mesmo, mais o Informal Skyboxes v2 [Quality4Dead] w/o Color Correction |
+| 4 | O mesmo do 2, mais o Informal Skyboxes v4 [Quality4Dead] |
+
+**O método.** Quatro mapas locais (`c2m1`, `c5m1`, `c3m1`, `c8m1`). O jogo foi **reaberto para cada mapa**. A câmera foi pendurada num ponto conferido, com `noclip`, sem bots, e apontada em 4 direções. São 4 mapas × 4 direções × 4 conjuntos: **64 imagens**.
+
+| O que se mediu | Resultado |
+|---|---|
+| Memória de vídeo da placa inteira, com o jogo num mapa local, sem addons | De 854 a 937 MiB |
+| O mesmo, com as texturas HD | De 997 a 1076 MiB (cerca de 130 a 150 MiB a mais) |
+| O mesmo, com os céus | Nada que se possa medir a mais |
+
+| O que se viu | |
+|---|---|
+| As texturas HD | Mudam **pouco** à vista |
+| Os dois addons de céu | Mudam **muito** o céu |
+| O céu v4 | Além do céu, puxa as cores do mapa inteiro para o azul |
+
+A escolha foi o conjunto 3: as texturas HD e o céu v2, que não mexe nas cores. O v4 ficou de fora.
+
+> ⚠️ **Uma primeira comparação foi jogada fora.** Ela trocava de mapa **sem reabrir o jogo**, e as cores do mapa anterior vazavam para o seguinte. E os pontos não eram os mesmos: `getpos` e `setpos` diferem pela altura dos olhos (62 unidades). É por isso que o método acima reabre o jogo a cada mapa e confere o ponto.
+
+Mais cedo no mesmo dia, oito addons visuais tinham sido experimentados e nenhum instalado ([item 29](../06-pontos-de-atencao.md#29-a-hud-de-casting-depende-de-arquivos-de-terceiros-no-volume-e-até-2026-12-24-só-tinha-sido-testada-com-bots)). A escolha desta seção veio depois, com a comparação.
+
+### O terceiro teste de produção da tarde (17:00 a 17:10), com os addons
+
+Das 17:00 a cerca de 17:10 de 2026-12-25, um terceiro teste **em produção**, com **um jogador de verdade** num servidor em ZoneMod. Como os outros registros de produção, isto é uma **observação datada**.
+
+**Com o que rodou:**
+
+| O quê | Qual |
+|---|---|
+| A imagem do contêiner | A publicada, de um commit anterior ao instalador: **sem** ele, e sem o ajuste da regra de reentrada |
+| Os addons | Já estavam na pasta do jogo, deixados pelo programa novo na execução descrita acima: a HUD de casting (agora o arquivo da Workshop), as texturas HD e o céu v2 |
+| O plugin da câmera no servidor de jogo | `1.5.0` |
+
+**A linha do tempo:**
+
+| Hora | O que aconteceu |
+|---|---|
+| 17:00:13 | `A match started` |
+| 17:01:04 | A transmissão foi criada, e a captura começou |
+| 17:02:07 | O envio foi aberto |
+| Cerca de 17:10 | Fim do teste |
+
+**O que se mediu:**
+
+| Medida | Valor |
+|---|---|
+| Imagens novas por segundo, no *ready-up* | 55,8 e 53,2 |
+| Imagens novas por segundo, com a rodada em andamento | 56,8 e 57,0 |
+| Uso da placa | De 29 a 34 % |
+| Memória de vídeo | De 1259 a 1261 MiB: cerca de 120 MiB a mais que os 1131 a 1137 MiB do [segundo teste da tarde](#o-segundo-teste-de-produção-da-tarde-1522-a-1536), sem os addons visuais |
+| Memória do jogo | Pico de 2364 MiB |
+| Avisos no log | Um, já conhecido, do `ffmpeg`: `Increasing reorder buffer` |
+
+**O que se viu:**
+
+| O quê | Resultado |
+|---|---|
+| A conta de transmissão com os addons | Entrou como *caster*. **Não foi recusada nem expulsa** pelo servidor |
+| A HUD de casting | Na imagem, agora vinda do arquivo da Workshop |
+| As texturas HD e o céu novo | Na imagem |
+
+**O que este teste não mostrou:** o instalador dentro da imagem publicada; uma partida inteira com 8 jogadores e os addons; outros modos de partida, além do ZoneMod.
+
 ---
 
 ## O diretor da câmera (2026-12-25)
@@ -917,8 +1015,8 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 
 | Parte | Como foi testada | Resultado |
 |---|---|---|
-| Detecção de partida | 13 testes unitários; o décimo terceiro, de 2026-12-25, é o do servidor sem modo de partida | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa. `Passed: 142` em 2026-12-25; 143 passando, no mesmo dia, com o teste da revisão da tarde |
-| Estados da sessão (diretor) | 57 testes unitários, com objetos falsos e relógio falso; os dois mais novos, de 2026-12-25, são o do jogo que não é aberto de novo enquanto a transmissão é recusada e o do jogo que só volta a um servidor com modo de partida | Os 52 que existiam passaram na execução de 2026-12-24 copiada para esta página, os três do vídeo incluídos. A saída de uma execução com os 57 não foi copiada para cá; o total, 143 passando, foi |
+| Detecção de partida | 13 testes unitários; o décimo terceiro, de 2026-12-25, é o do servidor sem modo de partida | Passam, pelo registro da mudança (veja a nota do [nível 1](#nível-1-testes-unitários)); vale para todas as linhas de testes unitários do programa. `Passed: 142` em 2026-12-25; 143 passando, no mesmo dia, com o teste da revisão da tarde; `Passed: 167` com o código da branch do fim desse dia |
+| Estados da sessão (diretor) | 58 testes unitários, com objetos falsos e relógio falso; os três mais novos, de 2026-12-25, são o do jogo que não é aberto de novo enquanto a transmissão é recusada, o do jogo que só volta a um servidor com modo de partida e, na branch, o do jogo que entra de novo enquanto o site não responde | Os 52 que existiam passaram na execução de 2026-12-24 copiada para esta página, os três do vídeo incluídos. A saída de uma execução com os 58 não foi copiada para cá; o total, `Passed: 167` com o código da branch, foi |
 | Fila do atraso | 6 testes unitários | Passam |
 | Publicador que sobrevive a um segmento com erro | 1 teste unitário | Passa |
 | Leitura do site: plano de transmissão, token de acesso, servidor, partidas, e o vídeo do plano | 18 testes unitários | Os 16 de antes do vídeo passam; os dois do vídeo, como na linha do diretor |
@@ -997,7 +1095,12 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 | Plugin da câmera 1.5.1: o interesse de quem acabou de tomar um corpo só vai para um infectado | Servidor local, 2026-12-25, forçando a marca de "era fantasma" | Num bot sobrevivente o interesse ficou em 0; num bot infectado foi 60, e 52,2 um segundo depois. Só no servidor local |
 | Plugin da câmera 1.5.1: o painel do *ready-up* só é escondido quando o plugin de *ready-up* tem a função | Servidor local em ZoneMod, 2026-12-25 | A função foi encontrada; painel escondido com `stream_camera_hide_ready_panel 1` e visível com `0`; nenhum erro do plugin no log de erros do SourceMod. Um servidor com o plugin de *ready-up* antigo não foi testado |
 | O jogo só volta a um servidor que tem modo de partida | 1 teste unitário, de 2026-12-25 (`AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack`) | Passa. Não visto em produção |
+| O jogo entra de novo enquanto o site não responde (o ajuste da regra acima) | 1 teste unitário, de 2026-12-25 (`AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer`) | Passa. Na branch, ainda não publicado |
 | Site: o nome do modo de partida depois de o site reiniciar, e `/youtube` e `/yt` com um endereço com acento | Testes unitários do repositório do site, 2026-12-25 (1971, todos passando); o erro 500 foi confirmado antes num servidor web de verdade | Passam, pelo registro da mudança; não foram rodados para esta página |
+| Addons e fontes instalados pelo programa | 23 testes unitários, de 2026-12-25 (`WorkshopInstallerTests`, 15; `FontInstallerTests`, 8). O `AddonWorker` não tem teste unitário | Passam. Na branch, ainda não publicado ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)) |
+| O programa novo, com o instalador, no contêiner de verdade | Máquina real, 2026-12-25: uma execução ao lado do programa publicado, apontada para longe do site | Baixou a HUD da Workshop (byte a byte o arquivo copiado à mão em 2026-12-24), não tocou em dois addons em dia, instalou 5 arquivos de fonte, removeu um addon que saiu da lista e o baixou de novo (47 MB) quando voltou, recusou o número `1`. O jogo ligou sozinho os arquivos novos ([o registro](#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)). O instalador dentro da imagem publicada: **não testado** |
+| A comparação dos addons visuais | Contêiner de verdade, 2026-12-25: 4 mapas locais, 4 direções, 4 conjuntos de addons, 64 imagens, o jogo reaberto a cada mapa | As texturas HD mudam pouco à vista e pedem cerca de 130 a 150 MiB a mais de memória de vídeo; os céus mudam muito e não pedem nada mensurável; o céu v4 também puxa as cores para o azul, e ficou de fora ([o registro](#a-comparação-dos-addons-visuais)) |
+| **O terceiro teste de produção da tarde, com os addons** | Produção, 2026-12-25, das 17:00 a cerca de 17:10, com um jogador de verdade, em ZoneMod, a imagem publicada (anterior ao instalador), o plugin da câmera 1.5.0 e os addons já na pasta | A conta entrou como *caster* e não foi recusada nem expulsa; a HUD (o arquivo da Workshop), as texturas HD e o céu novo na imagem; 55,8 e 53,2 imagens novas por segundo no *ready-up*, 56,8 e 57,0 com a rodada em andamento; placa de 29 a 34 %, 1259 a 1261 MiB; um aviso conhecido do `ffmpeg` ([o registro](#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
 
 ## O que não foi testado
 
@@ -1046,7 +1149,8 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato.
 | **O reinício do jogo enquanto o YouTube recusa a criação: a correção em produção** | O defeito foi visto uma vez, em produção, na noite de 2026-12-24: às 20:35, numa troca de mapa, o programa reiniciou o jogo com `The game did not join the server in time and will be started again.`, embora ele já tivesse entrado. Corrigido no código em 2026-12-25, com teste unitário (`AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused`), e **publicado no mesmo dia** (pull request #8; a imagem chegou à máquina, revisão `61830e7`). A correção **não foi vista agindo em produção**: o caso não se repetiu, e o teste em produção da tarde não o exercitou, pelo que ficou registrado | Se a correção não valer na máquina como vale no teste unitário, o jogo é reiniciado sem necessidade no meio das recusas. Só acontece enquanto a criação da transmissão falha por mais de 3 minutos (`Stream:Game:StartTimeout`). Com o YouTube aceitando, não acontece ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-corrigido-em-2026-12-25)) |
 | **O ambiente do `tini` lido de dentro do jogo** | Não testado. Que o primeiro processo guarda `VNC_PASSWORD` e as `Stream__*` vem de como o Linux funciona, não de uma medição | Um jogo explorado poderia ler a chave de transmissão em `/proc/1/environ` |
 | **Wake on LAN** (ligar a máquina só quando houver jogo) | Não testado; é só uma ideia | — |
-| **Addons da conta depois do registro como caster** | Não testado como um caso isolado. O que se viu: a HUD de casting, que é um addon, desenhada num servidor de teste em ZoneMod (item 29 dos pontos de atenção) e, na noite de 2026-12-24, numa partida de verdade em produção | A reconexão acontece; o carregamento de outros addons, ninguém conferiu |
+| **Addons da conta depois do registro como caster** | Visto com três addons, em ZoneMod, com um jogador: no terceiro teste de produção da tarde de 2026-12-25, a HUD, as texturas HD e o céu novo carregaram, e a conta não foi recusada nem expulsa ([o registro](#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)). Antes disso: a HUD de casting desenhada num servidor de teste em ZoneMod (item 29 dos pontos de atenção) e, na noite de 2026-12-24, numa partida de verdade em produção | Uma partida inteira com 8 jogadores e os addons, e outros modos de partida: **não testados** |
+| **O instalador de addons e de fontes dentro da imagem publicada** | Não testado: em 2026-12-25 estava na branch, ainda não publicado. O programa novo rodou uma vez no contêiner de verdade, ao lado do publicado | Só existe na imagem depois do merge. Também não vistos: o Compose com os dois arquivos de configurações na máquina, e um volume novo recebendo tudo do zero |
 | **Bloqueio do `callvote Kick`**, isolado | Em 2026-12-24 a votação não começou, mas o registro não separa o bloqueio do plugin do `sv_vote_issue_kick_allowed 0` | Só importa num servidor com a votação de kick do jogo ligada |
 | A votação do `!kickspecs` | Não observada em jogo; a conclusão vem da leitura do código | — |
 | **`l4d2_broadcast_accounts` 1.2.0 em produção** | Visto em parte: na noite de 2026-12-24, numa partida de verdade, a conta entrou e ficou entre os espectadores. Na live de 2026-12-25 ela apareceu como sobrevivente por cerca de um minuto e meio, no começo, porque o servidor ainda era o jogo puro e os plugins do modo de partida não estavam carregados ([item 31](../06-pontos-de-atencao.md#31-a-conta-de-transmissão-apareceu-como-sobrevivente-com-o-placar-aberto-no-começo-da-live)); no teste em produção da tarde, com a regra do modo de partida publicada, o programa só abriu o jogo depois de o ZoneMod carregar. O resto (a volta aos espectadores depois de ser movida, o limite de tempo sozinha, a imunidade) só foi testado num servidor local | A conta desconectada no meio de uma noite de jogos, ou a ConVar abaixo dos 5 minutos do programa (a conta sai e volta) |
@@ -1080,9 +1184,9 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato.
    <details><summary>Resposta</summary>Prova a imagem, a tela, o som, a captura, o atraso e o envio. Não prova a Steam, o jogo, o NVENC nem o VirtualGL, que no teste estão desligados ou trocados (<code>STREAM_STEAM=0</code>, <code>STREAM_GPU=0</code>, <code>libx264</code>). Essas partes só foram provadas na máquina real.</details>
 
 6. Cite três coisas que ainda não foram testadas.
-   <details><summary>Resposta</summary>Entre outras: uma partida inteira com as correções de 2026-12-25 (o teste em produção desse dia foi com um jogador e alguns minutos); o enquadramento do Tank com a câmera nova; a hipótese das partes do mapa faltando em terceira pessoa; o diretor da câmera 1.5.0 com jogadores de verdade; o prazo de início renovado agindo em produção; o YouTube recusando ou não respondendo no meio de uma live; uma transmissão com 4 ou mais jogadores de verdade; duas transmissões simultâneas no mesmo canal; dois jogos e duas capturas em 1080p a 60 ao mesmo tempo; uma execução do deploy novo que encontra um servidor no ar e o pula, e a máquina desligada na hora da atualização; o plugin da câmera 1.5.1 em produção; o uso por muitas horas; Wake on LAN; o carregamento de addons depois do registro como caster. Saíram desta lista em 2026-12-25: de manhã, o caminho do YouTube que dá certo e o reinício da máquina; à tarde, a imagem nova (o argumento <code>+mat_queue_mode 0</code> conferido no contêiner Linux), a regra do modo de partida contra o site de verdade e o plugin da câmera 1.4.0 nos servidores de jogo; no fim da tarde, o deploy novo de ponta a ponta e a live a 1920x1080 na página do YouTube.</details>
+   <details><summary>Resposta</summary>Entre outras: uma partida inteira com as correções de 2026-12-25 (o teste em produção desse dia foi com um jogador e alguns minutos); o enquadramento do Tank com a câmera nova; a hipótese das partes do mapa faltando em terceira pessoa; o diretor da câmera 1.5.0 com jogadores de verdade; o prazo de início renovado agindo em produção; o YouTube recusando ou não respondendo no meio de uma live; uma transmissão com 4 ou mais jogadores de verdade; duas transmissões simultâneas no mesmo canal; dois jogos e duas capturas em 1080p a 60 ao mesmo tempo; uma execução do deploy novo que encontra um servidor no ar e o pula, e a máquina desligada na hora da atualização; o plugin da câmera 1.5.1 em produção; o uso por muitas horas; Wake on LAN; o instalador de addons e de fontes dentro da imagem publicada, e os addons numa partida inteira com 8 jogadores ou em outro modo de partida (o carregamento de três addons depois do registro como caster foi visto no terceiro teste da tarde de 2026-12-25, em ZoneMod, com um jogador). Saíram desta lista em 2026-12-25: de manhã, o caminho do YouTube que dá certo e o reinício da máquina; à tarde, a imagem nova (o argumento <code>+mat_queue_mode 0</code> conferido no contêiner Linux), a regra do modo de partida contra o site de verdade e o plugin da câmera 1.4.0 nos servidores de jogo; no fim da tarde, o deploy novo de ponta a ponta e a live a 1920x1080 na página do YouTube.</details>
 
-7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115, 125, 128, 139, 140, 142 e 143). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
+7. Os testes unitários passaram de 42 para 90 (e depois para 114, 115, 125, 128, 139, 140, 142, 143 e, na branch do fim de 2026-12-25, 167). Cite duas classes novas em relação às cinco do começo e o que cada uma prova.
    <details><summary>Resposta</summary>Por exemplo: <code>GameClientTests</code> (os três estados do jogo, contra um console de mentira), <code>BroadcastWriterTests</code> (o texto do título e da descrição), <code>BroadcastJournalTests</code> (quando o título muda, com o atraso), <code>DelayedPublisherTests</code> (um segmento com erro não para o envio), <code>StreamWorkerTests</code> (o YouTube que recusa não derruba o programa) e, as mais novas, <code>VideoFormatTests</code> (os marcadores de vídeo trocados nos argumentos) e <code>BroadcastPlanTests</code> (o vídeo do plano vem antes do das configurações).</details>
 
 8. A leitura do plano de transmissão foi testada de três jeitos. Quais, e o que nenhum deles cobre?

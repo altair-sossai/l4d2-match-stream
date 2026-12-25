@@ -55,7 +55,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 143` (são 143 testes, todos passando em 2026-12-25, depois da revisão de código da tarde desse dia, que trouxe um; eram 142 depois das correções desse dia, que trouxeram dois testes e foram publicadas no mesmo dia; eram 140 depois da revisão de organização e da segunda revisão, as duas publicadas em 2026-12-24, e 128 antes delas; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 167` (são 167 testes, todos passando em 2026-12-25 com o código da branch do fim desse dia, que trouxe 24: os dos addons e das fontes e o do ajuste da regra de reentrada; eram 143 depois da revisão de código da tarde desse dia, que trouxe um; eram 142 depois das correções desse dia, que trouxeram dois testes e foram publicadas no mesmo dia; eram 140 depois da revisão de organização e da segunda revisão, as duas publicadas em 2026-12-24, e 128 antes delas; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -270,6 +270,7 @@ flowchart LR
 - [ ] [Hub e detecção de partida](03-codigo/02-hub-e-deteccao-de-partida.md)
 - [ ] [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) ⭐
 - [ ] [Título e descrição da transmissão](03-codigo/12-titulo-e-descricao-da-transmissao.md)
+- [ ] [Addons e fontes](03-codigo/13-addons-e-fontes.md) (uma peça à parte: o segundo serviço em segundo plano)
 - [ ] [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md), agora devagar, com [`StreamDirector.cs`](../src/L4D2MatchStream/Sessions/StreamDirector.cs) aberto ao lado
 
 **Prática**

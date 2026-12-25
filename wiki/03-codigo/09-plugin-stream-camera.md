@@ -829,7 +829,7 @@ sequenceDiagram
 
 A reconexão acontece **uma vez por registro**: a lista de casters é guardada por SteamID e sobrevive à reconexão, então na volta `IsClientCaster` já responde "sim". Pelo código, se a lista for esvaziada (o comando `sm_resetcasters`, ou o `caster_system` ser recarregado), a conta é registrada e reconectada de novo.
 
-O registro e a reconexão foram testados num servidor local em ZoneMod, com a conta real entrando a partir do contêiner. **O carregamento dos addons depois da reconexão não foi testado.**
+O registro e a reconexão foram testados num servidor local em ZoneMod, com a conta real entrando a partir do contêiner. O carregamento dos addons depois da reconexão não foi testado nesse servidor local. **Foi visto em produção em 2026-12-25**, em ZoneMod, com um jogador: três addons carregaram, e a conta não foi recusada nem expulsa ([o registro](../05-testes/01-o-que-foi-testado.md#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)). Outros modos de partida não foram testados.
 
 ## Compilar e instalar
 
@@ -968,7 +968,7 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
    <details><summary>Resposta</summary>O plugin escreve duas propriedades da entidade do espectador, <code>m_iObserverMode</code> e <code>m_hObserverTarget</code>. Elas são propriedades de rede (<code>Prop_Send</code>): o servidor as envia ao cliente, e o jogo passa a desenhar a visão daquele jogador. Nada é feito no contêiner.</details>
 
 6. O que foi testado e o que não foi, na parte de caster?
-   <details><summary>Resposta</summary>Testado: registro como caster e reconexão, em servidor local no ZoneMod, com a conta real vinda do contêiner. Não testado: o carregamento dos addons depois da reconexão.</details>
+   <details><summary>Resposta</summary>Testado: registro como caster e reconexão, em servidor local no ZoneMod, com a conta real vinda do contêiner. O carregamento dos addons depois da reconexão não foi testado nesse servidor local; foi visto em produção em 2026-12-25, em ZoneMod, com um jogador e três addons. Outros modos de partida, não.</details>
 
 7. Um jogador do servidor consegue escolher quem a transmissão mostra?
    <details><summary>Resposta</summary>Não. O comando <code>!cam</code>, que fazia isso, foi removido na versão <code>1.3.0</code>: o dono do projeto nunca quis que os jogadores do servidor de jogo conduzissem a câmera da transmissão. Escolher a câmera pelo site, por quem assiste, é uma ideia que não foi construída.</details>
