@@ -6,6 +6,7 @@
 #undef REQUIRE_PLUGIN
 #include <caster_system>
 #include <l4d2_broadcast_accounts>
+#include <readyup>
 #define REQUIRE_PLUGIN
 
 #define TEAM_SPECTATOR 1
@@ -29,6 +30,7 @@
 #define WELCOME_PANEL "info"
 #define CASTER_LIBRARY "caster_system"
 #define BROADCAST_ACCOUNTS_LIBRARY "l4d2_broadcast_accounts"
+#define READY_UP_LIBRARY "readyup"
 
 public Plugin myinfo =
 {
@@ -48,10 +50,12 @@ ConVar
     g_hTankSeconds,
     g_hTankChance,
     g_hCaster,
-    g_hThirdPersonPitch;
+    g_hThirdPersonPitch,
+    g_hHideReadyPanel;
 
 bool g_bCasterSystemIsAvailable;
 bool g_bBroadcastAccountsIsAvailable;
+bool g_bReadyUpIsAvailable;
 bool g_bCameraIsBehind[MAXPLAYERS + 1];
 
 float g_fNextSwitch[MAXPLAYERS + 1];
@@ -71,6 +75,7 @@ public void OnPluginStart()
     g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hCaster = CreateConVar("stream_camera_caster", "1", "Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_hThirdPersonPitch = CreateConVar("stream_camera_third_person_pitch", "10", "How far down the camera looks in third person, in degrees: 0 looks straight ahead", FCVAR_NOTIFY, true, -89.0, true, 89.0);
+    g_hHideReadyPanel = CreateConVar("stream_camera_hide_ready_panel", "1", "Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 }
@@ -79,6 +84,7 @@ public void OnAllPluginsLoaded()
 {
     g_bCasterSystemIsAvailable = LibraryExists(CASTER_LIBRARY);
     g_bBroadcastAccountsIsAvailable = LibraryExists(BROADCAST_ACCOUNTS_LIBRARY);
+    g_bReadyUpIsAvailable = LibraryExists(READY_UP_LIBRARY);
 }
 
 public void OnLibraryAdded(const char[] name)
@@ -88,6 +94,9 @@ public void OnLibraryAdded(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = true;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = true;
 }
 
 public void OnLibraryRemoved(const char[] name)
@@ -97,6 +106,9 @@ public void OnLibraryRemoved(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = false;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = false;
 }
 
 public void OnCasterRegistered(int client)
@@ -188,6 +200,9 @@ Action Director_Timer(Handle timer)
             ServerCommand("sm_caster #%d", GetClientUserId(client));
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
+
+        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+            ToggleReadyPanel(false, client);
 
         if (GetClientTeam(client) != TEAM_SPECTATOR)
         {
