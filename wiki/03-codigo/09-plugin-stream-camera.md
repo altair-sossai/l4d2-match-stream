@@ -4,17 +4,19 @@
 
 > Conferida contra o código em 2026-12-24.
 
-> **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: o Tank quando ele nasce, ou um sorteio com tempo mínimo e máximo. Ninguém no servidor escolhe quem ela mostra.
+> **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: o Tank quando ele nasce, quem está na ação quando algo acontece, ou um revezamento com tempo mínimo e máximo quando nada acontece. Ninguém no servidor escolhe quem ela mostra.
 
-O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.3.0`, o único que mora neste repositório.
+O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.5.0`, o único que mora neste repositório.
 
-A versão `1.2.0`, de 2026-12-24, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-212-a-221).
+A versão `1.2.0`, de 2026-12-24, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-439-a-448).
 
 A versão `1.3.0`, do mesmo dia, **removeu o comando de chat `!cam`**, com que um jogador do servidor pedia quem a transmissão mostrava (a `1.1.0` tinha corrigido duas falhas de segurança nele), e, junto, as três ConVars e as frases de chat dele. O motivo: o dono do projeto nunca quis que os jogadores do servidor de jogo conduzissem a câmera da transmissão. A ideia original era quem **assiste**, pelo site, escolher a câmera de um jogador; isso não foi construído e não está sendo feito por enquanto. Hoje não há como pedir um jogador. A `1.3.0` foi experimentada no mesmo dia num servidor local, com bots (ver [o que foi testado](../05-testes/01-o-que-foi-testado.md)); **não** foi vista numa partida com jogadores de verdade.
 
+A versão `1.5.0`, de 2026-12-25, deu à câmera um **diretor**: o plugin passou a ouvir o que acontece na partida (um infectado que toma um corpo ou ataca, um sobrevivente agarrado ou caído, uma horda, a Witch, o Tank vivo) e leva a câmera para lá, em vez de trocar só por relógio e por sorteio. A câmera continua sendo sempre a de um jogador: a câmera livre ficou de fora. Está em [A ação: o interesse de cada jogador](#a-ação-o-interesse-de-cada-jogador). A `1.5.0` foi experimentada num servidor local só com bots e sem o jogo aberto: as decisões da câmera foram conferidas num registro, e **a imagem dos cortes não foi vista** ([O diretor da câmera](../05-testes/01-o-que-foi-testado.md#o-diretor-da-câmera-2026-12-25)).
+
 | Arquivo | O que é |
 |---|---|
-| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (263 linhas) |
+| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (490 linhas) |
 | `plugins/left4dead2/addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin compilado, que o servidor carrega |
 | [`plugins/left4dead2/cfg/stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) | As configurações, com o padrão de cada uma em comentário |
 | `plugins/left4dead2/addons/sourcemod/scripting/include/` | Os contratos de outros plugins que este usa: `caster_system.inc`, `l4d2_broadcast_accounts.inc` |
@@ -22,7 +24,7 @@ A versão `1.3.0`, do mesmo dia, **removeu o comando de chat `!cam`**, com que u
 
 Se SourcePawn é novidade, leia antes [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md).
 
-> 💡 **Analogia.** O plugin é o diretor de TV de um jogo de futebol, que corta de uma câmera para outra. A analogia deixa de valer logo: esse diretor **não assiste ao jogo**. Ele não sabe onde está a ação; troca de jogador por relógio e por sorteio. As únicas "inteligências" são não mostrar quem está morto ou ainda não nasceu, e ir para o Tank quando ele aparece.
+> 💡 **Analogia.** O plugin é o diretor de TV de um jogo de futebol, que corta de uma câmera para outra. Até a versão `1.3.0` a analogia deixava de valer logo, porque esse diretor não assistia ao jogo: trocava por relógio e por sorteio. Desde a `1.5.0` ele acompanha, mas do jeito dele: não vê a imagem, **ouve os avisos** que o servidor dá ("fulano foi agarrado", "fulano caiu", "fulano atirou") e soma pontos para cada jogador. Ele não sabe **onde** cada um está nem para onde olha; por isso só escolhe **de quem** é a câmera, nunca um enquadramento.
 
 ## O que o plugin faz, e de quem depende
 
@@ -39,7 +41,7 @@ Sem o `l4d2_broadcast_accounts` carregado, ou sem conta escolhida no site, o plu
 
 O plugin não tem comando nenhum e não escreve nada no chat: ninguém fala com ele durante a partida. Tudo o que se ajusta é por ConVar.
 
-## Cabeçalho e constantes (linhas 1 a 25)
+## Cabeçalho e constantes (linhas 1 a 40)
 
 ```sourcepawn
 #include <sourcemod>
@@ -64,6 +66,7 @@ O plugin não tem comando nenhum e não escreve nada no chat: ninguém fala com 
 | `OBSERVER_FIRST_PERSON 4`, `OBSERVER_THIRD_PERSON 5` | Os modos de câmera de um espectador no motor Source: 4 é "pelos olhos do jogador", 5 é "por trás do jogador". Existe também a câmera livre, que o plugin nunca escolhe |
 | `DIRECTOR_INTERVAL 1.0` | De quanto em quanto tempo o diretor roda |
 | `ZOMBIE_CLASS_TANK 8` (fora do trecho acima) | O número que o jogo dá à classe do Tank na propriedade `m_zombieClass` de um infectado |
+| `INTEREST_KEPT_PER_SECOND`, `INTEREST_LIMIT`, `ACTION_INTEREST`, `ACTION_LEAD` e as que terminam em `_INTEREST` ou `_INTEREST_PER_DAMAGE` (fora do trecho acima) | Os números do diretor: quanto o interesse cai por segundo, a partir de quanto ele é "ação", e quanto vale cada situação. Estão em [A ação: o interesse de cada jogador](#a-ação-o-interesse-de-cada-jogador) |
 
 Constante em SourcePawn é `#define`, uma troca de texto feita pelo compilador. O plugin dá nome até às propriedades do jogo que lê (`OBSERVER_MODE_PROPERTY "m_iObserverMode"`), para o nome estranho aparecer num lugar só.
 
@@ -74,30 +77,41 @@ Uma **ConVar** é uma variável de console do servidor: tem nome, valor em texto
 | ConVar | Padrão | Limites | O que faz |
 |---|---|---|---|
 | `stream_camera_enabled` | `1` | 0 ou 1 | `0` desliga tudo: o timer não mexe em ninguém |
-| `stream_camera_min_seconds` | `15` | mínimo 3 | Menor tempo num jogador |
-| `stream_camera_max_seconds` | `30` | mínimo 3 | Maior tempo num jogador |
+| `stream_camera_min_seconds` | `15` | mínimo 3 | Menor tempo num jogador, enquanto nada acontece |
+| `stream_camera_max_seconds` | `30` | mínimo 3 | Maior tempo num jogador, enquanto nada acontece |
 | `stream_camera_third_person_chance` | `30` | 0 a 100 | Chance, em %, de a troca ser em terceira pessoa |
 | `stream_camera_infected_chance` | `30` | 0 a 100 | Chance, em %, de a troca **começar procurando** entre os infectados |
 | `stream_camera_tank_seconds` | `20` | mínimo 0 | Quanto tempo a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador. `0` deixa o Tank por conta do sorteio |
-| `stream_camera_tank_chance` | `50` | 0 a 100 | Chance, em %, de a troca ir para o Tank, em terceira pessoa, enquanto ele está vivo |
+| `stream_camera_tank_chance` | `50` | 0 a 100 | Chance, em %, de o revezamento ir para o Tank, em terceira pessoa, enquanto ele está vivo |
 | `stream_camera_caster` | `1` | 0 ou 1 | Registra a conta como caster e a reconecta |
+| `stream_camera_director` | `1` | 0 ou 1 | Leva a câmera para a ação. `0` deixa só o foco no Tank e o revezamento, como na versão `1.3.0` |
+| `stream_camera_action_seconds` | `4` | mínimo 1 | Menor tempo num jogador antes de a ação em outro lugar levar a câmera |
 
 Todas são criadas no `OnPluginStart` com `FCVAR_NOTIFY` (o servidor avisa no chat quando o valor muda):
 
 ```sourcepawn
-g_hMinSeconds = CreateConVar("stream_camera_min_seconds", "15", "Shortest time the camera stays on one player, in seconds", FCVAR_NOTIFY, true, 3.0);
+g_hMinSeconds = CreateConVar("stream_camera_min_seconds", "15", "Shortest time the camera stays on one player while nothing happens, in seconds", FCVAR_NOTIFY, true, 3.0);
 ```
 
 Os dois últimos argumentos são "tem mínimo?" e o mínimo. O valor é lido na hora do uso (`g_hMinSeconds.FloatValue`), então uma mudança vale na troca seguinte.
 
 O `stream_camera.cfg` não define nada: cada linha está comentada e mostra o padrão. Ele existe para você tirar o `//` da linha que quiser mudar, e é executado por `exec stream_camera.cfg` no fim do `cfg/server.cfg`.
 
-## O início: `OnPluginStart` (linhas 54 a 66)
+## O início: `OnPluginStart` (linhas 87 a 124)
 
 ```sourcepawn
 public void OnPluginStart()
 {
-    // ... as oito CreateConVar ...
+    // ... as dez CreateConVar ...
+
+    g_hMoments = new StringMap();
+
+    AddMoment("ability_use", "userid", "", 40.0, 0.0);
+    AddMoment("lunge_pounce", "userid", "victim", 60.0, 80.0);
+    // ... os outros catorze AddMoment ...
+
+    HookEvent("player_hurt", PlayerHurt_Event);
+    HookEvent("round_start", RoundStart_Event);
 
     CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 }
@@ -105,12 +119,14 @@ public void OnPluginStart()
 
 | Linha | O que faz |
 |---|---|
-| As oito `CreateConVar` | Criam as ConVars da tabela acima |
+| As dez `CreateConVar` | Criam as ConVars da tabela acima |
+| `AddMoment(evento, quem fez, quem sofreu, pontos de quem fez, pontos de quem sofreu)` | Guarda no mapa `g_hMoments` quanto vale um evento do jogo e pede ao SourceMod para avisar quando ele acontecer. São dezesseis, todos na tabela de [A ação](#a-ação-o-interesse-de-cada-jogador) |
+| `HookEvent("player_hurt", ...)` e `HookEvent("round_start", ...)` | Os dois eventos que não cabem na tabela: o dano, que vale conforme o tamanho, e o começo da rodada, que zera o interesse de todos |
 | `CreateTimer(1.0, Director_Timer, _, TIMER_REPEAT)` | Chama `Director_Timer` a cada segundo, para sempre. O `_` é "use o padrão deste argumento" |
 
-Não há evento de "jogador entrou" nem de "jogador morreu" ligado à câmera. Tudo é conferido de novo a cada segundo. É menos elegante do que reagir a eventos, mas não há estado para ficar errado: se alguma coisa tirar a conta dos espectadores, ou mudar a câmera dela, o segundo seguinte conserta. (Desde a versão 1.2.0, o `l4d2_broadcast_accounts` também devolve a conta aos espectadores, pelo evento de troca de time e no frame seguinte: [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120). As duas redes se somam.)
+Os eventos do jogo só **somam interesse** aos jogadores; nenhum deles mexe na câmera. A decisão continua num lugar só, o timer, e tudo é conferido de novo a cada segundo. É menos elegante do que reagir a eventos, mas não há estado para ficar errado: se alguma coisa tirar a conta dos espectadores, ou mudar a câmera dela, o segundo seguinte conserta. (Desde a versão 1.2.0, o `l4d2_broadcast_accounts` também devolve a conta aos espectadores, pelo evento de troca de time e no frame seguinte: [página 10](10-plugin-broadcast-accounts-e-imunidade.md#parte-3-sempre-espectadora-e-nunca-sozinha-versão-120). As duas redes se somam.)
 
-## Quem é a conta de transmissão (linhas 103 a 106)
+## Quem é a conta de transmissão (linhas 233 a 236)
 
 ```sourcepawn
 bool IsBroadcastAccount(int client)
@@ -121,11 +137,11 @@ bool IsBroadcastAccount(int client)
 
 Em SourcePawn um jogador conectado é um **índice** de 1 a `MaxClients` (o "slot"). O timer anda por todos os slots e, a cada segundo, faz esta pergunta a cada cliente que está no jogo. Não há lista guardada de quem é a conta: a pergunta é feita de novo a cada segundo.
 
-O `&&` de `IsBroadcastAccount` é o que protege a chamada: `L4D2Broadcast_IsBroadcastAccount` é uma função de **outro plugin**, e chamá-la sem ele carregado seria um erro em tempo de execução. A variável `g_bBroadcastAccountsIsAvailable` é mantida por `OnAllPluginsLoaded`, `OnLibraryAdded` e `OnLibraryRemoved` (linhas 68 a 90).
+O `&&` de `IsBroadcastAccount` é o que protege a chamada: `L4D2Broadcast_IsBroadcastAccount` é uma função de **outro plugin**, e chamá-la sem ele carregado seria um erro em tempo de execução. A variável `g_bBroadcastAccountsIsAvailable` é mantida por `OnAllPluginsLoaded`, `OnLibraryAdded` e `OnLibraryRemoved` (linhas 140 a 162).
 
 O código fala em contas, no plural, e anda por todos os slots. Hoje o site guarda **uma** conta por servidor.
 
-## O timer diretor (linhas 108 a 143)
+## O timer diretor (linhas 238 a 286)
 
 ```sourcepawn
 Action Director_Timer(Handle timer)
@@ -141,6 +157,19 @@ Action Director_Timer(Handle timer)
     {
         g_iTankUserId = tankUserId;
         g_fTankUntil = now + g_hTankSeconds.FloatValue;
+    }
+
+    for (int player = 1; player <= MaxClients; player++)
+    {
+        g_fInterest[player] *= INTEREST_KEPT_PER_SECOND;
+
+        bool ghost = IsClientInGame(player) && GetClientTeam(player) == TEAM_INFECTED && GetEntProp(player, Prop_Send, GHOST_PROPERTY) == 1;
+
+        // An infected player who has just taken a body is about to attack.
+        if (g_bWasGhost[player] && !ghost && IsWatchable(player))
+            AddInterest(player, SPAWN_INTEREST);
+
+        g_bWasGhost[player] = ghost;
     }
 
     for (int client = 1; client <= MaxClients; client++)
@@ -172,6 +201,8 @@ Action Director_Timer(Handle timer)
 | `GetEngineTime()` | Segundos, com fração, desde que o servidor iniciou | Um relógio que só anda para a frente; todos os prazos do plugin são comparados com ele |
 | `LivingTank()` | O jogador que é o Tank vivo agora, ou 0 | Calculado **uma vez** por segundo, fora do laço |
 | `tankUserId != g_iTankUserId` | Nota que o Tank **mudou**: nasceu, morreu ou passou para outro jogador | É o que dispara o foco: o prazo `g_fTankUntil` começa a contar de novo. O plugin guarda o `userid`, que não se repete, e não o slot, que outro jogador pode ocupar depois |
+| `g_fInterest[player] *= INTEREST_KEPT_PER_SECOND` | Multiplica o interesse de todo jogador por 0,87 | A cada segundo ele perde 13%: em 5 s sobra a metade. O que acabou de acontecer vale mais do que o que aconteceu há meio minuto |
+| `g_bWasGhost[player] && !ghost && IsWatchable(player)` | Nota o infectado que era fantasma no segundo anterior e agora tem corpo | É o aviso de que um ataque vem aí: ele ganha `SPAWN_INTEREST` (60 pontos) e a câmera vai para a visão dele. O timer compara o segundo atual com o anterior, guardado em `g_bWasGhost` |
 | `!IsClientInGame(client) \|\| !IsBroadcastAccount(client)` + `continue` | Pula os slots vazios e todo cliente que não é a conta de transmissão | É a pergunta da seção anterior, feita a cada slot, a cada segundo |
 | `ServerCommand("sm_caster #%d", ...)` | Registra a conta como caster | Seção "Caster e reconexão", abaixo |
 | `ShowVGUIPanel(client, "info", _, false)` | Manda o cliente **esconder** o painel `info`, o de boas-vindas (MOTD) | O painel cobria a imagem. O programa também manda `hidepanel info` pelo console do jogo ([Imagem e scripts](08-imagem-e-scripts.md#gameconnectedcommands)); aqui o servidor repete o pedido a cada segundo |
@@ -193,8 +224,12 @@ flowchart TD
     SPEC -- "não" --> MOVE["Move para espectador<br/>(câmera só no segundo seguinte)"]
     SPEC -- "sim" --> TNK{"Há um Tank vivo que nasceu<br/>há menos de 20 s?"}
     TNK -- "sim" --> W3["Mostra o Tank,<br/>em terceira pessoa"]
-    TNK -- "não" --> KEEP{"O alvo atual ainda serve,<br/>o modo é 1ª ou 3ª pessoa<br/>e o tempo não acabou?"}
-    KEEP -- "sim" --> STAY["Deixa como está"]
+    TNK -- "não" --> ACT{"Há ação em outro jogador<br/>(interesse de 30 ou mais)?"}
+    ACT -- "sim" --> CUT{"O plano na tela acabou, ou já tem 4 s<br/>e a ação vale 1,5 vez a de quem está na tela?"}
+    CUT -- "sim" --> W5["Mostra quem está na ação: 3ª pessoa se é o Tank,<br/>está agarrado ou caído; 1ª pessoa no resto"]
+    CUT -- "não" --> KEEP
+    ACT -- "não" --> KEEP{"A ação está em quem está na tela,<br/>ou o plano ainda não acabou?"}
+    KEEP -- "sim" --> STAY["Deixa como está<br/>(passa para 3ª pessoa se ele foi agarrado ou caiu)"]
     KEEP -- "não" --> DICE{"Há um Tank vivo, a câmera não está nele<br/>e o dado de 50% deu sim?"}
     DICE -- "sim" --> W4["Mostra o Tank, em terceira pessoa;<br/>próxima troca em 15 a 30 s"]
     DICE -- "não" --> PICK["Sorteia o time, o jogador e o modo"]
@@ -203,9 +238,9 @@ flowchart TD
     ANY -- "sim" --> W2["Mostra o sorteado;<br/>próxima troca em 15 a 30 s"]
 ```
 
-A ordem das decisões, desde a versão `1.3.0`: o foco no Tank, depois manter o jogador atual até o tempo acabar, depois o sorteio (o Tank pelo dado, ou um jogador qualquer).
+A ordem das decisões, desde a versão `1.5.0`: o foco no Tank, depois a ação em outro jogador, depois manter o jogador atual (enquanto a ação está nele ou o plano não acabou), depois o revezamento (o Tank pelo dado, ou um jogador qualquer).
 
-### `Direct` (linhas 145 a 169)
+### `Direct` e `Show` (linhas 288 a 339)
 
 ```sourcepawn
 void Direct(int client, int tank, float now)
@@ -222,33 +257,179 @@ void Direct(int client, int tank, float now)
         return;
     }
 
-    if (IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client])
+    bool onAPlayer = IsWatchable(current) && IsDirectedMode(client);
+    bool onTheAction = onAPlayer && g_hDirector.BoolValue && Interest(current) >= ACTION_INTEREST;
+    bool canLeave = onAPlayer && now - g_fShotStart[client] >= g_hActionSeconds.FloatValue;
+
+    // The shot ends with its time, or sooner when it went to an action that is over.
+    bool isOver = !onAPlayer || now >= g_fNextSwitch[client] || (g_bIsOnTheAction[client] && !onTheAction && canLeave);
+    int action = g_hDirector.BoolValue ? MostInteresting(current) : 0;
+
+    if (action > 0 && (isOver || (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)))
+    {
+        Show(client, action, ActionMode(action, tank), true, now);
+
+        return;
+    }
+
+    // The player on screen was caught or went down: third person shows who has them.
+    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current, tank) == OBSERVER_THIRD_PERSON)
+        Watch(client, current, OBSERVER_THIRD_PERSON);
+
+    // While the action is on the player on screen and nowhere else, the camera stays past the time of the shot.
+    if (onTheAction || !isOver)
         return;
 
     int target = tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current);
     if (target <= 0)
         return;
 
-    Watch(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode());
+    Show(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
+}
 
+void Show(int client, int target, int mode, bool action, float now)
+{
+    Watch(client, target, mode);
+
+    g_bIsOnTheAction[client] = action;
+    g_fShotStart[client] = now;
     g_fNextSwitch[client] = now + GetRandomFloat(g_hMinSeconds.FloatValue, g_hMaxSeconds.FloatValue);
+}
+```
+
+Um **plano** é o tempo que a câmera passa num jogador, de um corte ao seguinte. `Show` começa um plano; `Direct` decide, a cada segundo, se o plano atual continua.
+
+| Trecho | O que faz |
+|---|---|
+| `GetEntPropEnt(client, Prop_Send, "m_hObserverTarget")` | Lê do jogo **quem** a conta está assistindo agora. Devolve o slot do jogador, ou -1 |
+| Bloco `tank > 0 && now < g_fTankUntil` | O foco no Tank: enquanto o prazo de `stream_camera_tank_seconds` não acaba, a câmera vai para ele **em terceira pessoa** e fica. Só mexe se ainda não está nele ou se o modo não é terceira pessoa, para não reiniciar a câmera a cada segundo. É a primeira decisão: nada passa na frente do Tank que acabou de nascer |
+| `g_fNextSwitch[client] = 0.0` | Zera o prazo: quando o foco acabar, o plano do Tank já conta como terminado, e a câmera pode ir para a ação de outro jogador |
+| `onAPlayer` | A câmera está num jogador que ainda pode ser mostrado, em primeira ou terceira pessoa |
+| `onTheAction` | O jogador na tela tem interesse de 30 ou mais (`ACTION_INTEREST`): a ação está nele |
+| `canLeave` | O plano já tem `stream_camera_action_seconds` (4 s). Antes disso nenhuma ação tira a câmera de um jogador: é o que impede cortes de um segundo |
+| `isOver` | O plano acabou. Três motivos: não há jogador na tela; o tempo sorteado passou; ou o plano foi um corte para a ação (`g_bIsOnTheAction`), ela esfriou e os 4 s já passaram. O terceiro é o que devolve a câmera ao revezamento logo depois de um ataque, em vez de deixá-la 15 a 30 s em quem já não faz nada |
+| `MostInteresting(current)` | O jogador com mais interesse, fora o que está na tela, se algum tem 30 ou mais. Com o diretor desligado, ninguém |
+| `isOver \|\| (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)` | Quando a câmera vai para a ação: se o plano acabou, vai mesmo que quem está na tela valha mais (é a vez de outro); no meio do plano, só se a ação vale **1,5 vez** a de quem está na tela. Sem essa folga, dois jogadores com interesse parecido fariam a câmera ir e voltar |
+| `Show(client, action, ActionMode(action, tank), true, now)` | O corte para a ação. O modo vem de `ActionMode`: terceira pessoa para o Tank e para o sobrevivente agarrado ou caído, primeira pessoa no resto |
+| O `Watch(client, current, OBSERVER_THIRD_PERSON)` do meio | O jogador **já na tela** em primeira pessoa foi agarrado ou caiu: a câmera sai dos olhos dele e vai para trás, onde aparece quem o segura. Não começa um plano novo |
+| `onTheAction \|\| !isOver` → `return` | As duas razões para ficar: a ação está em quem está na tela (mesmo com o tempo esgotado: a câmera não abandona um ataque no meio), ou o plano ainda não acabou |
+| `tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current)` | O revezamento, quando nada acontece: com um Tank vivo que não é o alvo atual, um dado de `stream_camera_tank_chance` decide se a câmera vai a ele. Senão, sorteia outro jogador |
+| `target == tank ? OBSERVER_THIRD_PERSON : RandomMode()` | O Tank é sempre mostrado em terceira pessoa; os outros jogadores têm o modo sorteado |
+| `target <= 0` → `return` | Ninguém para mostrar (servidor vazio, todos mortos): deixa como está e tenta de novo em 1 s |
+| `Show`: `g_bIsOnTheAction`, `g_fShotStart`, `g_fNextSwitch` | O que a câmera guarda de cada plano: se foi um corte para a ação, quando começou, e quando termina (`GetRandomFloat(min, max)`, entre 15 e 30 s) |
+
+Repare na consequência do `IsWatchable(current)` dentro de `onAPlayer`: quando o jogador mostrado **morre** ou sai do servidor, `onAPlayer` fica falso, o plano acaba e a câmera troca no segundo seguinte, sem esperar o tempo. O mesmo quando o jogo, por conta própria, joga o espectador para a câmera livre.
+
+### A ação: o interesse de cada jogador
+
+O diretor não entende a partida: ele **conta pontos**. Cada jogador tem um número, o interesse, guardado em `g_fInterest`. O servidor avisa o plugin de cada coisa que acontece (os *eventos* do jogo), cada aviso soma pontos a quem fez e a quem sofreu, e o timer tira 13% por segundo. A câmera vai para quem tem mais.
+
+```mermaid
+flowchart LR
+    EV["Evento do jogo<br/>(pulo do Hunter, dano, tiro, ...)"] --> ADD["Soma pontos a quem fez<br/>e a quem sofreu"]
+    ADD --> INT["Interesse de cada jogador<br/>(no máximo 200)"]
+    TIMER["A cada 1 s"] --> DECAY["Tira 13%:<br/>metade a cada 5 s"]
+    DECAY --> INT
+    INT --> STATE["Soma o que ele está passando agora:<br/>agarrado +50, caído +15, Tank vivo +30"]
+    STATE --> BOT["Bot: vale a metade"]
+    BOT --> PICK["30 ou mais = ação.<br/>O maior leva a câmera"]
+```
+
+O que vale pontos (`AddMoment`, em `OnPluginStart`):
+
+| Evento do jogo | O que aconteceu | Quem fez | Quem sofreu |
+|---|---|---|---|
+| `ability_use` | Um infectado usou o ataque da classe: o pulo, a língua, o vômito, a investida, a pedra | 40 | — |
+| `lunge_pounce`, `tongue_grab`, `jockey_ride`, `charger_carry_start` | O ataque **pegou** um sobrevivente | 60 | 80 |
+| `charger_pummel_start` | O Charger começou a bater o sobrevivente no chão | 20 | 30 |
+| `player_now_it` | O vômito do Boomer acertou | 40 | 40 |
+| `player_incapacitated` | Um sobrevivente caiu | 40 | 60 |
+| `player_ledge_grab` | Um sobrevivente ficou pendurado numa beirada | — | 30 |
+| `player_death` | Um jogador morreu (o morto não pode ser mostrado, só quem matou ganha) | 20 | — |
+| `revive_begin`, `revive_success` | Um sobrevivente começou a levantar um companheiro, e terminou | 30 e 20 | 20 e 20 |
+| `witch_harasser_set`, `witch_killed` | Um sobrevivente acordou a Witch, ou a matou | 70 e 40 | — |
+| `infected_death` | Um sobrevivente matou um infectado comum | 5 | — |
+| `weapon_fire` | Um tiro | 0,3 | — |
+
+O dano tem conta própria (`PlayerHurt_Event`), porque um arranhão e uma pancada do Tank não valem o mesmo:
+
+```sourcepawn
+void PlayerHurt_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+    int attacker = GetClientOfUserId(event.GetInt("attacker"));
+
+    if (!IsOnATeam(victim) || !IsOnATeam(attacker) || GetClientTeam(victim) == GetClientTeam(attacker))
+        return;
+
+    float damage = float(event.GetInt("dmg_health"));
+    if (damage > DAMAGE_LIMIT)
+        damage = DAMAGE_LIMIT;
+
+    // The survivors hit far more often, and for far more, than the infected: a point of their damage is worth less.
+    float interest = damage * (GetClientTeam(attacker) == TEAM_SURVIVOR ? SHOT_INTEREST_PER_DAMAGE : HIT_INTEREST_PER_DAMAGE);
+
+    AddInterest(attacker, interest);
+    AddInterest(victim, interest);
 }
 ```
 
 | Trecho | O que faz |
 |---|---|
-| `GetEntPropEnt(client, Prop_Send, "m_hObserverTarget")` | Lê do jogo **quem** a conta está assistindo agora. Devolve o slot do jogador, ou -1 |
-| Bloco `tank > 0 && now < g_fTankUntil` | O foco no Tank: enquanto o prazo de `stream_camera_tank_seconds` não acaba, a câmera vai para ele **em terceira pessoa** e fica. Só mexe se ainda não está nele ou se o modo não é terceira pessoa, para não reiniciar a câmera a cada segundo. É a primeira decisão: nada passa na frente do Tank |
-| `g_fNextSwitch[client] = 0.0` | Zera o prazo: quando o foco no Tank acabar, o `now < 0.0` da linha de baixo é falso e o sorteio volta **no segundo seguinte** |
-| `IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client]` | As três condições para **não** trocar: o alvo ainda pode ser mostrado, a câmera está em primeira ou terceira pessoa, e o tempo sorteado não acabou |
-| `tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current)` | Na hora de trocar, com um Tank vivo que não é o alvo atual, um dado de `stream_camera_tank_chance` decide se a câmera volta a ele. Senão, sorteia outro jogador |
-| `target == tank ? OBSERVER_THIRD_PERSON : RandomMode()` | O Tank é sempre mostrado em terceira pessoa, mesmo quando sai do sorteio comum; os outros jogadores têm o modo sorteado |
-| `target <= 0` → `return` | Ninguém para mostrar (servidor vazio, todos mortos): deixa como está e tenta de novo em 1 s |
-| `GetRandomFloat(min, max)` | Sorteia a duração desta tomada, entre 15 e 30 s |
+| `GetClientTeam(victim) == GetClientTeam(attacker)` → `return` | Fogo amigo não conta: só dano entre os dois times |
+| `DAMAGE_LIMIT` (300) | Um golpe só não vale mais que isso, por maior que seja |
+| `SHOT_INTEREST_PER_DAMAGE` (0,02) e `HIT_INTEREST_PER_DAMAGE` (0,5) | Cada ponto de dano de um sobrevivente vale 0,02 e o de um infectado vale 0,5: vinte e cinco vezes mais. Os sobreviventes atiram o tempo todo, e sem essa diferença a câmera nunca sairia deles |
+| Os dois `AddInterest` | O mesmo valor para quem bateu e para quem apanhou |
 
-Repare na consequência do `IsWatchable(current)`: quando o jogador mostrado **morre**, a condição falha e a câmera troca no segundo seguinte, sem esperar o tempo acabar. O mesmo quando o jogo, por conta própria, joga o espectador para a câmera livre.
+Um tiro vale pouco e um infectado comum morto vale pouco, de propósito: um sobrevivente andando e dando uns tiros não é ação. Só quando ele atira sem parar numa horda os pontos se acumulam mais rápido do que caem, passam de 30, e a câmera vai para a visão dele.
 
-### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 194 a 210)
+O número que a câmera compara não é só o guardado. `Interest` soma o que o jogador **está passando agora**:
+
+```sourcepawn
+float Interest(int client)
+{
+    float interest = g_fInterest[client];
+
+    if (IsHeld(client))
+        interest += HELD_INTEREST;
+    else if (GetClientTeam(client) == TEAM_SURVIVOR && GetEntProp(client, Prop_Send, INCAPACITATED_PROPERTY) == 1)
+        interest += DOWN_INTEREST;
+    else if (GetClientTeam(client) == TEAM_INFECTED && GetEntProp(client, Prop_Send, ZOMBIE_CLASS_PROPERTY) == ZOMBIE_CLASS_TANK)
+        interest += TANK_INTEREST;
+
+    return IsFakeClient(client) ? interest * BOT_INTEREST : interest;
+}
+```
+
+| Trecho | O que faz |
+|---|---|
+| `IsHeld(client)` → `+ HELD_INTEREST` (50) | O sobrevivente está preso por um Hunter, um Jockey, um Charger ou um Smoker. `IsHeld` lê do jogo as cinco propriedades que dizem quem o segura (`m_pounceAttacker`, `m_tongueOwner`, ...). Enquanto estiver preso ele tem ao menos 50: a câmera não o larga |
+| `m_isIncapacitated` → `+ DOWN_INTEREST` (15) | O sobrevivente está caído. Vale menos que preso: um jogador caído e esquecido não segura a câmera para sempre, mas volta a ser ação com qualquer coisa que aconteça com ele |
+| Tank vivo → `+ TANK_INTEREST` (30) | Só por estar vivo, o Tank de um jogador já é ação. Depois do foco inicial a câmera fica nele, e sai para o que valer 1,5 vez mais ou, ao fim de cada plano, para a ação de outro jogador |
+| `IsFakeClient(client) ? interest * BOT_INTEREST : interest` | Um bot vale a metade (`BOT_INTEREST` 0,5). Numa partida os oito são pessoas; o bot que cobre um lugar vago só leva a câmera quando algo forte acontece com ele |
+
+O que isso dá na transmissão:
+
+| O que acontece | Para onde a câmera vai |
+|---|---|
+| Nada | Reveza entre os jogadores, 15 a 30 s em cada um, como antes |
+| Um infectado toma um corpo, ou usa o ataque da classe | Para ele, em primeira pessoa: o ataque é visto pelos olhos de quem ataca |
+| O ataque pega um sobrevivente | Para o sobrevivente, em terceira pessoa, que mostra os dois. Fica enquanto ele estiver preso |
+| Um sobrevivente cai ou fica pendurado | Para ele, em terceira pessoa |
+| O Tank nasce | Para ele, em terceira pessoa, por 20 s, sem exceção. Depois ele segue sendo ação enquanto vive |
+| Um sobrevivente enfrenta uma horda, fere um infectado especial, acorda a Witch, levanta um companheiro | Para ele, em primeira pessoa |
+| A ação acaba | Quando o interesse cai abaixo de 30 e o plano já tem 4 s, a câmera volta ao revezamento |
+| Duas ações ao mesmo tempo | Fica na que começou, até a outra valer 1,5 vez mais ou o plano acabar; depois vai para a outra |
+
+| Limite | Por quê |
+|---|---|
+| A câmera só corta depois de 4 s no jogador (`stream_camera_action_seconds`) | Um corte por segundo cansa quem assiste. O preço: um ataque que começa logo depois de um corte só aparece até 4 s depois |
+| Só a câmera de um jogador | O plugin sabe **quem** fez o quê, não **onde**. Um enquadramento de câmera livre precisa de posições, paredes e distâncias; ficou de fora |
+| Os números são um primeiro ajuste | Foram escolhidos com bots, num servidor local. Uma partida de pessoas pode pedir outros; mudá-los hoje é mudar os `#define` e compilar |
+| O atraso de um minuto da transmissão não é usado | O diretor decide no instante em que as coisas acontecem. Ele não "volta no tempo" para mostrar o começo de um ataque que só ficou claro depois |
+
+
+### Quem pode ser mostrado: `IsOnATeam` e `IsWatchable` (linhas 421 a 437)
 
 ```sourcepawn
 bool IsOnATeam(int client)
@@ -270,7 +451,7 @@ bool IsWatchable(int client)
 }
 ```
 
-São duas funções, mas hoje a câmera faz uma pergunta só, `IsWatchable`: "a câmera pode mostrá-lo **agora**?". `IsOnATeam` ("é um jogador que está num dos dois times?") é o primeiro passo dela, e ninguém mais a chama. As duas foram separadas na versão `1.1.0`, quando o comando `!cam` usava `IsOnATeam` para dizer quem podia ser pedido; a `1.3.0` removeu o comando, e a função ficou.
+São duas funções, mas hoje a câmera faz uma pergunta só, `IsWatchable`: "a câmera pode mostrá-lo **agora**?". `IsOnATeam` ("é um jogador que está num dos dois times?") é o primeiro passo dela; desde a `1.5.0` a conta do dano (`PlayerHurt_Event`) também a usa, para saber se quem bateu e quem apanhou são jogadores de times diferentes. As duas foram separadas na versão `1.1.0`, quando o comando `!cam` usava `IsOnATeam` para dizer quem podia ser pedido; a `1.3.0` removeu o comando, e a função ficou.
 
 | Jogador | `IsWatchable` (pode ser mostrado agora) |
 |---|---|
@@ -283,7 +464,7 @@ São duas funções, mas hoje a câmera faz uma pergunta só, `IsWatchable`: "a 
 
 O efeito de deixar o fantasma de fora da câmera: a transmissão nunca mostra onde um infectado pretende nascer. O atraso de um minuto já impede que isso ajude o outro time; esta regra soma a ele.
 
-### O Tank em foco: `LivingTank` (linhas 212 a 221)
+### O Tank em foco: `LivingTank` (linhas 439 a 448)
 
 ```sourcepawn
 int LivingTank()
@@ -303,7 +484,7 @@ O Tank é o momento mais importante de um mapa, e o sorteio comum quase nunca o 
 | Quando | O que a câmera faz | ConVar |
 |---|---|---|
 | O Tank nasce, ou passa para outro jogador | Vai para ele em até 1 s, **em terceira pessoa**, e fica 20 s | `stream_camera_tank_seconds` |
-| Depois disso, enquanto ele está vivo | A cada troca (15 a 30 s), 50% de chance de voltar a ele, em terceira pessoa; no resto, o sorteio comum | `stream_camera_tank_chance` |
+| Depois disso, enquanto ele está vivo | Com o diretor ligado, o Tank de um jogador **é a ação** enquanto vive: a câmera fica nele e sai para o que valer 1,5 vez mais (um sobrevivente que caiu, por exemplo) ou, ao fim do plano, para a ação de outro jogador; depois volta. Quando a câmera está em outro jogador e nada acontece, cada revezamento tem 50% de chance de ir a ele, em terceira pessoa | `stream_camera_director`, `stream_camera_tank_chance` |
 | O Tank morre | `IsWatchable` falha e a câmera troca no segundo seguinte | — |
 
 | Detalhe | Por quê |
@@ -312,11 +493,11 @@ O Tank é o momento mais importante de um mapa, e o sorteio comum quase nunca o 
 | `m_zombieClass == 8` | É como o jogo marca a classe de um infectado; 8 é o Tank em Left 4 Dead 2 |
 | Vale para o Tank de um jogador e para o de um bot | A função não olha `IsFakeClient`: nos modos de partida o Tank é sempre de um jogador, mas um Tank de bot num teste também ganha o foco |
 | Terceira pessoa | Em primeira pessoa quase só se veem os braços do Tank; por trás dele aparecem o Tank e os sobreviventes que ele persegue |
-| Não há evento `tank_spawn` | O plugin continua sem eventos: o timer de 1 s nota o Tank, e o `userid` guardado em `g_iTankUserId` diz se é um Tank novo |
+| Não há evento `tank_spawn` | O foco não usa eventos: o timer de 1 s nota o Tank, e o `userid` guardado em `g_iTankUserId` diz se é um Tank novo |
 
 O Tank da final de uma campanha e o segundo Tank de um mapa são Tanks novos: cada um ganha os 20 s. O mesmo vale quando o Tank passa de um jogador para outro (o jogador anterior perdeu o controle): o `userid` muda e o prazo recomeça.
 
-### O sorteio: `RandomTarget` e `Candidates` (linhas 223 a 263)
+### O sorteio: `RandomTarget` e `Candidates` (linhas 450 a 490)
 
 ```sourcepawn
 int RandomTarget(int current)
@@ -373,7 +554,7 @@ int[] candidates =
     Bots(Team.Infected);
 ```
 
-### Mudar a câmera: `Watch` (linhas 171 a 175)
+### Mudar a câmera: `Watch` (linhas 341 a 345)
 
 ```sourcepawn
 void Watch(int client, int target, int mode)
@@ -385,7 +566,7 @@ void Watch(int client, int target, int mode)
 
 São só duas escritas. Todo jogador é uma **entidade** do jogo, com propriedades. As marcadas como `Prop_Send` são as que o servidor **envia ao cliente**: ao mudar `m_iObserverMode` e `m_hObserverTarget` no servidor, o jogo aberto no contêiner recebe os valores novos e passa a desenhar a visão daquele jogador. Não é enviado nenhum comando ao cliente e nada é feito no contêiner.
 
-O modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. O Tank é sempre em terceira.
+No revezamento o modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Num corte para a ação vem de `ActionMode`. O Tank é sempre em terceira.
 
 ## Caster e reconexão
 
@@ -472,8 +653,12 @@ Nos servidores da comunidade ninguém copia a pasta à mão: desde 2026-12-24 o 
 | ...o `caster_system` não existir (fora de um modo de partida)? | A conta não é registrada nem reconectada; o resto funciona igual |
 | ...o `l4d2_broadcast_accounts` for descarregado? | `OnLibraryRemoved` desliga a variável, nenhum cliente é mais conta de transmissão, e o plugin deixa de agir |
 | ...a conta entrar num time (alguém a mover com um comando de admin)? | Em até 1 s o plugin a devolve aos espectadores |
-| ...o Tank ficar vivo por vários minutos? | Depois dos 20 s iniciais a câmera alterna: a cada troca, 50% de chance de voltar ao Tank. Ela nunca fica presa nele |
-| ...eu não quiser o foco no Tank? | `stream_camera_tank_seconds 0` e `stream_camera_tank_chance 0`: o Tank volta a ser um infectado como os outros no sorteio |
+| ...o Tank ficar vivo por vários minutos? | Com o diretor, a câmera fica nele enquanto ele for a ação e sai para um sobrevivente que caiu ou, ao fim de cada plano de 15 a 30 s, para outro jogador que esteja na ação; depois volta. Com `stream_camera_director 0`, alterna como na `1.3.0`: a cada troca, 50% de chance de voltar ao Tank |
+| ...eu não quiser o foco no Tank? | `stream_camera_tank_seconds 0` e `stream_camera_tank_chance 0` tiram o foco e o dado. Com o diretor ligado, o Tank de um jogador ainda é ação enquanto vive; para ele ser um infectado como os outros, desligue também o diretor |
+| ...eu quiser a câmera como era antes do diretor? | `stream_camera_director 0`: ficam o foco no Tank e o revezamento. O interesse continua sendo contado, só não é usado |
+| ...a câmera cortar demais? | Aumente `stream_camera_action_seconds`: nenhum corte para a ação acontece antes desse tempo no jogador |
+| ...dois ataques acontecerem ao mesmo tempo? | A câmera fica no que começou, até o outro valer 1,5 vez mais ou o plano acabar; depois vai para o outro. Ela não mostra os dois: não há câmera livre |
+| ...um ataque começar um segundo depois de um corte? | Ele só aparece quando o plano atual completar 4 s. Se o ataque acabar antes, não aparece |
 
 ## 🧪 Experimente
 
@@ -506,7 +691,14 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
    sm_cvar stream_camera_third_person_chance 100
    ```
 
-5. No repositório, confira que o `.smx` corresponde ao fonte (precisa do `spcomp` 1.12.0.7260):
+5. Compare a câmera com e sem o diretor durante um ataque:
+
+   ```text
+   sm_cvar stream_camera_director 0
+   sm_cvar stream_camera_director 1
+   ```
+
+6. No repositório, confira que o `.smx` corresponde ao fonte (precisa do `spcomp` 1.12.0.7260):
 
    ```bash
    bash plugins/build.sh --check
@@ -515,7 +707,7 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
 ## ✅ Autoavaliação
 
 1. Por que o plugin confere tudo a cada segundo, em vez de reagir a eventos como "o jogador morreu"?
-   <details><summary>Resposta</summary>Porque assim não há estado para ficar errado. Qualquer coisa que tire a conta dos espectadores ou mude a câmera dela (outro plugin, a troca de mapa, o próprio jogo) é consertada no segundo seguinte, sem o plugin precisar conhecer cada caso.</details>
+   <details><summary>Resposta</summary>Os eventos só somam interesse aos jogadores; a decisão da câmera fica no timer, porque assim não há estado da câmera para ficar errado. Qualquer coisa que tire a conta dos espectadores ou mude a câmera dela (outro plugin, a troca de mapa, o próprio jogo) é consertada no segundo seguinte, sem o plugin precisar conhecer cada caso.</details>
 
 2. `stream_camera_infected_chance` está em 30. A câmera passa 30% do tempo nos infectados?
    <details><summary>Resposta</summary>Não necessariamente. 30% é a chance de o sorteio <strong>começar</strong> pelos infectados. Se nenhum infectado humano puder ser mostrado (mortos ou em fantasma), a busca desce para os sobreviventes. E o tempo de cada tomada é sorteado à parte.</details>
@@ -534,3 +726,12 @@ Num servidor de jogo de teste com o plugin, o `l4d2_broadcast_accounts` e uma co
 
 7. Um jogador do servidor consegue escolher quem a transmissão mostra?
    <details><summary>Resposta</summary>Não. O comando <code>!cam</code>, que fazia isso, foi removido na versão <code>1.3.0</code>: o dono do projeto nunca quis que os jogadores do servidor de jogo conduzissem a câmera da transmissão. Escolher a câmera pelo site, por quem assiste, é uma ideia que não foi construída.</details>
+
+8. A câmera está num sobrevivente há 1 s, em primeira pessoa, e um Hunter pula em **outro** sobrevivente. O que a transmissão mostra?
+   <details><summary>Resposta</summary>Por mais 3 s, o mesmo sobrevivente: nenhuma ação tira a câmera de um jogador antes de <code>stream_camera_action_seconds</code> (4 s). Depois a câmera corta para o agarrado, que ganhou 80 pontos pelo pulo e tem mais 50 enquanto está preso, bem mais que 1,5 vez o de quem estava na tela. Ele é mostrado em terceira pessoa, onde aparece também o Hunter, e a câmera fica enquanto ele estiver preso.</details>
+
+9. Por que o interesse cai aos poucos, em vez de zerar quando o momento acaba?
+   <details><summary>Resposta</summary>Porque o plugin não sabe quando um momento "acaba": ele só recebe avisos soltos. Com a queda pela metade a cada 5 s, um aviso isolado some sozinho em poucos segundos, e uma sequência de avisos (um ataque que continua, uma horda) mantém o jogador acima de 30. O mesmo número serve para comparar dois jogadores e para saber quando a câmera pode voltar ao revezamento.</details>
+
+10. Por que a câmera nunca enquadra um ataque "de fora", mostrando todos?
+    <details><summary>Resposta</summary>Porque o diretor só sabe <strong>quem</strong> fez o quê, pelos eventos do jogo. Ele não sabe onde cada jogador está, o que há entre eles nem para onde olham, e um enquadramento de câmera livre depende disso. Por isso ele só escolhe de quem é a câmera, em primeira ou terceira pessoa.</details>

@@ -317,12 +317,26 @@ This HUD is the scoreboard of the game redrawn, so it only shows while the score
 | ConVar | Default | What it is |
 | --- | --- | --- |
 | `stream_camera_enabled` | `1` | `0` turns the plugin off. |
-| `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Time the camera stays on one player. |
+| `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Time the camera stays on one player while nothing happens. |
 | `stream_camera_third_person_chance` | `30` | Chance, from 0 to 100, of third person. |
 | `stream_camera_infected_chance` | `30` | Chance, from 0 to 100, of showing an infected player. |
 | `stream_camera_tank_seconds` | `20` | Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds. `0` leaves the Tank to chance. |
-| `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive. |
+| `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera takes turns while it is alive. With the director on, a Tank played by a person is the action for as long as it lives. |
+| `stream_camera_director` | `1` | Takes the camera to the action, as described below. `0` only takes turns between the players. |
+| `stream_camera_action_seconds` | `4` | Shortest time the camera stays on one player before the action somewhere else takes it, in seconds. |
 | `stream_camera_caster` | `1` | Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load. |
+
+With nothing happening, the camera takes turns between the players. When something happens, the director takes it there: the game server tells the plugin what each player does, and each of those moments gives the player an interest that falls by half every 5 seconds. The player with the most interest is the action, and the camera goes to them when the shot on screen is over or when their interest is one and a half times the one on screen, never before `stream_camera_action_seconds`. While the action is on the player on screen the camera stays, and when it is over the camera goes back to taking turns.
+
+| What happens | Where the camera goes |
+| --- | --- |
+| An infected player takes a body, or uses the attack of its class | To that infected, in first person. |
+| A survivor is pounced, pulled, ridden or charged | To the survivor, in third person, which shows who has them, for as long as they are held. |
+| A survivor goes down or hangs from a ledge | To the survivor, in third person. |
+| The Tank is alive | To the Tank, in third person: after the focus of `stream_camera_tank_seconds`, it is the action for as long as it lives, and the camera leaves it only for something stronger, such as a survivor who went down. |
+| A survivor fights a horde, hurts a special infected, wakes or kills the Witch, or helps a teammate up | To that survivor, in first person. |
+
+A bot counts half of a person. The camera of a player is still the only one: there is no free camera.
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 

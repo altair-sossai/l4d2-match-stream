@@ -18,18 +18,33 @@
 #define OBSERVER_MODE_PROPERTY "m_iObserverMode"
 #define OBSERVER_TARGET_PROPERTY "m_hObserverTarget"
 #define GHOST_PROPERTY "m_isGhost"
+#define INCAPACITATED_PROPERTY "m_isIncapacitated"
 #define ZOMBIE_CLASS_PROPERTY "m_zombieClass"
 #define ZOMBIE_CLASS_TANK 8
 #define WELCOME_PANEL "info"
 #define CASTER_LIBRARY "caster_system"
 #define BROADCAST_ACCOUNTS_LIBRARY "l4d2_broadcast_accounts"
+#define MOMENT_FIELD_LENGTH 16
+// The director runs once a second, and the interest of a player falls by half every 5 seconds.
+#define INTEREST_KEPT_PER_SECOND 0.87
+#define INTEREST_LIMIT 200.0
+#define ACTION_INTEREST 30.0
+#define ACTION_LEAD 1.5
+#define HELD_INTEREST 50.0
+#define DOWN_INTEREST 15.0
+#define TANK_INTEREST 30.0
+#define BOT_INTEREST 0.5
+#define SPAWN_INTEREST 60.0
+#define HIT_INTEREST_PER_DAMAGE 0.5
+#define SHOT_INTEREST_PER_DAMAGE 0.02
+#define DAMAGE_LIMIT 300.0
 
 public Plugin myinfo =
 {
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.3.0",
+    version     = "1.5.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -41,12 +56,30 @@ ConVar
     g_hInfectedChance,
     g_hTankSeconds,
     g_hTankChance,
-    g_hCaster;
+    g_hCaster,
+    g_hDirector,
+    g_hActionSeconds;
+
+enum struct Moment
+{
+    char actor[MOMENT_FIELD_LENGTH];
+    char subject[MOMENT_FIELD_LENGTH];
+    float actorInterest;
+    float subjectInterest;
+}
+
+StringMap g_hMoments;
+
+static const char g_sHolders[][] = { "m_pounceAttacker", "m_jockeyAttacker", "m_pummelAttacker", "m_carryAttacker", "m_tongueOwner" };
 
 bool g_bCasterSystemIsAvailable;
 bool g_bBroadcastAccountsIsAvailable;
+bool g_bWasGhost[MAXPLAYERS + 1];
+bool g_bIsOnTheAction[MAXPLAYERS + 1];
 
 float g_fNextSwitch[MAXPLAYERS + 1];
+float g_fShotStart[MAXPLAYERS + 1];
+float g_fInterest[MAXPLAYERS + 1];
 float g_fTankUntil = 0.0;
 
 int g_iTankUserId = 0;
@@ -54,15 +87,54 @@ int g_iTankUserId = 0;
 public void OnPluginStart()
 {
     g_hEnabled = CreateConVar("stream_camera_enabled", "1", "Keeps the broadcast accounts as spectators and chooses which player they watch", FCVAR_NOTIFY, true, 0.0, true, 1.0);
-    g_hMinSeconds = CreateConVar("stream_camera_min_seconds", "15", "Shortest time the camera stays on one player, in seconds", FCVAR_NOTIFY, true, 3.0);
-    g_hMaxSeconds = CreateConVar("stream_camera_max_seconds", "30", "Longest time the camera stays on one player, in seconds", FCVAR_NOTIFY, true, 3.0);
+    g_hMinSeconds = CreateConVar("stream_camera_min_seconds", "15", "Shortest time the camera stays on one player while nothing happens, in seconds", FCVAR_NOTIFY, true, 3.0);
+    g_hMaxSeconds = CreateConVar("stream_camera_max_seconds", "30", "Longest time the camera stays on one player while nothing happens, in seconds", FCVAR_NOTIFY, true, 3.0);
     g_hThirdPersonChance = CreateConVar("stream_camera_third_person_chance", "30", "Chance, from 0 to 100, of showing a player in third person instead of first person", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hInfectedChance = CreateConVar("stream_camera_infected_chance", "30", "Chance, from 0 to 100, of showing an infected player instead of a survivor", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hTankSeconds = CreateConVar("stream_camera_tank_seconds", "20", "Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds; 0 leaves the Tank to chance", FCVAR_NOTIFY, true, 0.0);
     g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hCaster = CreateConVar("stream_camera_caster", "1", "Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
+    g_hDirector = CreateConVar("stream_camera_director", "1", "Takes the camera to the action: an attack of the infected, a survivor who is caught, down or fighting; 0 only takes turns between the players", FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "4", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
+
+    g_hMoments = new StringMap();
+
+    AddMoment("ability_use", "userid", "", 40.0, 0.0);
+    AddMoment("lunge_pounce", "userid", "victim", 60.0, 80.0);
+    AddMoment("tongue_grab", "userid", "victim", 60.0, 80.0);
+    AddMoment("jockey_ride", "userid", "victim", 60.0, 80.0);
+    AddMoment("charger_carry_start", "userid", "victim", 60.0, 80.0);
+    AddMoment("charger_pummel_start", "userid", "victim", 20.0, 30.0);
+    AddMoment("player_now_it", "attacker", "userid", 40.0, 40.0);
+    AddMoment("player_incapacitated", "attacker", "userid", 40.0, 60.0);
+    AddMoment("player_ledge_grab", "", "userid", 0.0, 30.0);
+    AddMoment("player_death", "attacker", "userid", 20.0, 0.0);
+    AddMoment("revive_begin", "userid", "subject", 30.0, 20.0);
+    AddMoment("revive_success", "userid", "subject", 20.0, 20.0);
+    AddMoment("witch_harasser_set", "userid", "", 70.0, 0.0);
+    AddMoment("witch_killed", "userid", "", 40.0, 0.0);
+    AddMoment("infected_death", "attacker", "", 5.0, 0.0);
+    AddMoment("weapon_fire", "userid", "", 0.3, 0.0);
+
+    HookEvent("player_hurt", PlayerHurt_Event);
+    HookEvent("round_start", RoundStart_Event);
+
     CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
+}
+
+void AddMoment(const char[] name, const char[] actor, const char[] subject, float actorInterest, float subjectInterest)
+{
+    Moment moment;
+
+    strcopy(moment.actor, sizeof(moment.actor), actor);
+    strcopy(moment.subject, sizeof(moment.subject), subject);
+    moment.actorInterest = actorInterest;
+    moment.subjectInterest = subjectInterest;
+
+    g_hMoments.SetArray(name, moment, sizeof(moment));
+
+    HookEvent(name, Moment_Event);
 }
 
 public void OnAllPluginsLoaded()
@@ -100,6 +172,64 @@ public void OnClientPostAdminCheck(int client)
     g_fNextSwitch[client] = 0.0;
 }
 
+public void OnClientDisconnect(int client)
+{
+    g_fInterest[client] = 0.0;
+    g_bWasGhost[client] = false;
+}
+
+void Moment_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    Moment moment;
+    g_hMoments.GetArray(name, moment, sizeof(moment));
+
+    int actor = moment.actor[0] == '\0' ? 0 : GetClientOfUserId(event.GetInt(moment.actor));
+    int subject = moment.subject[0] == '\0' ? 0 : GetClientOfUserId(event.GetInt(moment.subject));
+
+    // The death of a common infected or of a witch comes in the event of the players, with nobody as the one who died.
+    if (moment.subject[0] != '\0' && subject == 0)
+        return;
+
+    AddInterest(actor, moment.actorInterest);
+    AddInterest(subject, moment.subjectInterest);
+}
+
+void PlayerHurt_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+    int attacker = GetClientOfUserId(event.GetInt("attacker"));
+
+    if (!IsOnATeam(victim) || !IsOnATeam(attacker) || GetClientTeam(victim) == GetClientTeam(attacker))
+        return;
+
+    float damage = float(event.GetInt("dmg_health"));
+    if (damage > DAMAGE_LIMIT)
+        damage = DAMAGE_LIMIT;
+
+    // The survivors hit far more often, and for far more, than the infected: a point of their damage is worth less.
+    float interest = damage * (GetClientTeam(attacker) == TEAM_SURVIVOR ? SHOT_INTEREST_PER_DAMAGE : HIT_INTEREST_PER_DAMAGE);
+
+    AddInterest(attacker, interest);
+    AddInterest(victim, interest);
+}
+
+void RoundStart_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    for (int client = 1; client <= MaxClients; client++)
+        g_fInterest[client] = 0.0;
+}
+
+void AddInterest(int client, float interest)
+{
+    if (client <= 0)
+        return;
+
+    g_fInterest[client] += interest;
+
+    if (g_fInterest[client] > INTEREST_LIMIT)
+        g_fInterest[client] = INTEREST_LIMIT;
+}
+
 bool IsBroadcastAccount(int client)
 {
     return g_bBroadcastAccountsIsAvailable && L4D2Broadcast_IsBroadcastAccount(client);
@@ -118,6 +248,19 @@ Action Director_Timer(Handle timer)
     {
         g_iTankUserId = tankUserId;
         g_fTankUntil = now + g_hTankSeconds.FloatValue;
+    }
+
+    for (int player = 1; player <= MaxClients; player++)
+    {
+        g_fInterest[player] *= INTEREST_KEPT_PER_SECOND;
+
+        bool ghost = IsClientInGame(player) && GetClientTeam(player) == TEAM_INFECTED && GetEntProp(player, Prop_Send, GHOST_PROPERTY) == 1;
+
+        // An infected player who has just taken a body is about to attack.
+        if (g_bWasGhost[player] && !ghost && IsWatchable(player))
+            AddInterest(player, SPAWN_INTEREST);
+
+        g_bWasGhost[player] = ghost;
     }
 
     for (int client = 1; client <= MaxClients; client++)
@@ -156,15 +299,42 @@ void Direct(int client, int tank, float now)
         return;
     }
 
-    if (IsWatchable(current) && IsDirectedMode(client) && now < g_fNextSwitch[client])
+    bool onAPlayer = IsWatchable(current) && IsDirectedMode(client);
+    bool onTheAction = onAPlayer && g_hDirector.BoolValue && Interest(current) >= ACTION_INTEREST;
+    bool canLeave = onAPlayer && now - g_fShotStart[client] >= g_hActionSeconds.FloatValue;
+
+    // The shot ends with its time, or sooner when it went to an action that is over.
+    bool isOver = !onAPlayer || now >= g_fNextSwitch[client] || (g_bIsOnTheAction[client] && !onTheAction && canLeave);
+    int action = g_hDirector.BoolValue ? MostInteresting(current) : 0;
+
+    if (action > 0 && (isOver || (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)))
+    {
+        Show(client, action, ActionMode(action, tank), true, now);
+
+        return;
+    }
+
+    // The player on screen was caught or went down: third person shows who has them.
+    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current, tank) == OBSERVER_THIRD_PERSON)
+        Watch(client, current, OBSERVER_THIRD_PERSON);
+
+    // While the action is on the player on screen and nowhere else, the camera stays past the time of the shot.
+    if (onTheAction || !isOver)
         return;
 
     int target = tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current);
     if (target <= 0)
         return;
 
-    Watch(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode());
+    Show(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
+}
 
+void Show(int client, int target, int mode, bool action, float now)
+{
+    Watch(client, target, mode);
+
+    g_bIsOnTheAction[client] = action;
+    g_fShotStart[client] = now;
     g_fNextSwitch[client] = now + GetRandomFloat(g_hMinSeconds.FloatValue, g_hMaxSeconds.FloatValue);
 }
 
@@ -172,6 +342,63 @@ void Watch(int client, int target, int mode)
 {
     SetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY, mode);
     SetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY, target);
+}
+
+int MostInteresting(int except)
+{
+    int most = 0;
+    float highest = ACTION_INTEREST;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (client == except || !IsWatchable(client))
+            continue;
+
+        float interest = Interest(client);
+        if (interest < highest)
+            continue;
+
+        most = client;
+        highest = interest;
+    }
+
+    return most;
+}
+
+float Interest(int client)
+{
+    float interest = g_fInterest[client];
+
+    if (IsHeld(client))
+        interest += HELD_INTEREST;
+    else if (GetClientTeam(client) == TEAM_SURVIVOR && GetEntProp(client, Prop_Send, INCAPACITATED_PROPERTY) == 1)
+        interest += DOWN_INTEREST;
+    else if (GetClientTeam(client) == TEAM_INFECTED && GetEntProp(client, Prop_Send, ZOMBIE_CLASS_PROPERTY) == ZOMBIE_CLASS_TANK)
+        interest += TANK_INTEREST;
+
+    return IsFakeClient(client) ? interest * BOT_INTEREST : interest;
+}
+
+bool IsHeld(int client)
+{
+    if (GetClientTeam(client) != TEAM_SURVIVOR)
+        return false;
+
+    for (int holder = 0; holder < sizeof(g_sHolders); holder++)
+    {
+        if (GetEntPropEnt(client, Prop_Send, g_sHolders[holder]) > 0)
+            return true;
+    }
+
+    return false;
+}
+
+int ActionMode(int target, int tank)
+{
+    if (target == tank || IsHeld(target))
+        return OBSERVER_THIRD_PERSON;
+
+    return GetClientTeam(target) == TEAM_SURVIVOR && GetEntProp(target, Prop_Send, INCAPACITATED_PROPERTY) == 1 ? OBSERVER_THIRD_PERSON : OBSERVER_FIRST_PERSON;
 }
 
 bool IsDirectedMode(int client)

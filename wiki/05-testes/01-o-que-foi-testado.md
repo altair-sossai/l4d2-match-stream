@@ -356,6 +356,7 @@ Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline gar
 | Câmera: manter nos espectadores, trocar de jogador | Servidor local com bots | Funcionou |
 | Câmera 1.2.0: foco no Tank | Servidor local em ZoneMod, em 2026-12-24, um jogador real como conta de transmissão, sobreviventes de bot e um Tank de bot | Antes do Tank a câmera estava num sobrevivente. Entre 3 e 5,7 s depois de pedir o Tank ela estava nele, em terceira pessoa, e ficou até 24 s; aos 27 s estava de novo num sobrevivente. Nos 90 s seguintes, com o Tank vivo, voltou a ele três vezes, sempre em terceira pessoa, intercalando com um sobrevivente. 2 s depois de o Tank morrer estava num sobrevivente. Uma imagem tirada do jogo mostra o Tank por trás, com o painel de espectador |
 | Câmera 1.3.0: sem o comando `!cam` | Servidor local, em 2026-12-24, um jogador real como conta de transmissão, sobreviventes de bot e um Tank de bot; primeiro sem modo de partida, depois em ZoneMod | `sm_cam` no console do servidor e `!cam coach` no chat de um jogador responderam "Unknown command" e a câmera seguiu no sorteio; `stream_camera_requests` não existe mais. A conta, colocada nos sobreviventes, voltou aos espectadores ao carregar os plugins. A câmera trocou de sobrevivente sozinha a cada 20 a 27 s, em primeira e terceira pessoa. Em ZoneMod a conta foi registrada como caster e reconectada uma vez; a câmera foi para o Tank, em terceira pessoa, 4,6 s depois de ele ser pedido, ficou até 24 s e voltou a um sobrevivente. Sem modo de partida a câmera não foi para o Tank (continuou num sobrevivente), o que não foi investigado; o teste da 1.2.0 também foi em ZoneMod. Nenhum erro do plugin no registro do SourceMod |
+| Câmera 1.5.0: o diretor, que leva a câmera para a ação | Segundo servidor local, em 2026-12-25, só com bots e sem o jogo aberto: uma cópia de teste do plugin registrou cada decisão da câmera. As regras, onze cenários de jogo e duas sessões longas | Todas as regras passaram. A câmera foi para o agarrado ou o caído em terceira pessoa, para o infectado que ataca em primeira, ficou no Tank e voltou ao revezamento quando a ação acabou; nas sessões longas, 7,7 e 8,1 cortes por minuto. Nenhum erro no SourceMod. A imagem não foi vista. Detalhes em [O diretor da câmera](#o-diretor-da-câmera-2026-12-25) |
 | Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** |
 | Imunidade: a entrada de admin | `sm_who` com a conta real conectada | Mostra `Broadcast account`, acesso `none` |
 | Imunidade: `sm_kick` e `sm_ban` | Admin com as flags de kick e ban e imunidade 50 | "You cannot target this player" |
@@ -544,6 +545,73 @@ A primeira transmissão de verdade ficou para **2026-12-25**, por decisão do do
 
 ---
 
+## O diretor da câmera (2026-12-25)
+
+A versão `1.5.0` do plugin da câmera leva a câmera para a ação ([A ação: o interesse de cada jogador](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador)). Ela foi testada num dia em que o jogo de teste desta máquina estava ocupado com outro trabalho, então o teste foi montado **sem o jogo aberto**:
+
+| Peça | Como foi no teste |
+|---|---|
+| Servidor de jogo | Um segundo servidor local, só para este teste, em modo de rede local, sem modo de partida, com quatro sobreviventes de bot no primeiro mapa de uma campanha |
+| Conta de transmissão | Um cliente falso criado pelo próprio plugin, posto nos espectadores. Não havia jogo aberto: **nenhuma imagem foi vista** |
+| Plugin | Uma cópia de teste, gerada a partir do fonte do repositório, que só muda três coisas: quem é a conta de transmissão, um registro de cada decisão da câmera num arquivo, e comandos de console para dar interesse a um jogador e pedir infectados. A cópia não está no repositório |
+| Infectados | Bots, pedidos pelo console ou criados pelo próprio jogo. Nos cenários de uma classe só, um bot valeu o mesmo que uma pessoa, para o infectado de bot fazer o papel de um jogador; onde diz "bot valendo a metade", valeu o que vale em produção |
+| O que foi conferido | O registro: para quem a câmera foi, em que modo, com que interesse e quando |
+
+**As regras**, uma a uma, dando interesse a um jogador pelo console. Todas passaram na versão final:
+
+| Regra | O que se viu |
+|---|---|
+| Sem ação, a câmera reveza | Com o tempo de cada plano entre 5 e 7 s: 5 planos em 40 s, de 7 s cada, nos quatro jogadores, nunca o mesmo duas vezes seguidas, em primeira e em terceira pessoa |
+| Uma ação espera o plano completar 4 s | Interesse dado com o plano em 0,3 s: a câmera foi 3,7 s depois, em primeira pessoa |
+| Sem a folga de 1,5 vez, a câmera não troca | Na tela um jogador com 57, outro com 40: a câmera ficou. Quando o da tela esfriou, foi para o outro |
+| O interesse tem limite e cai pela metade a cada 5 s | 900 pontos pedidos viraram 200; 200 viraram 99,6 em 5,1 s |
+| A câmera fica enquanto a ação está em quem está na tela | Plano de 5 s num jogador com 200: a câmera saiu aos 13,8 s, quando o interesse caiu abaixo de 30 |
+| Um bot vale a metade | Bot com 50 pontos conta 25: nenhum corte |
+| Com `stream_camera_director 0` a ação é ignorada | Interesse de 200 num jogador: nenhum corte; o revezamento seguiu (3 planos em 20 s) |
+| Uma ação que acabou devolve a câmera | Ação de 60 pontos: a câmera foi em 0,7 s e saiu aos 5,5 s; um plano comum teria 25 s |
+| No fim do plano a câmera vai para a outra ação | Dois jogadores com interesse alto, o da tela com mais: no fim do plano de 8 s a câmera foi para o outro |
+| Uma rodada nova zera o interesse | Dois jogadores com 130: os dois em 0 depois de reiniciar a rodada |
+| O jogador da tela sai do servidor, ou morre | A câmera estava em outro jogador no segundo seguinte, nas duas vezes |
+
+**Os cenários de jogo**, com os sobreviventes parados, salvo onde diz o contrário:
+
+| Cenário | O que a câmera fez |
+|---|---|
+| Hunter | Estava num sobrevivente havia 4,4 s. O pulo pegou outra sobrevivente (interesse 124): a câmera cortou para ela, em terceira pessoa, e ficou enquanto ela esteve presa e caída, cerca de 23 s. Quando ela morreu, foi para o Hunter, em primeira pessoa |
+| Hunter, com bot valendo a metade | A câmera cortou para o agarrado, em terceira pessoa, com interesse 61 |
+| Smoker | A câmera já estava na vítima, em primeira pessoa: passou para terceira quando ela foi puxada (interesse 120), e ficou |
+| Jockey | Montou num sobrevivente logo depois de um corte: 4 s depois a câmera cortou para o montado, em terceira pessoa (interesse 107) |
+| Charger | A câmera foi para o Charger, em primeira pessoa, na investida; 5 s depois, para o sobrevivente carregado, em terceira pessoa (interesse 126), e ficou até ele cair |
+| Boomer | A câmera foi para o Boomer, em primeira pessoa, no vômito, e voltou ao revezamento 10 s depois, quando o interesse dele caiu abaixo de 30 |
+| Um infectado toma um corpo e não ataca | A câmera foi para ele, em primeira pessoa, em 1 s, e voltou ao revezamento 5 s depois |
+| Tank, sobreviventes lutando | A câmera estava no Tank, em terceira pessoa, 2,7 s depois de ele ser pedido, e ficou os 20 s do foco. Depois alternou: um sobrevivente caído, em terceira pessoa (5 s), o Tank (6 s), outro caído (6 s). Com o Tank morto, voltou ao revezamento |
+| Witch, sobreviventes lutando | A câmera foi para quem a acordou, em primeira pessoa; 1 s depois ele caiu e ela passou para terceira (interesse 120). Ficou 13 s e voltou ao revezamento |
+| Hunter contra sobreviventes que reagem | Os bots mataram o Hunter antes do pulo: o maior interesse foi 20 e a câmera não cortou |
+| Horda, sobreviventes lutando | O interesse de um sobrevivente ficou entre 10 e 32. Bots atiram pouco: a horda quase não moveu a câmera |
+
+Os cenários de Hunter, Smoker, Jockey e Charger sozinhos rodaram na primeira versão do dia. Depois deles vieram três ajustes (a ação que acabou devolve a câmera; o Tank vivo conta como ação; o infectado que toma um corpo vale 60 em vez de 35, e o tiro e o infectado comum morto valem um pouco mais). As regras, o Hunter com bot valendo a metade e as duas sessões abaixo rodaram na versão final.
+
+**Duas sessões longas**, na versão final: os quatro bots jogando o mapa, o jogo criando infectados especiais e hordas, sem ninguém intervir.
+
+| Medida | Bot valendo o mesmo que uma pessoa | Bot valendo a metade (como em produção) |
+|---|---|---|
+| Tempo medido | 271 s | 178 s |
+| Cortes | 35 (7,7 por minuto) | 24 (8,1 por minuto) |
+| Duração de um plano | Mediana 6,5 s, o mais longo 22 s | Mediana 6 s, o mais longo 20 s |
+| Cortes para a ação / para o revezamento | 26 / 9 | 14 / 10 |
+| Planos em infectados / em sobreviventes | 9 / 26 | 2 / 22 |
+| Planos com menos de 4 s | 2, em infectados de bot (1 s e 3 s) | 1, num Hunter de bot (1 s) |
+| Segundos com ação em que a câmera estava num jogador na ação | não medido | 92 de 105 (88%) |
+| Segundos com alguém agarrado ou caído em que a câmera estava num agarrado ou caído | não medido | 46 de 53 (87%) |
+
+Os planos com menos de 4 s não são cortes do diretor: são do jogador da tela que deixou de poder ser mostrado, e nos três o jogador era um infectado de bot. O registro não diz se ele morreu; a regra do jogador que morre, na tabela das regras, foi conferida à parte.
+
+Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório, compilado no Linux, foi carregado no mesmo servidor: versão `1.5.0`, rodando, com as duas ConVars novas; como ali não havia conta de transmissão de verdade, ele não dirigiu ninguém.
+
+> ⚠️ **O que este teste não mostra.** A **imagem**. Tudo acima é "a câmera foi para o jogador certo", lido de um registro; se os cortes ficam bons de assistir só se sabe olhando. Uma sessão com ataques o tempo todo teve um corte a cada 6 s, em mediana: pode ser rápido demais para quem assiste, e o ajuste é `stream_camera_action_seconds`. Os números do interesse foram escolhidos com bots, que atiram pouco e atacam sem pensar; com pessoas nos dois times eles podem pedir outros valores.
+
+---
+
 ## A tabela completa
 
 | Parte | Como foi testada | Resultado |
@@ -643,6 +711,7 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato:
 | Plugins que ignoram a conta: a fila (`l4d2_shared_queue`) e o aviso de outro servidor (`l4d2_server_redirect`) | A ficha do projeto não registra um teste em jogo para estas duas mudanças. As outras quatro (AFK, Confogl, troca de times, `spechud`) estão na tabela acima | As mudanças são pequenas e seguem o mesmo padrão, mas "pequena" não é "testada" |
 | Câmera 1.2.0: o Tank de um jogador de verdade e o Tank que passa de um jogador para outro | Não testado: o teste foi com um Tank de bot. O código trata os dois casos (o `userid` novo recomeça o prazo), mas nenhum foi visto em jogo | A câmera pode demorar a achar o Tank de um jogador ou ficar tempo demais nele; os dois valores mudam por ConVar, sem compilar de novo |
 | **Câmera 1.3.0** numa partida com jogadores de verdade | Não testado: o teste de 2026-12-24 foi num servidor local, com sobreviventes de bot e um Tank de bot. A versão foi entregue aos servidores de jogo no mesmo dia, e um servidor a carrega na troca de mapa seguinte; na partida de verdade dessa noite ela não foi vista, nem o foco no Tank com jogadores de verdade | A câmera ou o registro como caster se comportarem diferente com jogadores nos dois times. A mudança só tirou código (o comando e a lista guardada de quem é a conta) |
+| **Câmera 1.5.0**: a imagem dos cortes do diretor, e o diretor com jogadores de verdade | Não testado: o teste de 2026-12-25 leu as decisões da câmera num registro, com bots, sem o jogo aberto. O `.smx` do repositório foi só carregado; com uma conta de transmissão de verdade ele não rodou | Cortes rápidos demais ou no jogador errado numa partida de pessoas. `stream_camera_action_seconds` aumenta o tempo mínimo de um plano, e `stream_camera_director 0` volta à câmera da `1.3.0`, os dois sem compilar de novo; os pontos de cada situação só mudam compilando |
 | `l4d2_fix_team_shuffle` 1.1.0: a conta que herda o lugar de um jogador que saiu | Não testado: precisa de um segundo jogador real que saia antes da troca de mapa. Só o caminho de quem entra foi visto em jogo | A conta ser mandada para o time desse jogador; o `l4d2_broadcast_accounts` 1.2.0 a devolveria aos espectadores no quadro seguinte |
 | A conta posta nos sobreviventes pelo próprio jogo na troca de mapa | Visto uma vez em 2026-12-24, na troca de mapa seguinte a uma rodada em que o `spechud` antigo tinha movido a conta: ela entrou nos sobreviventes e voltou aos espectadores no mesmo segundo. Não se repetiu nas trocas com os plugins novos | Com uma vaga livre nos sobreviventes, a conta ocupar o lugar por um instante |
 

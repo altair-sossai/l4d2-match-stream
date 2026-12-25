@@ -33,6 +33,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Cota (da API do YouTube)** | O limite diário de uso da YouTube Data API por projeto do Google Cloud, medido em unidades (10.000 por dia, por padrão). | [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md) |
 | **Deploy** | Levar uma versão nova do programa para a máquina onde ele roda. Aqui: baixar a imagem nova e recriar cada contêiner, feito por uma pipeline que roda na própria máquina. | [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) |
 | **Diário da transmissão (`BroadcastJournal`)** | A classe que acompanha uma transmissão: lê as partidas do servidor no site, uma vez por minuto, e decide **quando** o título e a descrição mudam (com o atraso). | [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
+| **Diretor da câmera** | A parte do plugin `l4d2_stream_camera` que leva a câmera para a ação, desde a versão `1.5.0`: soma pontos (interesse) a cada jogador pelo que acontece com ele e mostra quem tem mais. Desliga com `stream_camera_director 0`. | [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador) |
 | **Drenar (`Draining`)** | O estado depois de a partida acabar: jogo e captura fechados, a fila ainda sendo enviada. Termina quando a fila esvazia ou depois do atraso + 2 min. | [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md) |
 | **Entrypoint** | O comando que roda quando o contêiner sobe. Aqui, `tini -- stream-entrypoint`, que liga a tela, o som, a Steam e o programa. | [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md) |
 | **Environment (do GitHub)** | Um "ambiente" de um repositório no GitHub, com regras próprias. O ambiente `homelab` só aceita a branch `main`. Ele não exige mais a aprovação de uma pessoa: o revisor obrigatório foi tirado em 2026-12-24, e o deploy é automático. | [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md) |
@@ -121,6 +122,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | **Chave de transmissão** × **chave de stream** × **chave do servidor de jogo** | A de transmissão é do site, para o **programa** (vai no `.env`). A de stream é do **YouTube**, para o vídeo (o programa a recebe da API). A do servidor de jogo é do site, para o **`srcds` e os plugins**. Três chaves, três donos |
 | **Refresh token** × **token de acesso** | O refresh token dura muito e fica só no site. O token de acesso dura cerca de uma hora, é o site que o obtém, e o programa pede um novo a cada vez que vai falar com o YouTube |
 | **Configuração do programa** × **plano de transmissão** | A primeira vem da imagem e do `.env`, e é lida uma vez, ao iniciar. O segundo vem do site, e é relido a cada minuto |
+| **Diretor da sessão** × **diretor da câmera** | O da sessão é do **programa** (`StreamDirector`): decide quando abrir o jogo e quando a transmissão começa e termina. O da câmera é do **plugin**, no servidor de jogo: decide qual jogador aparece |
 | **Atraso** × **latência** | Atraso é o minuto **de propósito**, na fila. Latência é a demora **inevitável** do caminho (codificar, enviar, o YouTube processar). O público sente a soma |
 | **Tick** × **`PollInterval`** × **`CheckInterval`** | O programa dá um passo a cada 1 s; pergunta ao site a cada 10 s; confere o jogo e a captura a cada 15 s |
 | **SourceMod** × **SourcePawn** × **ZoneMod** × **confogl** | SourceMod é a plataforma de plugins. SourcePawn é a linguagem. ZoneMod é uma configuração competitiva feita de plugins e arquivos `.cfg`. confogl é o plugin que carrega essa configuração |
@@ -178,7 +180,9 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 5 min | Intervalo em que o `l4d2_broadcast_accounts` relê a conta do site | `l4d2_broadcast_accounts.sp` |
 | 600 s / 5 s | Tempo que a conta de transmissão pode ficar sozinha no servidor (`l4d2_broadcast_alone_timeout`; `0` é nunca) / intervalo em que o plugin confere | `l4d2_broadcast_accounts.sp`, `cfg/playstats.cfg` do site |
 | 1 s | Intervalo em que o `l4d2_stream_camera` confere a conta e a câmera | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
-| 15 a 30 s | Tempo que a câmera automática fica em um jogador | `stream_camera_min_seconds` / `_max_seconds` |
+| 15 a 30 s | Tempo que a câmera automática fica em um jogador enquanto nada acontece | `stream_camera_min_seconds` / `_max_seconds` |
+| 4 s | Menor tempo num jogador antes de a ação em outro lugar levar a câmera | `stream_camera_action_seconds` |
+| 30 | Interesse a partir do qual um jogador é "ação" para o diretor da câmera; cai pela metade a cada 5 s | `ACTION_INTEREST` em `l4d2_stream_camera.sp` |
 | 30% / 30% | Chance de terceira pessoa / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
 | 10 | Fluxos ativos ao mesmo tempo que um canal do YouTube aguenta | Limite do YouTube |
@@ -193,7 +197,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 13% a 34%, ≈ 880 MiB | Uso da placa e memória de vídeo com o jogo desenhando por ela | [Placa de vídeo no contêiner](../02-fundamentos/03-placa-de-video-no-conteiner.md) |
 | 1.12.0.7260 | Versão do compilador (`spcomp64`) com que o `.smx` versionado é gerado | [`plugins.yml`](../../.github/workflows/plugins.yml) |
 | 3.1.5 | Versão do VirtualGL na imagem (com o SHA-256 dos dois pacotes fixado) | `Dockerfile` |
-| 1.3.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
+| 1.5.0 | Versão do plugin `l4d2_stream_camera` | `l4d2_stream_camera.sp` |
 | 580 / 1.20 | Versão do driver NVIDIA / do NVIDIA Container Toolkit na máquina usada | [Preparar a máquina](../04-operacao/01-preparar-a-maquina.md) |
 
 ## ✅ Autoavaliação

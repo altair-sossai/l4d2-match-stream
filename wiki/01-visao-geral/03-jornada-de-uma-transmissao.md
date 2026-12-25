@@ -626,7 +626,7 @@ A partir daqui a fila fica em equilíbrio: a cada 2 s entra um segmento novo e s
 
 Durante a partida, três coisas acontecem em ritmos diferentes.
 
-**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? A troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra.
+**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? Enquanto nada acontece, a troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Quando algo acontece (um infectado ataca, um sobrevivente é agarrado ou cai, o Tank está vivo), o diretor do plugin, da versão `1.5.0`, leva a câmera para lá ([A ação: o interesse de cada jogador](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador)). Ninguém no servidor escolhe quem ela mostra.
 
 **A cada 10 s**, o programa pergunta ao site, e o detector confirma que a partida continua.
 

@@ -249,7 +249,7 @@ O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-
 
 - Acompanha **um servidor de jogo por contêiner** e decide sozinho quando há partida.
 - Abre o jogo com a conta de transmissão, entra no servidor e confere que entrou **e que o mapa já carregou**, para a live nunca começar numa tela de carregamento.
-- Mantém a conta nos espectadores e **escolhe o jogador mostrado**: troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado (câmera automática).
+- Mantém a conta nos espectadores e **escolhe o jogador mostrado** (câmera automática): leva a câmera para a ação (um infectado que ataca, um sobrevivente agarrado ou caído, o Tank) e, enquanto nada acontece, troca a cada 15 a 30 s, com chance de terceira pessoa e de mostrar um infectado.
 - Captura tela e som, codifica na placa de vídeo e corta em segmentos, com o tamanho, os quadros por segundo e a taxa de bits escolhidos no site (1080p a 60 no padrão).
 - Segura cada segmento pelo atraso e o envia por RTMP (*Real-Time Messaging Protocol*, o protocolo de envio de vídeo ao vivo).
 - Cria a live no YouTube quando a partida começa e a encerra quando o último segmento sai.
@@ -291,6 +291,7 @@ O projeto é **experimental**. O que se sabe em 2026-12-24:
 | Atraso definido no site | Testado em 2026-12-24 com um site de mentira: 90 s pedidos, `reaches the viewers 00:01:30 late` no log, envio aberto 93 s depois da captura. Foi antes de o atraso passar a vir no plano de transmissão; pelo plano, só testes unitários e a leitura no Windows |
 | Segredos fora do alcance da Steam e do jogo; chave de stream fora do log | Testado em 2026-12-24 dentro do contêiner, com as configurações antigas. A regra não mudou: toda variável `Stream__*` é tirada da Steam e do jogo |
 | Plugin da câmera: espectador, troca de câmera | Testado em servidor local com bots, até a versão 1.3.0, que removeu o comando `!cam` (2026-12-24). Não visto numa partida com jogadores de verdade |
+| Plugin da câmera 1.5.0: o diretor, que leva a câmera para a ação | Testado em 2026-12-25 num servidor local só com bots, pelas decisões registradas, sem o jogo aberto. A imagem dos cortes não foi vista, nem uma partida com jogadores de verdade |
 | Imunidade da conta contra `sm_kick`, `sm_ban`, `sm_votekick`, `sm_voteban` e `sm_kickspecs` | Testada em servidor local com a conta real |
 | Votação de kick do jogo (`callvote Kick`) contra a conta | Em 2026-12-24 a votação **não começou** |
 | Qualidade do vídeo escolhida no site (720p ou 1080p, 30 ou 60, taxa de bits) | Medida em 2026-12-24 na máquina, com o jogo de verdade num contêiner de teste: 1080p a 60 e 12000 kbit/s sem quadros perdidos, com a placa em cerca de 25%. Testes unitários do plano e dos marcadores. **Não testado**: o caminho novo do programa numa partida real, 1080p no YouTube e dois jogos em 1080p na mesma placa ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)) |
