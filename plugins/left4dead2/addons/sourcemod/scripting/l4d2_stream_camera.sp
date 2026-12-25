@@ -335,7 +335,7 @@ Action Director_Timer(Handle timer)
         bool ghost = IsClientInGame(player) && GetClientTeam(player) == TEAM_INFECTED && GetEntProp(player, Prop_Send, GHOST_PROPERTY) == 1;
 
         // An infected player who has just taken a body is about to attack.
-        if (g_bWasGhost[player] && !ghost && IsWatchable(player))
+        if (g_bWasGhost[player] && !ghost && IsWatchable(player) && GetClientTeam(player) == TEAM_INFECTED)
             AddInterest(player, SPAWN_INTEREST);
 
         g_bWasGhost[player] = ghost;
