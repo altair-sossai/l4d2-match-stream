@@ -1,4 +1,5 @@
 using L4D2MatchStream;
+using L4D2MatchStream.Addons;
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Capture;
@@ -32,6 +33,7 @@ builder.Services.AddSingleton(settings.Hub);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
+builder.Services.AddSingleton(settings.Addons);
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
@@ -55,6 +57,14 @@ builder.Services.AddSingleton<BroadcastWriter>();
 builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
+
+builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);
+builder.Services.AddHttpClient<FontInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
+});
+builder.Services.AddHostedService<AddonWorker>();
 
 var host = builder.Build();
 
