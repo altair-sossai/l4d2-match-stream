@@ -11,6 +11,7 @@ public class BroadcastAnnouncer(
 {
     private DateTimeOffset nextReport;
     private bool onAir;
+    private int embedTries = AppConsts.EmbedTries;
 
     public async Task FollowAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
@@ -34,18 +35,23 @@ public class BroadcastAnnouncer(
             }
 
             if (onAir)
-            {
                 logger.LogInformation("The broadcast is on the air. The site is told while it lasts.");
+        }
 
-                // The site plays the broadcast on the page of the server. YouTube refuses a broadcast created with embedding and ignores the wish on a video that is not on the air yet, so it is asked now, once. A refusal leaves the site with the picture of the broadcast and the way to YouTube.
-                try
-                {
-                    await broadcasts.AllowOnOtherSitesAsync(broadcast, cancellationToken);
-                }
-                catch (HttpRequestException exception)
-                {
-                    logger.LogWarning("YouTube did not let the broadcast be played on other sites: {Message}", exception.Message);
-                }
+        // The site plays the broadcast on the page of the server. YouTube refuses a broadcast created with embedding and ignores the wish on a video that is not on the air yet, so it is asked from now on, at each report, until YouTube accepts or the tries run out. A refusal leaves the site with the picture of the broadcast and the way to YouTube.
+        if (onAir && embedTries > 0)
+        {
+            embedTries--;
+
+            try
+            {
+                await broadcasts.AllowOnOtherSitesAsync(broadcast, cancellationToken);
+
+                embedTries = 0;
+            }
+            catch (HttpRequestException exception)
+            {
+                logger.LogWarning("YouTube did not let the broadcast be played on other sites: {Message}", exception.Message);
             }
         }
 
@@ -57,6 +63,7 @@ public class BroadcastAnnouncer(
     public async Task CloseAsync(CancellationToken cancellationToken)
     {
         nextReport = default;
+        embedTries = AppConsts.EmbedTries;
 
         if (!onAir)
             return;

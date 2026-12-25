@@ -14,6 +14,7 @@ public class YouTubeBroadcastServiceTests
 {
     private const string NoStreams = """{ "items": [] }""";
     private const string Bound = """{ "id": "broadcast-1" }""";
+    private const string Allowed = """{ "id": "broadcast-1", "status": { "privacyStatus": "unlisted", "embeddable": true } }""";
 
     private const string Stream = """
         {
@@ -91,23 +92,49 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
-    public async Task TheVideoOfTheBroadcastIsAllowedOnOtherSitesWithThePrivacyItHas()
+    public async Task TheVideoOfTheBroadcastIsAllowedOnOtherSitesWithWhatTheChannelChoseForIt()
     {
-        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "status": { "privacyStatus": "unlisted", "embeddable": false } } ] }""");
-        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "status": { "uploadStatus": "uploaded", "privacyStatus": "unlisted", "license": "creativeCommon", "embeddable": false, "publicStatsViewable": false, "madeForKids": false } } ] }""");
+        handler.Answer(HttpStatusCode.OK, Allowed);
 
         await Service().AllowOnOtherSitesAsync(OnYouTube, CancellationToken.None);
 
-        var allowed = JsonNode.Parse(handler.Requests[1].Body)!;
+        var wish = JsonNode.Parse(handler.Requests[1].Body)!;
+        var status = wish["status"]!.AsObject();
 
         Assert.AreEqual(HttpMethod.Get, handler.Requests[0].Method);
         Assert.AreEqual("https://www.googleapis.com/youtube/v3/videos?part=id,status&id=broadcast-1", handler.Requests[0].Url);
         Assert.AreEqual(HttpMethod.Put, handler.Requests[1].Method);
         Assert.AreEqual("https://www.googleapis.com/youtube/v3/videos?part=id,status", handler.Requests[1].Url);
-        Assert.AreEqual("broadcast-1", allowed["id"]!.GetValue<string>());
-        Assert.IsTrue(allowed["status"]!["embeddable"]!.GetValue<bool>());
-        Assert.AreEqual("unlisted", allowed["status"]!["privacyStatus"]!.GetValue<string>());
-        Assert.IsFalse(allowed["status"]!["selfDeclaredMadeForKids"]!.GetValue<bool>());
+        Assert.AreEqual("broadcast-1", wish["id"]!.GetValue<string>());
+        Assert.IsTrue(status["embeddable"]!.GetValue<bool>());
+        Assert.AreEqual("unlisted", status["privacyStatus"]!.GetValue<string>());
+        Assert.AreEqual("creativeCommon", status["license"]!.GetValue<string>());
+        Assert.IsFalse(status["publicStatsViewable"]!.GetValue<bool>());
+        Assert.IsFalse(status["selfDeclaredMadeForKids"]!.GetValue<bool>());
+        Assert.HasCount(5, status);
+    }
+
+    [TestMethod]
+    public async Task AnAnswerThatLeavesTheVideoOffOtherSitesIsARefusal()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "status": { "privacyStatus": "public", "embeddable": false } } ] }""");
+        handler.Answer(HttpStatusCode.OK, """{ "id": "broadcast-1", "status": { "privacyStatus": "public", "embeddable": false } }""");
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().AllowOnOtherSitesAsync(OnYouTube, CancellationToken.None));
+
+        Assert.Contains("without allowing", exception.Message);
+    }
+
+    [TestMethod]
+    public async Task AVideoWithoutItsPrivacyIsNotChanged()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1" } ] }""");
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().AllowOnOtherSitesAsync(OnYouTube, CancellationToken.None));
+
+        Assert.Contains("without its privacy", exception.Message);
+        Assert.HasCount(1, handler.Requests);
     }
 
     [TestMethod]

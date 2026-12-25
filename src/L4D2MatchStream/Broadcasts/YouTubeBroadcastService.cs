@@ -73,21 +73,35 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var answer = await SendAsync(HttpMethod.Get, videoUrl, token, null, cancellationToken);
         var items = answer["items"]?.AsArray() ?? [];
         var video = items.OfType<JsonNode>().FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
-        var privacy = video["status"]?["privacyStatus"]?.GetValue<string>() ?? throw new HttpRequestException("YouTube sent the video of the broadcast without its privacy.");
+        var status = video["status"]?.AsObject() ?? [];
 
-        // YouTube takes what is left out of the status as a wish for its default, so the privacy goes back as it was read.
+        if (status["privacyStatus"] is null)
+            throw new HttpRequestException("YouTube sent the video of the broadcast without its privacy.");
+
+        var wish = new JsonObject
+        {
+            ["selfDeclaredMadeForKids"] = false
+        };
+
+        // YouTube takes what is left out of the status as a wish for its default, so what the channel chose goes back as it was read.
+        foreach (var field in AppConsts.YouTubeVideoStatusFields)
+            if (status[field] is { } value)
+                wish[field] = value.DeepClone();
+
+        wish["embeddable"] = true;
+
         var body = new JsonObject
         {
             ["id"] = broadcast.Id,
-            ["status"] = new JsonObject
-            {
-                ["privacyStatus"] = privacy,
-                ["selfDeclaredMadeForKids"] = false,
-                ["embeddable"] = true
-            }
+            ["status"] = wish
         };
 
-        await SendAsync(HttpMethod.Put, AppConsts.YouTubeVideoStatusUrl, token, body, cancellationToken);
+        var changed = await SendAsync(HttpMethod.Put, AppConsts.YouTubeVideoStatusUrl, token, body, cancellationToken);
+        var embeddable = changed["status"]?["embeddable"]?.GetValue<bool>() ?? false;
+
+        // YouTube answers a wish it does not grant as if it had: the answer tells what the video became.
+        if (!embeddable)
+            throw new HttpRequestException("YouTube answered without allowing the video on other sites.");
     }
 
     public async Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
