@@ -30,6 +30,8 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool FailsToAllowOnOtherSites { get; set; }
 
+    public int AllowOnOtherSitesTries { get; private set; }
+
     public Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
         Started.Add(plan);
@@ -67,6 +69,8 @@ public class FakeBroadcastService : IBroadcastService
 
     public Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
+        AllowOnOtherSitesTries++;
+
         if (FailsToAllowOnOtherSites)
             throw new HttpRequestException("YouTube answered 403.");
 
