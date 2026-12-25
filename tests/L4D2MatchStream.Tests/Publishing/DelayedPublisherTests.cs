@@ -13,7 +13,6 @@ public class DelayedPublisherTests
     private const string MissingFfmpeg = "ffmpeg-that-does-not-exist";
     private const string Segment = "0001-000000.ts";
 
-
     [TestMethod]
     public async Task ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn()
     {

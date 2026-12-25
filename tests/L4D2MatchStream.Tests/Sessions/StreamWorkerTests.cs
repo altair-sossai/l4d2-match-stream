@@ -9,7 +9,6 @@ public class StreamWorkerTests
 {
     private const int Attempts = 2;
 
-
     [TestMethod]
     public async Task ABroadcastThatYouTubeRefusesToCreateIsTriedAgain()
     {
