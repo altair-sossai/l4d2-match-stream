@@ -2,13 +2,15 @@
 
 [← Canal do YouTube](03-canal-do-youtube.md) · [Início](../README.md) · Próximo: [Pipelines →](05-pipelines.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o guia do "aconteceu X, o que eu olho?": os comandos do dia a dia, o que cada linha do log quer dizer, uma tabela de sintomas e a história de cada problema já encontrado, com a correção que entrou no código.
 
 Referências no repositório: [`src/L4D2MatchStream/Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/StreamDirector.cs) (as reações automáticas), [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh), [`deploy/docker/game.sh`](../../deploy/docker/game.sh), [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json) e [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml).
 
-⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose (`~/l4d2-match-stream`, se você seguiu a [Primeira configuração](02-primeira-configuracao.md)). As saídas mostradas são ilustrativas, com `<...>` no lugar de valores reais. As medições citadas (placa, CPU, tempos) são as dos testes na máquina real em 2026-12-23 e 2026-12-24; cada uma diz de qual. O que **não** foi testado está dito como não testado: a API real do YouTube (incluída a mudança de título e descrição), duas transmissões ao mesmo tempo, o workflow de deploy, Wake on LAN e o uso por muitas horas seguidas.
+⚠️ Os comandos `docker ...` rodam **na máquina**, por SSH, dentro da pasta do Compose (`~/l4d2-match-stream`, se você seguiu a [Primeira configuração](02-primeira-configuracao.md)). As saídas mostradas são ilustrativas, com `<...>` no lugar de valores reais. As medições citadas (placa, CPU, tempos) são as dos testes na máquina real em 2026-12-23 e 2026-12-24, e as da primeira transmissão de verdade, em 2026-12-25; cada uma diz de qual. O que **não** foi testado está dito como não testado: o YouTube recusando no meio de uma transmissão, duas transmissões ao mesmo tempo, Wake on LAN e o uso por muitas horas seguidas.
+
+> 📌 **O que mudou em 2026-12-25.** A primeira transmissão de verdade foi ao ar: a API real do YouTube aceitou criar, pôr no ar, mudar o título e encerrar. A máquina foi desligada e ligada, e tudo voltou sozinho. A transmissão mostrou cinco defeitos, que ganharam linhas na [tabela de sintomas](#sintomas-e-causas) e os [casos 14 a 17](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60). As correções estão no código, com teste unitário ou teste em servidor local, mas **ainda não foram publicadas**: a máquina roda a imagem de 2026-12-24, e os servidores de jogo, o plugin da câmera 1.3.0. Onde esta página descreve o código novo, ela diz.
 
 ### Mapa do runbook
 
@@ -23,7 +25,8 @@ flowchart TD
     A5 -- "um painel por cima" --> A51["MOTD e menus"]
     A5 -- "tela preta ou tela de carregamento" --> A54["Carregamento do mapa"]
     T -- "no ar, com título ou descrição errados" --> A8["Título e descrição"]
-    A5 -- "aos trancos" --> A52["Captura ou placa"]
+    A5 -- "aos trancos" --> A52["Captura, placa<br/>ou mat_queue_mode"]
+    A5 -- "a câmera, um painel<br/>ou a conta num time" --> A55["Câmera, ready-up<br/>e modo de partida"]
     A5 -- "congelada ou caindo" --> A53["Captura travada"]
     T -- "a conta saiu do servidor" --> A6["Conta expulsa"]
     T -- "disco enchendo" --> A7["O buffer"]
@@ -46,7 +49,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | O site não responde, ou responde com erro, quando o programa pergunta pelo servidor | Trata como "sem partida". Uma transmissão no ar só é encerrada se isso durar os **Segundos antes de a transmissão terminar** | Pergunta a cada 10 s; 300 s (5 min) por padrão |
 | O site não entrega o plano de transmissão (fora do ar, ou a chave de transmissão foi recusada) | Fica com o **último plano lido**. Se nunca leu nenhum, não há partida para ele: nada começa | Tenta de novo a cada 10 s enquanto não tem plano; depois, uma vez por minuto |
 | O site não entrega o acesso ao YouTube | A etapa falha com `The site gave no access to YouTube.` e é tentada de novo | A criação, 1 minuto depois (`BroadcastRetryInterval`); a mudança de título, no mínimo 30 s depois |
-| O jogo não entra no servidor, ou não termina de carregar o mapa, na primeira vez | Fecha o jogo e começa de novo | `StartTimeout`: 3 min |
+| O jogo não entra no servidor, ou não termina de carregar o mapa, na primeira vez | Fecha o jogo e começa de novo. No código de 2026-12-25 (ainda não publicado), o prazo recomeça a cada verificação em que o jogo está dentro do mapa: um jogo que já entrou não é reiniciado enquanto a transmissão é recusada ([A transmissão não inicia](#a-transmissão-não-inicia)) | `StartTimeout`: 3 min |
 | O jogo está carregando um mapa (no começo, ou numa troca de mapa durante a transmissão) | Espera. Um jogo que só está carregando **não** recebe ordem de conectar de novo. Quando o mapa termina de carregar, os comandos de conexão são enviados outra vez | Conferido a cada 15 s (`CheckInterval`) |
 | O jogo sai do servidor durante a transmissão | Manda `connect <endereço>` pelo console; se o jogo fechou, abre de novo | Primeira tentativa depois de 15 s; as seguintes a cada 90 s (`JoinTimeout`) |
 | A captura morreu, ou ficou 15 s sem gravar um segmento novo | Para e reinicia o `ffmpeg` da captura | Conferido a cada 15 s (`CheckInterval`) |
@@ -102,7 +105,7 @@ docker compose stop servidor-1
 docker compose ps
 ```
 
-`up -d` cria o contêiner se ele não existe, recria se a configuração ou a imagem mudou, e só inicia se ele estava parado. `stop` para sem apagar nada. Como a política é `restart: unless-stopped`, um contêiner que **você** parou continua parado depois de reiniciar a máquina; um que estava rodando volta sozinho no boot, e a Steam entra sozinha com a sessão do volume.
+`up -d` cria o contêiner se ele não existe, recria se a configuração ou a imagem mudou, e só inicia se ele estava parado. `stop` para sem apagar nada. Como a política é `restart: unless-stopped`, um contêiner que **você** parou continua parado depois de reiniciar a máquina; um que estava rodando volta sozinho no boot, e a Steam entra sozinha com a sessão do volume (visto em 2026-12-25, quando a máquina foi desligada e ligada).
 
 ### Ler os logs
 
@@ -227,7 +230,7 @@ A máquina pode ser desligada quando não há partida. **Desligar durante uma tr
 
 Depois de ligar, não há nada a fazer à mão. Volta sozinho: o Docker, o firewall, os *runners* do GitHub Actions, o contêiner (pela política `restart: unless-stopped`, desde que você não o tenha parado antes) e a Steam, que entra na conta com a sessão guardada no volume. Confira com o [checklist rápido de saúde](#checklist-rápido-de-saúde).
 
-> ⚠️ **Atenção.** Um reinício de verdade da máquina **nunca foi testado** desde a correção que entrega a placa de vídeo ao contêiner por `devices:` ([ponto de atenção 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)). Na noite de 2026-12-24 o Docker da máquina passou a esperar até 60 s pelos arquivos de dispositivo da placa antes de iniciar; essa espera será usada pela primeira vez no próximo boot. Na primeira vez que a máquina for ligada, confira a placa pelo checklist antes de contar com a transmissão.
+> ✅ **Testado em 2026-12-25.** O dono da máquina a desligou e ligou, e tudo voltou sozinho: o contêiner de pé, a placa de vídeo visível dentro dele, a Steam rodando, o firewall e o Docker ativos, os dois *runners* ativos. Foi o primeiro reinício de verdade desde a correção que entrega a placa de vídeo ao contêiner por `devices:` ([ponto de atenção 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)), e o primeiro boot com a espera de até 60 s do Docker pelos arquivos de dispositivo da placa, posta na noite de 2026-12-24. Foi **um** teste: depois de ligar a máquina, o checklist continua valendo. Ligar pela rede (Wake on LAN) continua **não testado**.
 
 ## As linhas do log
 
@@ -259,7 +262,7 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | Linha | Quem escreve | O que significa |
 |---|---|---|
 | `The game was started to join ...` | `GameClient` | O `stream-game` foi chamado. Com a qualidade do vídeo configurável, a linha diz o tamanho: `The game was started at 1920x1080 to join ...` |
-| `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo dos **Segundos antes de a transmissão começar**, com a transmissão ligada no site |
+| `A match started on ... Joining ...` | `StreamDirector` | O detector viu jogadores suficientes pelo tempo dos **Segundos antes de a transmissão começar**, com a transmissão ligada no site. No código de 2026-12-25 (ainda não publicado), também é preciso que o site informe um **modo de partida carregado** no servidor (`configuration` preenchido) |
 | `The broadcast "..." started. It reaches the viewers ... late.` | `StreamDirector` | O jogo terminou de carregar o mapa e a transmissão foi criada (no YouTube, ou o endereço RTMP foi escolhido). O tempo no fim é o atraso que vale para esta transmissão: o do site, ou o da configuração |
 | `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos. Com a qualidade do vídeo configurável, a linha diz o vídeo: `The capture was started at 1920x1080, 60 frames per second and 12000 kbps.` É o jeito mais rápido de saber com que qualidade uma transmissão foi ao ar |
 | `The title of the broadcast became "..."` | `BroadcastJournal` | O título e a descrição foram reescritos (no YouTube; com `Kind=Rtmp`, só a linha aparece) |
@@ -272,7 +275,7 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The site took too long to answer.` | `HubClient` | O site não respondeu em 10 s |
 | `The site answered <Status> for <endereço>.` | `HubClient` | O site respondeu com erro. O fim do endereço diz qual chamada: `api/broadcast/settings` (o plano; com `Unauthorized`, é a chave de transmissão), `api/broadcast/youtube-token` (o acesso ao YouTube: `Unauthorized`, `Conflict` ou `BadGateway`), `api/v1/servers/...` (quem está no servidor) ou `api/v1/matches...` (as partidas, usadas no título e na descrição) |
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
-| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos` |
+| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos`. Na imagem publicada, os 3 minutos contam desde a abertura do jogo; no código de 2026-12-25, desde a última verificação em que ele estava dentro do mapa |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
@@ -303,6 +306,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 |---|---|---|---|
 | Há partida no servidor e o log não diz nada | A transmissão está **desligada no site**. É como todo servidor começa, e é o freio da fase de preparação | O comando do plano: `"enabled":false` | Ligar **Transmitir as partidas deste servidor**, na aba Transmissão do servidor. O programa lê em até um minuto |
 | Idem | Menos humanos nos times que os **Jogadores necessários para transmitir** (4 por padrão; eram 6 até 2026-12-24), ou ainda não passaram os **Segundos antes de a transmissão começar** (30 por padrão) | O `curl` do site: conte os `"isBot":false` em `survivors` e `infected`. O comando do plano: `minimumPlayers` e `startAfterSeconds` | Esperar, ou ajustar os dois campos no site |
+| Idem | O servidor **não tem um modo de partida carregado** (é o jogo puro), ou o site não o informa. Vale só com o código de 2026-12-25, ainda não publicado: a imagem de 2026-12-24 não confere isso. **Não observado**: vem da leitura do código e de um teste unitário | No `curl` do site, dentro de `"server"`, o campo `"configuration"` vem vazio ou não vem | Carregar o modo de partida no servidor de jogo. Um servidor que nunca carrega um modo de partida nunca é transmitido, de propósito ([caso 15](#caso-15-a-conta-de-transmissão-aparecia-como-sobrevivente-no-começo)) |
 | `The site answered Unauthorized for .../api/broadcast/settings.`, a cada 10 s desde que o contêiner subiu; nada começa | A chave de transmissão do `.env` não vale, e o programa nunca leu um plano | O comando do plano responde `401`. Desde a v0.10.94 do site a resposta não diz o motivo: confira a chave do `.env` e, no site, a aba **Chave de transmissão** do servidor | [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão) |
 | A mesma linha, uma vez por minuto, num contêiner que funcionava | Alguém gerou outra chave de transmissão no site, removeu a chave (botão **Remover a chave de transmissão**, da v0.10.94), ou desativou o servidor. O programa segue com o último plano que leu, mas não consegue mais o acesso ao YouTube | Idem | Idem |
 | Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
@@ -334,6 +338,11 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | Ouve-se a voz dos jogadores na transmissão | O espectador recebe o chat de voz dos dois times, e o som do jogo vai inteiro para a captura | Assistir à transmissão | Por decisão de 2026-12-24, o chat de voz fica ligado por enquanto. Para desligar: veja [Pontos de atenção](../06-pontos-de-atencao.md#16-o-chat-de-voz-dos-dois-times-vai-ao-ar) |
 | A imagem anda aos trancos, com som | A ordem das entradas do `ffmpeg` foi trocada por uma configuração sua | `env \| grep Stream__Capture` | [Caso 7](#caso-7-quadros-repetidos-e-perdidos-na-captura) |
 | A imagem anda aos trancos, CPU alta, `GPU-Util` em 0% | **A placa não é usada** pelo jogo | `nvidia-smi` e `docker stats` | Veja [A placa não é usada](#a-placa-não-é-usada-como-medir) |
+| A imagem anda aos trancos, com a placa **em uso** e com folga (13 % no caso visto) | O jogo desenha poucos quadros novos por segundo (cerca de 17 no caso visto), e a captura, a 60, grava o mesmo quadro várias vezes. A fila de desenho do jogo em várias *threads* (`mat_queue_mode -1`) não anda bem por baixo do VirtualGL. Visto na transmissão de 2026-12-25 | `mat_queue_mode` pelo console do jogo: o valor certo é `0` | [Caso 14](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60) |
+| A transmissão começa com a visão de um sobrevivente e o placar aberto | A conta entrou no servidor antes de o modo de partida carregar: sem o plugin da câmera, o jogo deu a ela um sobrevivente. Visto na transmissão de 2026-12-25, por cerca de um minuto e meio | O `curl` do site: `"configuration"` vazio em `"server"`; no servidor de jogo, nenhum modo de partida carregado | [Caso 15](#caso-15-a-conta-de-transmissão-aparecia-como-sobrevivente-no-começo) |
+| Em terceira pessoa, a câmera olha para o chão e não acompanha o jogador | O plugin da câmera do servidor de jogo é anterior ao 1.4.0. Visto na transmissão de 2026-12-25, com o 1.3.0 | `sm plugins list` no servidor de jogo: a versão do `l4d2_stream_camera` | [Caso 16](#caso-16-a-câmera-em-terceira-pessoa-olhava-para-o-chão) |
+| Um painel com os jogadores e quem está pronto cobre a esquerda da imagem, antes de a rodada começar | O painel do *ready-up* do modo de partida, desenhado para a conta como para qualquer espectador. Visto em 2026-12-24 e, no ar, em 2026-12-25 | `sm plugins list` (a versão do plugin da câmera) e `sm_cvar stream_camera_hide_ready_panel`, no servidor de jogo | [Caso 17](#caso-17-o-painel-do-ready-up-cobria-a-esquerda-da-imagem) |
+| Em terceira pessoa, pedaços do mapa não são desenhados | **Não reproduzido.** Visto na transmissão de 2026-12-25, com o plugin 1.3.0. A hipótese, não provada, é o ângulo solto da câmera antiga | Anotar o mapa, o lugar e a versão do plugin da câmera | [Ponto de atenção 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa) |
 | `The capture was stopped.` e `The capture was started.` se alternando a cada 15 s | **Captura travada**: o `ffmpeg` morre ou não grava | As linhas de erro do `ffmpeg` no log | Veja [A captura travada](#a-captura-travada) |
 | O chat do servidor avisa que a conta foi movida para espectador por *lerp* | O jogo abriu com as configurações de rede padrão | Os argumentos em `Stream__Game__Arguments` | [Caso 10](#caso-10-o-aviso-de-lerp) |
 | `The game is not on the server. Joining ... again.` | **A conta foi expulsa** ou caiu | O console e o log do servidor de jogo | Veja [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
@@ -386,6 +395,8 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 - **Correção.** O programa deixou de pedir o jogo à Steam. O `appsettings.json` da imagem trocou `"Executable": "steam"` com `-applaunch 550` por `"Executable": "stream-game"`, o script [`deploy/docker/game.sh`](../../deploy/docker/game.sh): ele entra na pasta do jogo no volume, define `SteamAppId=550` e roda `hl2.sh -game left4dead2 -steam` por baixo do `vglrun`. A Steam só precisa estar aberta e com o login feito.
 - **Medido depois.** Placa entre 13% e 34%, cerca de 880 MiB de memória de vídeo, jogo a 60 quadros por segundo.
 
+> ⚠️ **Atenção.** Como esses "60 quadros por segundo" foram medidos não ficou registrado. Em 2026-12-25, contando os quadros **novos** que o jogo desenhava, o número foi cerca de 17, com a placa em uso: é o [caso 14](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60). A placa em uso prova que o jogo não está desenhando por software; não prova que ele desenha 60 quadros novos por segundo.
+
 ### Caso 6: "Unable to load module engine.so"
 
 - **Sintoma.** Abrindo o `hl2.sh` direto no Ubuntu 24.04, o jogo parava com `Unable to load module engine.so`.
@@ -410,6 +421,8 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 >
 > A última linha de progresso mostra `frame=` perto de 1200 e `fps=` perto de 60. Os campos `dup=` e `drop=` só aparecem quando houve quadros repetidos ou perdidos. Depois inverta as duas entradas (o bloco do `x11grab` antes do bloco do `pulse`) e compare.
 
+> ⚠️ **Atenção.** O `fps=` do `ffmpeg` conta os quadros **capturados**, não os quadros novos que o jogo desenhou. Na transmissão de 2026-12-25 a captura rodava a 60 e o jogo desenhava cerca de 17 quadros novos por segundo: a captura lia a mesma tela várias vezes. Este comando não serve para achar o [caso 14](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60).
+
 ### Caso 8: o painel de boas-vindas cobrindo a imagem
 
 - **Sintoma.** A transmissão mostrava o painel de boas-vindas do servidor (o MOTD) por cima do jogo, esperando alguém fechar.
@@ -422,6 +435,7 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 - **Sintoma.** Num servidor de teste sem modo de partida, a conta entrava e era expulsa com "All players idle".
 - **Causa.** Fora de um modo de partida, o jogo expulsa os clientes quando só há espectadores humanos. No ZoneMod isso não acontece.
 - **Correção.** Nada no código. É conhecimento de operação: teste sempre com um modo de partida carregado. Em produção a conta só entra quando há jogadores nos times.
+- **O que 2026-12-25 acrescentou.** Com jogadores nos times e o servidor ainda sem modo de partida, a conta não é expulsa, mas o jogo dá a ela um sobrevivente: é o [caso 15](#caso-15-a-conta-de-transmissão-aparecia-como-sobrevivente-no-começo). O código desse dia, ainda não publicado, faz o programa só entrar num servidor com um modo de partida carregado.
 
 ### Caso 10: o aviso de lerp
 
@@ -452,6 +466,74 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 - **Correção.** Fechar um envio que já está quebrado deixou de ser um erro: o segmento espera e é enviado de novo quando o destino volta.
 - **Conferido.** Depois da correção, o servidor RTMP foi reiniciado no meio de uma transmissão: o envio reabriu 2 s depois, sem nenhum segmento deixado de fora.
 - **Onde está no código.** [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
+
+> 📌 **Os casos 14 a 17 vêm da primeira transmissão de verdade, em 2026-12-25.** O estado dos quatro é o mesmo: corrigido no código nesse dia, com teste unitário ou teste em servidor local, e mesclado na `main` no mesmo dia (pull request #8), com a imagem nova levada à máquina; o plugin da câmera 1.4.0 ainda não está nos servidores de jogo, e nada foi **visto numa partida de verdade**. Enquanto o plugin não chegar aos servidores de jogo, os casos que dependem dele se comportam como no "sintoma".
+
+### Caso 14: a imagem da live engasgava, com a captura a 60
+
+- **Sintoma.** Na transmissão de 2026-12-25 a imagem andava aos trancos. A placa de vídeo estava em uso, e o `ffmpeg` da captura rodava a 60 quadros por segundo.
+- **Investigação.** A medição foi outra: um pedaço pequeno da tela capturado sem compressão, contando os quadros **diferentes do anterior**. O jogo desenhava cerca de **17 quadros novos por segundo**; a captura gravava cada um várias vezes.
+- **O que não era.**
+
+| Suspeito | Por que foi descartado |
+|---|---|
+| A placa de vídeo | Estava a 13 % de uso: com folga |
+| Um limite de processador no contêiner | Não há nenhum |
+| O VirtualGL em si | Um programa de teste em 3D chegou a 285 quadros por segundo em 1080p |
+
+- **Causa.** A fila de desenho do jogo em várias *threads* (`mat_queue_mode -1`, que é a escolha do próprio jogo), por baixo do VirtualGL.
+- **O que resolveu na hora.** `mat_queue_mode 0` posto pelo console do jogo, com ele aberto: os quadros novos foram para 53 a 59 por segundo e ficaram aí. O uso da placa subiu de cerca de 18 % para 34 %, com 60 a 61 °C.
+- **Correção.** No [`appsettings.json`](../../deploy/docker/appsettings.json) da imagem, `Stream:Game:Arguments` ganhou `+mat_queue_mode 0`, logo depois de `+mat_grain_scale_override 0`: o jogo já abre com o valor. A primeira tentativa foi um par `mat_queue_mode=0` em `GAME_VIDEO_SETTINGS`. Um teste numa cópia do jogo no Windows mostrou que o jogo **não obedece** ao valor escrito no `video.txt` (com `0` no arquivo, o console respondeu `-1`), e o par saiu antes de qualquer publicação.
+- **Estado.** A imagem nova **não foi construída nem rodada**. O argumento foi conferido na cópia do jogo no Windows (o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`), **não** no contêiner Linux. A medição de 53 a 59 foi com o valor posto pelo console; um argumento `+comando` é um comando de console executado na abertura, o mesmo caminho.
+
+**Como conferir.** Duas perguntas, do efeito para a causa. Nesta forma, os comandos **não foram executados** para esta página: foram montados com os que o runbook já usa (o primeiro é o do [console do jogo](#falar-com-o-console-do-jogo), com outro comando). É também a conferência a fazer depois do deploy da imagem nova, junto com a medição dos quadros novos por segundo.
+
+```bash
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "mat_queue_mode" >&3; timeout 2 cat <&3'
+docker compose exec servidor-1 grep mat_queue_mode /etc/match-stream/appsettings.json
+```
+
+| Comando | O que responde | Como ler |
+|---|---|---|
+| `mat_queue_mode`, pelo console (com o jogo aberto) | O valor que o jogo está usando | `0` é o certo. `-1` é a escolha do jogo, a que deu cerca de 17 quadros novos por segundo |
+| O `grep` no `appsettings.json` da imagem que está rodando | A linha de `Stream:Game:Arguments`, se ela tiver `+mat_queue_mode` | Sem resposta, a imagem é anterior à correção (é o caso da imagem de 2026-12-24): o jogo abre com `-1` |
+
+O `video.txt` do jogo **não** serve para esta conferência. O arquivo do volume tem a linha `"setting.mat_queue_mode"`, mas o jogo não obedece ao valor escrito nela: olhar o arquivo não diz com que valor o jogo está.
+
+**O que fazer na hora.** Pôr o valor pelo console, como na medição. Ele vale para o jogo que está aberto. Com uma imagem sem o argumento, o jogo abre de novo com `-1` na vez seguinte.
+
+```bash
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "mat_queue_mode 0" >&3; timeout 2 cat <&3'
+```
+
+Se o console mostra `0` e a imagem continua aos trancos, a causa é outra: volte à [tabela de sintomas](#sintomas-e-causas) (a ordem das entradas do `ffmpeg`, a placa fora de uso).
+
+- **Onde está registrado.** A medição em [O que foi testado](../05-testes/01-o-que-foi-testado.md#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo); o defeito em [Pontos de atenção](../06-pontos-de-atencao.md#30-a-imagem-da-live-engasgava).
+
+### Caso 15: a conta de transmissão aparecia como sobrevivente no começo
+
+- **Sintoma.** No começo da transmissão de 2026-12-25, por cerca de um minuto e meio, a conta estava jogando como **sobrevivente**, com o placar aberto na tela.
+- **Causa.** O programa entrou no servidor quando ele ainda era o jogo puro: o modo de partida não tinha sido carregado, o plugin da câmera não estava carregado, e o jogo deu um sobrevivente à conta.
+- **Correção.** O detector só conta uma partida quando o site informa o modo de partida do servidor: o campo `configuration` da resposta de `api/v1/servers/<identificador>`, dentro de `server`. Um servidor que nunca carrega um modo de partida nunca é transmitido ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
+- **Estado.** Com teste unitário (`AServerThatHasNotLoadedItsMatchModeHasNoMatch`); ainda não publicado.
+- **Enquanto a imagem nova não chega.** A imagem de 2026-12-24 entra em qualquer servidor com jogadores suficientes. O que evita o defeito é o modo de partida já estar carregado no servidor de jogo **antes** de os jogadores entrarem nos times. Na transmissão de 2026-12-25 a imagem errada durou cerca de um minuto e meio.
+- **Como conferir.** O `curl` do site, em [Onde olhar](#onde-olhar): `"configuration"` com o nome do modo (por exemplo, `"ZoneMod v2.9.2b"`) diz que o site vê um modo de partida carregado.
+
+### Caso 16: a câmera em terceira pessoa olhava para o chão
+
+- **Sintoma.** Na transmissão de 2026-12-25, com a câmera em terceira pessoa, ela mostrava o chão e não acompanhava o jogador. O foco no Tank é sempre em terceira pessoa, e parte das trocas de câmera também.
+- **Causa.** Em terceira pessoa o jogo desenha a câmera para onde o próprio espectador olha, e ninguém mexe o mouse da conta de transmissão.
+- **Correção.** O plugin `l4d2_stream_camera` **1.4.0** define os ângulos de visão da conta a cada quadro do servidor: atrás do jogador observado, virando com ele de forma suave, com uma inclinação fixa para baixo. A inclinação é a ConVar `stream_camera_third_person_pitch` (10 graus por padrão). As ConVars estão em [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#as-convars).
+- **Estado.** Testado em 2026-12-25 num servidor local com bots, no jogo puro e em ZoneMod. O plugin 1.4.0 **ainda não está nos servidores de jogo**, que continuam com o 1.3.0.
+- **Como conferir**, no servidor de jogo: `sm plugins list` mostra a versão do plugin; `sm_cvar stream_camera_third_person_pitch` mostra a inclinação. Não há o que fazer na máquina de transmissão: a câmera é do servidor de jogo.
+
+### Caso 17: o painel do ready-up cobria a esquerda da imagem
+
+- **Sintoma.** Durante o *ready-up*, o painel do modo de partida (a lista dos jogadores e quem está pronto) cobre a esquerda da tela da conta. Visto num quadro capturado na noite de 2026-12-24 e, no ar, na transmissão de 2026-12-25.
+- **Causa.** O modo de partida mostra o painel a todo cliente, e a conta é um cliente.
+- **Correção.** O plugin da câmera 1.4.0 ganhou a ConVar `stream_camera_hide_ready_panel` (1 por padrão): enquanto o *ready-up* acontece, ele pede ao plugin de *ready-up* que esconda o painel para as contas de transmissão.
+- **Estado.** Testado em 2026-12-25 num servidor local em ZoneMod: com a ConVar em `0` o painel apareceu; com `1`, sumiu. O plugin 1.4.0 **ainda não está nos servidores de jogo**.
+- **Como conferir**, no servidor de jogo: `sm plugins list` e `sm_cvar stream_camera_hide_ready_panel`. Com o 1.4.0 e a ConVar em `1`, um painel na imagem diz que o plugin de *ready-up* do modo não é o que o plugin da câmera conhece (a biblioteca `readyup`). Leitura do código; **não observado**.
 
 ## Os outros casos
 
@@ -515,7 +597,7 @@ O log repete `The game did not join the server in time and will be started again
 Há três situações diferentes com a mesma cara:
 
 1. **Não há partida para o programa.** O log não diz nada. Volte às primeiras linhas da tabela de sintomas.
-2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` **uma vez por minuto**: desde 2026-12-24, uma criação recusada espera `BroadcastRetryInterval` (1 minuto) antes da tentativa seguinte, para não gastar a cota diária do YouTube (antes eram 15 segundos). O jogo continua dentro do servidor enquanto isso, sem captura. Com `Kind=YouTube`, a causa vem junto. Se é `YouTube answered ...`, quem recusou foi o YouTube. Se é `The site gave no access to YouTube.`, quem recusou foi o **site**, e a linha anterior diz como: `The site answered Unauthorized ...` (a chave de transmissão não vale: [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão)), `Conflict` (faltam as chaves do YouTube em Administração > Configurações > Transmissões) ou `BadGateway` (o Google recusou as chaves salvas; o motivo está no log do site). A tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) traduz cada uma. Foi o que se viu em produção na noite de 2026-12-24: 31 recusas, uma por minuto, com `YouTube answered 403` e `livePermissionBlocked`, porque as lives do canal só foram liberadas às 22:00. Lembre que, fora essa recusa, a API real do YouTube **não foi testada**. E um aviso para quem vir isso de novo: enquanto a criação é recusada, uma troca de mapa pode fazer o programa reiniciar o jogo sem necessidade (`The game did not join the server in time and will be started again.`). É um defeito conhecido, ainda não corrigido ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido)).
+2. **A partida foi detectada, o jogo conectou e a criação falha.** O log repete `The broadcast step failed and will be tried again.` **uma vez por minuto**: desde 2026-12-24, uma criação recusada espera `BroadcastRetryInterval` (1 minuto) antes da tentativa seguinte, para não gastar a cota diária do YouTube (antes eram 15 segundos). O jogo continua dentro do servidor enquanto isso, sem captura. Com `Kind=YouTube`, a causa vem junto. Se é `YouTube answered ...`, quem recusou foi o YouTube. Se é `The site gave no access to YouTube.`, quem recusou foi o **site**, e a linha anterior diz como: `The site answered Unauthorized ...` (a chave de transmissão não vale: [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão)), `Conflict` (faltam as chaves do YouTube em Administração > Configurações > Transmissões) ou `BadGateway` (o Google recusou as chaves salvas; o motivo está no log do site). A tabela "E se...?" de [Canal do YouTube](03-canal-do-youtube.md) traduz cada uma. Foi o que se viu em produção na noite de 2026-12-24: 31 recusas, uma por minuto, com `YouTube answered 403` e `livePermissionBlocked`, porque as lives do canal só foram liberadas às 22:00. Na manhã de 2026-12-25, com as lives liberadas, a criação deu certo pela primeira vez contra a API real do YouTube; uma recusa **no meio** de uma transmissão continua **não testada**. E um aviso para quem vir as recusas de novo: enquanto a criação é recusada, uma troca de mapa pode fazer o programa reiniciar o jogo sem necessidade (`The game did not join the server in time and will be started again.`). O defeito foi corrigido no código em 2026-12-25, com teste unitário: um jogo que já entrou renova o prazo de `StartTimeout` a cada verificação. A correção **ainda não foi publicada**: com a imagem de 2026-12-24, o reinício ainda pode acontecer ([Pontos de atenção](../06-pontos-de-atencao.md#um-defeito-visto-em-produção-em-2026-12-24-ainda-não-corrigido)).
 3. **Tudo certo, e é só o atraso.** `The capture was started.` já apareceu e `The stream was opened.` ainda não. Espere o atraso (um minuto, ou o que o site definiu: a linha `It reaches the viewers ... late.` diz quanto).
 4. **O jogo ainda está carregando o mapa.** `A match started on ...` já apareceu e `The broadcast "..." started.` ainda não. É o esperado por algumas dezenas de segundos (33 s no teste de 2026-12-24). Se passar de 3 minutos, é [O jogo não conecta](#o-jogo-não-conecta).
 
@@ -532,7 +614,7 @@ O título e a descrição são reescritos durante a transmissão, a partir das p
 | O placar mudou no site e o título não | A mudança espera o atraso da transmissão, de propósito, para não contar o resultado antes do vídeo. E o programa lê as partidas uma vez por minuto | Esperar. No teste de 2026-12-24, com 90 s de atraso, o título mudou 2 min 34 s depois de a transmissão ir ao ar (1 min até ler as partidas, mais os 90 s) |
 | O título saiu cortado | Passou de 100 caracteres | Encurtar o molde em **Título da transmissão**, na aba Transmissão do servidor, no site. Vale na próxima transmissão |
 | A descrição mostra as partidas antigas só com uma linha | Com muitas partidas na noite, as mais antigas viram resumo para caber em 5000 caracteres | Nada |
-| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou, ou o site não entregou o acesso ao YouTube | Ler a mensagem. Esta chamada **nunca rodou contra a API real** |
+| `The title and the description of the broadcast could not be changed: ...` | O YouTube recusou, ou o site não entregou o acesso ao YouTube | Ler a mensagem. Esta chamada rodou contra a API real pela primeira vez em 2026-12-25 e foi aceita (o título ganhou o nome da campanha); uma recusa dela **nunca foi vista** |
 | `The site answered ... for api/v1/matches...` | O site não entregou as partidas | Conferir com o `curl` de [Onde olhar](#onde-olhar) |
 
 ### A captura travada
@@ -585,7 +667,7 @@ O log mostra `The game is not on the server. Joining ... again.` O programa volt
 
 **Se o motivo foi `The server has no players`.** A linha `The broadcast account was disconnected: no other player on the server for <N> seconds`, no log do SourceMod do servidor de jogo, confirma. Numa noite comum isso não deveria acontecer: o programa fecha o jogo sozinho 5 minutos depois de a partida ficar com menos de 4 jogadores (o padrão do site), antes dos 600 s do plugin. Se a conta sai e volta várias vezes no fim de uma partida, confira a ConVar no servidor de jogo (`sm_cvar l4d2_broadcast_alone_timeout`): ela precisa ficar **acima** de 300.
 
-**Se a conta apareceu num time.** Desde a 1.2.0 o plugin a devolve aos espectadores no frame seguinte, seja quem for que a moveu (testado com um plugin e com o `sm_swapto`). Se ela fica num time, o plugin não está carregado no modo ou não a reconhece.
+**Se a conta apareceu num time.** Desde a 1.2.0 o plugin a devolve aos espectadores no frame seguinte, seja quem for que a moveu (testado com um plugin e com o `sm_swapto`). Se ela fica num time, o plugin não está carregado no modo ou não a reconhece; ou o servidor ainda não carregou modo de partida nenhum, como na transmissão de 2026-12-25 ([caso 15](#caso-15-a-conta-de-transmissão-aparecia-como-sobrevivente-no-começo)).
 
 **Como confirmar**, no servidor de jogo: `sm_who` deve mostrar a conta como `Broadcast account`, sem permissões (`none`). Se não mostra, o `l4d2_broadcast_accounts` não está carregado no modo, ou o site não tem a conta cadastrada. Os detalhes estão em [Plugin broadcast accounts e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md).
 
@@ -610,6 +692,8 @@ docker stats --no-stream
 | `CPU %` do contêiner no `docker stats` | Não registrado; bem abaixo do outro caso | Perto de 270% (medido) |
 
 Para acompanhar segundo a segundo, `nvidia-smi dmon -s u` mostra o uso da placa (`sm`) e do codificador (`enc`).
+
+A placa em uso diz que o jogo não desenha por software. **Não diz** quantos quadros novos ele desenha por segundo: em 2026-12-25, com a placa a 13 %, eram cerca de 17 ([caso 14](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60)).
 
 Se o jogo não usa a placa, confira nesta ordem:
 
@@ -638,7 +722,7 @@ Se o jogo não usa a placa, confira nesta ordem:
    <details><summary>Resposta</summary>O envio parou de conseguir enviar. A fila saudável fica em cerca de um minuto de vídeo (perto de 46 MB a 6000 kbit/s; o dobro a 12000), porque cada segmento enviado é apagado. Se cresce, a captura segue gravando e o destino recusa os dados: o log deve estar repetindo <code>The stream stopped taking data and will be opened again</code>.</details>
 
 5. A imagem está aos trancos. Como você distingue "captura ruim" de "jogo desenhando por software"?
-   <details><summary>Resposta</summary>Pelo <code>nvidia-smi</code> do host e pelo <code>docker stats</code>. Desenho por software: <code>GPU-Util</code> em 0%, o jogo fora da lista de processos da placa e CPU perto de 270%. Com a placa em uso (13% a 34%, cerca de 880 MiB) e a imagem ainda ruim, o suspeito é a captura: a ordem das entradas do <code>ffmpeg</code> (caso 7).</details>
+   <details><summary>Resposta</summary>Pelo <code>nvidia-smi</code> do host e pelo <code>docker stats</code>. Desenho por software: <code>GPU-Util</code> em 0%, o jogo fora da lista de processos da placa e CPU perto de 270%. Com a placa em uso (13% a 34%, cerca de 880 MiB) e a imagem ainda ruim, há dois suspeitos. A captura: a ordem das entradas do <code>ffmpeg</code> (caso 7). E o próprio jogo desenhando poucos quadros novos por segundo, com a captura a 60 (caso 14, visto em 2026-12-25): pergunte <code>mat_queue_mode</code> pelo console do jogo; o valor certo é <code>0</code>.</details>
 
 6. Por que `docker compose restart servidor-1` no meio de uma partida é uma decisão cara?
    <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, lê o plano no site, espera os "Segundos antes de a transmissão começar", abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
@@ -652,8 +736,8 @@ Se o jogo não usa a placa, confira nesta ordem:
 9. A conta de transmissão foi tirada do servidor por um admin. O que deveria ter impedido, e quem ainda consegue?
    <details><summary>Resposta</summary>A imunidade 101 que o <code>l4d2_broadcast_accounts</code> dá à conta (desde a 1.1.0): com <code>sm_immunity_mode 1</code>, <code>sm_kick</code> e <code>sm_ban</code> respondem <code>You cannot target this player</code>. Um admin root e o console do servidor ainda conseguem, por desenho do SourceMod. Se um admin comum conseguiu, confira com <code>sm_who</code> se a conta aparece como <code>Broadcast account</code>.</details>
 
-10. Dos treze casos, quais foram resolvidos por uma mudança no código e quais são só procedimento?
-   <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>, e depois o envio dos comandos antes da captura), 10 (argumentos de rede), 12 (esperar o mapa carregar) e 13 (reenviar o segmento quando o destino cai). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube).</details>
+10. Dos treze primeiros casos, quais foram resolvidos por uma mudança no código e quais são só procedimento? E em que estado estão os casos 14 a 17?
+   <details><summary>Resposta</summary>Código ou arquivos de deploy: 1 (<code>security_opt</code> no Compose), 2 (Steam sem VirtualGL no <code>entrypoint.sh</code>), 5 e 6 (o <code>stream-game</code> abre o jogo direto, dentro do Steam Linux Runtime 1.0), 7 (ordem das entradas do <code>ffmpeg</code>), 8 (<code>hidepanel info</code>, e depois o envio dos comandos antes da captura), 10 (argumentos de rede), 12 (esperar o mapa carregar) e 13 (reenviar o segmento quando o destino cai). O caso 4 sumiu por consequência do 5. Procedimento: 3 (abrir janelas por URL), 9 (testar com modo de partida) e 11 (regras do YouTube). Os casos 14 a 17, da transmissão de 2026-12-25, foram corrigidos no código (os argumentos de abertura do jogo no <code>appsettings.json</code>, o detector e o plugin da câmera 1.4.0) e a correção chegou à <code>main</code> no mesmo dia (pull request #8), mas o plugin 1.4.0 ainda não está nos servidores de jogo e nada foi visto numa partida de verdade.</details>
 
 11. Você quer que a próxima transmissão saia como não listada e com 120 s de atraso. Que comandos roda na máquina?
    <details><summary>Resposta</summary>Nenhum. Os dois valores são campos da aba Transmissão do servidor, no site. O programa relê o plano uma vez por minuto, sem recriar o contêiner. Uma transmissão que já está no ar fica com a privacidade e o atraso com que começou; a mudança vale na seguinte.</details>

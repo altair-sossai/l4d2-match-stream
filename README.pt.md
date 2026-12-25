@@ -37,8 +37,8 @@ L4D2 PlayStats Hub ──(há uma partida?)──► L4D2 Match Stream ──(v�
 ```
 
 1. O programa pergunta ao [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), com a chave de transmissão de um servidor de jogo, como esse servidor é transmitido (`GET /api/broadcast/settings`), e depois pede o estado ao vivo do servidor (`GET /api/v1/servers/{publicId}`).
-2. Quando a transmissão está ligada e o servidor tem jogadores humanos suficientes por tempo suficiente, o programa inicia o jogo com uma conta Steam usada só para transmitir e conecta ao servidor.
-3. No servidor de jogo, o plugin `l4d2_stream_camera` move essa conta para os espectadores e alterna a câmera dela entre os jogadores, em primeira e terceira pessoa. Ninguém no servidor escolhe quem ela mostra. Quando um modo de partida com o sistema de casters está carregado (o ZoneMod e os outros), o plugin também registra a conta como caster, como o `!cast` faz, e a reconecta uma vez, para que os addons da transmissão (um HUD, por exemplo) carreguem e o `!kickspecs` a deixe no servidor.
+2. Quando a transmissão está ligada e o servidor tem um modo de partida carregado e jogadores humanos suficientes por tempo suficiente, o programa inicia o jogo com uma conta Steam usada só para transmitir e conecta ao servidor.
+3. No servidor de jogo, o plugin `l4d2_stream_camera` move essa conta para os espectadores e alterna a câmera dela entre os jogadores, em primeira e terceira pessoa (em terceira pessoa ele mantém a câmera atrás do jogador, virando com ele). Ninguém no servidor escolhe quem ela mostra. Quando um modo de partida com o sistema de casters está carregado (o ZoneMod e os outros), o plugin também registra a conta como caster, como o `!cast` faz, e a reconecta uma vez, para que os addons da transmissão (um HUD, por exemplo) carreguem e o `!kickspecs` a deixe no servidor.
 4. O `ffmpeg` captura a tela e o som em pedaços curtos no disco.
 5. Cada pedaço espera o atraso definido no hub (um minuto no mínimo) e então é enviado ao YouTube. A transmissão no YouTube é criada quando a partida começa e encerrada quando o último pedaço é enviado.
 6. Quando a partida termina, o jogo é fechado.
@@ -252,7 +252,7 @@ Como um servidor de jogo é transmitido se define no L4D2 PlayStats Hub, na aba 
 | Transmissão ligada ou desligada | Desligada, nenhuma partida do servidor é transmitida. Desligada durante uma transmissão, ela termina como quando os jogadores saem. |
 | Título | Título da transmissão. `{campaign}`, `{score}` (do jogo no ar, depois que o primeiro mapa termina), `{server}` e `{date}` são trocados. O título acompanha o jogo durante a transmissão, com o mesmo atraso do vídeo. |
 | Privacidade | `Public`, `Unlisted` ou `Private`. |
-| Mínimo de jogadores | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. Bots e espectadores não contam. O site usa 4 quando o campo está vazio, para a transmissão começar enquanto o servidor ainda está enchendo. |
+| Mínimo de jogadores | Jogadores humanos, sobreviventes mais infectados, para uma partida contar. Bots e espectadores não contam, e um servidor sem modo de partida carregado (o site não mostra configuração para ele) também não, porque nele o jogo daria um sobrevivente à conta de transmissão. O site usa 4 quando o campo está vazio, para a transmissão começar enquanto o servidor ainda está enchendo. |
 | Segundos para começar | Tempo com jogadores suficientes antes de a transmissão começar. |
 | Segundos para parar | Tempo sem jogadores suficientes antes de a transmissão terminar. |
 | Atraso | Com quanto atraso o público vê a partida. O programa sempre o mantém entre 1 e 15 minutos. |
@@ -291,7 +291,7 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API, com a chave de stream do canal que tem como nome o identificador público do servidor de jogo, que o programa encontra ou cria. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
 
-O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede.
+O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede. Os mesmos argumentos fazem o jogo desenhar em uma única thread (`+mat_queue_mode 0`): com a escolha dele o jogo desenhava cerca de 17 imagens por segundo dentro do contêiner, em vez de 60, e num teste ele não pegou esse valor do arquivo de vídeo.
 
 ### Uma HUD para quem assiste
 
@@ -325,6 +325,8 @@ O `l4d2_stream_camera` só age sobre a conta de transmissão escolhida para o se
 | `stream_camera_director` | `1` | Leva a câmera para a ação, como descrito abaixo. `0` só reveza entre os jogadores. |
 | `stream_camera_action_seconds` | `4` | Menor tempo que a câmera fica em um jogador antes de a ação em outro lugar levá-la, em segundos. |
 | `stream_camera_caster` | `1` | Registra as contas de transmissão como casters quando o modo de partida tem o sistema de casters, e as reconecta uma vez para que os addons delas carreguem. |
+| `stream_camera_third_person_pitch` | `10` | Quanto a câmera olha para baixo em terceira pessoa, em graus. A câmera fica atrás do jogador e vira com ele; `0` olha reto para a frente. |
+| `stream_camera_hide_ready_panel` | `1` | Esconde das contas de transmissão o painel do ready-up, que cobre a esquerda da imagem enquanto os jogadores se preparam. |
 
 Enquanto nada acontece, a câmera reveza entre os jogadores. Quando algo acontece, o diretor a leva para lá: o servidor de jogo avisa o plugin do que cada jogador faz, e cada um desses momentos dá ao jogador um interesse que cai pela metade a cada 5 segundos. O jogador com mais interesse é a ação, e a câmera vai para ele quando o plano na tela termina ou quando o interesse dele é uma vez e meia o de quem está na tela, nunca antes de `stream_camera_action_seconds`. Enquanto a ação está no jogador da tela a câmera fica, e quando ela acaba a câmera volta a revezar.
 
@@ -340,7 +342,7 @@ Um bot conta a metade de uma pessoa. A câmera continua sendo sempre a de um jog
 
 Os addons da transmissão ficam na pasta `left4dead2/addons` do jogo, dentro do volume do contêiner. O servidor só os deixa carregar para casters, e só enquanto um modo de partida está carregado.
 
-Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12.
+Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que este compile: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0.
 
 ## Desenvolvimento
 

@@ -8,6 +8,7 @@ public static class Servers
     public const string Address = "203.0.113.10:27015";
     public const string Name = "Competitive 1";
     public const string Campaign = "Dark Carnival";
+    public const string Configuration = "ZoneMod";
 
     public static ServerLive LiveOf(string name, string address)
     {
@@ -20,7 +21,8 @@ public static class Servers
                 Name = name,
                 Address = address,
                 State = live.Server.State,
-                Campaign = live.Server.Campaign
+                Campaign = live.Server.Campaign,
+                Configuration = live.Server.Configuration
             },
             Survivors = live.Survivors,
             Infected = live.Infected
@@ -39,10 +41,29 @@ public static class Servers
                 Name = Name,
                 Address = Address,
                 State = state,
-                Campaign = Campaign
+                Campaign = Campaign,
+                Configuration = Configuration
             },
             Survivors = survivors.ToList(),
             Infected = infected.ToList()
+        };
+    }
+
+    public static ServerLive LiveWithoutMatchMode(int humans)
+    {
+        var live = Live(humans, 0, ServerState.Online);
+
+        return new ServerLive
+        {
+            Server = new ServerSummary
+            {
+                Name = live.Server.Name,
+                Address = live.Server.Address,
+                State = live.Server.State,
+                Campaign = live.Server.Campaign
+            },
+            Survivors = live.Survivors,
+            Infected = live.Infected
         };
     }
 }

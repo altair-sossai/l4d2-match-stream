@@ -23,7 +23,7 @@ public class HubClientTests
 
     private const string Live = """
         {
-          "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 3 },
+          "server": { "publicId": "competitive-1", "name": "Competitive 1", "address": "203.0.113.10:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "configuration": "ZoneMod v2.9.2b", "maxPlayers": 30, "players": 3 },
           "round": { "isInReady": false, "isInPause": false, "inSecondHalf": false, "maxChapterProgressPoints": 500, "tankPercent": 0.4, "witchPercent": 0.7 },
           "survivors": [
             { "communityId": "76561198000000001", "name": "One", "isBot": false, "isAdmin": false, "character": "Nick", "isAlive": true, "health": 100, "maxHealth": 100, "progress": 0.2 },
@@ -78,6 +78,7 @@ public class HubClientTests
         Assert.AreEqual("203.0.113.10:27015", live.Server.Address);
         Assert.AreEqual(ServerState.Online, live.Server.State);
         Assert.AreEqual("Dark Carnival", live.Server.Campaign);
+        Assert.AreEqual("ZoneMod v2.9.2b", live.Server.Configuration);
         Assert.AreEqual(3, live.HumanPlayers());
         Assert.AreEqual("https://stats.example.com/api/v1/servers/competitive-1", handler.Requests.Single().Url);
     }

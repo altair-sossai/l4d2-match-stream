@@ -688,7 +688,7 @@ A ficha de fatos do projeto descreve o desenho adotado ("uma fila de arquivos em
 | Outro jeito | Como seria | O que mudaria em relação ao código de hoje |
 |---|---|---|
 | **Buffer em memória dentro do programa** | A captura escreveria num cano para o programa, que guardaria um minuto de vídeo em memória e o repassaria depois | O programa passaria a receber o vídeo o tempo todo, e teria de encontrar por conta própria os pontos de corte (os quadros-chave) para poder recomeçar um envio. Hoje quem corta é o `ffmpeg`. Numa queda de conexão, o que hoje acumula em disco acumularia em memória. E um reinício da captura deixaria de ser "só mais um prefixo no nome do arquivo" |
-| **Atraso do próprio YouTube** | O vídeo sairia da máquina ao vivo, e o YouTube o seguraria antes de mostrar | O requisito passaria a depender de uma configuração **fora** do programa. Hoje o corpo enviado ao YouTube não pede atraso nenhum ([página 06](06-transmissoes-youtube-e-rtmp.md)), e o atraso vale igual para **qualquer** destino: foi medido (63 s) contra um servidor RTMP local, sem YouTube. Além disso, o vídeo "fresco" nunca sai da máquina. A API real do YouTube ainda não foi testada neste projeto |
+| **Atraso do próprio YouTube** | O vídeo sairia da máquina ao vivo, e o YouTube o seguraria antes de mostrar | O requisito passaria a depender de uma configuração **fora** do programa. Hoje o corpo enviado ao YouTube não pede atraso nenhum ([página 06](06-transmissoes-youtube-e-rtmp.md)), e o atraso vale igual para **qualquer** destino: foi medido (63 s) contra um servidor RTMP local, sem YouTube. Além disso, o vídeo "fresco" nunca sai da máquina. Contra o YouTube real, o atraso foi visto na primeira live de verdade (2026-12-25): o fluxo só abriu cerca de 1 min depois de a transmissão ser criada |
 
 ## 🧪 Experimente
 
@@ -779,14 +779,15 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../
 | Onde | O quê |
 |---|---|
 | [`Fakes/FakeStreamPublisher.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeStreamPublisher.cs) | **Substitui** o publicador nos testes do diretor. Guarda o endereço e o **atraso** recebidos e as bandeiras `IsComplete`, `IsStopped`; o teste liga `IsDrained` à mão |
-| `StreamDirectorTests.TheBroadcastIsAsLateAsTheSiteSaysWithinTheLimits` | Com o dublê: o atraso que chega ao `Start` é o do site, preso entre 60 e 900 s |
+| `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits` | Com o dublê: o atraso que chega ao `Start` é o do site, preso entre 60 e 900 s |
 | `StreamDirectorTests.TheBroadcastGoesOnAfterTheMatchUntilEverythingCapturedWasSent` | Com o dublê: a ordem `Complete()` → espera `IsDrained` → `StopAsync` → encerra a transmissão |
 | `StreamDirectorTests.ABroadcastThatCannotSendWhatIsLeftEndsAfterTheGrace` | Com o dublê: se `IsDrained` nunca vier, o diretor desiste depois de `Delay + DrainGrace` |
 | Teste do contêiner | O publicador de verdade contra um servidor RTMP local (mediamtx) |
 | Teste ponta a ponta (2026-12-23) | O publicador de verdade com o jogo: fluxo aberto 63 s depois da captura, relógio do jogo 63 s atrás, cerca de 64 s de drenagem, pasta vazia no fim ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
 | Segunda rodada (2026-12-24) | Atraso medido de cerca de 64 s com `Delay` de 1 min; com 90 s vindos do site, fluxo aberto 93 s depois da captura; chave de stream 0 vezes no log; servidor RTMP reiniciado no meio da transmissão e fluxo reaberto 2 s depois, sem segmento deixado de fora; transmissão encerrada 64 s depois do fim da captura |
+| Primeira live de verdade (2026-12-25, em produção) | O publicador de verdade contra o **YouTube real**, de ponta a ponta, com o jogo de verdade e uma partida real: o fluxo abriu cerca de 1 min depois de a transmissão ser criada (o atraso); no fim, a captura parou às 10:53:00 e a transmissão foi encerrada às 10:54:07 (os 60 s de atraso que faltava enviar). Os únicos avisos foram dois do `ffmpeg` ao fechar o fluxo (`Failed to update header with correct duration/filesize`), esperados numa saída FLV ao vivo. A gravação, de 56 min, ficou no canal ([O que foi testado](../05-testes/01-o-que-foi-testado.md)) |
 
-O que **não** foi testado: o publicador contra o YouTube real, duas transmissões ao mesmo tempo e o uso por muitas horas.
+O que **não** foi testado: uma queda de conexão durante uma live de verdade no YouTube, duas transmissões ao mesmo tempo e o uso por muitas horas.
 
 ## ✅ Autoavaliação
 

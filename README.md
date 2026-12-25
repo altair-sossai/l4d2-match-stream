@@ -37,8 +37,8 @@ L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(dela
 ```
 
 1. The program asks the [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), with the broadcast key of one game server, how that server is broadcast (`GET /api/broadcast/settings`), and then for the live state of the server (`GET /api/v1/servers/{publicId}`).
-2. When the broadcast is turned on and the server has enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
-3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person, and goes to the Tank, in third person, when it spawns. Nobody on the server chooses who it shows. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
+2. When the broadcast is turned on and the server has a match mode loaded and enough human players for long enough, it starts the game with a Steam account used only for broadcasting and connects to the server.
+3. On the game server, the `l4d2_stream_camera` plugin moves that account to the spectators and switches its camera between the players, in first and third person (in third person it keeps the camera behind the player, turning with them), and goes to the Tank, in third person, when it spawns. Nobody on the server chooses who it shows. When a match mode with the caster system is loaded (ZoneMod and the others), the plugin also registers the account as a caster, as `!cast` does, and reconnects it once, so that the addons of the broadcast (a HUD, for example) load and `!kickspecs` leaves it on the server.
 4. `ffmpeg` captures the screen and the sound into short pieces on disk.
 5. Each piece waits for the delay set on the hub (one minute at least) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent.
 6. When the match ends, the game is closed.
@@ -252,7 +252,7 @@ How a game server is broadcast is set on L4D2 PlayStats Hub, on the **Broadcast*
 | Broadcast on or off | Off, no match of the server is broadcast. Turned off during a broadcast, it ends as when the players leave. |
 | Title | Title of the broadcast. `{campaign}`, `{score}` (of the game on air, once its first map has ended), `{server}` and `{date}` are replaced. The title follows the game during the broadcast, as late as the video. |
 | Privacy | `Public`, `Unlisted` or `Private`. |
-| Minimum players | Human players, survivors plus infected, for a match to count. Bots and spectators do not count. The site uses 4 when the field is empty, so the broadcast starts while the server is still filling. |
+| Minimum players | Human players, survivors plus infected, for a match to count. Bots and spectators do not count, and neither does a server with no match mode loaded (the site shows no configuration for it), where the game would give the broadcast account a survivor. The site uses 4 when the field is empty, so the broadcast starts while the server is still filling. |
 | Seconds to start | Time with enough players before the broadcast starts. |
 | Seconds to stop | Time without enough players before the broadcast ends. |
 | Delay | How late the viewers see the match. The program always keeps it between 1 and 15 minutes. |
@@ -291,7 +291,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API, with the stream key of the channel that has the public identifier of the game server as its name, which the program finds or creates. `Rtmp` sends to `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 
-The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs.
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs. The same arguments make the game draw in a single thread (`+mat_queue_mode 0`): with its own choice the game drew about 17 pictures per second inside the container instead of 60, and in a test it did not take this value from its video file.
 
 ### A HUD for the viewers
 
@@ -325,6 +325,8 @@ This HUD is the scoreboard of the game redrawn, so it only shows while the score
 | `stream_camera_director` | `1` | Takes the camera to the action, as described below. `0` only takes turns between the players. |
 | `stream_camera_action_seconds` | `4` | Shortest time the camera stays on one player before the action somewhere else takes it, in seconds. |
 | `stream_camera_caster` | `1` | Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load. |
+| `stream_camera_third_person_pitch` | `10` | How far down the camera looks in third person, in degrees. The camera stays behind the player and turns with them; `0` looks straight ahead. |
+| `stream_camera_hide_ready_panel` | `1` | Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture while the players get ready. |
 
 With nothing happening, the camera takes turns between the players. When something happens, the director takes it there: the game server tells the plugin what each player does, and each of those moments gives the player an interest that falls by half every 5 seconds. The player with the most interest is the action, and the camera goes to them when the shot on screen is over or when their interest is one and a half times the one on screen, never before `stream_camera_action_seconds`. While the action is on the player on screen the camera stays, and when it is over the camera goes back to taking turns.
 
@@ -340,7 +342,7 @@ A bot counts half of a person. The camera of a player is still the only one: the
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
-Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler.
+Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler. The `include` folder has the contracts of two plugins of other authors, copied as they are so that this one compiles: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0.
 
 ## Development
 

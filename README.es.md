@@ -37,8 +37,8 @@ L4D2 PlayStats Hub ──(¿hay una partida?)──► L4D2 Match Stream ──(
 ```
 
 1. El programa le pregunta al [L4D2 PlayStats Hub](https://github.com/altair-sossai/l4d2-playstats-hub), con la clave de transmisión de un servidor de juego, cómo se transmite ese servidor (`GET /api/broadcast/settings`), y luego le pide el estado en vivo del servidor (`GET /api/v1/servers/{publicId}`).
-2. Cuando la transmisión está encendida y el servidor tiene suficientes jugadores humanos durante suficiente tiempo, el programa inicia el juego con una cuenta de Steam usada solo para transmitir y se conecta al servidor.
-3. En el servidor de juego, el plugin `l4d2_stream_camera` mueve esa cuenta a los espectadores y cambia su cámara entre los jugadores, en primera y tercera persona. Nadie en el servidor elige a quién muestra. Cuando está cargado un modo de partida con el sistema de casters (ZoneMod y los demás), el plugin también registra la cuenta como caster, como hace `!cast`, y la reconecta una vez, para que los addons de la transmisión (un HUD, por ejemplo) se carguen y `!kickspecs` la deje en el servidor.
+2. Cuando la transmisión está encendida y el servidor tiene un modo de partida cargado y suficientes jugadores humanos durante suficiente tiempo, el programa inicia el juego con una cuenta de Steam usada solo para transmitir y se conecta al servidor.
+3. En el servidor de juego, el plugin `l4d2_stream_camera` mueve esa cuenta a los espectadores y cambia su cámara entre los jugadores, en primera y tercera persona (en tercera persona mantiene la cámara detrás del jugador, girando con él). Nadie en el servidor elige a quién muestra. Cuando está cargado un modo de partida con el sistema de casters (ZoneMod y los demás), el plugin también registra la cuenta como caster, como hace `!cast`, y la reconecta una vez, para que los addons de la transmisión (un HUD, por ejemplo) se carguen y `!kickspecs` la deje en el servidor.
 4. `ffmpeg` captura la pantalla y el sonido en fragmentos cortos en el disco.
 5. Cada fragmento espera el retraso definido en el hub (un minuto como mínimo) y luego se envía a YouTube. La transmisión en YouTube se crea cuando empieza la partida y se cierra cuando se envía el último fragmento.
 6. Cuando la partida termina, el juego se cierra.
@@ -252,7 +252,7 @@ Cómo se transmite un servidor de juego se define en L4D2 PlayStats Hub, en la p
 | Transmisión encendida o apagada | Apagada, no se transmite ninguna partida del servidor. Apagada durante una transmisión, esta termina como cuando los jugadores se van. |
 | Título | Título de la transmisión. `{campaign}`, `{score}` (del juego en el aire, cuando termina su primer mapa), `{server}` y `{date}` se reemplazan. El título acompaña el juego durante la transmisión, con el mismo retraso del video. |
 | Privacidad | `Public`, `Unlisted` o `Private`. |
-| Mínimo de jugadores | Jugadores humanos, supervivientes más infectados, para que una partida cuente. Los bots y los espectadores no cuentan. El sitio usa 4 cuando el campo está vacío, para que la transmisión empiece mientras el servidor todavía se está llenando. |
+| Mínimo de jugadores | Jugadores humanos, supervivientes más infectados, para que una partida cuente. Los bots y los espectadores no cuentan, y tampoco un servidor sin modo de partida cargado (el sitio no muestra configuración para él), porque en él el juego le daría un superviviente a la cuenta de transmisión. El sitio usa 4 cuando el campo está vacío, para que la transmisión empiece mientras el servidor todavía se está llenando. |
 | Segundos para empezar | Tiempo con suficientes jugadores antes de que empiece la transmisión. |
 | Segundos para parar | Tiempo sin suficientes jugadores antes de que termine la transmisión. |
 | Retraso | Con cuánto retraso ve el público la partida. El programa siempre lo mantiene entre 1 y 15 minutos. |
@@ -291,7 +291,7 @@ Cada ajuste de abajo se puede dar como variable de entorno, con `__` entre los n
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` crea la transmisión a través de la API, con la clave de stream del canal que tiene como nombre el identificador público del servidor de juego, que el programa encuentra o crea. `Rtmp` envía a `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Adónde se envía el video cuando `Kind` es `Rtmp`. |
 
-El contenedor también lee `VNC_PASSWORD` (enciende la pantalla remota), `STREAM_GPU` (`0` hace que el juego dibuje sin la tarjeta de video; Steam en sí nunca la usa), `STREAM_STEAM` (`0` no inicia Steam), `SCREEN_WIDTH` y `SCREEN_HEIGHT` (la pantalla del contenedor, `1920` y `1080`: la ventana del juego se dibuja en su esquina superior izquierda, así que debe ser al menos del tamaño de la mayor calidad de video) y `GAME_VIDEO_SETTINGS` (valores escritos en el archivo de video del juego antes de que inicie, como `nombre=valor` separados por espacios; la imagen define `mat_antialias=4 mat_forceaniso=16`). El grano de película del juego se apaga en `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque más que duplica la tasa de bits que pide una imagen quieta.
+El contenedor también lee `VNC_PASSWORD` (enciende la pantalla remota), `STREAM_GPU` (`0` hace que el juego dibuje sin la tarjeta de video; Steam en sí nunca la usa), `STREAM_STEAM` (`0` no inicia Steam), `SCREEN_WIDTH` y `SCREEN_HEIGHT` (la pantalla del contenedor, `1920` y `1080`: la ventana del juego se dibuja en su esquina superior izquierda, así que debe ser al menos del tamaño de la mayor calidad de video) y `GAME_VIDEO_SETTINGS` (valores escritos en el archivo de video del juego antes de que inicie, como `nombre=valor` separados por espacios; la imagen define `mat_antialias=4 mat_forceaniso=16`). El grano de película del juego se apaga en `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque más que duplica la tasa de bits que pide una imagen quieta. Los mismos argumentos hacen que el juego dibuje en un solo hilo (`+mat_queue_mode 0`): con su propia elección el juego dibujaba cerca de 17 imágenes por segundo dentro del contenedor, en lugar de 60, y en una prueba no tomó ese valor de su archivo de video.
 
 ### Una HUD para quien mira
 
@@ -325,6 +325,8 @@ Esta HUD es el marcador del juego redibujado, así que solo se ve con el marcado
 | `stream_camera_director` | `1` | Lleva la cámara a la acción, como se describe abajo. `0` solo se turna entre los jugadores. |
 | `stream_camera_action_seconds` | `4` | Menor tiempo que la cámara se queda en un jugador antes de que la acción en otro lugar se la lleve, en segundos. |
 | `stream_camera_caster` | `1` | Registra las cuentas de transmisión como casters cuando el modo de partida tiene el sistema de casters, y las reconecta una vez para que sus addons se carguen. |
+| `stream_camera_third_person_pitch` | `10` | Cuánto mira la cámara hacia abajo en tercera persona, en grados. La cámara se queda detrás del jugador y gira con él; `0` mira recto hacia adelante. |
+| `stream_camera_hide_ready_panel` | `1` | Oculta a las cuentas de transmisión el panel del ready-up, que cubre la izquierda de la imagen mientras los jugadores se preparan. |
 
 Mientras no pasa nada, la cámara se turna entre los jugadores. Cuando pasa algo, el director la lleva allí: el servidor de juego avisa al plugin de lo que hace cada jugador, y cada uno de esos momentos le da al jugador un interés que cae a la mitad cada 5 segundos. El jugador con más interés es la acción, y la cámara va a él cuando el plano en pantalla termina o cuando su interés es una vez y media el de quien está en pantalla, nunca antes de `stream_camera_action_seconds`. Mientras la acción está en el jugador en pantalla la cámara se queda, y cuando termina la cámara vuelve a turnarse.
 
@@ -340,7 +342,7 @@ Un bot cuenta la mitad de una persona. La cámara sigue siendo siempre la de un 
 
 Los addons de la transmisión van en la carpeta `left4dead2/addons` del juego, dentro del volumen del contenedor. El servidor solo deja que se carguen para los casters, y solo mientras hay un modo de partida cargado.
 
-Compilación: `plugins/build.ps1` (Windows) o `plugins/build.sh` (Linux), con `SPCOMP` apuntando al compilador de SourceMod 1.12.
+Compilación: `plugins/build.ps1` (Windows) o `plugins/build.sh` (Linux), con `SPCOMP` apuntando al compilador de SourceMod 1.12. La carpeta `include` tiene los contratos de dos plugins de otros autores, copiados tal como son para que este compile: `caster_system.inc` (de CanadaRox y Forgetest) y `readyup.inc` (de CanadaRox y Target), ambos de [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) y distribuidos con [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), bajo la GPL-3.0.
 
 ## Desarrollo
 

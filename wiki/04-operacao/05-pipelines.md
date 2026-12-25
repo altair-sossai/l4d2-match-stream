@@ -111,7 +111,7 @@ concurrency:
 | `actions/setup-dotnet@v4`, com `11.0.x` | Instala o SDK do .NET 11 | — |
 | `dotnet restore` | Baixa os pacotes NuGet | Pacote indisponível |
 | `dotnet build --no-restore --configuration Release` | Compila o programa e os testes | Erro de compilação |
-| `dotnet test --no-build --configuration Release` | Roda os testes unitários (90 hoje: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição) | Um teste vermelho |
+| `dotnet test --no-build --configuration Release` | Roda os testes unitários (142 em 2026-12-25: detector, diretor com substitutos, fila, publicador, requisições do YouTube, cliente do site, estado do jogo, título e descrição) | Um teste vermelho |
 
 O que esses testes cobrem, e o que não cobrem, está em [O que foi testado](../05-testes/01-o-que-foi-testado.md). Eles não abrem o jogo, não capturam tela e não falam com o YouTube.
 

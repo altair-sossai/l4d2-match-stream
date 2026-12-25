@@ -684,6 +684,28 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task AGameThatJoinedIsNotStartedAgainWhileTheBroadcastIsRefused()
+    {
+        var scenario = new DirectorScenario();
+        var untilTheNextAttempt = AppConsts.BroadcastRetryInterval + Second;
+
+        scenario.Broadcasts.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(scenario.GoLiveAsync);
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => scenario.RunAsync(untilTheNextAttempt));
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => scenario.RunAsync(untilTheNextAttempt));
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => scenario.RunAsync(untilTheNextAttempt));
+
+        scenario.Game.IsLoading = true;
+
+        await scenario.RunAsync(untilTheNextAttempt);
+
+        Assert.AreEqual(0, scenario.Game.Stops);
+        Assert.HasCount(1, scenario.Game.Starts);
+        Assert.AreEqual(SessionState.Starting, scenario.Director.State);
+    }
+
+    [TestMethod]
     public async Task ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast()
     {
         var scenario = new DirectorScenario();

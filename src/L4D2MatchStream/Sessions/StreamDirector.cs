@@ -132,6 +132,9 @@ public class StreamDirector(
 
         if (server is not null && plan is not null && await game.StateAsync(cancellationToken) == GameState.Playing)
         {
+            // A game that joined has the whole time again: a broadcast that is refused keeps it here, and a map that loads meanwhile is not a game that never joined.
+            deadline = now + gameSettings.StartTimeout;
+
             await GoLiveAsync(server, plan, now, cancellationToken);
 
             return;

@@ -95,7 +95,7 @@ A segunda pergunta é **quem está jogando**. Crie `playing.json`, no formato de
 
 ```json
 {
-  "server": { "publicId": "servidor-test", "name": "Servidor de teste (fictício)", "address": "<ip-do-servidor-de-teste>:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "maxPlayers": 30, "players": 4 },
+  "server": { "publicId": "servidor-test", "name": "Servidor de teste (fictício)", "address": "<ip-do-servidor-de-teste>:27015", "state": "Online", "map": "c2m1_highway", "campaign": "Dark Carnival", "configuration": "ZoneMod v2.9.2b", "maxPlayers": 30, "players": 4 },
   "survivors": [
     { "name": "One", "isBot": false, "isAdmin": false },
     { "name": "Two", "isBot": false, "isAdmin": false },
@@ -109,10 +109,13 @@ A segunda pergunta é **quem está jogando**. Crie `playing.json`, no formato de
 
 E `empty.json`, igual, com `"players": 0` e `"survivors": []`.
 
+> ⚠️ **Atenção: o campo `configuration` é de 2026-12-25.** Com o código desse dia, o programa só conta uma partida num servidor que informa um modo de partida carregado. Sem `"configuration"` no arquivo, ou com ele vazio, **nada começa**, e o log não diz por quê. As duas rodadas desta página são anteriores à regra e usaram o arquivo sem o campo; o roteiro **não foi rodado** com ele. O motivo da regra está em [Pontos de atenção](../06-pontos-de-atencao.md#31-a-conta-de-transmissão-apareceu-como-sobrevivente-com-o-placar-aberto-no-começo-da-live).
+
 | Campo | O programa usa? | Para quê |
 |---|---|---|
 | `server.address` | Sim | O endereço do `+connect` |
 | `server.state` | Sim | Só `Online` conta como partida |
+| `server.configuration` | Sim, desde 2026-12-25 | O modo de partida carregado no servidor. Vazio ou ausente, não há partida |
 | `server.name`, `server.campaign` | Sim | O título da transmissão |
 | `survivors[].isBot`, `infected[].isBot` | Sim | Contar os jogadores humanos |
 | O resto (`publicId`, `map`, `players`, `name`, `isAdmin`, `spectators`) | Não | Estão lá porque a API de verdade os devolve |
@@ -527,7 +530,7 @@ sequenceDiagram
 | Do ar à mudança do título | 2 min 34 s | 1 min até as partidas serem lidas (`MatchesInterval`), mais os 90 s de atraso |
 | O título | `Dark Carnival 812 x 640 \| Local test` | O molde padrão, `{campaign} {score} \| {server}` |
 
-O destino era um servidor RTMP, e um servidor RTMP não tem título. Com `Kind=Rtmp`, "mudar o título" é só a linha no log. **A mudança de verdade, no YouTube, nunca foi vista.** As regras do título e da descrição estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
+O destino era um servidor RTMP, e um servidor RTMP não tem título. Com `Kind=Rtmp`, "mudar o título" é só a linha no log. **A mudança de verdade, no YouTube, não foi vista neste teste.** Foi vista depois, em produção, em 2026-12-25: o título da primeira transmissão ganhou o nome da campanha ([O que foi testado](01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25)). As regras do título e da descrição estão em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
 
 ### O deploy (linha 16)
 
@@ -537,12 +540,13 @@ O runner do GitHub Actions (versão 2.339.1) foi registrado na máquina e aparec
 
 | Parte | Situação |
 |---|---|
-| O programa chamando a API real do YouTube, incluída a mudança de título e descrição | Não testado. As credenciais foram criadas e conferidas à mão em 2026-12-24 |
+| O programa chamando a API real do YouTube, incluída a mudança de título e descrição | Não testado **neste roteiro**. Visto em produção, na primeira transmissão de verdade, em 2026-12-25: criar, ligar, entrar no ar, mudar o título e encerrar ([O que foi testado](01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25)). O YouTube recusando no meio de uma transmissão continua não testado |
 | Este roteiro com o plano de transmissão (passos 1 e 3 como estão hoje) | Os passos, como escritos, não foram rodados: as duas rodadas desta página usaram as configurações antigas. Uma terceira rodada, com o plano lido de um site substituto, está em [O que foi testado](01-o-que-foi-testado.md#a-rodada-de-contêiner-com-o-plano-2026-12-24) |
-| O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado. A leitura do plano foi vista com o programa no Windows contra um site local ([O que foi testado](01-o-que-foi-testado.md)) |
+| O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado neste roteiro. Visto em produção: o plano lido desde a noite de 2026-12-24, e o token usado na transmissão de 2026-12-25 ([O que foi testado](01-o-que-foi-testado.md)) |
+| Este roteiro com o campo `configuration` (a regra do modo de partida, de 2026-12-25) | Não rodado. A regra tem teste unitário e ainda não foi publicada |
 | Duas transmissões ao mesmo tempo | Não testadas |
 | Um deploy do workflow com uma transmissão no ar | Não visto. O workflow rodou uma vez, no fim de 2026-12-24, sem transmissão no ar |
-| O vídeo em 1080p, de ponta a ponta | Não testado. As rodadas desta página foram em 1280x720; as medições de 1080p gravaram num arquivo local ([O que foi testado](01-o-que-foi-testado.md#a-qualidade-do-vídeo-2026-12-24)) |
+| O vídeo em 1080p, de ponta a ponta | Não conferido. As rodadas desta página foram em 1280x720; a transmissão de 2026-12-25 chegou ao YouTube, mas com que qualidade ela saiu não foi relatado; as medições de 1080p gravaram num arquivo local ([O que foi testado](01-o-que-foi-testado.md#a-qualidade-do-vídeo-2026-12-24)) |
 
 ## Os problemas que o teste revelou
 
@@ -650,10 +654,10 @@ Com o teste montado e a partida rodando:
    <details><summary>Resposta</summary>Não, é o desenho. O que foi capturado no último minuto ainda não tinha sido enviado. Se a transmissão fechasse junto com a captura, o público perderia o fim da partida. Ela só encerra quando a fila esvazia.</details>
 
 6. Por que o teste precisa de um servidor em ZoneMod, e não de um servidor comum?
-   <details><summary>Resposta</summary>Fora de um modo de partida, o jogo expulsa todos com "All players idle" quando os únicos humanos são espectadores, e a conta de transmissão é sempre espectadora. No ZoneMod isso não acontece.</details>
+   <details><summary>Resposta</summary>Fora de um modo de partida, o jogo expulsa todos com "All players idle" quando os únicos humanos são espectadores, e a conta de transmissão é sempre espectadora. No ZoneMod isso não acontece. Com o código de 2026-12-25 há mais um motivo: o programa só conta uma partida num servidor que informa um modo de partida carregado.</details>
 
 7. O que este teste deixou sem provar?
-   <details><summary>Resposta</summary>A API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, um deploy do workflow com uma transmissão no ar, e o vídeo em 1080p de ponta a ponta.</details>
+   <details><summary>Resposta</summary>Neste roteiro: a API do YouTube contra o serviço real (incluída a mudança de título e descrição), duas transmissões simultâneas, o uso por muitas horas, o site de verdade como fonte do estado ao vivo e das partidas, um deploy do workflow com uma transmissão no ar, e o vídeo em 1080p de ponta a ponta. A primeira dessas partes foi vista depois, fora do roteiro: em 2026-12-25 a primeira transmissão de verdade foi criada, posta no ar, renomeada e encerrada pelo programa, com o estado ao vivo lido do site de verdade.</details>
 
 8. Na segunda rodada, o console respondeu `hostname:` aos 14 s e o programa só foi ao ar depois dos 33 s. O que ele esperava?
    <details><summary>Resposta</summary>O mapa terminar de carregar. Entre os 14 s e os 33 s o jogo já estava no servidor, mas o <code>getpos</code> dava posição zero e o cliente aparecia como <code>spawning</code>. Ir ao ar ali mostraria a tela de carregamento, e os comandos de conexão podiam deixar a imagem preta.</details>

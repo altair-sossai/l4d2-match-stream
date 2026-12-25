@@ -6,6 +6,7 @@
 #undef REQUIRE_PLUGIN
 #include <caster_system>
 #include <l4d2_broadcast_accounts>
+#include <readyup>
 #define REQUIRE_PLUGIN
 
 #define TEAM_SPECTATOR 1
@@ -15,6 +16,12 @@
 #define OBSERVER_THIRD_PERSON 5
 #define DIRECTOR_INTERVAL 1.0
 #define PERCENT 100
+#define PITCH 0
+#define YAW 1
+#define HALF_TURN 180.0
+#define FULL_TURN 360.0
+// The share of the angle left that the camera turns in one second: it stays behind the player without copying every flick of the mouse.
+#define FOLLOW_SPEED 4.0
 #define OBSERVER_MODE_PROPERTY "m_iObserverMode"
 #define OBSERVER_TARGET_PROPERTY "m_hObserverTarget"
 #define GHOST_PROPERTY "m_isGhost"
@@ -24,6 +31,7 @@
 #define WELCOME_PANEL "info"
 #define CASTER_LIBRARY "caster_system"
 #define BROADCAST_ACCOUNTS_LIBRARY "l4d2_broadcast_accounts"
+#define READY_UP_LIBRARY "readyup"
 #define MOMENT_FIELD_LENGTH 16
 // The director runs once a second, and the interest of a player falls by half every 5 seconds.
 #define INTEREST_KEPT_PER_SECOND 0.87
@@ -57,6 +65,8 @@ ConVar
     g_hTankSeconds,
     g_hTankChance,
     g_hCaster,
+    g_hThirdPersonPitch,
+    g_hHideReadyPanel,
     g_hDirector,
     g_hActionSeconds;
 
@@ -74,10 +84,13 @@ static const char g_sHolders[][] = { "m_pounceAttacker", "m_jockeyAttacker", "m_
 
 bool g_bCasterSystemIsAvailable;
 bool g_bBroadcastAccountsIsAvailable;
+bool g_bReadyUpIsAvailable;
+bool g_bCameraIsBehind[MAXPLAYERS + 1];
 bool g_bWasGhost[MAXPLAYERS + 1];
 bool g_bIsOnTheAction[MAXPLAYERS + 1];
 
 float g_fNextSwitch[MAXPLAYERS + 1];
+float g_fCameraYaw[MAXPLAYERS + 1];
 float g_fShotStart[MAXPLAYERS + 1];
 float g_fInterest[MAXPLAYERS + 1];
 float g_fTankUntil = 0.0;
@@ -94,6 +107,8 @@ public void OnPluginStart()
     g_hTankSeconds = CreateConVar("stream_camera_tank_seconds", "20", "Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds; 0 leaves the Tank to chance", FCVAR_NOTIFY, true, 0.0);
     g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hCaster = CreateConVar("stream_camera_caster", "1", "Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load", FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_hThirdPersonPitch = CreateConVar("stream_camera_third_person_pitch", "10", "How far down the camera looks in third person, in degrees: 0 looks straight ahead", FCVAR_NOTIFY, true, -89.0, true, 89.0);
+    g_hHideReadyPanel = CreateConVar("stream_camera_hide_ready_panel", "1", "Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hDirector = CreateConVar("stream_camera_director", "1", "Takes the camera to the action: an attack of the infected, a survivor who is caught, down or fighting; 0 only takes turns between the players", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "4", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
@@ -141,6 +156,7 @@ public void OnAllPluginsLoaded()
 {
     g_bCasterSystemIsAvailable = LibraryExists(CASTER_LIBRARY);
     g_bBroadcastAccountsIsAvailable = LibraryExists(BROADCAST_ACCOUNTS_LIBRARY);
+    g_bReadyUpIsAvailable = LibraryExists(READY_UP_LIBRARY);
 }
 
 public void OnLibraryAdded(const char[] name)
@@ -150,6 +166,9 @@ public void OnLibraryAdded(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = true;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = true;
 }
 
 public void OnLibraryRemoved(const char[] name)
@@ -159,6 +178,9 @@ public void OnLibraryRemoved(const char[] name)
 
     if (StrEqual(name, BROADCAST_ACCOUNTS_LIBRARY))
         g_bBroadcastAccountsIsAvailable = false;
+
+    if (StrEqual(name, READY_UP_LIBRARY))
+        g_bReadyUpIsAvailable = false;
 }
 
 public void OnCasterRegistered(int client)
@@ -170,6 +192,18 @@ public void OnCasterRegistered(int client)
 public void OnClientPostAdminCheck(int client)
 {
     g_fNextSwitch[client] = 0.0;
+}
+
+public void OnGameFrame()
+{
+    if (!g_hEnabled.BoolValue)
+        return;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsClientInGame(client) && IsBroadcastAccount(client))
+            StayBehind(client);
+    }
 }
 
 public void OnClientDisconnect(int client)
@@ -235,6 +269,43 @@ bool IsBroadcastAccount(int client)
     return g_bBroadcastAccountsIsAvailable && L4D2Broadcast_IsBroadcastAccount(client);
 }
 
+// In third person the game draws the camera where the spectator looks, and nobody moves the mouse of a broadcast account: without this the camera keeps the last angle it had, often looking at the ground.
+void StayBehind(int client)
+{
+    if (GetClientTeam(client) != TEAM_SPECTATOR || GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) != OBSERVER_THIRD_PERSON)
+        return;
+
+    int target = GetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY);
+    if (!IsWatchable(target))
+        return;
+
+    float eyes[3];
+    GetClientEyeAngles(target, eyes);
+
+    float turn = eyes[YAW] - g_fCameraYaw[client];
+
+    while (turn > HALF_TURN)
+        turn -= FULL_TURN;
+
+    while (turn < -HALF_TURN)
+        turn += FULL_TURN;
+
+    float share = FOLLOW_SPEED * GetGameFrameTime();
+
+    // A camera that has just changed player goes behind the new one at once.
+    if (!g_bCameraIsBehind[client] || share > 1.0)
+        share = 1.0;
+
+    g_fCameraYaw[client] += turn * share;
+    g_bCameraIsBehind[client] = true;
+
+    float angles[3];
+    angles[PITCH] = g_hThirdPersonPitch.FloatValue;
+    angles[YAW] = g_fCameraYaw[client];
+
+    TeleportEntity(client, NULL_VECTOR, angles, NULL_VECTOR);
+}
+
 Action Director_Timer(Handle timer)
 {
     if (!g_hEnabled.BoolValue)
@@ -272,6 +343,9 @@ Action Director_Timer(Handle timer)
             ServerCommand("sm_caster #%d", GetClientUserId(client));
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
+
+        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+            ToggleReadyPanel(false, client);
 
         if (GetClientTeam(client) != TEAM_SPECTATOR)
         {
@@ -342,6 +416,8 @@ void Watch(int client, int target, int mode)
 {
     SetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY, mode);
     SetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY, target);
+
+    g_bCameraIsBehind[client] = false;
 }
 
 int MostInteresting(int except)

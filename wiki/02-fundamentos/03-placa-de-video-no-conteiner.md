@@ -2,7 +2,7 @@
 
 [← Tela virtual, som e tela remota](02-tela-virtual-som-e-tela-remota.md) · [Início](../README.md) · Próximo: [Steam e o jogo no Linux →](04-steam-e-o-jogo-no-linux.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** um contêiner não enxerga a placa de vídeo sozinho, e uma tela virtual não tem placa nenhuma; o projeto usa o **NVIDIA Container Toolkit** para entregar a placa ao contêiner, o **VirtualGL** para o jogo desenhar nela mesmo com a janela na tela virtual, e o **NVENC** para o `ffmpeg` comprimir o vídeo nela também.
 
@@ -170,9 +170,9 @@ fi
 exec "$@" > "$log" 2>&1
 ```
 
-O `set --` monta a linha de comando do jogo; com `STREAM_GPU=1` (o padrão da imagem), o `vglrun` entra **na frente** dela, e o jogo é iniciado por baixo dele. Com `0`, a mesma linha sem ele: o jogo desenha pelo llvmpipe. (Até 2026-12-24 a linha estava escrita duas vezes, uma com `vglrun` e uma sem. O comando que resulta é o mesmo; a forma nova chegou à máquina com o deploy da noite de 2026-12-24. A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. Nenhuma partida de verdade foi transmitida com ele ainda.) O resto da linha está explicado em [Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#o-gamesh-linha-a-linha).
+O `set --` monta a linha de comando do jogo; com `STREAM_GPU=1` (o padrão da imagem), o `vglrun` entra **na frente** dela, e o jogo é iniciado por baixo dele. Com `0`, a mesma linha sem ele: o jogo desenha pelo llvmpipe. (Até 2026-12-24 a linha estava escrita duas vezes, uma com `vglrun` e uma sem. O comando que resulta é o mesmo; a forma nova chegou à máquina com o deploy da noite de 2026-12-24. A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. A primeira partida de verdade transmitida com ele foi a da live de 2026-12-25, que rodou com a imagem desse deploy.) O resto da linha está explicado em [Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#o-gamesh-linha-a-linha).
 
-> ⚠️ **Atenção.** O quadro faz uma volta: é desenhado na placa, lido de volta para a memória, entregue ao Xvfb, lido pelo `ffmpeg` e enviado **de novo** à placa para ser comprimido. Não é o caminho mais curto possível, mas é o que permite usar peças comuns (um servidor X, o `x11grab`) sem modificar o jogo. Na resolução do projeto, o jogo se manteve a 60 quadros por segundo.
+> ⚠️ **Atenção.** O quadro faz uma volta: é desenhado na placa, lido de volta para a memória, entregue ao Xvfb, lido pelo `ffmpeg` e enviado **de novo** à placa para ser comprimido. Não é o caminho mais curto possível, mas é o que permite usar peças comuns (um servidor X, o `x11grab`) sem modificar o jogo. Em 720p, a medição anotou o jogo a 60 quadros por segundo. Em 1080p, a primeira live de verdade (2026-12-25) saiu travada, com cerca de 17 imagens novas por segundo, mas a culpa não foi desta volta: pelo mesmo caminho, um programa de teste 3D chegou a 285 imagens por segundo. A causa foi a fila de desenho do próprio jogo ([Como medir](#como-medir)).
 
 ### Caso 2: a Steam não roda sob o VirtualGL
 
@@ -246,6 +246,25 @@ Em 2026-12-24 a medição foi refeita para escolher a qualidade do vídeo, com o
 
 Passar de 720p para 1080p dobrou o uso da placa, e a média ficou em cerca de um quarto dela. As tabelas completas, com os outros *presets* e a qualidade por taxa de bits, estão em [Como a qualidade foi escolhida](05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
+**O uso da placa não diz quantas imagens novas chegam à tela.** Em 2026-12-25, a primeira live de verdade saiu **travada**, e nada do que está acima mostrava o motivo: a placa estava a 13 % de uso, o processador não estava no limite e a captura rodava a 60 quadros por segundo. "Quadros perdidos: nenhum" fala do `ffmpeg`: ele leu a tela 60 vezes por segundo. Se o jogo não trocou a imagem entre duas leituras, o `ffmpeg` grava a mesma imagem de novo, sem reclamar. Os "quadros distintos" das medições de 2026-12-24 também não mostravam: foram contados no arquivo já codificado, onde uma imagem repetida ainda sai um pouco diferente. Não se sabe se o jogo já desenhava assim naquele dia ([a nota das medições](05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)).
+
+Por isso a medição foi feita **na tela**: grava-se uma região pequena dela, sem compressão, e conta-se quantas imagens são diferentes da anterior.
+
+| Situação | Imagens novas por segundo | Uso da placa |
+|---|---|---|
+| O jogo como estava na live: `mat_queue_mode -1` (a escolha do próprio jogo), sob o VirtualGL | Cerca de 17, com a captura a 60 | Cerca de 18 % |
+| O mesmo jogo, com `mat_queue_mode 0` digitado no console dele | De 53 a 59, e ficou aí | Cerca de 34 %, com a placa entre 60 e 61 °C |
+
+O que os números dizem:
+
+- **`mat_queue_mode`** escolhe como o jogo entrega os comandos de desenho. Com `-1`, o jogo decide sozinho, e aqui ele usava a **fila de desenho em várias *threads***. Com `0`, o desenho é feito numa *thread* só.
+- **A causa** foi essa fila, sob o VirtualGL, dentro do contêiner. O que se mediu foi o efeito de trocar o valor; o mecanismo por trás não está explicado aqui.
+- **Não foi a placa**: 13 % de uso durante a live. Com `0` o uso **subiu**, o que combina com uma placa que passou a ter mais imagens para desenhar.
+- **Não foi o processador**: ele não estava no limite.
+- **Não foi o VirtualGL sozinho**: um programa de teste 3D, por baixo dele, chegou a 285 imagens por segundo em 1080p.
+
+A correção está no código desde 2026-12-25: `+mat_queue_mode 0` entrou nos argumentos de abertura do jogo (`Stream:Game:Arguments`, no `appsettings.json` da imagem), ao lado do argumento do granulado. A primeira tentativa foi um par em `GAME_VIDEO_SETTINGS`, para o `game.sh` escrever no arquivo de vídeo do jogo; um teste mostrou que o jogo ignora o valor ali, e o par saiu antes de qualquer publicação ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)). A correção **ainda não foi publicada**: a imagem nova não foi construída nem rodada, e a produção segue com a imagem de 2026-12-24. O argumento foi conferido numa cópia do jogo no Windows, **não** no contêiner Linux. A medição de 53 a 59 é a da live, com o valor digitado no console; um argumento `+comando` é um comando de console executado na abertura, o mesmo caminho. Depois do deploy, confere-se perguntando `mat_queue_mode` ao console do jogo e medindo as imagens novas por segundo. O defeito está em [Pontos de atenção](../06-pontos-de-atencao.md).
+
 ## Exemplo concreto
 
 Um quadro do jogo, do triângulo ao segmento de vídeo, com quem trabalha em cada etapa:
@@ -303,8 +322,9 @@ O `glxinfo` vem do pacote `mesa-utils`, que a imagem instala. O passo 2 é o mai
 | **O driver da máquina é atualizado** | As bibliotecas foram montadas na **criação** do contêiner. Depois de atualizar o driver, recrie os contêineres, para que recebam as da versão nova |
 | **Rodar a Steam com `vglrun`** | O caso 2: tela preta depois do login |
 | **Pedir à Steam para abrir o jogo** | O caso 5: desenho por software e uma janela esperando clique |
-| **Dois jogos na mesma placa** | Um jogo ocupou cerca de 880 MiB dos 6 GB em 720p. Em 1080p a 60, um jogo e uma captura usaram cerca de um quarto da placa. Dois ao mesmo tempo **não foram testados**: há uma conta de transmissão só. O antisserrilhado ficou em 4x, e não em 8x, para deixar folga para o segundo jogo |
+| **Dois jogos na mesma placa** | Um jogo ocupou cerca de 880 MiB dos 6 GB em 720p. Em 1080p a 60, um jogo e uma captura usaram cerca de um quarto da placa. Dois ao mesmo tempo **não foram testados**: há uma conta de transmissão só. O antisserrilhado ficou em 4x, e não em 8x, para deixar folga para o segundo jogo. Com `mat_queue_mode 0` o jogo desenha mais imagens e o uso foi a cerca de 34 % ([Como medir](#como-medir)) |
 | **Subir os gráficos do jogo** | `GAME_VIDEO_SETTINGS`, no `ENV` da imagem, leva antisserrilhado e filtro anisotrópico ao arquivo de vídeo do jogo. É configuração da imagem, e não do site, porque depende da placa ([Steam e o jogo no Linux](04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
+| **A live sai travada, com a placa folgada e a captura a 60** | Foi o que a primeira live de verdade mostrou (2026-12-25): o jogo desenhava cerca de 17 imagens novas por segundo. Não era a placa, nem o processador, nem o VirtualGL sozinho: era a fila de desenho em várias *threads* do jogo (`mat_queue_mode -1`). Com `mat_queue_mode 0`, de 53 a 59. A correção está no código e **ainda não foi publicada** ([Como medir](#como-medir)) |
 
 ## Onde isso aparece no projeto
 
@@ -379,4 +399,10 @@ O `glxinfo` vem do pacote `mesa-utils`, que a imagem instala. O passo 2 é o mai
    <details><summary>Resposta</summary>
 
    O NVENC está comprimindo o vídeo na placa (`enc`), mas o jogo não está desenhando nela (`sm` em 0): ele está no desenho por software. Vale conferir `STREAM_GPU`, as bibliotecas de 32 bits no contêiner e o `game.log`.
+   </details>
+
+7. A captura roda a 60 quadros por segundo, sem perder nenhum, e a placa está a 13 % de uso. Dá para concluir que a live está lisa? Como se mede?
+   <details><summary>Resposta</summary>
+
+   Não. A captura a 60 só diz que o `ffmpeg` leu a tela 60 vezes por segundo; se o jogo não trocou a imagem, ele grava a mesma de novo. Mede-se na tela: grava-se uma região pequena, sem compressão, e conta-se quantas imagens diferem da anterior. Na primeira live de verdade eram cerca de 17 por segundo, por causa da fila de desenho em várias *threads* do jogo (`mat_queue_mode -1`) sob o VirtualGL; com `mat_queue_mode 0`, de 53 a 59.
    </details>
