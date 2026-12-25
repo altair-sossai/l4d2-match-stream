@@ -51,6 +51,35 @@ public class BroadcastAnnouncerTests
     }
 
     [TestMethod]
+    public async Task YouTubeIsAskedOnceToAllowTheBroadcastOnOtherSitesWhenItGoesOnTheAir()
+    {
+        var announcer = Announcer();
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval);
+
+        Assert.IsEmpty(broadcasts.AllowedOnOtherSites);
+
+        broadcasts.IsLive = true;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval + AppConsts.OnAirReportInterval + Second);
+
+        Assert.AreEqual("broadcast-1", broadcasts.AllowedOnOtherSites.Single());
+    }
+
+    [TestMethod]
+    public async Task TheSiteIsToldTheVideoEvenWhenYouTubeDoesNotAllowItOnOtherSites()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.FailsToAllowOnOtherSites = true;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        Assert.AreEqual("broadcast-1", hub.OnAir.Single());
+    }
+
+    [TestMethod]
     public async Task TheSiteIsToldAgainAtEveryReportWhileTheBroadcastLasts()
     {
         var announcer = Announcer();

@@ -26,6 +26,11 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
         return Task.FromResult(false);
     }
 
+    public Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
     public Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
         return Task.CompletedTask;

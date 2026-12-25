@@ -11,5 +11,7 @@ public interface IBroadcastService
 
     Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken);
 
+    Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken);
+
     Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken);
 }
