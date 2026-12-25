@@ -2,11 +2,11 @@
 
 [← Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
 
-> Conferida contra o código em 2026-12-23.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** um computador com placa NVIDIA recebe o Ubuntu Server 24.04, o driver da placa (com as bibliotecas de 32 bits), o Docker e o NVIDIA Container Toolkit em modo `legacy`, e a preparação só termina quando um contêiner de teste consegue rodar `nvidia-smi`.
 
-Referências no repositório: [`README.md`](../../README.md) (seção *Installing → 1. The machine*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) (`runtime: nvidia` e `security_opt`) e [`Dockerfile`](../../Dockerfile) (as variáveis `NVIDIA_VISIBLE_DEVICES` e `NVIDIA_DRIVER_CAPABILITIES`).
+Referências no repositório: [`README.md`](../../README.md) (seção *Installing → 1. The machine*), [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) (`runtime: nvidia`, `devices:` e `security_opt`) e [`Dockerfile`](../../Dockerfile) (as variáveis `NVIDIA_VISIBLE_DEVICES` e `NVIDIA_DRIVER_CAPABILITIES`).
 
 ⚠️ Esta página conta o que foi feito na máquina do projeto, um notebook com uma GTX 1060 de 6 GB. O que ficou registrado é o **resultado** de cada etapa (driver 580, toolkit 1.20, `mode = "legacy"`), não a transcrição de cada tecla. Por isso, para instalar programas de terceiros (driver, Docker, toolkit), a página explica o que é e por quê, mostra só os comandos que são os oficiais e aponta a documentação oficial com 📚. No dia em que você repetir, a documentação oficial é a fonte certa: os passos de instalação mudam com o tempo.
 
@@ -398,7 +398,7 @@ grep -n '^mode' /etc/nvidia-container-runtime/config.toml
 
 A resposta esperada é uma linha só, `mode = "legacy"`. A configuração vale para os contêineres **criados depois** da mudança: um contêiner que já existia precisa ser recriado.
 
-Pelo mesmo motivo o [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) pede a placa com `runtime: nvidia`, e não com a opção `gpus`: é o runtime `nvidia` que lê esse `mode`. As duas variáveis que dizem ao runtime o que entregar já vêm na imagem ([`Dockerfile`](../../Dockerfile)): `NVIDIA_VISIBLE_DEVICES=all` (todas as placas) e `NVIDIA_DRIVER_CAPABILITIES=all` (todas as capacidades: vídeo, gráficos, utilitários).
+Pelo mesmo motivo o [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) pede a placa com `runtime: nvidia`, e não com a opção `gpus`: é o runtime `nvidia` que lê esse `mode`. As duas variáveis que dizem ao runtime o que entregar já vêm na imagem ([`Dockerfile`](../../Dockerfile)): `NVIDIA_VISIBLE_DEVICES=all` (todas as placas) e `NVIDIA_DRIVER_CAPABILITIES=all` (todas as capacidades: vídeo, gráficos, utilitários). Desde 2026-12-24 o Compose também nomeia os arquivos de dispositivo da placa (`devices:`), ao lado do `runtime: nvidia`: sem eles o contêiner perde a placa quando o systemd recarrega as unidades na máquina ([ponto de atenção 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)).
 
 ## 10. Conferir: um contêiner de teste roda `nvidia-smi`
 
@@ -454,7 +454,9 @@ Não é preciso. O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml
 
 ## Isolar o contêiner da rede de casa
 
-Nada precisa **entrar** na máquina vindo da internet: o jogo conecta para fora no servidor de jogo, o vídeo sai para o YouTube e o runner é quem liga para o GitHub. Não crie redirecionamento de porta no roteador para ela.
+Nada precisa **entrar** na máquina vindo da internet: o jogo conecta para fora no servidor de jogo, o vídeo sai para o YouTube e a imagem nova é a própria máquina que busca. Não crie redirecionamento de porta no roteador para ela.
+
+> 📌 **Desde 2026-12-25 a máquina não precisa de um runner deste repositório.** O workflow `Deploy to the homelab` e o runner que ele usava não existem mais; no lugar, a própria máquina busca a imagem, por um job agendado de um repositório privado do dono do projeto ([Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)).
 
 O risco está no sentido contrário. O contêiner roda um jogo de 2009, com os perfis de seccomp e AppArmor do Docker desligados (a Steam exige), e conversa com um servidor de jogo. Sem nenhuma regra, um contêiner alcança **toda a rede em que a máquina está**: o roteador, os computadores, os celulares. Se o jogo for explorado, essa rede é o próximo passo.
 
@@ -488,7 +490,7 @@ Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à
 
 A ideia registrada para este projeto é ligar a máquina só quando houver jogo. Ela depende de três coisas: a opção ligada na BIOS, a placa de rede configurada para aceitar o pacote, e alguém na mesma rede para enviá-lo.
 
-> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)). O que foi testado, em 2026-12-25, é desligar e ligar a máquina: o contêiner, a placa de vídeo dentro dele, a Steam, o firewall, o Docker e os dois *runners* voltaram sozinhos.
+> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)). O que foi testado, em 2026-12-25, é desligar e ligar a máquina: o contêiner, a placa de vídeo dentro dele, a Steam, o firewall, o Docker e os dois *runners* do GitHub Actions que ela tinha naquela manhã voltaram sozinhos (o deste repositório deixou de existir no mesmo dia).
 
 ## Checklist final
 

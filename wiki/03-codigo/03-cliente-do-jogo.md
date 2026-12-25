@@ -4,7 +4,7 @@
 
 Arquivos: [`Game/GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [`Game/IGameClient.cs`](../../src/L4D2MatchStream/Game/IGameClient.cs) · [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o `GameClient` é o "controle remoto" do jogo: inicia o processo com o endereço do servidor, descobre se o jogo está **fora do servidor, carregando o mapa ou jogando** perguntando `status` e `getpos` por uma porta TCP local, envia comandos de console por essa mesma porta e, na hora de fechar, pede `quit` com educação antes de matar o processo.
 
@@ -200,7 +200,7 @@ O exemplo usa 1080p, o padrão do site.
 | `-windowed -noborder -w 1920 -h 1080` | Janela sem borda, do tamanho escolhido no site (`{width}` e `{height}`) |
 | `-x 0 -y 0` | A janela no canto superior esquerdo da tela virtual, que tem sempre 1920x1080. É dali que a captura lê ([Tela virtual](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo. É um comando de console, por isso cabe aqui; o antisserrilhado e o filtro anisotrópico não cabem, e vão pelo arquivo de vídeo do jogo ([Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
-| `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Também é um comando de console: escrito no arquivo de vídeo, o jogo não o obedeceu. Entrou em 2026-12-25 e **ainda não foi publicado** ([Imagem e scripts](08-imagem-e-scripts.md)) |
+| `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Também é um comando de console: escrito no arquivo de vídeo, o jogo não o obedeceu. Entrou em 2026-12-25 e foi publicado no mesmo dia. Conferido no contêiner, com um jogo aberto à mão num mapa local: o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e o jogo desenhou 55 imagens novas por segundo ([Imagem e scripts](08-imagem-e-scripts.md) · [a medição](../05-testes/01-o-que-foi-testado.md#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)) |
 | `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033` | Configurações de rede do cliente. Com as do padrão do jogo (lerp de 100 ms), o ZoneMod avisava que o cliente seria movido para espectador por lerp; estas resolveram |
 | `+connect 203.0.113.10:27015` | Entra no servidor assim que o jogo abre |
 

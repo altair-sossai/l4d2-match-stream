@@ -4,7 +4,7 @@
 
 Arquivos: [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`Capture/VideoFormat.cs`](../../src/L4D2MatchStream/Capture/VideoFormat.cs) · [`Capture/SegmentDirectory.cs`](../../src/L4D2MatchStream/Capture/SegmentDirectory.cs) · [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o `CaptureEncoder` inicia **um** `ffmpeg` que grava a janela do jogo na tela virtual e o som, comprime na placa de vídeo e corta o resultado em arquivos de 2 segundos numa pasta; o `VideoFormat` leva para essa linha de comando o tamanho, os quadros por segundo e a taxa de bits escolhidos no site; o `SegmentDirectory` dá nome aos arquivos e sabe listá-los em ordem.
 
@@ -560,7 +560,7 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 dotnet test --filter "Name=ACaptureThatStoppedIsStartedAgain|Name=TheRunOfASegmentIsTheStartOfItsName"
 ```
 
-O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24. O `CaptureEncoder` novo rodou dentro do contêiner, numa partida real, pela primeira vez em 2026-12-25, na primeira live de verdade (56 min de gravação no canal). A captura rodou a 60 quadros por segundo, mas a imagem saiu **travando**: o jogo desenhava só cerca de 17 imagens novas por segundo. A causa estava no jogo, não na captura, e a correção (o argumento `+mat_queue_mode 0` na abertura do jogo) ainda não foi publicada ([Imagem e scripts](08-imagem-e-scripts.md)). A qualidade com que essa live saiu no YouTube **não foi registrada**.
+O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24. O `CaptureEncoder` novo rodou dentro do contêiner, numa partida real, pela primeira vez em 2026-12-25, na primeira live de verdade (56 min de gravação no canal). A captura rodou a 60 quadros por segundo, mas a imagem saiu **travando**: o jogo desenhava só cerca de 17 imagens novas por segundo. A causa estava no jogo, não na captura, e a correção (o argumento `+mat_queue_mode 0` na abertura do jogo) foi publicada no mesmo dia ([Imagem e scripts](08-imagem-e-scripts.md)). Com ela, uma captura da tela sem compressão, no contêiner, deu 55 imagens novas por segundo, e num teste em produção com um jogador, por alguns minutos, a imagem ficou entre 53 e 60 ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). A qualidade com que a primeira live saiu no YouTube **não foi registrada**.
 
 ## ✅ Autoavaliação
 

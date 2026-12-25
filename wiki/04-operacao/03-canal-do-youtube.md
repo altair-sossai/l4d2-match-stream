@@ -2,7 +2,7 @@
 
 [← Primeira configuração](02-primeira-configuracao.md) · [Início](../README.md) · Próximo: [Runbook →](04-runbook.md)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o canal existe e teve as transmissões ao vivo liberadas pelo YouTube às 22:00 de 2026-12-24, e o lado da API (um projeto no Google Cloud, um cliente OAuth e um *refresh token* do canal) foi configurado de verdade em 2026-12-24, sem custo; desde a mudança desse mesmo dia, os três valores que saem dessa configuração são digitados **no site** (e não mais no `.env`), o que o dono do projeto fez na noite do mesmo dia, e o programa recebe do site só um token de acesso de cerca de uma hora; o programa tentou criar uma transmissão nessa noite, antes da liberação, e o YouTube recusou; **na manhã de 2026-12-25 a primeira transmissão de verdade foi criada, entrou no ar, teve o título mudado e foi encerrada pelo programa**.
 
@@ -19,7 +19,7 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | Projeto no Google Cloud com a YouTube Data API v3 | **Feito** em 2026-12-24. Sem organização e **sem conta de faturamento** |
 | Tela de consentimento OAuth publicada e cliente OAuth | **Feito** em 2026-12-24. App **Em produção**, não verificado (o esperado); cliente do tipo "App para computador" |
 | *Refresh token* do canal obtido e conferido | **Feito** em 2026-12-24, na segunda tentativa: a primeira autorização saiu do canal pessoal. Naquele momento os três valores foram gravados no `.env` do contêiner (permissão `600`), que era o destino deles no desenho de então |
-| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Feito** na noite de 2026-12-24. O destino mudou nesse dia, e no fim dele a mudança foi publicada: o site de produção ganhou a tela na v0.10.92 (a versão em produção é hoje a v0.10.95), e a máquina roda a imagem nova. O dono do projeto **digitou** os três valores no site, e o site entrega um token: o pedido respondeu `200`. O `.env` antigo, que tinha ficado na máquina de propósito com eles (`chaves-do-youtube.env`), foi apagado |
+| Os três valores salvos **no site** (Administração > Configurações > Transmissões) e apagados do `.env` | **Feito** na noite de 2026-12-24. O destino mudou nesse dia, e no fim dele a mudança foi publicada: o site de produção ganhou a tela na v0.10.92 (a versão em produção é hoje a v0.10.96, que deu ao site os endereços `/youtube` e `/yt`: eles redirecionam para o canal salvo nas configurações), e a máquina passou a rodar a imagem desse dia. O dono do projeto **digitou** os três valores no site, e o site entrega um token: o pedido respondeu `200`. O `.env` antigo, que tinha ficado na máquina de propósito com eles (`chaves-do-youtube.env`), foi apagado |
 | Chave de transmissão do servidor gerada no site e posta em `Stream__Hub__Key` | **Feito** na noite de 2026-12-24, pelo dono do projeto. Com ela o programa leu o plano do site de produção |
 | Política de privacidade no endereço público | O link aponta para o `PRIVACY.md` da branch `main`. O arquivo chegou lá no merge do fim de 2026-12-24 (pull request #1). **Não conferido** depois disso: ninguém abriu o link |
 | Revisão do app do Google e do canal | **Feita** em 2026-12-24, no navegador: veja [a revisão](#revisão-do-app-do-google-e-do-canal-2026-12-24). Três achados, nenhum que impeça a transmissão |
@@ -368,7 +368,7 @@ curl.exe -s -H "Authorization: Bearer <access-token>" "https://www.googleapis.co
 
 Um JSON com `"items"` (vazio, num canal novo) diz que o token vale, que a API está ativada no projeto e que o canal responde. Estas duas chamadas **não foram registradas** como executadas em 2026-12-24; ficam como roteiro.
 
-> ⚠️ **Atenção.** O *refresh token* com esse escopo equivale à senha do canal para tudo o que a API permite: criar, alterar e apagar vídeos e transmissões. Trate-o como senha. No desenho de hoje ele mora **só no site**, criptografado no banco de dados, e nunca é escrito de volta na página. Enquanto a cópia gravada no `.env` da máquina em 2026-12-24 não for apagada, esse arquivo (permissão `600`, fora do git: o `.gitignore` do repositório já ignora `deploy/*.env`) continua valendo como senha do canal. Não cole o valor em conversas, capturas de tela ou documentos.
+> ⚠️ **Atenção.** O *refresh token* com esse escopo equivale à senha do canal para tudo o que a API permite: criar, alterar e apagar vídeos e transmissões. Trate-o como senha. No desenho de hoje ele mora **só no site**, criptografado no banco de dados, e nunca é escrito de volta na página. A cópia gravada no `.env` da máquina em 2026-12-24 valeu como senha do canal até ser apagada, na noite do mesmo dia (o arquivo tinha permissão `600` e ficava fora do git: o `.gitignore` do repositório já ignora `deploy/*.env`). Não cole o valor em conversas, capturas de tela ou documentos.
 
 **Quando um *refresh token* deixa de valer**, segundo a documentação do Google: a tela de consentimento está em teste (7 dias); o dono do canal removeu o acesso nas configurações da conta; o token ficou seis meses sem uso. Em qualquer desses casos, o conserto é repetir este passo 10.
 
@@ -384,6 +384,7 @@ No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Trans
 | **Client secret** | O segredo do cliente (passo 9) | É salvo **criptografado**. Nunca é escrito de volta na página: um campo vazio mantém o valor salvo |
 | **Refresh token** | O *refresh token* (passo 10) | Idem: criptografado, nunca escrito de volta |
 | **Remover as chaves do YouTube salvas** | — | Apaga os três valores |
+| **Endereço do canal** (desde a v0.10.96 do site) | O endereço do canal no YouTube, começando com `https://` | Não é uma das chaves, e o programa não o lê. Com ele, `/youtube` e `/yt` no site levam o visitante ao canal; vazio, os dois respondem que a página não foi encontrada. Remover as chaves o mantém (lido do manual do site; não conferido no navegador para esta página) |
 
 É uma configuração **do site inteiro**, feita uma vez: um canal serve a todos os servidores de jogo. Nenhum dos três vai em arquivo da máquina que transmite.
 
@@ -400,13 +401,13 @@ No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Trans
 
 **Estado no fim de 2026-12-24.** Este passo, na forma nova, está **feito**. Os três valores foram gravados no `.env` da máquina mais cedo, no mesmo dia, quando esse era o destino. Os cinco itens foram feitos, dois no fim do dia e três à noite:
 
-1. ~~publicar no site de produção a versão que tem a tela **Transmissões**~~ ✅ feito: versão v0.10.92 (a que está em produção hoje é a v0.10.95);
+1. ~~publicar no site de produção a versão que tem a tela **Transmissões**~~ ✅ feito: versão v0.10.92 (a que está em produção hoje é a v0.10.96);
 2. ~~digitar ali os três valores~~ ✅ feito em 2026-12-24, pelo dono do projeto: o site entrega um token (o pedido respondeu `200`);
 3. ~~apagar o `.env` antigo da máquina, com as três linhas `Stream__Broadcast__YouTube__*` (ele ficou lá de propósito até o item 2)~~ ✅ feito em 2026-12-24;
 4. ~~gerar a chave de transmissão do servidor e pôr em `Stream__Hub__Key` ([Primeira configuração](02-primeira-configuracao.md))~~ ✅ feito em 2026-12-24, pelo dono do projeto;
-5. ~~atualizar a imagem do contêiner~~ ✅ feito: o pipeline levou a imagem publicada à máquina.
+5. ~~atualizar a imagem do contêiner~~ ✅ feito em 2026-12-24: o pipeline de deploy que este repositório tinha na época levou a imagem publicada à máquina. Esse pipeline foi apagado em 2026-12-25; hoje é a própria máquina que busca a imagem ([Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)).
 
-A lista única, com a ordem e com o que veio depois (a primeira transmissão, feita em 2026-12-25, e as correções que ela pediu, ainda por publicar), está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
+A lista única, com a ordem e com o que veio depois (a primeira transmissão, feita na manhã de 2026-12-25, e as correções que ela pediu, publicadas no mesmo dia), está em [O que falta para a primeira transmissão](../06-pontos-de-atencao.md#o-que-falta-para-a-primeira-transmissão).
 
 Para tirar o acesso um dia: remova o app em [Apps e serviços de terceiros](https://myaccount.google.com/connections), com o canal escolhido, e use **Remover as chaves do YouTube salvas** no site.
 

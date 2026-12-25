@@ -4,7 +4,7 @@
 
 Arquivos: [`Program.cs`](../../src/L4D2MatchStream/Program.cs) · [`Settings/`](../../src/L4D2MatchStream/Settings/) · [`Sessions/StreamWorker.cs`](../../src/L4D2MatchStream/Sessions/StreamWorker.cs) · [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)
 
-> Conferida contra o código em 2026-12-24.
+> Conferida contra o código em 2026-12-25.
 
 > **Em uma frase:** o `Program.cs` junta a configuração **da máquina** de três lugares (padrões do código, um arquivo JSON da imagem e variáveis de ambiente), entrega cada pedaço dela à classe que precisa e liga um laço que chama o diretor **uma vez por segundo**; o que diz **como** o servidor é transmitido (título, jogadores, tempos, atraso, privacidade, qualidade do vídeo) não está aqui: vem do site, no plano de transmissão.
 
@@ -27,7 +27,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 > | Quando é lida | Uma vez, na partida do programa | Na partida e de novo a cada minuto (`Stream:Hub:SettingsInterval`) |
 > | Mudar pede reinício? | Sim | Não |
 >
-> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Foi publicado no fim de 2026-12-24: o site foi para produção com a versão v0.10.92, e o contêiner da máquina roda a imagem publicada. A qualidade do vídeo no site veio depois, no mesmo dia, e também foi publicada (site v0.10.93). Na noite do mesmo dia o dono do projeto digitou as chaves do YouTube no site e a chave de transmissão na máquina; a versão do site em produção é a v0.10.95.
+> As chaves do YouTube saíram da máquina de vez: ficam no site, e o programa recebe dele só um token de acesso de curta duração ([página 06](06-transmissoes-youtube-e-rtmp.md)). O porquê: o dono do projeto prefere configurar pela interface do site e pelo banco de dados, como todo o resto, em vez de arquivos `.env`; e o *refresh token* fica num lugar só, criptografado no site, enquanto a máquina que roda a Steam e o jogo guarda apenas uma chave que lê o plano e pede um token de uma hora. Foi publicado no fim de 2026-12-24: o site foi para produção com a versão v0.10.92, e o contêiner da máquina roda a imagem publicada. A qualidade do vídeo no site veio depois, no mesmo dia, e também foi publicada (site v0.10.93). Na noite do mesmo dia o dono do projeto digitou as chaves do YouTube no site e a chave de transmissão na máquina; a versão do site em produção é a v0.10.96 (de 2026-12-25; ela trouxe os endereços `/youtube` e `/yt`, que levam ao canal salvo nas configurações).
 
 ## `Program.cs` completo
 
@@ -307,7 +307,7 @@ Uma variável `Stream__Match__...` que tenha sobrado num `.env` antigo não dá 
 | `Stream:Game:ProcessName` | vazio | `hl2_linux` | Nome do processo do jogo, para saber se está aberto e para fechá-lo | `GameClient.IsRunning`, `StopAsync` |
 | `Stream:Game:ConsolePort` | `27999` | — | Porta TCP da console de rede do jogo. Substitui `{consolePort}` | `GameClient` |
 | `Stream:Game:ConnectedCommands` | lista vazia | `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0` | Comandos enviados quando o jogo entra no servidor | `StreamDirector.LiveAsync` |
-| `Stream:Game:StartTimeout` | `00:03:00` | — | Tempo que o jogo tem para entrar no servidor na primeira vez. Estourou: fecha e abre de novo. Desde 2026-12-25, enquanto a sessão espera a transmissão ser criada, o prazo recomeça a cada verificação que encontra o jogo jogando: uma criação recusada pelo YouTube não faz mais o jogo ser reiniciado (corrigido no código, ainda não publicado; [página 07](07-diretor-da-sessao.md#starting-o-jogo-está-entrando)) | `StreamDirector` |
+| `Stream:Game:StartTimeout` | `00:03:00` | — | Tempo que o jogo tem para entrar no servidor na primeira vez. Estourou: fecha e abre de novo. Desde 2026-12-25, enquanto a sessão espera a transmissão ser criada, o prazo recomeça a cada verificação que encontra o jogo jogando: uma criação recusada pelo YouTube não faz mais o jogo ser reiniciado (publicado no mesmo dia, na imagem da revisão `61830e7`, com teste unitário; [página 07](07-diretor-da-sessao.md#starting-o-jogo-está-entrando)) | `StreamDirector` |
 | `Stream:Game:CheckInterval` | `00:00:15` | — | Tempo entre duas verificações do jogo e da captura | `StreamDirector` |
 | `Stream:Game:JoinTimeout` | `00:01:30` | — | Durante a transmissão, tempo entre duas tentativas de entrar de novo no servidor | `StreamDirector` |
 

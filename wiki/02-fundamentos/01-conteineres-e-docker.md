@@ -405,7 +405,7 @@ Mude um espaço em qualquer `.cs` e construa de novo: só as camadas a partir de
 |---|---|
 | **`docker compose down`** | Os contêineres são apagados; os volumes ficam. No próximo `up -d` a Steam continua com o login feito e o jogo instalado |
 | **`docker compose down -v`** | Apaga também os volumes: login e jogo vão embora. É preciso refazer a [primeira configuração](../04-operacao/02-primeira-configuracao.md) |
-| **Sai uma imagem nova** | `docker compose pull` e `docker compose up -d` recriam os contêineres com a imagem nova. O volume é o mesmo. A pasta de buffer some junto com o contêiner antigo, sem prejuízo: ela é esvaziada a cada transmissão |
+| **Sai uma imagem nova** | `docker compose pull` e `docker compose up -d` recriam os contêineres com a imagem nova. O volume é o mesmo. A pasta de buffer some junto com o contêiner antigo, sem prejuízo: ela é esvaziada a cada transmissão. Desde 2026-12-25 quem busca a imagem é a própria máquina, por um job agendado a cada meia hora, que pula um servidor que está no ar; este repositório não atualiza mais nenhuma máquina ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)) |
 | **O programa (`dotnet`) morre** | O tini sai com ele, o contêiner para e o `restart: unless-stopped` o sobe de novo, do zero: tela, som, Steam e programa |
 | **O contêiner reinicia sem ser recriado** | A camada de escrita é a mesma, então sobras em `/tmp` continuam lá. É por isso que o script de entrada apaga o arquivo de trava da tela antes de iniciar o Xvfb |
 | **Tirar as `security_opt`** | A Steam volta a parar com "Steam now requires user namespaces to be enabled" |
