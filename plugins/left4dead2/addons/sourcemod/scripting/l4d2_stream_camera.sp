@@ -351,7 +351,8 @@ Action Director_Timer(Handle timer)
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
 
-        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+        // An older ready-up plugin has the same name and no way to hide its panel.
+        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
             ToggleReadyPanel(false, client);
 
         if (GetClientTeam(client) != TEAM_SPECTATOR)
