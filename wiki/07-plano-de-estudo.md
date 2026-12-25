@@ -29,7 +29,7 @@ flowchart LR
 
 > ⚠️ **Atenção.** Em todas as etapas vale a mesma leitura crítica: quando uma página diz "**não testado**", o que vem depois é o que o código pretende fazer, não o que alguém viu acontecer. A lista está em [Pontos de atenção](06-pontos-de-atencao.md#5-o-que-não-foi-testado).
 
-> **O estado em 2026-12-25.** A primeira live de verdade no YouTube aconteceu na manhã desse dia, em produção, e funcionou do começo ao fim ([O que foi testado](05-testes/01-o-que-foi-testado.md)). Ela também mostrou defeitos, e as correções estão no código que você vai ler (`+mat_queue_mode 0` nos argumentos de abertura do jogo, a condição do modo de partida no detector, o prazo renovado no diretor, o plugin da câmera 1.4.0). Elas estão **ainda não publicadas** (sem imagem nova; o plugin 1.4.0 ainda não está nos servidores de jogo) e **não foram vistas numa partida de verdade**: a produção roda a imagem de 2026-12-24 e o plugin 1.3.0. Ao estudar, separe sempre as duas coisas: o que o código faz e o que a produção já mostrou.
+> **O estado em 2026-12-25.** A primeira live de verdade no YouTube aconteceu na manhã desse dia, em produção, e funcionou do começo ao fim ([O que foi testado](05-testes/01-o-que-foi-testado.md)). Ela também mostrou defeitos, e as correções estão no código que você vai ler (`+mat_queue_mode 0` nos argumentos de abertura do jogo, a condição do modo de partida no detector, o prazo renovado no diretor, o plugin da câmera 1.4.0). Elas chegaram à `main` nesse dia (pull request #8), e a imagem nova foi levada à máquina; o plugin 1.4.0 ainda não está nos servidores de jogo, que rodam o 1.3.0, e nenhuma **foi vista numa partida de verdade**. Ao estudar, separe sempre as duas coisas: o que o código faz e o que a produção já mostrou.
 
 ---
 
@@ -324,7 +324,7 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (339 linhas na versão 1.4.0, de 2026-12-25; eram 263 na 1.3.0, a que está nos servidores de jogo), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (566 linhas na versão 1.5.0, de 2026-12-25; eram 339 na 1.4.0, do mesmo dia, e 263 na 1.3.0, a que está nos servidores de jogo), de ponta a ponta
 
 **Prática**
 

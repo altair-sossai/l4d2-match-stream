@@ -22,7 +22,7 @@ Os horários são os do **teste ponta a ponta de 2026-12-23**, feito na máquina
 | O programa registrou o fim da partida, parou a captura e fechou o jogo (os 300 s sem jogadores) | 10:53:00 | 11 |
 | O programa registrou o fim da transmissão (os 60 s de atraso saindo) | 10:54:07 | 12 |
 
-A gravação, de 56 min, ficou no canal. Os únicos avisos do log foram dois do `ffmpeg` ao fechar o envio (`Failed to update header with correct duration/filesize`), esperados numa saída FLV ao vivo. A mesma live mostrou defeitos (a imagem aos trancos, a conta como sobrevivente no começo, a câmera em terceira pessoa olhando o chão, o painel do ready-up, partes do mapa faltando); as correções estão no código, **ainda não publicadas** (sem imagem nova; o plugin 1.4.0 ainda não está nos servidores de jogo) e **não vistas numa partida de verdade**. O relato inteiro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25), e a lista dos defeitos, em [Pontos de atenção](../06-pontos-de-atencao.md).
+A gravação, de 56 min, ficou no canal. Os únicos avisos do log foram dois do `ffmpeg` ao fechar o envio (`Failed to update header with correct duration/filesize`), esperados numa saída FLV ao vivo. A mesma live mostrou defeitos (a imagem aos trancos, a conta como sobrevivente no começo, a câmera em terceira pessoa olhando o chão, o painel do ready-up, partes do mapa faltando); as correções chegaram à `main` em 2026-12-25 (pull request #8), com a imagem nova levada à máquina no mesmo dia; o plugin 1.4.0 ainda não está nos servidores de jogo, e nenhuma foi **vista numa partida de verdade**. O relato inteiro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25), e a lista dos defeitos, em [Pontos de atenção](../06-pontos-de-atencao.md).
 
 **Personagens**
 
@@ -662,7 +662,7 @@ A partir daqui a fila fica em equilíbrio: a cada 2 s entra um segmento novo e s
 
 Durante a partida, três coisas acontecem em ritmos diferentes.
 
-**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? A troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra. Desde a versão 1.4.0 (ainda não publicada), **a cada frame** o plugin também mantém a câmera de terceira pessoa atrás do jogador (passo 4).
+**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? Enquanto nada acontece, a troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra. Desde a versão 1.4.0, **a cada frame** o plugin também mantém a câmera de terceira pessoa atrás do jogador (passo 4). Desde a versão `1.5.0`, quando algo acontece (um infectado ataca, um sobrevivente é agarrado ou cai, o Tank está vivo), o diretor do plugin leva a câmera para lá ([A ação: o interesse de cada jogador](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador)). As duas versões chegam aos servidores de jogo quando o pipeline do `l4d2-zone-server` rodar de novo.
 
 **A cada 10 s**, o programa pergunta ao site, e o detector confirma que a partida continua.
 

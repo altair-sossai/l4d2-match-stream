@@ -317,14 +317,28 @@ Esta HUD es el marcador del juego redibujado, así que solo se ve con el marcado
 | ConVar | Por defecto | Qué es |
 | --- | --- | --- |
 | `stream_camera_enabled` | `1` | `0` apaga el plugin. |
-| `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tiempo que la cámara se queda en un jugador. |
+| `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tiempo que la cámara se queda en un jugador mientras no pasa nada. |
 | `stream_camera_third_person_chance` | `30` | Probabilidad, de 0 a 100, de tercera persona. |
 | `stream_camera_infected_chance` | `30` | Probabilidad, de 0 a 100, de mostrar a un jugador infectado. |
 | `stream_camera_tank_seconds` | `20` | Tiempo que la cámara se queda en el Tank, en tercera persona, cuando aparece o cambia de jugador, en segundos. `0` deja al Tank al azar. |
-| `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, en cada cambio de cámara mientras está vivo. |
+| `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, cada vez que la cámara se turna mientras está vivo. Con el director activado, un Tank jugado por una persona es la acción mientras esté vivo. |
+| `stream_camera_director` | `1` | Lleva la cámara a la acción, como se describe abajo. `0` solo se turna entre los jugadores. |
+| `stream_camera_action_seconds` | `4` | Menor tiempo que la cámara se queda en un jugador antes de que la acción en otro lugar se la lleve, en segundos. |
 | `stream_camera_caster` | `1` | Registra las cuentas de transmisión como casters cuando el modo de partida tiene el sistema de casters, y las reconecta una vez para que sus addons se carguen. |
 | `stream_camera_third_person_pitch` | `10` | Cuánto mira la cámara hacia abajo en tercera persona, en grados. La cámara se queda detrás del jugador y gira con él; `0` mira recto hacia adelante. |
 | `stream_camera_hide_ready_panel` | `1` | Oculta a las cuentas de transmisión el panel del ready-up, que cubre la izquierda de la imagen mientras los jugadores se preparan. |
+
+Mientras no pasa nada, la cámara se turna entre los jugadores. Cuando pasa algo, el director la lleva allí: el servidor de juego avisa al plugin de lo que hace cada jugador, y cada uno de esos momentos le da al jugador un interés que cae a la mitad cada 5 segundos. El jugador con más interés es la acción, y la cámara va a él cuando el plano en pantalla termina o cuando su interés es una vez y media el de quien está en pantalla, nunca antes de `stream_camera_action_seconds`. Mientras la acción está en el jugador en pantalla la cámara se queda, y cuando termina la cámara vuelve a turnarse.
+
+| Qué pasa | Adónde va la cámara |
+| --- | --- |
+| Un jugador infectado toma un cuerpo, o usa el ataque de su clase | A ese infectado, en primera persona. |
+| Un superviviente es atrapado: salto del Hunter, lengua del Smoker, Jockey o Charger | Al superviviente, en tercera persona, que muestra quién lo sujeta, mientras esté atrapado. |
+| Un superviviente cae o queda colgado de un borde | Al superviviente, en tercera persona. |
+| El Tank está vivo | Al Tank, en tercera persona: después del foco de `stream_camera_tank_seconds`, es la acción mientras esté vivo, y la cámara solo lo deja por algo más fuerte, como un superviviente que cayó. |
+| Un superviviente enfrenta una horda, hiere a un infectado especial, despierta o mata a la Witch, o levanta a un compañero | A ese superviviente, en primera persona. |
+
+Un bot cuenta la mitad de una persona. La cámara sigue siendo siempre la de un jugador: no hay cámara libre.
 
 Los addons de la transmisión van en la carpeta `left4dead2/addons` del juego, dentro del volumen del contenedor. El servidor solo deja que se carguen para los casters, y solo mientras hay un modo de partida cargado.
 

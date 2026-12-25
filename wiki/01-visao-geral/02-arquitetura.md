@@ -23,7 +23,7 @@ O que cada uma faz pela transmissão:
 |---|---|---|
 | Programa | Decide quando transmitir, abre o jogo, captura, atrasa, envia, cria e encerra a live | Não há transmissão |
 | Imagem / contêiner | Dá ao programa uma tela, um som, a placa de vídeo, a Steam e o `ffmpeg` | O programa não tem onde abrir o jogo |
-| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado. Desde a 1.4.0 (2026-12-25, ainda não publicada nos servidores de jogo), mantém a câmera atrás do jogador em terceira pessoa e esconde da conta o painel do ready-up | A conta entra no servidor e fica parada onde o jogo a puser |
+| `l4d2_stream_camera` | No servidor de jogo: põe a conta em espectador e escolhe o jogador mostrado. Desde a 1.4.0 (2026-12-25, ainda não entregue aos servidores de jogo), mantém a câmera atrás do jogador em terceira pessoa e esconde da conta o painel do ready-up | A conta entra no servidor e fica parada onde o jogo a puser |
 | Site | Diz ao programa como transmitir (o plano de transmissão), quem está no servidor e lhe entrega o acesso ao YouTube; diz aos plugins qual é a conta | O programa não começa nada: sem plano não há partida, e sem o token não há live. Os plugins não reconhecem a conta |
 | `l4d2_broadcast_accounts` | Lê a conta do site e responde "este cliente é a conta de transmissão?"; dá a ela imunidade; desde a 1.2.0, a devolve aos espectadores e a desconecta quando fica sozinha no servidor | A câmera não age e a conta é tratada como um espectador comum |
 | Plugins que ignoram a conta | Fila, redirecionamento, AFK, verificações e troca de times pulam a conta | A conta entra em fila, parece "alguém esperando vaga", pode ser movida ou expulsa |
@@ -427,7 +427,7 @@ services:
 |---|---|
 | `addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin da câmera, compilado |
 | `addons/sourcemod/plugins/optional/l4d2_broadcast_accounts.smx` | O plugin que conhece a conta |
-| `cfg/stream_camera.cfg` | As ConVars (variáveis de console) da câmera, com os padrões comentados. São dez desde a versão 1.4.0 do plugin ([as ConVars](../03-codigo/09-plugin-stream-camera.md#as-convars)) |
+| `cfg/stream_camera.cfg` | As ConVars (variáveis de console) da câmera, com os padrões comentados. São doze desde a versão 1.5.0 do plugin (eram dez na 1.4.0) ([as ConVars](../03-codigo/09-plugin-stream-camera.md#as-convars)) |
 | `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt` | Cópia da lista de contas, para quando o site não responde |
 | `cfg/cfgogl/<modo>/shared_plugins.cfg` | A lista de plugins de cada modo de partida. **Os dois plugins precisam estar nela**: um modo de partida descarrega todo plugin que não está na lista |
 
