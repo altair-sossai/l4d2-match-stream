@@ -15,6 +15,12 @@
 #define OBSERVER_THIRD_PERSON 5
 #define DIRECTOR_INTERVAL 1.0
 #define PERCENT 100
+#define PITCH 0
+#define YAW 1
+#define HALF_TURN 180.0
+#define FULL_TURN 360.0
+// The share of the angle left that the camera turns in one second: it stays behind the player without copying every flick of the mouse.
+#define FOLLOW_SPEED 4.0
 #define OBSERVER_MODE_PROPERTY "m_iObserverMode"
 #define OBSERVER_TARGET_PROPERTY "m_hObserverTarget"
 #define GHOST_PROPERTY "m_isGhost"
@@ -29,7 +35,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.3.0",
+    version     = "1.4.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -41,12 +47,15 @@ ConVar
     g_hInfectedChance,
     g_hTankSeconds,
     g_hTankChance,
-    g_hCaster;
+    g_hCaster,
+    g_hThirdPersonPitch;
 
 bool g_bCasterSystemIsAvailable;
 bool g_bBroadcastAccountsIsAvailable;
+bool g_bCameraIsBehind[MAXPLAYERS + 1];
 
 float g_fNextSwitch[MAXPLAYERS + 1];
+float g_fCameraYaw[MAXPLAYERS + 1];
 float g_fTankUntil = 0.0;
 
 int g_iTankUserId = 0;
@@ -61,6 +70,7 @@ public void OnPluginStart()
     g_hTankSeconds = CreateConVar("stream_camera_tank_seconds", "20", "Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds; 0 leaves the Tank to chance", FCVAR_NOTIFY, true, 0.0);
     g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hCaster = CreateConVar("stream_camera_caster", "1", "Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load", FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_hThirdPersonPitch = CreateConVar("stream_camera_third_person_pitch", "10", "How far down the camera looks in third person, in degrees: 0 looks straight ahead", FCVAR_NOTIFY, true, -89.0, true, 89.0);
 
     CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
 }
@@ -100,9 +110,58 @@ public void OnClientPostAdminCheck(int client)
     g_fNextSwitch[client] = 0.0;
 }
 
+public void OnGameFrame()
+{
+    if (!g_hEnabled.BoolValue)
+        return;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (IsClientInGame(client) && IsBroadcastAccount(client))
+            StayBehind(client);
+    }
+}
+
 bool IsBroadcastAccount(int client)
 {
     return g_bBroadcastAccountsIsAvailable && L4D2Broadcast_IsBroadcastAccount(client);
+}
+
+// In third person the game draws the camera where the spectator looks, and nobody moves the mouse of a broadcast account: without this the camera keeps the last angle it had, often looking at the ground.
+void StayBehind(int client)
+{
+    if (GetClientTeam(client) != TEAM_SPECTATOR || GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) != OBSERVER_THIRD_PERSON)
+        return;
+
+    int target = GetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY);
+    if (!IsWatchable(target))
+        return;
+
+    float eyes[3];
+    GetClientEyeAngles(target, eyes);
+
+    float turn = eyes[YAW] - g_fCameraYaw[client];
+
+    while (turn > HALF_TURN)
+        turn -= FULL_TURN;
+
+    while (turn < -HALF_TURN)
+        turn += FULL_TURN;
+
+    float share = FOLLOW_SPEED * GetGameFrameTime();
+
+    // A camera that has just changed player goes behind the new one at once.
+    if (!g_bCameraIsBehind[client] || share > 1.0)
+        share = 1.0;
+
+    g_fCameraYaw[client] += turn * share;
+    g_bCameraIsBehind[client] = true;
+
+    float angles[3];
+    angles[PITCH] = g_hThirdPersonPitch.FloatValue;
+    angles[YAW] = g_fCameraYaw[client];
+
+    TeleportEntity(client, NULL_VECTOR, angles, NULL_VECTOR);
 }
 
 Action Director_Timer(Handle timer)
@@ -172,6 +231,8 @@ void Watch(int client, int target, int mode)
 {
     SetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY, mode);
     SetEntPropEnt(client, Prop_Send, OBSERVER_TARGET_PROPERTY, target);
+
+    g_bCameraIsBehind[client] = false;
 }
 
 bool IsDirectedMode(int client)
