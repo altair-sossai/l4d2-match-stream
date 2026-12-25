@@ -20,6 +20,7 @@ public class StreamDirector(
     IStreamPublisher publisher,
     IBroadcastService broadcasts,
     BroadcastJournal journal,
+    BroadcastAnnouncer announcer,
     HubSettings hubSettings,
     GameSettings gameSettings,
     CaptureSettings captureSettings,
@@ -209,7 +210,10 @@ public class StreamDirector(
         await WatchGameAsync(now, cancellationToken);
 
         if (broadcast is not null)
+        {
             await journal.FollowAsync(broadcast, serverLive, cancellationToken);
+            await announcer.FollowAsync(broadcast, cancellationToken);
+        }
     }
 
     private async Task StartDrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -236,7 +240,10 @@ public class StreamDirector(
         if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)
             nextJoin = now + gameSettings.CheckInterval;
 
-        if (state == GameState.Offline && now >= nextJoin)
+        // A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player. A site that does not answer says nothing about the server.
+        var isThePlainGame = serverLive is not null && string.IsNullOrEmpty(serverLive.Server.Configuration);
+
+        if (state == GameState.Offline && now >= nextJoin && !isThePlainGame)
         {
             await RejoinAsync(cancellationToken);
 
@@ -286,7 +293,10 @@ public class StreamDirector(
         if (!publisher.IsDrained && now < deadline)
         {
             if (broadcast is not null)
+            {
                 await journal.FollowAsync(broadcast, null, cancellationToken);
+                await announcer.FollowAsync(broadcast, cancellationToken);
+            }
 
             return;
         }
@@ -302,6 +312,7 @@ public class StreamDirector(
             return;
 
         await journal.CloseAsync(broadcast, cancellationToken);
+        await announcer.CloseAsync(cancellationToken);
 
         try
         {

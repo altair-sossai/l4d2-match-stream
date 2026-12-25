@@ -479,6 +479,48 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task AGameThatLeftAServerWithoutAMatchModeJoinsItAgainOnlyWhenTheModeIsBack()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Detecting(true, 1, 0, 300);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsConnected = false;
+        scenario.Hub.Live = Servers.LiveWithoutMatchMode(8);
+
+        await scenario.RunAsync(DirectorScenario.JoinTimeout);
+
+        Assert.IsEmpty(scenario.Game.Commands);
+
+        scenario.MatchStarts();
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual("connect " + Servers.Address, scenario.Game.Commands.Single());
+    }
+
+    [TestMethod]
+    public async Task AGameThatLeftTheServerJoinsItAgainWhileTheSiteDoesNotAnswer()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Detecting(true, 1, 0, 300);
+
+        await scenario.GoLiveAsync();
+
+        scenario.Game.Commands.Clear();
+        scenario.Game.IsConnected = false;
+        scenario.Hub.Live = null;
+
+        await scenario.RunAsync(DirectorScenario.CheckInterval + DirectorScenario.CheckInterval + Second);
+
+        Assert.AreEqual("connect " + Servers.Address, scenario.Game.Commands.Single());
+    }
+
+    [TestMethod]
     public async Task TheGameHasTimeToJoinBeforeAnotherTry()
     {
         var scenario = new DirectorScenario();
@@ -628,6 +670,34 @@ public class StreamDirectorTests
         Assert.AreEqual(SessionState.Idle, scenario.Director.State);
         Assert.IsTrue(scenario.Publisher.IsStopped);
         Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task TheSiteIsToldTheBroadcastIsOnTheAirUntilEverythingCapturedWasSent()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        var whilePlaying = scenario.Hub.OnAir.Count;
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(DirectorScenario.Delay);
+
+        var whileDraining = scenario.Hub.OnAir.Count;
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.RunAsync(Second);
+
+        Assert.IsGreaterThan(0, whilePlaying);
+        Assert.IsGreaterThan(whilePlaying, whileDraining);
+        Assert.AreEqual("broadcast-1", scenario.Hub.OnAir.Distinct().Single());
+        Assert.AreEqual(1, scenario.Hub.OffAir);
     }
 
     [TestMethod]

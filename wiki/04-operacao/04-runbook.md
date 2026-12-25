@@ -12,9 +12,9 @@ Referências no repositório: [`src/L4D2MatchStream/Sessions/StreamDirector.cs`]
 
 > 📌 **O que mudou em 2026-12-25.** A primeira transmissão de verdade foi ao ar: a API real do YouTube aceitou criar, pôr no ar, mudar o título e encerrar. A máquina foi desligada e ligada, e tudo voltou sozinho. A transmissão mostrou cinco defeitos, que ganharam linhas na [tabela de sintomas](#sintomas-e-causas) e os [casos 14 a 17](#caso-14-a-imagem-da-live-engasgava-com-a-captura-a-60). As correções foram publicadas no mesmo dia: o pull request #8 entrou na `main`, a imagem foi construída e chegou à máquina (revisão `61830e7`). O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`).
 >
-> **O que foi conferido depois de publicar.** No contêiner da máquina, com um jogo aberto à mão num mapa local e os argumentos de produção, o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e uma captura da tela sem compressão, com a visão girando, deu 552 imagens distintas de 600 em 10 s (55 por segundo), com a placa a 24 % e 56 °C. Num teste em produção, das 13:19 às 13:31, com um jogador de verdade: com o servidor ainda no jogo comum (sem modo de partida), o programa **não** abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s; a imagem ficou entre 53 e 60 imagens por segundo; a câmera foi vista em primeira e em terceira pessoa; o painel do *ready-up* ficou escondido; a transmissão encerrou sozinha. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa continuam por ver numa partida de verdade ([o registro do teste](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
+> **O que foi conferido depois de publicar.** No contêiner da máquina, com um jogo aberto à mão num mapa local e os argumentos de produção, o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e uma captura da tela sem compressão, com a visão girando, deu 552 imagens distintas de 600 em 10 s (55 por segundo), com a placa a 24 % e 56 °C. Num teste em produção, das 13:19 às 13:31, com um jogador de verdade: com o servidor ainda no jogo comum (sem modo de partida), o programa **não** abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s; a imagem ficou entre 53 e 60 imagens por segundo; a câmera foi vista em primeira e em terceira pessoa; o painel do *ready-up* ficou escondido; a transmissão encerrou sozinha. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa continuam por ver numa partida de verdade ([o registro do teste](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, com a imagem que a própria máquina buscou (revisão `651a247`) e de novo com um jogador: nada aberto sem modo de partida; 53,0 e 55,5 imagens novas por segundo no *ready-up* e 49,5 com a rodada em andamento; a placa entre 27 e 32 %; a câmera em terceira pessoa atrás do jogador; o painel do *ready-up* escondido; a live em 1920x1080 na página do YouTube; fim sozinho ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). As correções das revisões de código do fim da tarde (o plugin da câmera `1.5.1` entre elas) **não foram vistas em produção** ([as revisões](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções)).
 >
-> **O deploy saiu deste repositório.** Desde 2026-12-25 este repositório não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados. Quem busca a imagem é a própria máquina, por um job agendado a cada meia hora, que ainda não tinha rodado quando esta página foi escrita ([Atualizar a imagem](#atualizar-a-imagem)).
+> **O deploy saiu deste repositório.** Desde 2026-12-25 este repositório não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados. Quem busca a imagem é a própria máquina, por um job agendado a cada meia hora, que rodou de ponta a ponta nesse mesmo dia: trouxe a imagem da revisão `651a247` e recriou o servidor, que estava fora do ar ([Atualizar a imagem](#atualizar-a-imagem)).
 
 ### Mapa do runbook
 
@@ -64,6 +64,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | A criação da transmissão deu certo e a captura ou o envio falharam ao iniciar | A tentativa seguinte **reaproveita** a transmissão que já existe, em vez de criar outra | Próximo ciclo |
 | O título ou a descrição não puderam ser mudados | Registra o aviso; a transmissão segue com o título anterior, e o programa tenta de novo | No mínimo 30 s depois |
 | Um passo lançou uma exceção | Registra `The broadcast step failed and will be tried again.` e segue | Próximo ciclo |
+| Um addon ou uma fonte da lista falta, mudou ou não pôde ser baixado (na branch de 2026-12-25, ainda não publicada) | Baixa o que falta ou mudou e remove o que saiu da lista, sempre com o jogo fechado. Um download que falha deixa o addon instalado como estava | Ao iniciar e a cada 6 h; 10 min depois de uma falha; com o jogo aberto, olha de novo a cada minuto |
 
 ## Onde olhar
 
@@ -170,7 +171,7 @@ No teste de 2026-12-24, o `hostname:` apareceu 14 s depois de o jogo ser aberto,
 
 O `Build and publish` publica uma imagem nova a cada mudança na `main` ([Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina)). **Este repositório não atualiza nenhuma máquina:** desde 2026-12-25 o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` não existem mais, e o repositório público não tem runner, nem ambiente `homelab`, nem workflow que toque numa máquina. O motivo está em [Por que o deploy saiu deste repositório](06-deploy-por-pipeline.md#por-que-o-deploy-saiu-deste-repositório).
 
-**Na máquina do projeto, quem busca a imagem é a própria máquina.** Um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê de que commit ela foi construída e pega o `deploy/docker-compose.yml` desse commit. Para cada servidor que está rodando: se ele já está com essa imagem e esse Compose, nada acontece; se está no ar, é pulado e fica para a rodada seguinte (o script nunca espera); senão, é recriado. No fim, as imagens antigas são apagadas. O passo a passo está em [Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem). O conjunto ainda não tinha rodado pelo job agendado quando esta página foi escrita ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)).
+**Na máquina do projeto, quem busca a imagem é a própria máquina.** Um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê de que commit ela foi construída e pega o `deploy/docker-compose.yml` desse commit. Para cada servidor que está rodando: se ele já está com essa imagem e esse Compose, nada acontece; se está no ar, é pulado e fica para a rodada seguinte (o script nunca espera); senão, é recriado. No fim, as imagens antigas são apagadas. O passo a passo está em [Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem). O conjunto rodou de ponta a ponta em 2026-12-25, com o servidor fora do ar; uma execução que encontra o servidor no ar e o pula não foi vista ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)).
 
 **À mão**, em qualquer máquina, são os comandos do [`README.pt.md`](../../README.pt.md) (seção *Atualização*). Primeiro, a pergunta "há transmissão no ar?":
 
@@ -199,7 +200,7 @@ O login e o jogo ficam, porque moram no volume. Para apagar as imagens antigas q
 docker image inspect ghcr.io/altair-sossai/l4d2-match-stream:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
 ```
 
-A resposta é o commit de que a imagem foi construída (`61830e7...` na imagem que chegou à máquina em 2026-12-25). É também o jeito de **conferir** qual código a máquina tem. Se a resposta não é o commit que você esperava, veja [A imagem nova não chegou](#a-imagem-nova-não-chegou).
+A resposta é o commit de que a imagem foi construída (`651a247...` na imagem que a própria máquina buscou na tarde de 2026-12-25; a anterior, do mesmo dia, era a `61830e7...`). É também o jeito de **conferir** qual código a máquina tem. Se a resposta não é o commit que você esperava, veja [A imagem nova não chegou](#a-imagem-nova-não-chegou).
 
 ### Mudar uma configuração da transmissão
 
@@ -223,7 +224,7 @@ Depois de **Salvar**, não há nada a fazer na máquina: o programa relê o plan
 
 **Como conferir:** o comando do plano, em [Onde olhar](#onde-olhar), mostra o que o site está entregando. O programa não escreve linha nenhuma no log quando lê o plano.
 
-O que continua no `.env`, e ainda pede `docker compose up -d servidor-1` para mudar: o endereço do site, a chave de transmissão, `Stream__Broadcast__Kind` e a senha da tela remota.
+O que continua no `.env`, e ainda pede `docker compose up -d servidor-1` para mudar: o endereço do site, a chave de transmissão, `Stream__Broadcast__Kind` e a senha da tela remota. O mesmo vale para o segundo arquivo do servidor, o dos addons, das fontes e dos comandos da HUD ([Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão)).
 
 ### Trocar a chave de transmissão
 
@@ -239,6 +240,46 @@ Entre o passo 1 e o 3 o programa segue com o último plano que leu, mas o site r
 Trocar a chave **não** mexe nas chaves do YouTube nem no canal. Este roteiro vem do código e dos manuais. A primeira chave do servidor foi gerada no site e posta no `.env` pelo dono do projeto na noite de 2026-12-24; a **troca** de uma chave por outra não foi executada.
 
 Desde a v0.10.94 do site, a mesma aba tem o botão **Remover a chave de transmissão**: o servidor fica sem chave nenhuma, e o programa passa a receber `401` até alguém gerar outra e colá-la no `.env`. Serve para cortar o acesso de uma máquina sem pôr outra no lugar. A aba mostra também o último pedido do programa, contado desde que o site iniciou: é um jeito de saber, pelo site, se a máquina está perguntando.
+
+### Acrescentar ou tirar um addon da transmissão
+
+> ⚠️ **Na branch, ainda não publicado (2026-12-25).** Este roteiro vale para a imagem que tem o instalador de addons e de fontes ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). A imagem publicada nesse dia não tem: nela, um addon só entra copiando o arquivo para a pasta `addons` do jogo, no volume. O roteiro vem do código e de uma execução do programa novo no contêiner de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)); na imagem publicada, **não foi testado**.
+
+Um addon da transmissão é um item da Workshop da Steam. Para o programa, ele é **um número numa lista**: o número no fim do endereço do item. A lista fica no `servidor-1.settings.env`, o segundo arquivo do servidor, ao lado do `servidor-1.env`. Esse arquivo não tem segredo.
+
+| Quero... | O que fazer no `servidor-1.settings.env` |
+|---|---|
+| Acrescentar um addon | Mais uma linha `Stream__Addons__Workshop__N=<número>`, com o índice seguinte (`__0`, `__1`, `__2`...). Antes disso, o addon entra na seção **Créditos** dos três READMEs |
+| Tirar um addon | Apagar a linha dele |
+| Acrescentar uma fonte | Mais uma linha `Stream__Addons__Fonts__N=<endereço https>`, de um arquivo `.ttf` ou `.otf`, ou de um `.zip` com fontes |
+| Tirar todos os addons | Apagar todas as linhas `Stream__Addons__Workshop__N`. O programa remove todo `workshop_*` da pasta |
+
+Depois:
+
+1. **Recriar o contêiner, fora de uma partida.** As variáveis só entram num contêiner quando ele é criado: `docker compose up -d servidor-1`. Recriar encerra uma transmissão que esteja no ar (a regra 2 de [Antes de tudo](#antes-de-tudo-três-regras)). Onde uma automação cuida dos contêineres, é esperar que ela recrie o servidor, com ele fora do ar.
+2. **Esperar o programa.** Ele confere as listas ao iniciar: baixa o que falta, baixa de novo o que o autor atualizou e remove o que saiu da lista. Depois confere a cada 6 horas, e 10 minutos depois de uma falha. **Nunca com o jogo aberto**: se há uma partida, ele espera o jogo fechar, olhando a cada minuto.
+3. **Ler o log.** `docker compose logs servidor-1 | grep -i -E "addon|workshop|font"`.
+4. **Ver na transmissão seguinte.** O jogo só carrega um addon quando é aberto, e liga sozinho todo `.vpk` que encontra na pasta.
+
+O que as linhas do log dizem, no formato das outras (data e hora, nível, classe):
+
+```text
+... info: L4D2MatchStream.Addons.FontInstaller[0] 5 font files of <endereço> were installed.
+... info: L4D2MatchStream.Addons.WorkshopInstaller[0] The addon <título> (Workshop item <número>) was installed.
+... info: L4D2MatchStream.Addons.WorkshopInstaller[0] The addon workshop_<número>.vpk left the list and was removed.
+... warn: L4D2MatchStream.Addons.WorkshopInstaller[0] The Workshop item <número> was not installed: Steam gave no file of the game for it.
+```
+
+O trecho mostra o **texto** das linhas, lido no código, e não uma saída copiada. Um addon que já está em dia não escreve linha nenhuma: o silêncio, depois da primeira vez, é o normal.
+
+| O que saber | |
+|---|---|
+| Um `.vpk` posto à mão na pasta | O programa não toca nele, e o jogo o carrega. Só os arquivos `workshop_<número>.vpk` são do programa |
+| A Steam fora do ar | Nada é instalado nem removido; o que está na pasta fica. Nova tentativa em 10 minutos |
+| Uma fonte | É baixada uma vez por endereço e **nunca** é atualizada nem removida pelo programa |
+| O primeiro download num volume novo | Um dos addons em uso tem 603 MB. Espere a linha `was installed` antes de contar com ele ([ponto de atenção 41](../06-pontos-de-atencao.md#41-um-volume-novo-baixa-centenas-de-megabytes-antes-de-ter-os-addons)) |
+| A HUD de casting | Além do addon e da fonte, pede quatro linhas de comandos no mesmo arquivo (`Stream__Game__StartCommands__0` a `__2` e `Stream__Game__ConnectedCommands__4`). O modelo `deploy/server.settings.env.example` traz todas |
+| Onde conferir os arquivos | `docker compose exec servidor-1 ls -l "/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons"` (não executado para esta página) |
 
 ### Desligar e ligar a máquina
 
@@ -298,6 +339,10 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
 | `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos`. Até a imagem de 2026-12-24, os 3 minutos contavam desde a abertura do jogo; desde a de 2026-12-25, contam desde a última verificação em que ele estava dentro do mapa |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
+| `The addon ... (Workshop item ...) was installed.` | `WorkshopInstaller` | Um addon foi baixado, novo ou atualizado. Na branch de 2026-12-25, ainda não publicada, como as três linhas de baixo ([todas as linhas](../03-codigo/13-addons-e-fontes.md#o-que-aparece-no-log)) |
+| `The addon ... left the list and was removed.` | `WorkshopInstaller` | Um addon que o programa tinha trazido saiu da lista e foi apagado |
+| `... font files of ... were installed.` | `FontInstaller` | Um endereço de fonte foi instalado, pela primeira e única vez |
+| `The Workshop item ... was not installed: ...`, `... could not be downloaded: ...`, `Steam ... about the Workshop items.` | `WorkshopInstaller` | A Steam não entregou um item, um download falhou ou a Steam não respondeu. O que está instalado fica; nova tentativa em 10 minutos |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |
 | `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de stream aparece como `<hidden>` |
@@ -371,6 +416,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
 | A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | A conta sai do servidor com `The server has no players` | Ela ficou sozinha por mais de `l4d2_broadcast_alone_timeout` segundos e o `l4d2_broadcast_accounts` a desconectou | O log do SourceMod do servidor de jogo | [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
+| A live sai sem a HUD de casting, ou sem as texturas e os céus novos (com a imagem que tem o instalador, na branch de 2026-12-25) | A lista não chegou ao contêiner (o `servidor-1.settings.env` não existe, ou o contêiner não foi recriado depois da mudança), a Steam não entregou o item, ou o download ainda não terminou | `docker compose exec servidor-1 env \| grep Stream__Addons`; as linhas dos addons no log | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) |
 | A transmissão continua cerca de um minuto depois que o jogo fechou | Nada: é a fila esvaziando | `The match ended. ...` seguido de `The broadcast ended.` | Esperar |
 | Uma mudança entrou na `main` e a máquina continua com o código antigo | A imagem nova ainda não chegou: o build não terminou ou não construiu imagem, a meia hora da busca ainda não passou, ou o servidor estava no ar e foi pulado | O rótulo `org.opencontainers.image.revision` da imagem que a máquina tem, comparado com o commit da `main` | Veja [A imagem nova não chegou](#a-imagem-nova-não-chegou) |
 | O disco da máquina enche | O buffer acumulando, ou imagens antigas do Docker | `du -sh` do buffer; `docker system df` | Veja [O disco do buffer](#o-disco-do-buffer) |
@@ -491,7 +537,7 @@ Cada caso abaixo foi encontrado durante a montagem. O "antes" citado é o do com
 
 > 📌 **Os casos 14 a 17 vêm da primeira transmissão de verdade, na manhã de 2026-12-25.** O estado dos quatro é o mesmo: corrigido no código nesse dia, com teste unitário ou teste em servidor local, e **publicado no mesmo dia**. O pull request #8 entrou na `main`, a imagem foi construída e chegou à máquina (revisão `61830e7`). O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`).
 >
-> **O que foi visto depois.** Uma medição no contêiner da máquina (caso 14) e um teste em produção, das 13:19 às 13:31, com um jogador de verdade (casos 14 a 17). Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa ([ponto de atenção 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) continuam por ver numa partida de verdade. O registro do teste está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331). Qual versão do plugin da câmera estava carregada durante o teste, esta página não sabe.
+> **O que foi visto depois.** Uma medição no contêiner da máquina (caso 14) e um teste em produção, das 13:19 às 13:31, com um jogador de verdade (casos 14 a 17). Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa ([ponto de atenção 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) continuam por ver numa partida de verdade. O registro do teste está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331). Qual versão do plugin da câmera estava carregada durante o teste, esta página não sabe. Houve um segundo teste em produção, das 15:22 às 15:36, com a `1.5.0` no servidor de jogo e de novo com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)).
 
 ### Caso 14: a imagem da live engasgava, com a captura a 60
 
@@ -552,7 +598,7 @@ Se o console mostra `0` e a imagem continua aos trancos, a causa é outra: volte
 - **Causa.** Em terceira pessoa o jogo desenha a câmera para onde o próprio espectador olha, e ninguém mexe o mouse da conta de transmissão.
 - **Correção.** O plugin `l4d2_stream_camera` **1.4.0** define os ângulos de visão da conta a cada quadro do servidor: atrás do jogador observado, virando com ele de forma suave, com uma inclinação fixa para baixo. A inclinação é a ConVar `stream_camera_third_person_pitch` (10 graus por padrão). As ConVars estão em [Plugin da câmera](../03-codigo/09-plugin-stream-camera.md#as-convars).
 - **Estado.** Testado em 2026-12-25 num servidor local com bots, no jogo puro e em ZoneMod. O plugin `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`).
-- **Visto em produção.** No teste das 13:19 às 13:31 de 2026-12-25, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa continuam por ver numa partida de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). O diretor da câmera, da `1.5.0`, só foi testado num servidor local com bots, pelo log das decisões dele ([O diretor da câmera](../05-testes/01-o-que-foi-testado.md#o-diretor-da-câmera-2026-12-25)).
+- **Visto em produção.** No teste das 13:19 às 13:31 de 2026-12-25, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa continuam por ver numa partida de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). No segundo teste do dia, das 15:22 às 15:36, a câmera em terceira pessoa ficou atrás do jogador, olhando para a frente, 10° para baixo ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). O diretor da câmera, da `1.5.0`, foi testado num servidor local com bots, pelo log das decisões dele ([O diretor da câmera](../05-testes/01-o-que-foi-testado.md#o-diretor-da-câmera-2026-12-25)); em produção, só um caso foi visto, nesse segundo teste: a câmera foi para o jogador que atirava.
 - **Como conferir**, no servidor de jogo: `sm plugins list` mostra a versão do plugin; `sm_cvar stream_camera_third_person_pitch` mostra a inclinação. Não há o que fazer na máquina de transmissão: a câmera é do servidor de jogo.
 
 ### Caso 17: o painel do ready-up cobria a esquerda da imagem
@@ -561,8 +607,8 @@ Se o console mostra `0` e a imagem continua aos trancos, a causa é outra: volte
 - **Causa.** O modo de partida mostra o painel a todo cliente, e a conta é um cliente.
 - **Correção.** O plugin da câmera 1.4.0 ganhou a ConVar `stream_camera_hide_ready_panel` (1 por padrão): enquanto o *ready-up* acontece, ele pede ao plugin de *ready-up* que esconda o painel para as contas de transmissão.
 - **Estado.** Testado em 2026-12-25 num servidor local em ZoneMod: com a ConVar em `0` o painel apareceu; com `1`, sumiu. O plugin `1.4.0` chegou aos servidores de jogo na tarde desse dia, e depois a `1.5.0`, que o servidor de produção carregou (visto em `sm plugins list`).
-- **Visto em produção.** No teste das 13:19 às 13:31 de 2026-12-25, com um jogador de verdade, o painel do *ready-up* ficou escondido. Foi uma vez, com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
-- **Como conferir**, no servidor de jogo: `sm plugins list` e `sm_cvar stream_camera_hide_ready_panel`. Com o plugin a partir do 1.4.0 e a ConVar em `1`, um painel na imagem diz que o plugin de *ready-up* do modo não é o que o plugin da câmera conhece (a biblioteca `readyup`). Leitura do código; **não observado**.
+- **Visto em produção.** No teste das 13:19 às 13:31 de 2026-12-25, com um jogador de verdade, o painel do *ready-up* ficou escondido ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). No segundo teste do dia, das 15:22 às 15:36, de novo ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). Foram duas vezes, com um jogador.
+- **Como conferir**, no servidor de jogo: `sm plugins list` e `sm_cvar stream_camera_hide_ready_panel`. Com o plugin a partir do 1.4.0 e a ConVar em `1`, um painel na imagem diz que o plugin de *ready-up* do modo não é o que o plugin da câmera conhece (a biblioteca `readyup`), ou que é um mais antigo, com o mesmo nome e sem a função que esconde o painel. Com esse mais antigo, até a `1.5.0` a chamada falhava a cada segundo durante o *ready-up* e a câmera deixava de trocar de jogador; a `1.5.1`, de 2026-12-25, só chama a função quando ela existe. Leitura do código; **não observado**.
 
 ## Os outros casos
 
@@ -751,7 +797,7 @@ O primeiro mostra o commit da `latest` que a máquina **baixou**. O segundo most
 
 Como olhar o job privado, o runner dele e o script da máquina **não está nesta wiki**: eles moram num repositório privado do dono do projeto, e este repositório é público. O que se pode dizer daqui está em [Deploy por pipeline](06-deploy-por-pipeline.md#operar-no-dia-a-dia). Em outra máquina, sem essa automação, a imagem só chega pelos comandos de [Atualizar a imagem](#atualizar-a-imagem).
 
-> ⚠️ **Atenção.** Esta seção vem da leitura do desenho novo, de 2026-12-25. Na máquina foram experimentadas as partes que só leem (o Compose do commit da imagem baixado e validado, a comparação "está atualizado?" e a pergunta "está no ar?"). O conjunto **ainda não tinha rodado pelo job agendado** quando esta página foi escrita: nenhuma das hipóteses da tabela foi observada com ele ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)). O `docker compose images` também não foi executado para esta página: é um comando do próprio Compose.
+> ⚠️ **Atenção.** Esta seção vem da leitura do desenho novo, de 2026-12-25. Na máquina foram experimentadas as partes que só leem (o Compose do commit da imagem baixado e validado, a comparação "está atualizado?" e a pergunta "está no ar?"), e depois, no mesmo dia, **o conjunto rodou de ponta a ponta**: trouxe a imagem da revisão `651a247` e recriou o servidor, que estava fora do ar. Deu certo: nenhuma das hipóteses da tabela foi observada com ele ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)). O `docker compose images` também não foi executado para esta página: é um comando do próprio Compose.
 
 ## Depois do incidente
 

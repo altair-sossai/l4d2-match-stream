@@ -9,4 +9,6 @@ public class StreamSettings
     public CaptureSettings Capture { get; init; } = new();
 
     public BroadcastSettings Broadcast { get; init; } = new();
+
+    public AddonSettings Addons { get; init; } = new();
 }

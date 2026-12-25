@@ -384,7 +384,7 @@ No site (o L4D2 PlayStats Hub), abra **Administração > Configurações > Trans
 | **Client secret** | O segredo do cliente (passo 9) | É salvo **criptografado**. Nunca é escrito de volta na página: um campo vazio mantém o valor salvo |
 | **Refresh token** | O *refresh token* (passo 10) | Idem: criptografado, nunca escrito de volta |
 | **Remover as chaves do YouTube salvas** | — | Apaga os três valores |
-| **Endereço do canal** (desde a v0.10.96 do site) | O endereço do canal no YouTube, começando com `https://` | Não é uma das chaves, e o programa não o lê. Com ele, `/youtube` e `/yt` no site levam o visitante ao canal; vazio, os dois respondem que a página não foi encontrada. Remover as chaves o mantém (lido do manual do site; não conferido no navegador para esta página) |
+| **Endereço do canal** (desde a v0.10.96 do site) | O endereço do canal no YouTube, começando com `https://` | Não é uma das chaves, e o programa não o lê. Com ele, `/youtube` e `/yt` no site levam o visitante ao canal; vazio, os dois respondem que a página não foi encontrada. Remover as chaves o mantém (lido do manual do site; não conferido no navegador para esta página). Um endereço de canal com acento fazia os dois responderem erro 500 a todo visitante, embora as configurações o tivessem aceitado sem aviso: o endereço ia como foi digitado no cabeçalho da resposta, e o servidor web recusa um cabeçalho com caractere fora do ASCII. Corrigido no site em 2026-12-25: o endereço agora vai codificado (teste unitário no site; o erro tinha sido confirmado num servidor web de verdade) |
 
 É uma configuração **do site inteiro**, feita uma vez: um canal serve a todos os servidores de jogo. Nenhum dos três vai em arquivo da máquina que transmite.
 

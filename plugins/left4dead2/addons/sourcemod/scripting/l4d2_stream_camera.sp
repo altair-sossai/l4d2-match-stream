@@ -52,7 +52,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.5.0",
+    version     = "1.5.1",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -297,6 +297,13 @@ void StayBehind(int client)
         share = 1.0;
 
     g_fCameraYaw[client] += turn * share;
+
+    // The angle kept stays within half a turn: without this it would add up every turn the player makes.
+    if (g_fCameraYaw[client] > HALF_TURN)
+        g_fCameraYaw[client] -= FULL_TURN;
+    else if (g_fCameraYaw[client] < -HALF_TURN)
+        g_fCameraYaw[client] += FULL_TURN;
+
     g_bCameraIsBehind[client] = true;
 
     float angles[3];
@@ -328,7 +335,7 @@ Action Director_Timer(Handle timer)
         bool ghost = IsClientInGame(player) && GetClientTeam(player) == TEAM_INFECTED && GetEntProp(player, Prop_Send, GHOST_PROPERTY) == 1;
 
         // An infected player who has just taken a body is about to attack.
-        if (g_bWasGhost[player] && !ghost && IsWatchable(player))
+        if (g_bWasGhost[player] && !ghost && IsWatchable(player) && GetClientTeam(player) == TEAM_INFECTED)
             AddInterest(player, SPAWN_INTEREST);
 
         g_bWasGhost[player] = ghost;
@@ -344,7 +351,8 @@ Action Director_Timer(Handle timer)
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
 
-        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+        // An older ready-up plugin has the same name and no way to hide its panel.
+        if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
             ToggleReadyPanel(false, client);
 
         if (GetClientTeam(client) != TEAM_SPECTATOR)

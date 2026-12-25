@@ -54,7 +54,7 @@ Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois co
 | `tests/L4D2MatchStream.Tests` | Testes unitários. |
 | `tests/container` | Teste manual da imagem do contêiner com um substituto no lugar do jogo. |
 | `plugins` | O plugin SourceMod `l4d2_stream_camera` e configurações de exemplo. |
-| `deploy` | Ponto de entrada do contêiner, configurações da imagem e o arquivo do Docker Compose. |
+| `deploy` | Ponto de entrada do contêiner, configurações da imagem, o arquivo do Docker Compose e exemplos dos dois arquivos de configuração de um servidor. |
 | `.github/workflows` | As pipelines: build e testes, a imagem do contêiner e a verificação do plugin compilado. |
 | `wiki` | Documentação aprofundada, em português: como cada parte funciona, as tecnologias por trás, como operar e o que foi testado. Comece por [`wiki/README.md`](wiki/README.md). |
 
@@ -194,6 +194,7 @@ Depois, na máquina:
 cd deploy
 cp server.env.example servidor-1.env
 # preencha o servidor-1.env
+cp server.settings.env.example servidor-1.settings.env
 docker compose up -d servidor-1
 ```
 
@@ -206,6 +207,8 @@ O arquivo `.env` de um contêiner tem só isto:
 | `Stream__Hub__Url` | Endereço do hub, como `https://example.com`. |
 | `Stream__Hub__Key` | A chave de transmissão do servidor de jogo, `<server public id>:<secret>`. Guarde em segredo: com ela, qualquer um pode pedir ao hub o acesso ao canal. |
 | `Stream__Broadcast__Kind` | `YouTube`. |
+
+Um segundo arquivo, `servidor-1.settings.env`, guarda o que não é segredo: os addons e as fontes que o programa instala e comandos de console para o jogo (veja [Addons e fontes](#addons-e-fontes)). O contêiner lê os dois, e o segundo pode não existir. Por não ter segredo, ele pode ficar sob controle de versão, o que o `servidor-1.env` não pode.
 
 Na primeira vez, a Steam precisa de uma pessoa: defina `VNC_PASSWORD` (até 8 caracteres) no arquivo `.env`, abra um túnel SSH para a porta 6081 da máquina e abra `http://localhost:6081/vnc.html`. Aceite o instalador da Steam, espere o download, entre na Steam com a conta de transmissão e deixe "Remember me" marcado. A Steam inicia escondida: `docker compose exec servidor-1 steam steam://open/main` mostra a janela dela e `docker compose exec servidor-1 steam steam://install/550` abre a instalação do Left 4 Dead 2. A Steam instala o Steam Linux Runtime 1.0 junto com o jogo, e o contêiner precisa dos dois. O login e o jogo ficam no volume do contêiner. Depois, remova `VNC_PASSWORD`.
 
@@ -284,16 +287,36 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API, com a chave de stream do canal que tem como nome o identificador público do servidor de jogo, que o programa encontra ou cria. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
+| `Stream:Addons:Directory` | | Pasta de addons do jogo. A imagem a define. Vazia, nenhum addon é instalado nem removido. |
+| `Stream:Addons:Workshop` | | Números dos itens da Workshop da Steam que o programa instala nessa pasta (veja [Addons e fontes](#addons-e-fontes)). |
+| `Stream:Addons:FontsDirectory` | | Pasta das fontes do jogo. A imagem a define. |
+| `Stream:Addons:Fonts` | | Endereços `https` de arquivos de fonte (`.ttf`, `.otf`) ou de arquivos `.zip` com fontes, que o programa instala nessa pasta. |
 
 O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede. Os mesmos argumentos fazem o jogo desenhar em uma única thread (`+mat_queue_mode 0`): com a escolha dele o jogo desenhava cerca de 17 imagens por segundo dentro do contêiner, em vez de 60, e num teste ele não pegou esse valor do arquivo de vídeo.
 
+### Addons e fontes
+
+A conta de transmissão é caster no servidor de jogo, então um modo de partida deixa os addons dela carregarem. O programa instala sozinho os addons e as fontes do jogo, a partir de duas listas nas configurações, de modo que uma máquina reinstalada os recebe de volta sem nenhum passo manual.
+
+- `Stream:Addons:Workshop` tem os números dos itens da Workshop da Steam, o número no fim do endereço de cada item. O programa pergunta à Steam onde está o arquivo de cada um e o baixa como `workshop_<número>.vpk` na pasta de addons do jogo. Ele baixa um item de novo quando o autor publica uma versão nova e remove os que saíram da lista. Um `.vpk` colocado na pasta à mão não é tocado.
+- `Stream:Addons:Fonts` tem endereços `https` de um arquivo de fonte ou de um arquivo `.zip` com fontes. Cada endereço é baixado uma vez, e de um `.zip` só os arquivos de fonte são aproveitados.
+
+O programa confere as listas ao iniciar e a cada seis horas, nunca com o jogo aberto, e tenta de novo dez minutos depois de uma falha. Um download só toma o lugar de um addon quando chegou inteiro, e enquanto a Steam não responde o que está instalado fica. O jogo liga sozinho todo addon que encontra na pasta. A Steam entrega o arquivo de um item a qualquer um, sem conta, e é isso que o programa usa: um item que precisa do cliente da Steam para ser baixado é recusado, e a saída do contêiner diz isso.
+
+As listas não são segredo, então vão no `servidor-1.settings.env` (o `deploy/server.settings.env.example` tem as de baixo):
+
+```ini
+Stream__Addons__Workshop__0=545743473
+Stream__Addons__Fonts__0=https://dl.dafont.com/dl/?f=highway_gothic
+```
+
+Um addon é trabalho do seu autor, e nenhum deles faz parte deste repositório nem da imagem. Antes de ser usado aqui, ele é listado em [Créditos](#créditos), com os autores e o endereço.
+
 ### Uma HUD para quem assiste
 
-A conta de transmissão é caster no servidor de jogo, então um modo de partida deixa os addons dela carregarem. Uma HUD de casting mostra os dois times e o placar no topo da imagem. A testada aqui é a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), feita por Zeon e publicada na Workshop da Steam por Xbye, com a fonte [Highway Gothic](https://www.dafont.com/highway-gothic.font) de Ash Pikachu. Nenhuma das duas faz parte deste repositório nem da imagem: são trabalho dos seus autores e são instaladas na máquina, no volume do contêiner.
+Uma HUD de casting mostra os dois times e o placar no topo da imagem. A usada aqui é a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), feita por Zeon e publicada na Workshop da Steam por Xbye, com a fonte [Highway Gothic](https://www.dafont.com/highway-gothic.font) de Ash Pikachu. Nenhuma das duas faz parte deste repositório nem da imagem: são trabalho dos seus autores, e o programa as baixa para a máquina, no volume do contêiner.
 
-1. Coloque o `.vpk` da HUD em `left4dead2/addons` do jogo, no volume (`/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons`).
-2. Coloque `HWYGNRRW.TTF` (Highway Gothic Narrow) em `/home/stream/.fonts`.
-3. Acrescente ao `.env` do servidor:
+Com as duas linhas acima, que instalam a HUD e a fonte dela, acrescente ao `servidor-1.settings.env`:
 
 ```ini
 Stream__Game__StartCommands__0=-score
@@ -329,7 +352,7 @@ Enquanto nada acontece, a câmera reveza entre os jogadores. Quando algo acontec
 | Um jogador infectado toma um corpo, ou usa o ataque da sua classe | Para esse infectado, em primeira pessoa. |
 | Um sobrevivente é agarrado: pulo do Hunter, língua do Smoker, Jockey ou Charger | Para o sobrevivente, em terceira pessoa, que mostra quem o segura, enquanto ele estiver preso. |
 | Um sobrevivente cai ou fica pendurado numa beirada | Para o sobrevivente, em terceira pessoa. |
-| O Tank está vivo | Para o Tank, em terceira pessoa: depois do foco de `stream_camera_tank_seconds`, ele é a ação enquanto estiver vivo, e a câmera só o deixa por algo mais forte, como um sobrevivente que caiu. |
+| O Tank está vivo | Para o Tank, em terceira pessoa: depois do foco de `stream_camera_tank_seconds`, ele conta como ação enquanto estiver vivo, então a câmera sempre volta para ele. Durante um plano a câmera só o deixa por algo mais forte, como um sobrevivente que caiu; quando um plano termina, ela pode ir para a ação de outro jogador. |
 | Um sobrevivente enfrenta uma horda, fere um infectado especial, acorda ou mata a Witch, ou levanta um companheiro | Para esse sobrevivente, em primeira pessoa. |
 
 Um bot conta a metade de uma pessoa. A câmera continua sendo sempre a de um jogador: não há câmera livre.
@@ -372,7 +395,8 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | Detecção de partida, estados da sessão, fila do atraso, requisições ao YouTube | Testes unitários. |
 | Configurações da transmissão e acesso ao YouTube lidos do hub com a chave de transmissão | Testes unitários. As configurações foram lidas de um hub real com uma chave de transmissão gerada, e no contêiner de um site substituto, onde desligar a transmissão a encerrou e ligar iniciou outra. O acesso ao YouTube pelo hub foi pedido em produção em 2026-12-24, e o hub respondeu `200`. |
 | Plugin: espectador, troca de câmera | Testado em um servidor de jogo local com bots. |
-| Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local no ZoneMod, com uma conta de transmissão real que entrou a partir do contêiner. O carregamento dos addons depois disso **não foi testado**. |
+| Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local no ZoneMod, com uma conta de transmissão real que entrou a partir do contêiner. O carregamento dos addons da conta depois disso foi visto num servidor de produção (a linha de baixo). |
+| Addons e fontes instalados pelo programa | Testes unitários. Em 2026-12-25 o programa novo rodou no contêiner de verdade, ao lado do publicado: baixou a HUD da Workshop (byte a byte o arquivo que tinha sido copiado à mão), não tocou em dois addons que estavam atualizados, removeu um que saiu da lista e o baixou de novo quando voltou, recusou um número que não é item e instalou a fonte. O jogo ligou sozinho os arquivos novos. Com a HUD, as texturas HD e os céus instalados assim, a conta entrou num servidor de produção em ZoneMod, os addons carregaram, e o jogo desenhou de 53 a 57 quadros por segundo em 1920x1080, com cerca de 120 MiB a mais de memória de vídeo. **Não testado:** o instalador dentro da imagem publicada, que só existe quando esta mudança estiver na `main`. |
 | Jogo controlado pela porta do console | Testado no Windows. |
 | Captura, atraso de um minuto, fim da partida, jogo ou captura que para | Testado no Windows contra um servidor RTMP local. |
 | Imagem do contêiner: tela, som, captura, atraso | Testado com um substituto no lugar do jogo. |
@@ -390,8 +414,10 @@ Este projeto usa o trabalho de outras pessoas. Nada disso é meu: cada item pert
 
 | O que | Autores | De onde vem | Está neste repositório? |
 | --- | --- | --- | --- |
-| The Neutral Casting HUD, a HUD da transmissão | Zeon; publicada na Workshop da Steam por Xbye | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | Não. É instalada na máquina que transmite |
-| Highway Gothic, a fonte dessa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | Não. É instalada na máquina que transmite |
+| The Neutral Casting HUD, a HUD da transmissão | Zeon; publicada na Workshop da Steam por Xbye | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | Não. O programa a baixa para a máquina que transmite |
+| Highway Gothic, a fonte dessa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | Não. O programa a baixa para a máquina que transmite |
+| Left 4 Dead 2 HD REMASTERED 2.0, as texturas e os modelos dos mapas em definição maior | Publicado na Workshop da Steam por ClipoDEL | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075) | Não. O programa o baixa para a máquina que transmite |
+| Informal Skyboxes v2 [Quality4Dead] w/o Color Correction, os céus dos mapas | Publicado na Workshop da Steam por Szalik | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095) | Não. O programa o baixa para a máquina que transmite |
 | `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distribuído com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Sim, em `plugins/left4dead2/addons/sourcemod/scripting/include`, copiado como é, só para o plugin da câmera compilar |
 | `readyup.inc` | CanadaRox, Target | O mesmo | Sim, na mesma pasta, copiado como é, pelo mesmo motivo |
 

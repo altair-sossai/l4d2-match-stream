@@ -1,6 +1,6 @@
 # Preparar a máquina
 
-[← Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
+[← Addons e fontes](../03-codigo/13-addons-e-fontes.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
 
 > Conferida contra o código em 2026-12-25.
 
@@ -87,7 +87,7 @@ Com a placa nos dois trabalhos, a medição na máquina do projeto (uma GTX 1060
 O que mais importa na escolha:
 
 - **Fica ligada enquanto há partidas.** O programa pergunta ao site a cada 10 segundos se há partida; máquina desligada não transmite.
-- **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. Uma transmissão de verdade chegou ao YouTube em 2026-12-25, mas com que qualidade ela saiu não foi relatado: o envio em 1080p ao YouTube de verdade continua **sem conferência**.
+- **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. Uma transmissão de verdade chegou ao YouTube em 2026-12-25, mas com que qualidade ela saiu não foi relatado. No segundo teste em produção da tarde desse dia, a página de exibição do YouTube mostrou a live tocando em 1920x1080, por alguns minutos ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)); o envio em 1080p por uma partida inteira, e a taxa com que o vídeo sai, continuam **sem conferência**.
 - **Nada precisa entrar.** A máquina só faz conexões de saída (para o site, para o servidor de jogo, para o YouTube). Não se abre porta no roteador.
 - **Um contêiner por servidor de jogo.** Dois contêineres ao mesmo tempo na mesma placa: **não testado**.
 

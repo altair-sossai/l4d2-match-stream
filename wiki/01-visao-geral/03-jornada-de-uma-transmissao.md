@@ -395,7 +395,8 @@ if (g_hCaster.BoolValue && g_bCasterSystemIsAvailable && !IsClientCaster(client)
 
 ShowVGUIPanel(client, WELCOME_PANEL, _, false);
 
-if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && IsInReady())
+// An older ready-up plugin has the same name and no way to hide its panel.
+if (g_hHideReadyPanel.BoolValue && g_bReadyUpIsAvailable && GetFeatureStatus(FeatureType_Native, "ToggleReadyPanel") == FeatureStatus_Available && IsInReady())
     ToggleReadyPanel(false, client);
 
 if (GetClientTeam(client) != TEAM_SPECTATOR)
@@ -409,7 +410,7 @@ Direct(client, tank, now);
 
 - Se o modo de partida tem o sistema de casters e a conta ainda não é caster, o plugin a registra (`sm_caster`). Ao ser registrada, ela é **reconectada uma vez**, para que os addons dela possam carregar.
 - `ShowVGUIPanel(..., false)` esconde o painel de boas-vindas pelo lado do servidor.
-- O `if` do `ToggleReadyPanel` é da versão 1.4.0 (2026-12-25). Enquanto o ready-up está ligado (`IsInReady()`), o plugin pede ao plugin do ready-up que esconda o painel dele da conta de transmissão. Só age com a ConVar `stream_camera_hide_ready_panel` em 1 (o padrão) e com o plugin do ready-up carregado. Na primeira live de verdade esse painel cobria a esquerda da imagem.
+- O `if` do `ToggleReadyPanel` é da versão 1.4.0 (2026-12-25). Enquanto o ready-up está ligado (`IsInReady()`), o plugin pede ao plugin do ready-up que esconda o painel dele da conta de transmissão. Só age com a ConVar `stream_camera_hide_ready_panel` em 1 (o padrão) e com o plugin do ready-up carregado. Desde a 1.5.1 (também de 2026-12-25), só age se esse plugin tem a função `ToggleReadyPanel`: um plugin de ready-up mais antigo tem o mesmo nome e não a tem, e com ele a chamada falhava a cada segundo. Na primeira live de verdade esse painel cobria a esquerda da imagem.
 - Se a conta não está nos espectadores, vai para lá. O `continue` deixa a câmera para o segundo seguinte.
 - `Direct` escolhe quem ela observa e de que jeito (primeira ou terceira pessoa). O segundo argumento, `tank`, é o Tank vivo, se houver um: ele ganha o foco em terceira pessoa.
 
@@ -664,7 +665,7 @@ A partir daqui a fila fica em equilíbrio: a cada 2 s entra um segmento novo e s
 
 Durante a partida, três coisas acontecem em ritmos diferentes.
 
-**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? Enquanto nada acontece, a troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra. Desde a versão 1.4.0, **a cada frame** o plugin também mantém a câmera de terceira pessoa atrás do jogador (passo 4). Desde a versão `1.5.0`, quando algo acontece (um infectado ataca, um sobrevivente é agarrado ou cai, o Tank está vivo), o diretor do plugin leva a câmera para lá ([A ação: o interesse de cada jogador](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador)). As duas versões chegaram aos servidores de jogo na tarde de 2026-12-25, e o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). O diretor foi testado só num servidor local com bots, pelo registro das decisões dele: a imagem dos cortes numa partida de verdade não foi vista.
+**A cada 1 s**, no servidor de jogo, o plugin da câmera confere a conta: continua nos espectadores? Está na hora de trocar de jogador? Enquanto nada acontece, a troca automática acontece a cada 15 a 30 s, com 30% de chance de terceira pessoa e 30% de chance de mostrar um infectado. Ninguém no servidor escolhe quem ela mostra. Desde a versão 1.4.0, **a cada frame** o plugin também mantém a câmera de terceira pessoa atrás do jogador (passo 4). Desde a versão `1.5.0`, quando algo acontece (um infectado ataca, um sobrevivente é agarrado ou cai, o Tank está vivo), o diretor do plugin leva a câmera para lá ([A ação: o interesse de cada jogador](../03-codigo/09-plugin-stream-camera.md#a-ação-o-interesse-de-cada-jogador)). As duas versões chegaram aos servidores de jogo na tarde de 2026-12-25, e o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). O diretor foi testado num servidor local com bots, pelo registro das decisões dele. Em produção, um caso foi visto, no segundo teste da tarde desse dia, com um jogador: a câmera foi para o jogador que atirava ([o relato](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). A imagem dos cortes numa partida de verdade, com os dois times, não foi vista.
 
 **A cada 10 s**, o programa pergunta ao site, e o detector confirma que a partida continua.
 
@@ -1090,7 +1091,7 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 56 casos em 46 métodos de teste, contados no código em 2026-12-25 (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 58 casos em 48 métodos de teste, contados no código da branch em 2026-12-25 (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 

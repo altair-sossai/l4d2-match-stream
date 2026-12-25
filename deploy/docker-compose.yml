@@ -16,10 +16,14 @@ x-stream: &stream
     - apparmor:unconfined
     - systempaths=unconfined
 
+# Each server reads two files: servidor-N.env, with its broadcast key, and servidor-N.settings.env, which has no secret and may not exist.
 services:
   servidor-1:
     <<: *stream
-    env_file: servidor-1.env
+    env_file:
+      - servidor-1.env
+      - path: servidor-1.settings.env
+        required: false
     ports:
       - "127.0.0.1:6081:6080"
     volumes:
@@ -29,7 +33,10 @@ services:
 
   servidor-2:
     <<: *stream
-    env_file: servidor-2.env
+    env_file:
+      - servidor-2.env
+      - path: servidor-2.settings.env
+        required: false
     ports:
       - "127.0.0.1:6082:6080"
     volumes:
