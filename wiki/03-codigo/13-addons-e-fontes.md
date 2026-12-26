@@ -8,7 +8,7 @@ Arquivos: [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/Works
 
 > **Em uma frase:** o programa instala sozinho os addons e as fontes do jogo a partir de duas listas nas configurações: pergunta à Steam onde está o arquivo de cada item da Workshop, baixa o que falta ou mudou, remove o que saiu da lista, nunca mexe com o jogo aberto, e uma máquina reinstalada recebe tudo de volta sem nenhum passo manual.
 
-> ⚠️ **Estado em 2026-12-25: na branch, ainda não publicado.** Tudo o que esta página descreve está numa branch local, à espera do ok do dono do projeto. A imagem publicada **não** tem o instalador. O que foi visto: os testes unitários (23 dos 167 são desta página); o programa novo rodando **uma vez** dentro do contêiner de verdade, ao lado do publicado; e, com os addons que ele deixou na pasta, um teste em produção com um jogador. **Não testado:** o instalador dentro da imagem publicada (só existe depois do merge), uma partida inteira com 8 jogadores e os addons, e outros modos de partida. O registro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25).
+> 📌 **Estado: publicado na noite de 2026-12-25.** O pull request #11 levou à `main` tudo o que esta página descreve, e a imagem publicada tem o instalador. O que foi visto: os testes unitários (23 dos 204 são desta página); antes da publicação, o programa novo rodando **uma vez** dentro do contêiner de verdade, ao lado do publicado, e um teste em produção com um jogador e os addons que ele deixou na pasta; e, na noite da publicação, os addons instalados pela imagem publicada (o HUD, as texturas em alta definição e o céu) carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida. **Não testado:** uma partida inteira com 8 jogadores e os addons, e outros modos de partida. O registro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25).
 
 ## Para que serve
 
@@ -407,7 +407,7 @@ As quatro últimas linhas são os comandos da HUD, que antes ficavam no arquivo 
 
 > ⚠️ **Atenção: o `__4` não é um detalhe.** A imagem já traz quatro `ConnectedCommands` (índices 0 a 3). A variável `Stream__Game__ConnectedCommands__4` **acrescenta** um quinto. Se um dia a imagem passar a ter cinco, a mesma linha **troca** o quinto comando dela, em silêncio. Veja o [ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos).
 
-Na máquina, o Compose novo e o segundo arquivo **não foram vistos em uso**: a máquina usa o arquivo de Compose do commit da imagem que ela roda ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)), e em 2026-12-25 a mudança ainda não estava publicada. A forma longa do `env_file` (com `path` e `required`) não é aceita por versões antigas do Docker Compose; a máquina tinha a versão 5.8.1 em 2026-12-25, que aceita.
+Na máquina, o Compose novo e o segundo arquivo **não foram vistos em uso**: a máquina usa o arquivo de Compose do commit da imagem que ela roda ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md)), e até a noite de 2026-12-25 a mudança não estava publicada. Nessa noite ela foi publicada, e o jogo carregou os addons instalados pela imagem publicada; se o segundo arquivo estava em uso na máquina nessa hora não foi registrado nesta página. A forma longa do `env_file` (com `path` e `required`) não é aceita por versões antigas do Docker Compose; a máquina tinha a versão 5.8.1 em 2026-12-25, que aceita.
 
 ## Os addons que a transmissão usa
 
@@ -477,7 +477,7 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
    dotnet test --filter "FullyQualifiedName~Addons"
    ```
 
-   São 23 casos. Em 2026-12-25, com o código da branch, `dotnet test -c Release` mostrou `Passed: 167` para o projeto inteiro.
+   São 23 casos. Em 2026-12-25, antes da publicação, `dotnet test -c Release` mostrou `Passed: 167` para o projeto inteiro (204 no fim da noite do mesmo dia, com os testes do aviso do vídeo no ar, os do pedido de incorporação e os da regra que espera o jogo desenhar a partida, que não são desta página).
 
 2. Faça à Steam a mesma pergunta que o programa faz (não executado para esta página; é o pedido que o teste `AnAddonOfTheListIsDownloadedFromTheAddressSteamGives` confere):
 
@@ -556,7 +556,7 @@ Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests
 | O registro no `Program.cs` e a leitura das listas das variáveis de ambiente | No contêiner de verdade, em 2026-12-25, quando o programa novo rodou uma vez ao lado do publicado ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)) |
 | A API de verdade da Steam e o endereço de verdade da fonte | Na mesma execução: a HUD veio byte a byte igual ao arquivo copiado à mão em 2026-12-24, e a fonte Narrow veio com o mesmo md5 |
 | O jogo carregando os addons instalados assim | No teste em produção das 17:00 de 2026-12-25, com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
-| O instalador dentro da imagem publicada | **Não testado**: só existe depois do merge |
+| O instalador dentro da imagem publicada | Na noite de 2026-12-25, em produção: o HUD, as texturas em alta definição e o céu, instalados pela imagem publicada, foram carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). Uma partida inteira com 8 jogadores e os addons: **não testada** |
 
 ## ✅ Autoavaliação
 
@@ -577,4 +577,4 @@ Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests
 8. O que o <code>Stream__Game__ConnectedCommands__4</code> do segundo arquivo supõe sobre a imagem?
    <details><summary>Resposta</summary>Que a imagem tem exatamente quatro <code>ConnectedCommands</code> (índices 0 a 3), de modo que o índice 4 acrescenta um quinto. Com cinco na imagem, a linha trocaria o quinto em silêncio.</details>
 9. Em que estado estava esta funcionalidade em 2026-12-25, e o que ainda não tinha sido testado?
-   <details><summary>Resposta</summary>Na branch, ainda não publicada. Testes unitários, uma execução do programa novo dentro do contêiner de verdade e um teste em produção com um jogador e os addons já na pasta. Não testado: o instalador dentro da imagem publicada, uma partida inteira com 8 jogadores e os addons, e outros modos de partida.</details>
+   <details><summary>Resposta</summary>Publicada na noite de 2026-12-25 (pull request #11). Testes unitários; antes da publicação, uma execução do programa novo dentro do contêiner de verdade e um teste em produção com um jogador e os addons já na pasta; e, nessa noite, os addons instalados pela imagem publicada carregados pelo jogo, conectado como narrador ao servidor de verdade. Não testado: uma partida inteira com 8 jogadores e os addons, e outros modos de partida.</details>

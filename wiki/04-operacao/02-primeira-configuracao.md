@@ -234,7 +234,7 @@ Copie-o agora: ele vai em `Stream__Hub__Key`, na etapa 4.
 | Pergunta | Resposta |
 |---|---|
 | Para que serve? | É como o programa diz ao site **qual servidor** ele transmite e prova que pode ler o plano dele. Não há mais um campo separado com o identificador do servidor: ele é a primeira metade da chave |
-| O que ela abre? | Duas coisas, e só elas: ler o plano de transmissão (`GET /api/broadcast/settings`) e pedir ao site o acesso ao canal do YouTube (`POST /api/broadcast/youtube-token`) |
+| O que ela abre? | Duas coisas, e só elas: ler o plano de transmissão (`GET /api/broadcast/settings`) e pedir ao site o acesso ao canal do YouTube (`POST /api/broadcast/youtube-token`). Desde a noite de 2026-12-25, uma terceira: dizer ao site qual vídeo está no ar neste servidor, e que a transmissão acabou (`PUT` e `DELETE /api/broadcast/on-air`) |
 | É a mesma chave do servidor de jogo? | Não. A da aba **Chave** é a que os plugins usam, e ela não faz nenhuma dessas duas coisas. O contrário também vale: a chave de transmissão não serve aos plugins |
 | O site guarda a chave? | Não. Guarda só o *hash* dela. Por isso ela aparece uma vez: perdeu, gere outra |
 | E se eu gerar outra? | A antiga deixa de valer na hora. O programa fica parado até o `.env` ter a nova |
@@ -265,7 +265,9 @@ O passo a passo do README:
    sm plugins load l4d2_stream_camera.smx
    ```
 
-Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`).
+Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Na noite desse dia veio a `1.5.2` (pull request #19), a correção de uma transmissão que saía preta numa partida nova: ela chegou aos servidores com o pipeline **começado à mão**, logo depois do merge.
+
+> ⚠️ **Atenção: este passo é manual, a cada versão do plugin.** Um merge neste repositório não leva o plugin a servidor nenhum. Alguém precisa fazer o pipeline do repositório do servidor de jogo rodar (ou esperar a próxima *release* do site), e **conferir a versão no servidor**. Uma partida em andamento continua com o plugin antigo até o modo de partida ser carregado de novo. O programa da máquina e o plugin do servidor de jogo se atualizam por caminhos diferentes: é possível ficar com um novo e o outro antigo ([Runbook, Caso 20](04-runbook.md#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)).
 
 **Como conferir**, no console do servidor de jogo, com um modo de partida carregado:
 
@@ -273,7 +275,7 @@ Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas l
 sm plugins list
 ```
 
-Os dois plugins devem aparecer na lista. O `l4d2_broadcast_accounts` guarda a resposta do site em `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt`: se o SteamID64 estiver nesse arquivo, o caminho site → servidor de jogo está funcionando.
+Os dois plugins devem aparecer na lista, e a linha do `l4d2_stream_camera` mostra a versão: `1.5.2` ou mais nova, desde a noite de 2026-12-25. O `l4d2_broadcast_accounts` guarda a resposta do site em `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt`: se o SteamID64 estiver nesse arquivo, o caminho site → servidor de jogo está funcionando.
 
 > ⚠️ **Atenção.** Se a câmera funciona antes do `!forcematch` e para depois, as duas linhas faltam na lista de plugins do modo. É o tropeço mais comum desta etapa.
 
@@ -298,7 +300,7 @@ chmod 600 servidor-1.env
 
 O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e a chave de transmissão.
 
-> 📌 **Um segundo arquivo, opcional (2026-12-25, na branch, ainda não publicado).** Com a imagem que tem o instalador de addons e de fontes, cada servidor pode ter também um `servidor-1.settings.env`, para o que **não** é segredo: os addons, as fontes e os comandos da HUD de casting. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example): leve-o junto no `scp` e faça `cp server.settings.env.example servidor-1.settings.env`. Sem esse arquivo o servidor sobe do mesmo jeito, sem addons. Com ele, ninguém copia a HUD nem a fonte para o volume: o programa as baixa ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). Estes comandos vêm do modelo e do Compose da branch; na máquina, **não foram executados**.
+> 📌 **Um segundo arquivo, opcional (2026-12-25).** Com a imagem que tem o instalador de addons e de fontes, cada servidor pode ter também um `servidor-1.settings.env`, para o que **não** é segredo: os addons, as fontes e os comandos da HUD de casting. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example): leve-o junto no `scp` e faça `cp server.settings.env.example servidor-1.settings.env`. Sem esse arquivo o servidor sobe do mesmo jeito, sem addons. Com ele, ninguém copia a HUD nem a fonte para o volume: o programa as baixa ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). Estes comandos vêm do modelo e do Compose publicados na noite de 2026-12-25 (pull request #11); esta página não tem registro deles executados na máquina.
 
 > ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`l4d2-match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
 >
@@ -315,7 +317,7 @@ O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) tem um bloco co
 | `shm_size: 1gb` | Memória compartilhada (`/dev/shm`) de 1 GB, no lugar dos 64 MB padrão do Docker | A interface da Steam é feita com um motor de navegador, e navegadores usam bastante memória compartilhada |
 | `runtime: nvidia` | Cria o contêiner pelo NVIDIA Container Toolkit | A placa de vídeo dentro do contêiner ([Preparar a máquina](01-preparar-a-maquina.md)) |
 | `security_opt` (três linhas) | Desliga os perfis seccomp e AppArmor do Docker e libera os caminhos de sistema | A Steam precisa criar *user namespaces* (caso 1 em [E se...?](#e-se)) |
-| `env_file: servidor-1.env` | As variáveis deste contêiner | Uma configuração por servidor. No Compose da branch de 2026-12-25, o `env_file` é uma lista: o `servidor-1.env` e, se existir, o `servidor-1.settings.env` (`required: false`) |
+| `env_file: servidor-1.env` | As variáveis deste contêiner | Uma configuração por servidor. No Compose publicado na noite de 2026-12-25, o `env_file` é uma lista: o `servidor-1.env` e, se existir, o `servidor-1.settings.env` (`required: false`) |
 | `ports: "127.0.0.1:6081:6080"` | A porta 6080 do contêiner aparece na 6081 da máquina, **só no loopback** | A tela remota não fica visível na rede |
 | `volumes: servidor-1-home:/home/stream` | O volume com a Steam, o login e o jogo | Sobrevive a recriações e a imagens novas |
 
@@ -528,6 +530,7 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 | A página `vnc.html` não abre | Túnel SSH fechado, ou `VNC_PASSWORD` vazio | Na máquina, o `curl` da etapa 10 responde `000` | Reabrir o túnel; preencher a senha e rodar `up -d servidor-1` |
 | O VNC recusa a senha | A senha tem mais de 8 caracteres e o que vale são os 8 primeiros | Tente só os 8 primeiros | Usar uma senha de até 8 caracteres |
 | Mudei o `.env` e nada mudou | Foi usado `restart`, que não relê o arquivo | `docker compose exec servidor-1 env \| grep Stream__` mostra os valores antigos | `docker compose up -d servidor-1` |
+| Depois de um `stop` e `up -d`, de um `restart` ou de ligar a máquina, o contêiner reinicia sem parar, e o log repete `E: [pulseaudio] main.c: Daemon startup failed.` | A imagem é anterior à noite de 2026-12-25: o mesmo contêiner, iniciado de novo, guarda os arquivos da execução anterior, e o servidor de som não sobe. Visto nessa noite, com `stop` e `up -d` | `docker compose ps` mostra `Restarting`; `docker compose logs --tail 20 servidor-1` | `docker compose up -d --force-recreate servidor-1`, e depois atualizar a imagem ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
 | O contêiner reinicia sem parar e o log traz `Stream:Hub:Url must be an https address.` (**não observado**: vem da leitura do código e dos testes; a regra do `https` está na imagem publicada desde a noite de 2026-12-24) | `Stream__Hub__Url` vazio, sem `https://` ou com `http://` | `docker compose logs --tail 20 servidor-1` | Corrigir o endereço no `.env` e rodar `docker compose up -d servidor-1` |
 | O log repete, a cada 10 s, `The site answered Unauthorized for .../api/broadcast/settings.` | `Stream__Hub__Key` vazia, copiada pela metade, de outro servidor, trocada por uma nova no site, ou é a chave do **servidor de jogo** (aba Chave) no lugar da de transmissão. Também acontece quando o servidor está desativado no site | O comando do plano, no [Runbook](04-runbook.md), responde `401`. Desde a v0.10.94 do site o corpo é sempre `{"error":"Unauthorized"}`, sem o motivo (até a v0.10.93 o campo `error` dizia qual); a aba **Chave de transmissão** do servidor mostra o último pedido do programa | Gerar outra chave na aba **Chave de transmissão**, pôr no `.env` e rodar `up -d servidor-1` |
 | O log repete `The site answered NotFound for .../api/broadcast/settings.` (**não observado**: vem da leitura do código) | O site ainda não tem a versão com as configurações da transmissão, ou `Stream__Hub__Url` aponta para outro lugar | Abrir a página do servidor na administração: se não há aba **Chave de transmissão**, é a versão | Atualizar o site; conferir o endereço |
@@ -539,7 +542,7 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 
 - [ ] A conta de transmissão existe, tem o jogo e é usada só para isso.
 - [ ] O SteamID64 está em **Conta de transmissão** na página do servidor, no site.
-- [ ] `sm plugins list` mostra `l4d2_broadcast_accounts` e `l4d2_stream_camera` com um modo de partida carregado.
+- [ ] `sm plugins list` mostra `l4d2_broadcast_accounts` e `l4d2_stream_camera` com um modo de partida carregado, o segundo na versão `1.5.2` ou mais nova.
 - [ ] `servidor-1.env` tem permissão `600` e a chave de transmissão **deste** servidor em `Stream__Hub__Key`.
 - [ ] O log não mostra `The site answered Unauthorized ...`.
 - [ ] O teste da etapa 9 responde `jogo e runtime instalados`.

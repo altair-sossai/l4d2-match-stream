@@ -15,6 +15,8 @@ Referências no repositório: [`src/L4D2MatchStream/Sessions/StreamDirector.cs`]
 > **O que foi conferido depois de publicar.** No contêiner da máquina, com um jogo aberto à mão num mapa local e os argumentos de produção, o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e uma captura da tela sem compressão, com a visão girando, deu 552 imagens distintas de 600 em 10 s (55 por segundo), com a placa a 24 % e 56 °C. Num teste em produção, das 13:19 às 13:31, com um jogador de verdade: com o servidor ainda no jogo comum (sem modo de partida), o programa **não** abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s; a imagem ficou entre 53 e 60 imagens por segundo; a câmera foi vista em primeira e em terceira pessoa; o painel do *ready-up* ficou escondido; a transmissão encerrou sozinha. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank e a hipótese das partes do mapa faltando em terceira pessoa continuam por ver numa partida de verdade ([o registro do teste](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, com a imagem que a própria máquina buscou (revisão `651a247`) e de novo com um jogador: nada aberto sem modo de partida; 53,0 e 55,5 imagens novas por segundo no *ready-up* e 49,5 com a rodada em andamento; a placa entre 27 e 32 %; a câmera em terceira pessoa atrás do jogador; o painel do *ready-up* escondido; a live em 1920x1080 na página do YouTube; fim sozinho ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). As correções das revisões de código do fim da tarde (o plugin da câmera `1.5.1` entre elas) **não foram vistas em produção** ([as revisões](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções)).
 >
 > **O deploy saiu deste repositório.** Desde 2026-12-25 este repositório não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados. Quem busca a imagem é a própria máquina, por um job agendado a cada meia hora, que rodou de ponta a ponta nesse mesmo dia: trouxe a imagem da revisão `651a247` e recriou o servidor, que estava fora do ar ([Atualizar a imagem](#atualizar-a-imagem)).
+>
+> **O que a noite de 2026-12-25 fechou.** Dois defeitos foram achados, corrigidos e vistos corrigidos em produção nessa noite. A transmissão de uma partida nova saía com o mundo todo preto: a causa foi provada, três correções no programa não seguraram, e a que segurou está no plugin da câmera `1.5.2` ([Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)). E um contêiner parado e iniciado de novo, sem ser recriado, reiniciava sem parar ([Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)). A lista do que continua sendo feito por uma pessoa está em [O que ainda é feito à mão](#o-que-ainda-é-feito-à-mão).
 
 ### Mapa do runbook
 
@@ -35,6 +37,7 @@ flowchart TD
     T -- "a conta saiu do servidor" --> A6["Conta expulsa"]
     T -- "disco enchendo" --> A7["O buffer"]
     T -- "a main mudou, e a máquina não" --> A9["A imagem nova não chegou"]
+    T -- "o contêiner não fica de pé" --> A10["O contêiner reinicia sem parar"]
 ```
 
 > 💡 **Analogia.** Um runbook é o checklist do piloto: numa emergência ninguém raciocina bem, então as perguntas já estão escritas na ordem certa. A analogia deixa de valer num ponto bom: aqui ninguém se machuca se você parar, respirar e ler o log com calma. O pior caso é uma partida sem transmissão.
@@ -56,6 +59,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | O site não entrega o acesso ao YouTube | A etapa falha com `The site gave no access to YouTube.` e é tentada de novo | A criação, 1 minuto depois (`BroadcastRetryInterval`); a mudança de título, no mínimo 30 s depois |
 | O jogo não entra no servidor, ou não termina de carregar o mapa, na primeira vez | Fecha o jogo e começa de novo. Desde a imagem de 2026-12-25, o prazo recomeça a cada verificação em que o jogo está dentro do mapa: um jogo que já entrou não é reiniciado enquanto a transmissão é recusada ([A transmissão não inicia](#a-transmissão-não-inicia)). Tem teste unitário; **não foi visto** em produção com o YouTube recusando | `StartTimeout`: 3 min |
 | O jogo está carregando um mapa (no começo, ou numa troca de mapa durante a transmissão) | Espera. Um jogo que só está carregando **não** recebe ordem de conectar de novo. Quando o mapa termina de carregar, os comandos de conexão são enviados outra vez | Conferido a cada 15 s (`CheckInterval`) |
+| O jogo acabou de entrar no servidor e ainda não desenha a partida (desde a noite de 2026-12-25) | Espera. A primeira verificação que encontra o jogo ativo, com uma posição, só **guarda** essa posição; o jogo conta como dentro do mapa quando uma verificação seguinte encontra outra posição, ou depois de 1 minuto, numa partida sem ninguém para assistir. Só então os comandos são enviados e a transmissão é criada ([Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)) | A cada 15 s. Custa uma verificação a mais (15 s) antes de todo começo de transmissão; o limite é `AppConsts.GameDrawTimeout`, 1 min |
 | O jogo sai do servidor durante a transmissão | Manda `connect <endereço>` pelo console; se o jogo fechou, abre de novo | Primeira tentativa depois de 15 s; as seguintes a cada 90 s (`JoinTimeout`) |
 | A captura morreu, ou ficou 15 s sem gravar um segmento novo | Para e reinicia o `ffmpeg` da captura | Conferido a cada 15 s (`CheckInterval`) |
 | O envio parou de aceitar dados | Fecha e reabre o `ffmpeg` do envio, e reenvia o segmento. No teste de 2026-12-24 o servidor RTMP foi reiniciado no meio de uma transmissão: o envio reabriu 2 s depois, sem deixar segmento de fora | A cada 2 s |
@@ -64,7 +68,7 @@ Antes de agir, saiba o que ele tenta por conta própria. Tudo isto está no [`St
 | A criação da transmissão deu certo e a captura ou o envio falharam ao iniciar | A tentativa seguinte **reaproveita** a transmissão que já existe, em vez de criar outra | Próximo ciclo |
 | O título ou a descrição não puderam ser mudados | Registra o aviso; a transmissão segue com o título anterior, e o programa tenta de novo | No mínimo 30 s depois |
 | Um passo lançou uma exceção | Registra `The broadcast step failed and will be tried again.` e segue | Próximo ciclo |
-| Um addon ou uma fonte da lista falta, mudou ou não pôde ser baixado (na branch de 2026-12-25, ainda não publicada) | Baixa o que falta ou mudou e remove o que saiu da lista, sempre com o jogo fechado. Um download que falha deixa o addon instalado como estava | Ao iniciar e a cada 6 h; 10 min depois de uma falha; com o jogo aberto, olha de novo a cada minuto |
+| Um addon ou uma fonte da lista falta, mudou ou não pôde ser baixado (desde 2026-12-25) | Baixa o que falta ou mudou e remove o que saiu da lista, sempre com o jogo fechado. Um download que falha deixa o addon instalado como estava | Ao iniciar e a cada 6 h; 10 min depois de uma falha; com o jogo aberto, olha de novo a cada minuto |
 
 ## Onde olhar
 
@@ -114,6 +118,15 @@ docker compose ps
 
 `up -d` cria o contêiner se ele não existe, recria se a configuração ou a imagem mudou, e só inicia se ele estava parado. `stop` para sem apagar nada. Como a política é `restart: unless-stopped`, um contêiner que **você** parou continua parado depois de reiniciar a máquina; um que estava rodando volta sozinho no boot, e a Steam entra sozinha com a sessão do volume (visto em 2026-12-25, quando a máquina foi desligada e ligada).
 
+**Parar e iniciar não é recriar.** São duas coisas diferentes, e a diferença já custou uma noite:
+
+| O que você faz | O que acontece com o contêiner | O que fica de uma execução para a outra |
+|---|---|---|
+| `docker compose stop servidor-1` e depois `docker compose up -d servidor-1`, sem nada ter mudado; `docker compose restart servidor-1`; ou o boot da máquina | **O mesmo** contêiner é iniciado de novo | O volume (o login da Steam e o jogo) **e** os arquivos que a execução anterior deixou dentro do contêiner, em `/tmp` |
+| `docker compose up -d --force-recreate servidor-1`; ou `docker compose up -d servidor-1` depois de a imagem, o Compose ou um `.env` mudar | Um contêiner **novo** é criado | Só o volume. O `/tmp` começa vazio, e a fila do atraso também |
+
+Até a noite de 2026-12-25, o primeiro caminho deixava o contêiner reiniciando sem parar: é o [Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar). Desde a imagem dessa noite, o script de início limpa o que a execução anterior deixou, e o mesmo contêiner volta a subir (visto duas vezes em produção, com `stop` seguido de `up -d`). Os dois caminhos encerram uma transmissão que esteja no ar.
+
 ### Ler os logs
 
 ```bash
@@ -143,7 +156,7 @@ scp <usuario>@<ip-da-maquina>:l4d2-match-stream/tela.png .
 
 ### Falar com o console do jogo
 
-O jogo é aberto com `-netconport 27999`: uma porta TCP local, de texto puro, que aceita comandos de console e devolve a saída. O programa usa essa porta para perguntar `status` e `getpos`, enviar os comandos de depois da conexão e mandar `quit`. A imagem não traz uma ferramenta pronta para isso; o comando abaixo usa um recurso do `bash` (`/dev/tcp`) para fazer à mão o que o `GameClient` faz:
+O jogo é aberto com `-netconport 27999`: uma porta TCP local, de texto puro, que aceita comandos de console e devolve a saída. O programa usa essa porta para perguntar `status`, `getpos` e, desde a noite de 2026-12-25, `name`, enviar os comandos de depois da conexão e mandar `quit`. A imagem não traz uma ferramenta pronta para isso; o comando abaixo usa um recurso do `bash` (`/dev/tcp`) para fazer à mão o que o `GameClient` faz:
 
 ```bash
 docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "status" >&3; timeout 2 cat <&3'
@@ -163,15 +176,28 @@ Estar no servidor **não basta** para o programa: ele também quer saber se o ma
 |---|---|
 | Nenhuma linha `setpos` | O jogo ainda está carregando (`Loading`) |
 | `setpos 0.000000 0.000000 0.000000;...` | Idem: a posição zero é a de quem ainda não entrou no mapa |
-| `setpos` com uma posição de verdade | O jogo está dentro do mapa (`Playing`) |
+| `setpos` com uma posição de verdade, e a linha da conta no `status` **sem** `active` (`spawning`, por exemplo) | Idem: o jogo foi mandado entrar de novo, ou está trocando de mapa, e responde a posição antiga enquanto carrega |
+| `setpos` com uma posição de verdade, a conta `active`, e é a **primeira** verificação que vê isso | Ainda `Loading`: o programa só guarda a posição |
+| A mesma posição da verificação anterior, há menos de 1 minuto | Ainda `Loading`: o jogo está na lista, mas ainda não desenha a partida |
+| Uma posição **diferente** da guardada, ou a mesma há mais de 1 minuto | O jogo está dentro do mapa (`Playing`) |
 
 No teste de 2026-12-24, o `hostname:` apareceu 14 s depois de o jogo ser aberto, e a posição só deixou de ser zero aos 33 s. Nesse intervalo, o `status` mostrava o cliente como `spawning`; depois, como `active`. O porquê dessa pergunta dupla está em [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta).
+
+**`active` não quer dizer "com imagem".** Depois que um modo de partida manda a conta entrar de novo, o servidor a lista como `active` cerca de 15 s **antes** de o jogo desenhar a partida (medido quatro vezes na noite de 2026-12-25: de 14 a 16 s). Nesses segundos o quadro é todo preto, e o `getpos` responde uma posição fixa, a do ponto em que o servidor pôs o jogador. Quando a imagem chega, a posição muda, porque a câmera vai para um jogador. É por isso que as três últimas linhas da tabela existem ([Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)). Para ver à mão o que o programa vê, mande os três comandos de uma vez:
+
+```bash
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; printf "status\ngetpos\nname\n" >&3; timeout 2 cat <&3'
+```
+
+Na resposta, a linha que começa com `#` e traz o nome da conta é a dela na lista de jogadores: o primeiro número é o que o servidor deu a ela nesta entrada, e `active` ou `spawning` é o estado. Repita o comando alguns segundos depois e compare a linha `setpos`. (São os três comandos que o programa envia numa conexão só; esta linha, escrita assim, não foi executada para esta página.)
 
 ### Atualizar a imagem
 
 O `Build and publish` publica uma imagem nova a cada mudança na `main` ([Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina)). **Este repositório não atualiza nenhuma máquina:** desde 2026-12-25 o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` não existem mais, e o repositório público não tem runner, nem ambiente `homelab`, nem workflow que toque numa máquina. O motivo está em [Por que o deploy saiu deste repositório](06-deploy-por-pipeline.md#por-que-o-deploy-saiu-deste-repositório).
 
-**Na máquina do projeto, quem busca a imagem é a própria máquina.** Um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê de que commit ela foi construída e pega o `deploy/docker-compose.yml` desse commit. Para cada servidor que está rodando: se ele já está com essa imagem e esse Compose, nada acontece; se está no ar, é pulado e fica para a rodada seguinte (o script nunca espera); senão, é recriado. No fim, as imagens antigas são apagadas. O passo a passo está em [Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem). O conjunto rodou de ponta a ponta em 2026-12-25, com o servidor fora do ar; uma execução que encontra o servidor no ar e o pula não foi vista ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)).
+**Na máquina do projeto, quem busca a imagem é a própria máquina.** Um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê de que commit ela foi construída e pega o `deploy/docker-compose.yml` desse commit. Para cada servidor que está rodando: se ele já está com essa imagem e esse Compose, nada acontece; se está no ar, é pulado e fica para a rodada seguinte (o script nunca espera); senão, é recriado. No fim, as imagens antigas são apagadas. O passo a passo está em [Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem). O conjunto rodou de ponta a ponta em 2026-12-25, com o servidor fora do ar; e, na noite desse dia, uma execução encontrou o servidor no ar, não trocou o contêiner e deixou para uma execução seguinte ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)).
+
+> 📌 **Um servidor pulado não é trocado quando a transmissão acaba.** Ele é trocado na **execução seguinte** do job, que roda a cada meia hora. Se outra partida começar antes, é pulado de novo. Para não esperar, depois que a transmissão acabar: comece o job do repositório privado à mão, ou use os comandos abaixo.
 
 **À mão**, em qualquer máquina, são os comandos do [`README.pt.md`](../../README.pt.md) (seção *Atualização*). Primeiro, a pergunta "há transmissão no ar?":
 
@@ -243,7 +269,7 @@ Desde a v0.10.94 do site, a mesma aba tem o botão **Remover a chave de transmis
 
 ### Acrescentar ou tirar um addon da transmissão
 
-> ⚠️ **Na branch, ainda não publicado (2026-12-25).** Este roteiro vale para a imagem que tem o instalador de addons e de fontes ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). A imagem publicada nesse dia não tem: nela, um addon só entra copiando o arquivo para a pasta `addons` do jogo, no volume. O roteiro vem do código e de uma execução do programa novo no contêiner de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)); na imagem publicada, **não foi testado**.
+> 📌 **Publicado na noite de 2026-12-25.** Este roteiro vale para a imagem que tem o instalador de addons e de fontes ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)), publicada nessa noite (pull request #11). Numa imagem anterior, um addon só entra copiando o arquivo para a pasta `addons` do jogo, no volume. O roteiro vem do código e de uma execução do programa novo no contêiner de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)). Com a imagem publicada, o que se viu foi o jogo carregando os addons que ela instalou; acrescentar e tirar um item, como nos passos abaixo, **não foi testado** nela.
 
 Um addon da transmissão é um item da Workshop da Steam. Para o programa, ele é **um número numa lista**: o número no fim do endereço do item. A lista fica no `servidor-1.settings.env`, o segundo arquivo do servidor, ao lado do `servidor-1.env`. Esse arquivo não tem segredo.
 
@@ -294,6 +320,8 @@ Depois de ligar, não há nada a fazer à mão. Volta sozinho: o Docker, o firew
 
 > ✅ **Testado em 2026-12-25.** O dono da máquina a desligou e ligou, e tudo voltou sozinho: o contêiner de pé, a placa de vídeo visível dentro dele, a Steam rodando, o firewall e o Docker ativos, e os dois *runners* do GitHub Actions que a máquina tinha naquela manhã (o deste repositório deixou de existir no mesmo dia). Foi o primeiro reinício de verdade desde a correção que entrega a placa de vídeo ao contêiner por `devices:` ([ponto de atenção 28](../06-pontos-de-atencao.md#28-o-contêiner-perde-a-placa-de-vídeo-quando-o-systemd-recarrega-as-unidades-na-máquina)), e o primeiro boot com a espera de até 60 s do Docker pelos arquivos de dispositivo da placa, posta na noite de 2026-12-24. Foi **um** teste: depois de ligar a máquina, o checklist continua valendo. Ligar pela rede (Wake on LAN) continua **não testado**.
 
+> ⚠️ **O que a noite de 2026-12-25 acrescentou.** Ligar a máquina inicia **o mesmo** contêiner de antes, com os arquivos que a execução anterior deixou dentro dele. Nessa noite, parar e iniciar o mesmo contêiner com `docker compose stop` e `docker compose up -d` o deixou reiniciando sem parar ([Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)). O boot da manhã, acima, voltou sozinho com o script de início antigo; por que ele não caiu no mesmo defeito **não foi investigado**. O script foi corrigido nessa noite, e a correção foi vista duas vezes com `stop` e `up -d`. **Desligar e ligar a máquina com a correção não foi testado.** Depois de ligar a máquina, olhe `docker compose ps`: se o contêiner aparecer como `Restarting`, o caminho é o do Caso 21.
+
 ## As linhas do log
 
 O programa escreve uma linha por acontecimento, em inglês, com data e hora no fuso do `TZ`. Uma sessão saudável, com os horários do teste ponta a ponta de 2026-12-23:
@@ -329,17 +357,18 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The capture was started.` | `CaptureEncoder` | O `ffmpeg` da captura começou a gravar segmentos. Com a qualidade do vídeo configurável, a linha diz o vídeo: `The capture was started at 1920x1080, 60 frames per second and 12000 kbps.` É o jeito mais rápido de saber com que qualidade uma transmissão foi ao ar |
 | `The title of the broadcast became "..."` | `BroadcastJournal` | O título e a descrição foram reescritos (no YouTube; com `Kind=Rtmp`, só a linha aparece) |
 | `The stream was opened.` | `DelayedPublisher` | O `ffmpeg` do envio abriu. Aparece cerca de um minuto depois da captura, e de novo a cada reinício da captura |
+| `The broadcast is on the air. The site is told while it lasts.` | `BroadcastAnnouncer` | O YouTube respondeu que a transmissão está no ar, e daí em diante o site é avisado de qual vídeo é, para mostrá-lo na página ao vivo do servidor. Uma vez por transmissão, só com `Kind=YouTube`. Desde a noite de 2026-12-25, e vista em produção nessa noite, sem aviso sobre o site em seguida ([o código](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)) |
 | `The capture was stopped.` | `CaptureEncoder` | A captura parou: fim da partida, ou reinício por travamento |
 | `The game was closed.` | `GameClient` | O jogo recebeu `quit` (e foi encerrado à força se não saiu em 10 s) |
 | `The match ended. The broadcast goes on until what was captured is sent.` | `StreamDirector` | Fim da partida. A fila ainda tem cerca de um minuto para enviar |
 | `The broadcast ended.` | `StreamDirector` | A fila esvaziou e a transmissão foi encerrada |
 | `The site could not be reached: ...` | `HubClient` | Falha de rede até o site |
 | `The site took too long to answer.` | `HubClient` | O site não respondeu em 10 s |
-| `The site answered <Status> for <endereço>.` | `HubClient` | O site respondeu com erro. O fim do endereço diz qual chamada: `api/broadcast/settings` (o plano; com `Unauthorized`, é a chave de transmissão), `api/broadcast/youtube-token` (o acesso ao YouTube: `Unauthorized`, `Conflict` ou `BadGateway`), `api/v1/servers/...` (quem está no servidor) ou `api/v1/matches...` (as partidas, usadas no título e na descrição) |
+| `The site answered <Status> for <endereço>.` | `HubClient` | O site respondeu com erro. O fim do endereço diz qual chamada: `api/broadcast/settings` (o plano; com `Unauthorized`, é a chave de transmissão), `api/broadcast/youtube-token` (o acesso ao YouTube: `Unauthorized`, `Conflict` ou `BadGateway`), `api/v1/servers/...` (quem está no servidor), `api/v1/matches...` (as partidas, usadas no título e na descrição) ou, desde a noite de 2026-12-25, `api/broadcast/on-air` (o aviso do vídeo no ar, e o do fim da transmissão) |
 | `The answer of the site could not be read: ...` | `HubClient` | O site respondeu algo que não é o JSON esperado |
-| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos`. Até a imagem de 2026-12-24, os 3 minutos contavam desde a abertura do jogo; desde a de 2026-12-25, contam desde a última verificação em que ele estava dentro do mapa |
+| `The game did not join the server in time and will be started again.` | `StreamDirector` | 3 minutos sem o jogo ficar dentro do mapa: sem `hostname:` no `status`, ou sem uma posição de verdade no `getpos`. Até a imagem de 2026-12-24, os 3 minutos contavam desde a abertura do jogo; desde a de 2026-12-25, contam desde a última verificação em que ele estava dentro do mapa. Desde a noite de 2026-12-25, "dentro do mapa" pede também que a conta esteja `active` na lista de jogadores e que a posição tenha mudado desde a primeira verificação (ou 1 minuto). **Vista em produção nessa noite**, numa partida nova, com o plugin da câmera anterior ao `1.5.2`: o jogo ficou 3 minutos na tela de carregamento, com o servidor o listando como `active` e a posição zero; o programa escreveu esta linha, abriu o jogo de novo, e a segunda abertura entrou com imagem ([Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)) |
 | `The game is not on the server. Joining ... again.` | `StreamDirector` | O jogo saiu do servidor durante a transmissão |
-| `The addon ... (Workshop item ...) was installed.` | `WorkshopInstaller` | Um addon foi baixado, novo ou atualizado. Na branch de 2026-12-25, ainda não publicada, como as três linhas de baixo ([todas as linhas](../03-codigo/13-addons-e-fontes.md#o-que-aparece-no-log)) |
+| `The addon ... (Workshop item ...) was installed.` | `WorkshopInstaller` | Um addon foi baixado, novo ou atualizado. Desde 2026-12-25, como as três linhas de baixo ([todas as linhas](../03-codigo/13-addons-e-fontes.md#o-que-aparece-no-log)) |
 | `The addon ... left the list and was removed.` | `WorkshopInstaller` | Um addon que o programa tinha trazido saiu da lista e foi apagado |
 | `... font files of ... were installed.` | `FontInstaller` | Um endereço de fonte foi instalado, pela primeira e única vez |
 | `The Workshop item ... was not installed: ...`, `... could not be downloaded: ...`, `Steam ... about the Workshop items.` | `WorkshopInstaller` | A Steam não entregou um item, um download falhou ou a Steam não respondeu. O que está instalado fica; nova tentativa em 10 minutos |
@@ -348,6 +377,8 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The stream said: ...` | `DelayedPublisher` | Uma linha de erro do `ffmpeg` do envio. A chave de stream aparece como `<hidden>` |
 | `A part of what was captured could not be sent and was left out.` | `DelayedPublisher` | Um segmento não pôde ser enviado por um erro que não é de rede. Ele foi deixado de fora e o envio seguiu. A causa vem logo abaixo |
 | `The title and the description of the broadcast could not be changed: ...` | `BroadcastJournal` | O YouTube recusou a mudança, ou demorou demais. A transmissão segue com o título anterior |
+| `YouTube did not say whether the broadcast is on the air: ...` | `BroadcastAnnouncer` | A pergunta "a transmissão já está no ar?" falhou: o YouTube recusou ou demorou, ou o site não entregou o acesso ao YouTube. A transmissão segue; a pergunta é feita de novo no anúncio seguinte. Desde a noite de 2026-12-25; lido do código e de um teste unitário, não observado |
+| `YouTube did not let the broadcast be played on other sites: ...` | `BroadcastAnnouncer` | O pedido para o vídeo tocar em outros sites (a incorporação) falhou: o YouTube recusou, demorou, respondeu sem atender, ou o site não entregou o acesso ao YouTube. A transmissão segue e o site é avisado do vídeo do mesmo jeito; na página do servidor aparece a imagem da transmissão com o caminho para o YouTube. O pedido é repetido no anúncio seguinte, no máximo cinco vezes por transmissão. Desde a noite de 2026-12-25; lido do código e dos testes unitários, não observado: nas duas transmissões de produção dessa noite em que o pedido do pull request #15 foi conferido, o YouTube aceitou e a linha não apareceu ([Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site)) |
 | `The broadcast step failed and will be tried again.` | `StreamWorker` | Uma exceção num passo. A causa vem logo abaixo; com YouTube, é `YouTube answered <código>: ...` |
 | `The broadcast could not be ended: ...` | `StreamDirector` | O pedido de encerramento falhou, ou demorou demais |
 
@@ -377,6 +408,7 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | A mesma linha, uma vez por minuto, num contêiner que funcionava | Alguém gerou outra chave de transmissão no site, removeu a chave (botão **Remover a chave de transmissão**, da v0.10.94), ou desativou o servidor. O programa segue com o último plano que leu, mas não consegue mais o acesso ao YouTube | Idem | Idem |
 | Idem | O site não informa o endereço do servidor de jogo | No mesmo `curl`, `"address"` vem `null` | Corrigir o cadastro do servidor no site |
 | `The site could not be reached` ou `took too long to answer`, repetidos | **Site fora do ar** ou a máquina sem internet | O `curl` do site, na máquina | Veja [O site fora do ar](#o-site-fora-do-ar) |
+| `The site answered NotFound for .../api/broadcast/on-air.`, a cada 30 s durante uma transmissão (a cada 20 s no fim dela) | O site é mais antigo que o programa e não conhece o aviso do vídeo no ar. O site de produção conhece, desde a noite de 2026-12-25. **Não observado**: vem da leitura do código | A versão do site para onde `Stream__Hub__Url` aponta | Nada urgente: a transmissão no YouTube não é afetada; só o vídeo não aparece na página ao vivo do servidor. Publicar a versão do site que tem o aviso ([item 45](../06-pontos-de-atencao.md#45-o-anúncio-do-vídeo-só-serve-com-o-site-novo-no-ar)) |
 | `The site answered NotFound for .../api/broadcast/settings.` | `Stream__Hub__Url` aponta para outro lugar, ou o site ainda não tem a versão com a transmissão. **Não observado**: vem da leitura do código | O comando do plano responde `404` | Corrigir o `.env`, ou atualizar o site |
 | O contêiner reinicia sem parar, e o log traz `Stream:Hub:Url must be an https address.` | `Stream__Hub__Url` está vazio ou não é `https`. O programa se recusa a iniciar para não enviar a chave de transmissão em texto claro. **Não observado**: vem da leitura do código e dos testes. A regra é de 2026-12-24 e foi publicada na noite desse dia (pull request #6); desde a segunda revisão, só passa um endereço `https`, ou `http` da própria máquina, e `Stream__Hub__AllowHttp=true` deixa passar qualquer outro, para testes ([Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) | `docker compose logs --tail 20 servidor-1` (o `exec` não serve: o contêiner não fica de pé) | Corrigir o endereço no `.env` e rodar `docker compose up -d servidor-1` |
 | Idem ao primeiro sintoma: há partida e o log não diz nada | O endereço que o site informa não tem a forma `host:porta` (só letras, números, pontos e hífens, sem começar por hífen nem por ponto, e uma porta) | No `curl` do site, olhar `"address"` | Corrigir o cadastro do servidor no site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta) |
@@ -389,7 +421,8 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | Uma janela "Processing Vulkan shaders" fica parada na tela | O jogo foi aberto pela Steam, e não pelo `stream-game` | `docker compose exec servidor-1 env \| grep Stream__Game__Executable` | [Caso 5](#caso-5-processing-vulkan-shaders-e-o-jogo-desenhando-na-cpu) |
 | `game.log` diz `Unable to load module engine.so` | O jogo foi aberto fora do Steam Linux Runtime 1.0 | `game.log` | [Caso 6](#caso-6-unable-to-load-module-engineso) |
 | `The game did not join the server in time ...` a cada 3 minutos | **O jogo não conecta**: a Steam sem login, o servidor inalcançável ou cheio, ou a conta barrada; ou o mapa não termina de carregar | O retrato da tela; `status` e `getpos` pelo console; `game.log` | Veja [O jogo não conecta](#o-jogo-não-conecta) |
-| A transmissão demora mais para começar do que antes | Nada: desde 2026-12-24 o programa espera o mapa carregar antes de criar a transmissão | `getpos` pelo console responde uma posição de verdade pouco antes de `The broadcast "..." started.` | Esperar |
+| A mesma linha **uma vez**, numa partida nova, com o jogo parado na tela de carregamento e o servidor listando a conta como `active` | O plugin da câmera do servidor de jogo é anterior ao `1.5.2`: ele registra a conta como caster, e a manda entrar de novo, enquanto o jogo dela ainda carrega o mapa. Visto na noite de 2026-12-25, antes de o `1.5.2` existir | `sm plugins list` no servidor de jogo: a versão do `l4d2_stream_camera` | Nada na hora: o programa abre o jogo de novo sozinho, e a segunda abertura entrou com imagem. Depois, levar o plugin `1.5.2` ao servidor de jogo: [Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta) |
+| A transmissão demora mais para começar do que antes | Nada: desde 2026-12-24 o programa espera o mapa carregar antes de criar a transmissão. Desde a noite de 2026-12-25 espera também o jogo **desenhar** a partida: uma verificação a mais (15 s) em todo começo e, numa partida nova, os cerca de 10 s que o plugin espera antes de mandar a conta entrar de novo e a segunda entrada dela. Nas duas partidas novas conferidas nessa noite, a transmissão foi criada 1 min 51 s e 1 min 36 s depois de o jogo ser aberto | `getpos` pelo console responde uma posição que muda pouco antes de `The broadcast "..." started.` | Esperar |
 | A imagem da transmissão está preta, ou parada na tela de carregamento | Programa antigo (anterior a 2026-12-24), que ia ao ar durante o carregamento | O commit da imagem (`org.opencontainers.image.revision`) | Atualizar a imagem. Veja [Caso 12](#caso-12-a-transmissão-começava-na-tela-de-carregamento-e-ficava-preta) |
 | Mudei o atraso, o título ou a privacidade no site, e a transmissão no ar continua como estava | Uma transmissão no ar fica com o atraso, o molde do título e a privacidade com que começou | O comando do plano mostra o valor novo; a linha `It reaches the viewers ... late.` mostra o atraso que está valendo | Nada: vale na próxima transmissão |
 | `The broadcast step failed and will be tried again.`, com `The site gave no access to YouTube.` | O site não entregou o token de acesso: chave de transmissão recusada (`Unauthorized`), chaves do YouTube não salvas no site (`Conflict`) ou recusadas pelo Google (`BadGateway`) | A linha `The site answered ... for .../api/broadcast/youtube-token.`, logo antes | Veja [A transmissão não inicia](#a-transmissão-não-inicia) |
@@ -416,7 +449,12 @@ As mensagens de erro do `ffmpeg` da captura e as do `stream-game` (`The game is 
 | A conta é expulsa por "All players idle" | O servidor está fora de um modo de partida, só com espectadores humanos | O servidor não tem um modo carregado | [Caso 9](#caso-9-all-players-idle) |
 | A conta entra na fila, é puxada para um time ou conta como espectador esperando vaga | Plugins antigos, ou `l4d2_broadcast_accounts` fora da lista do modo | `sm plugins list` no servidor de jogo | [Plugins que ignoram a conta](../03-codigo/11-plugins-que-ignoram-a-conta.md) |
 | A conta sai do servidor com `The server has no players` | Ela ficou sozinha por mais de `l4d2_broadcast_alone_timeout` segundos e o `l4d2_broadcast_accounts` a desconectou | O log do SourceMod do servidor de jogo | [A conta foi expulsa do servidor](#a-conta-foi-expulsa-do-servidor) |
-| A live sai sem a HUD de casting, ou sem as texturas e os céus novos (com a imagem que tem o instalador, na branch de 2026-12-25) | A lista não chegou ao contêiner (o `servidor-1.settings.env` não existe, ou o contêiner não foi recriado depois da mudança), a Steam não entregou o item, ou o download ainda não terminou | `docker compose exec servidor-1 env \| grep Stream__Addons`; as linhas dos addons no log | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) |
+| A live sai sem a HUD de casting, ou sem as texturas e os céus novos (com a imagem que tem o instalador, desde 2026-12-25) | A lista não chegou ao contêiner (o `servidor-1.settings.env` não existe, ou o contêiner não foi recriado depois da mudança), a Steam não entregou o item, ou o download ainda não terminou | `docker compose exec servidor-1 env \| grep Stream__Addons`; as linhas dos addons no log | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) |
+| A página ao vivo do servidor mostra uma imagem da transmissão e um botão para assistir no YouTube, em vez do vídeo tocando | O YouTube não deixa essa transmissão tocar em outros sites: ela está com "permitir incorporação" desligado | A linha `YouTube did not let the broadcast be played on other sites: ...` no log; a caixa "permitir incorporação" da transmissão, no YouTube Studio | [Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site) |
+| A visão em primeira pessoa aparece sem a mira | O jogo tem `crosshair 0` salvo e foi aberto sem `+crosshair 1` (uma imagem anterior à noite de 2026-12-25, ou `Stream__Game__Arguments` trocado no `.env`) | `crosshair` no console do jogo | [Caso 18](#caso-18-a-mira-não-aparecia-na-transmissão) |
+| A transmissão de uma partida **nova** sai com o mundo todo preto, do começo ao fim | **Corrigido na noite de 2026-12-25.** Os comandos de abertura, que definem de novo o modo de vídeo, chegavam nos segundos em que o jogo, mandado entrar de novo pelo sistema de casters, já estava na lista de jogadores e ainda não desenhava a partida. Se voltar a acontecer: uma imagem anterior a essa noite, um plugin da câmera anterior ao `1.5.2` no servidor de jogo, ou um caso que a correção não cobre | O retrato da tela mostra o mundo preto, com o console ainda desenhado. O commit da imagem (`org.opencontainers.image.revision`) e, no servidor de jogo, `sm plugins list` | Enviar `retry` ao console do jogo traz a imagem de volta na hora. Depois, conferir as duas versões: [Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta) |
+| O contêiner reinicia sem parar, e o log repete `E: [pulseaudio] main.c: Daemon startup failed.` | O **mesmo** contêiner foi parado e iniciado de novo (`stop` e `up -d`, ou o boot da máquina) com uma imagem anterior à noite de 2026-12-25: o servidor de som encontra o arquivo de processo da execução anterior e não sobe. Visto nessa noite | `docker compose ps` mostra `Restarting`; `docker compose logs --tail 20 servidor-1` (o `exec` não serve: o contêiner não fica de pé) | `docker compose up -d --force-recreate servidor-1`, fora de partida: [Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) |
+| Com o servidor de jogo **sem** modo de partida, o programa abre o jogo mesmo assim, e a conta aparece como sobrevivente | O modo de partida foi descarregado no servidor de jogo, e o site continuou informando o nome dele por um tempo. Visto na noite de 2026-12-25 | O `curl` do site: `"configuration"` ainda traz o nome do modo; no servidor de jogo, nenhum modo carregado | Esperar o site atualizar, ou carregar o modo de partida. O registro está no [ponto de atenção 38](../06-pontos-de-atencao.md#38-o-nome-do-modo-de-partida-pode-sobrar-depois-de-o-modo-ser-descarregado) |
 | A transmissão continua cerca de um minuto depois que o jogo fechou | Nada: é a fila esvaziando | `The match ended. ...` seguido de `The broadcast ended.` | Esperar |
 | Uma mudança entrou na `main` e a máquina continua com o código antigo | A imagem nova ainda não chegou: o build não terminou ou não construiu imagem, a meia hora da busca ainda não passou, ou o servidor estava no ar e foi pulado | O rótulo `org.opencontainers.image.revision` da imagem que a máquina tem, comparado com o commit da `main` | Veja [A imagem nova não chegou](#a-imagem-nova-não-chegou) |
 | O disco da máquina enche | O buffer acumulando, ou imagens antigas do Docker | `du -sh` do buffer; `docker system df` | Veja [O disco do buffer](#o-disco-do-buffer) |
@@ -610,6 +648,126 @@ Se o console mostra `0` e a imagem continua aos trancos, a causa é outra: volte
 - **Visto em produção.** No teste das 13:19 às 13:31 de 2026-12-25, com um jogador de verdade, o painel do *ready-up* ficou escondido ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). No segundo teste do dia, das 15:22 às 15:36, de novo ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). Foram duas vezes, com um jogador.
 - **Como conferir**, no servidor de jogo: `sm plugins list` e `sm_cvar stream_camera_hide_ready_panel`. Com o plugin a partir do 1.4.0 e a ConVar em `1`, um painel na imagem diz que o plugin de *ready-up* do modo não é o que o plugin da câmera conhece (a biblioteca `readyup`), ou que é um mais antigo, com o mesmo nome e sem a função que esconde o painel. Com esse mais antigo, até a `1.5.0` a chamada falhava a cada segundo durante o *ready-up* e a câmera deixava de trocar de jogador; a `1.5.1`, de 2026-12-25, só chama a função quando ela existe. Leitura do código; **não observado**.
 
+### Caso 18: a mira não aparecia na transmissão
+
+- **Sintoma.** Na visão em primeira pessoa, a transmissão saía sem a mira. Visto na noite de 2026-12-25.
+- **Causa.** O jogo de produção tinha `crosshair 0` salvo. O `cl_crosshair_alpha` já estava em 255: não era ele.
+- **Correção.** O jogo passou a ser aberto com `+crosshair 1`, em `Stream:Game:Arguments`, logo depois de `+mat_queue_mode 0`. Um argumento da linha de comando vence o valor salvo.
+- **Conferido.** Com `crosshair 1`, a mira apareceu na visão em primeira pessoa. A imagem publicada nessa noite abre o jogo com o argumento.
+- **Como conferir:**
+
+```bash
+docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "crosshair" >&3; timeout 2 cat <&3'
+```
+
+- **Onde está no código.** [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) e [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json).
+
+### Caso 19: o vídeo não tocava dentro do site
+
+- **Sintoma.** A página ao vivo do servidor mostrava o painel do vídeo com uma imagem da transmissão e um botão para assistir no YouTube, em vez do vídeo tocando. Visto na noite de 2026-12-25, na primeira transmissão de verdade com o aviso do vídeo no ar.
+- **Causa.** A transmissão criada pela API nasceu com "permitir incorporação" **desligado**, e o player do YouTube na página respondeu erro 150. Marcar a caixa à mão no YouTube Studio, na transmissão já no ar, fez o vídeo tocar no site na hora.
+- **As tentativas.** Pedir a incorporação na criação (`contentDetails.enableEmbed`, pull request #12): o YouTube recusou a transmissão inteira, `400 invalidEmbedSetting`, e nenhuma transmissão começou. Pedir no vídeo logo depois de criar a transmissão (pull request #13): o YouTube respondeu 200 e ignorou. Pedir quando a transmissão entra no ar (pull request #14): funcionou, e a transmissão seguinte tocou dentro do site sozinha.
+- **O que o teste não separa.** Nessa mesma noite os recursos avançados do canal passaram de qualificados a ativados no YouTube Studio, depois das duas falhas e antes do acerto, e ninguém registrou quando. Não se sabe se o que decidiu foi a hora do pedido, a ativação, ou as duas ([Canal do YouTube](03-canal-do-youtube.md#5b-os-recursos-avançados-para-o-vídeo-tocar-no-site)).
+- **Estado.** O programa pede a incorporação quando a transmissão entra no ar e, desde o pull request #15 (na `main` na mesma noite), repete o pedido a cada anúncio, no máximo cinco vezes, até o YouTube aceitar. O pedido do pull request #15 foi conferido em produção em mais duas transmissões dessa noite: nas duas o YouTube respondeu que o vídeo podia tocar em outros sites (a consulta oEmbed respondeu `200`), e o log não trouxe o aviso. Como o YouTube aceitou, **a repetição depois de uma recusa** continua só com testes unitários. Do lado do site, a versão v0.10.98, em produção, foi conferida num navegador contra uma transmissão de verdade, por volta das 21:50: o vídeo toca dentro da página; esconder e mostrar o vídeo funciona, e a escolha é lembrada depois de recarregar; com o script do player do YouTube preso, sem resposta, o caminho para o YouTube aparece depois do tempo limite do pedido da página; e uma transmissão privada não aparece na página.
+- **Se acontecer de novo:**
+  1. Confira que os recursos avançados do canal estão ativados (YouTube Studio > Configurações > Canal > Qualificação para recursos).
+  2. Procure no log `YouTube did not let the broadcast be played on other sites: ...`: a mensagem diz o que o YouTube respondeu.
+  3. Na transmissão que está no ar, marque "permitir incorporação" no YouTube Studio. O site passa a tocar o vídeo.
+- **Onde está no código.** [`AllowOnOtherSitesAsync`](../03-codigo/06-transmissoes-youtube-e-rtmp.md#allowonothersitesasync-três-requisições).
+
+### Caso 20: a transmissão de uma partida nova saía preta
+
+> ✅ **Resolvido na noite de 2026-12-25.** A causa foi provada. Três correções no programa não seguraram; a que segurou está no plugin da câmera `1.5.2`. A prova em produção foram **duas** partidas novas seguidas, com um jogador.
+
+- **Sintoma.** A transmissão saía com o mundo do jogo **todo preto**, do começo ao fim. O console do jogo continuava desenhado; `cl_drawhud`, `r_drawvgui` e `r_drawworld` estavam com os valores de sempre; a placa de vídeo e o codificador trabalhavam. Na primeira vez em que foi visto, na noite de 2026-12-25, foram cerca de 12 minutos de transmissão preta, até alguém enviar `retry` ao console do jogo: ele reconectou ao servidor, e a imagem voltou.
+- **O primeiro diagnóstico estava errado.** O caso foi registrado como "a primeira transmissão depois de recriar o contêiner", porque foi assim que apareceu, e ficou como defeito aberto, de causa não provada. Enviar de novo os comandos de início, ou `gameui_activate` e `gameui_hide`, com o jogo já na partida, não trazia a tela preta de volta. As rodadas seguintes da noite mostraram que recriar o contêiner não era o que decidia:
+
+  | Rodadas (horário aproximado) | A partida | A conta | A imagem |
+  |---|---|---|---|
+  | 19:12, 20:44 e 21:03 | **Nova**: o modo de partida tinha acabado de ser carregado, com a lista de casters vazia, e o jogo foi aberto do zero | Foi registrada como caster e mandada entrar de novo | **Preta**, nas três |
+  | 19:32, 19:52 e 20:06 | Já em andamento | Já era caster, e não foi mandada entrar de novo | Normal, nas três |
+
+- **Investigação.** Três fatos, medidos em produção nessa noite:
+  1. Numa partida nova, o plugin da câmera registrava a conta como caster assim que o servidor a tinha "no jogo". Para o servidor, isso já é verdade **enquanto o jogo da conta ainda carrega o mapa**. O registro manda a conta entrar de novo (é o que deixa os addons de um caster carregarem).
+  2. Depois dessa segunda entrada, o servidor lista a conta como `active` cerca de 15 s **antes** de o jogo desenhar a partida. Nesses segundos o quadro é todo preto, e o `getpos` responde uma posição fixa: a do ponto em que o servidor pôs o jogador. Quando a imagem chega, a posição muda, porque a câmera vai para um jogador. Medido quatro vezes: de 14 a 16 s.
+  3. Os comandos de abertura do programa (os `Stream__Game__StartCommands` da máquina, enviados uma vez a cada abertura do jogo) definem de novo o modo de vídeo, com dois `mat_setvideomode`, para as fontes da HUD de casting ficarem certas.
+- **Causa.** Os dois `mat_setvideomode`, enviados **nesses segundos pretos**, a um jogo **aberto do zero**, deixavam a imagem preta pelo resto da transmissão. Só um `retry` a trazia de volta. Foi provado por contraste:
+
+  | Experimento (horário aproximado) | Resultado |
+  |---|---|
+  | Uma partida nova **sem** os dois comandos (21:45) | A imagem veio depois dos 16 s |
+  | Os mesmos dois comandos enviados à mão, dois minutos depois | Nenhum efeito ruim |
+  | Os mesmos dois comandos enviados nos segundos pretos de um jogo que **já estava na partida havia minutos** (três experimentos, das 21:07 às 21:13) | Nenhum efeito ruim |
+
+- **As três tentativas que não seguraram.** Todas no programa, na pergunta "o jogo já está dentro do mapa?" ([`StateAsync`](../03-codigo/03-cliente-do-jogo.md#o-jogo-entrou-já-dá-para-mostrar-stateasync)):
+
+  | Tentativa | A regra | Testes unitários | O que se viu em produção |
+  |---|---|---|---|
+  | 1. Pull request #16 | O programa passou a perguntar também o `name` do jogo e a ler a linha **dele** na lista de jogadores do `status`. Se a linha não diz `active`, o jogo está carregando | 199 | Partida nova às 21:03: **preta de novo.** O jogo aparece como `active` na lista antes de desenhar |
+  | 2. Pull request #17, primeiro commit | Esperar a posição mudar em relação à vista durante o carregamento, por 1 minuto no máximo | 202 | Às 22:00: **preta de novo.** O programa confere a cada 15 s (`Stream:Game:CheckInterval`) e muitas vezes nem chega a ver a posição do carregamento. A verificação anterior tinha visto a posição zero; então, para a regra, a posição "tinha mudado" |
+  | 3. Pull request #18 | A regra que está no código hoje, descrita abaixo | 204 | Às 22:11: **nenhuma tela preta**, e uma cara nova do mesmo problema de fundo. O jogo ficou 3 minutos na tela de carregamento, com o servidor o listando como `active` e a posição zero. O programa desistiu (`The game did not join the server in time and will be started again.`) e abriu o jogo de novo. A segunda abertura, com a conta já caster, entrou com imagem, e a transmissão só começou depois de a posição mudar (22:16) |
+
+- **A regra do programa, como ficou (pull request #18).** A **primeira** verificação que encontra o jogo ativo, com uma posição, só **guarda** essa posição e responde "carregando". O jogo passa a "jogando" quando uma verificação seguinte encontra outra posição, ou depois de 1 minuto (`AppConsts.GameDrawTimeout`), para a partida em que não há ninguém para a câmera mostrar. Uma vez jogando, continua jogando até ser visto carregando ou fora do servidor. Um número diferente na lista de jogadores (a primeira coluna da linha do `status`) recomeça a espera; sem console, fora do servidor ou carregando, também. As expressões que leem a resposta do console foram rodadas também contra uma resposta de verdade do jogo. O custo: **uma verificação a mais (15 s) antes de todo começo de transmissão.** Um limite, visto nas duas rodadas da prova: a reentrada que vem com o registro como caster (`ReconnectClient`) **mantém** o número da conta na lista (o número foi o mesmo antes e depois, nas duas vezes); o número só denuncia um jogo que saiu de verdade e entrou de novo. A reentrada do caster é pega antes, pela linha da conta sem `active`.
+- **A correção que segurou (pull request #19): o plugin da câmera `1.5.2`.** A raiz estava no servidor de jogo: a conta era mandada entrar de novo cedo demais. O plugin passou a escutar o evento `player_activate` do motor do jogo, guarda quando cada cliente ficou ativo (`g_fActiveSince`) e só registra a conta como caster `CASTER_DELAY` (10 s) depois disso; o valor é zerado quando o cliente sai. O `.smx` versionado é o do compilador Linux 1.12.0.7260, e a conferência do workflow Plugins passou. O plugin chegou aos servidores de jogo pelo pipeline do repositório do servidor de jogo, **começado à mão** logo depois do merge ([Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#caster-e-reconexão)).
+- **Conferido.** Em produção, em duas rodadas seguidas, as duas com partida nova, plugin novo, jogo aberto do zero e os dois comandos de modo de vídeo no lugar. A primeira, das 22:29 às 22:33:
+
+  | Hora | O que aconteceu |
+  |---|---|
+  | 22:30:05 | A primeira entrada fica `active`, **com imagem** |
+  | 22:30:14 | Cerca de 10 s depois, o plugin registra a conta como caster, e ela é mandada entrar de novo |
+  | 22:30:30 | `active` de novo; a imagem fica preta por 14 s |
+  | 22:30:44 | A imagem chega |
+  | 22:31:11 | A câmera já está num jogador (a posição mudou) |
+  | 22:31:24 | O programa começa a transmissão, 1 min 51 s depois de abrir o jogo, e envia os comandos de abertura. **A imagem continua**: os quadros foram conferidos até as 22:33:10 |
+  | 22:33 | A transmissão entra no ar |
+
+  A segunda, das 22:34 às 22:38:
+
+  | Hora | O que aconteceu |
+  |---|---|
+  | 22:34:24 | O programa abre o jogo |
+  | 22:34:56 | A primeira entrada fica `active`, **com imagem** |
+  | 22:35:05 | O plugin registra a conta como caster, e ela é mandada entrar de novo |
+  | 22:35:21 | `active` de novo; a imagem ainda está preta |
+  | 22:35:37 | A imagem chega, 16 s depois |
+  | 22:36:00 | O programa começa a transmissão, 1 min 36 s depois de abrir o jogo |
+  | 22:37:38 | A transmissão entra no ar. A imagem continuou até o fim da observação, às 22:38:02 |
+
+  Foram **duas de duas**. Depois do teste, a última transmissão terminou sozinha: a partida acabou às 22:46:11, o programa fechou o jogo, parou a captura, enviou o minuto do atraso e encerrou a transmissão às 22:47:18, e o site tirou o vídeo da página.
+- **Não testado.** Uma partida inteira, com 8 jogadores. Uma troca de mapa durante uma transmissão, com a regra nova. Uma partida sem ninguém para assistir: o limite de 1 minuto só tem testes unitários.
+- **Se acontecer de novo.** A imagem volta na hora com um `retry` no console do jogo. O comando faz o jogo reconectar ao servidor; a transmissão continua:
+
+  ```bash
+  docker compose exec servidor-1 bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo "retry" >&3; timeout 2 cat <&3'
+  ```
+
+  Depois, confira as duas metades da correção: o commit da imagem na máquina (`org.opencontainers.image.revision`, em [Atualizar a imagem](#atualizar-a-imagem)) e, no servidor de jogo, com um modo de partida carregado, `sm plugins list`, que deve mostrar o `l4d2_stream_camera` na `1.5.2` ou mais nova. Uma partida que já estava em andamento quando o plugin novo chegou continua com o antigo até o modo de partida ser carregado de novo.
+- **O precedente.** O [Caso 12](#caso-12-a-transmissão-começava-na-tela-de-carregamento-e-ficava-preta) tinha o mesmo sintoma e a mesma família de causa: comandos enviados antes de o jogo desenhar. A correção dele (esperar uma posição de verdade no `getpos`) continua valendo; este caso mostrou que ela não cobria a segunda entrada da conta.
+- **Registro.** [A investigação da transmissão preta](../05-testes/01-o-que-foi-testado.md#a-investigação-da-transmissão-preta-noite-de-2026-12-25), os [pontos de atenção 46 e 47](../06-pontos-de-atencao.md#46-a-transmissão-de-uma-partida-nova-saía-preta) e [o jogo ativo que ainda não desenha](../03-codigo/03-cliente-do-jogo.md#o-jogo-ativo-que-ainda-não-desenha), em Cliente do jogo.
+
+### Caso 21: o contêiner parado e iniciado de novo reiniciava sem parar
+
+- **Sintoma.** Na noite de 2026-12-25, por volta das 21:42, o contêiner foi parado com `docker compose stop servidor-1` e iniciado com `docker compose up -d servidor-1`. Nada tinha mudado, então o Compose iniciou **o mesmo** contêiner, sem recriá-lo. Ele passou a reiniciar sem parar, e o log repetia:
+
+  ```text
+  E: [pulseaudio] main.c: Daemon startup failed.
+  ```
+
+- **Investigação.** Um contêiner parado guarda os arquivos da última execução: o `/tmp` dele não é apagado. Só um contêiner **novo** começa com o `/tmp` vazio ([parar e iniciar não é recriar](#subir-parar-e-ver-o-estado)).
+- **Causa.** O servidor de som (PulseAudio) encontrou, na pasta dele dentro da pasta de runtime (`/tmp/runtime-stream/pulse`), o arquivo de processo da execução anterior, tomou-o por um servidor que ainda estava rodando e não subiu. O script de início ([`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh)) roda com `set -eu`: o primeiro comando que falha encerra o script, e com ele o contêiner. A política `restart: unless-stopped` o iniciava de novo, com os mesmos arquivos, e assim por diante. Havia um segundo resto, achado na leitura do script: o socket antigo da tela virtual, em `/tmp/.X11-unix`, faria a espera "a tela já subiu?" passar antes de a tela nova existir.
+- **A saída na hora.** Recriar o contêiner, que começa com o `/tmp` vazio:
+
+  ```bash
+  docker compose up -d --force-recreate servidor-1
+  ```
+
+- **Correção** (pull request #17, segundo commit). Antes de subir a tela, o script apaga a pasta do servidor de som, dentro da pasta de runtime, e o socket antigo da tela, além da trava da tela, que ele já apagava ([Imagem e scripts](../03-codigo/08-imagem-e-scripts.md#2-o-entrypointsh)).
+- **Conferido.** Em produção, duas vezes na mesma noite (22:24 e 22:28): `stop` e `up -d` do mesmo contêiner. Ele voltou e funcionou.
+- **O que isso diz de um reinício da máquina.** Ligar a máquina também inicia o mesmo contêiner. Antes desta correção, um reinício estava exposto a este defeito. O reinício da manhã de 2026-12-25 voltou sozinho, com o script antigo ([Desligar e ligar a máquina](#desligar-e-ligar-a-máquina)); por que ele não caiu no defeito **não foi investigado**.
+- **Não testado.** Desligar e ligar a máquina com a correção.
+- **Se acontecer de novo.** `docker compose ps` mostra o contêiner como `Restarting`, e o `exec` não serve, porque ele não fica de pé. Leia `docker compose logs --tail 20 servidor-1`. Se a linha for a do servidor de som, a imagem é anterior a essa noite: recrie o contêiner, com o comando acima, e depois [atualize a imagem](#atualizar-a-imagem). Se for `Stream:Hub:Url must be an https address.`, é outro caso: a [tabela de sintomas](#sintomas-e-causas) tem a linha.
+- **Registro.** [Ponto de atenção 48](../06-pontos-de-atencao.md#48-um-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) e [O que foi testado](../05-testes/01-o-que-foi-testado.md#o-contêiner-parado-e-iniciado-de-novo-noite-de-2026-12-25).
+
 ## Os outros casos
 
 ### O site fora do ar
@@ -623,7 +781,8 @@ Desde 2026-12-24 o site também é quem entrega o **plano de transmissão** e o 
 
 - o plano que vale é o último que o programa leu. Um contêiner que subiu **durante** a queda não tem plano nenhum e espera;
 - nenhuma transmissão é criada, e o título e a descrição não mudam, porque cada uma dessas operações começa pedindo um token ao site. O vídeo de uma transmissão que já está no ar **continua saindo**: o envio vai direto ao YouTube e não passa pelo site;
-- se o site ainda está fora quando a transmissão termina, o pedido de encerramento falha (`The broadcast could not be ended: ...`), e quem a encerra é o próprio YouTube, quando o vídeo para de chegar (`enableAutoStop`).
+- se o site ainda está fora quando a transmissão termina, o pedido de encerramento falha (`The broadcast could not be ended: ...`), e quem a encerra é o próprio YouTube, quando o vídeo para de chegar (`enableAutoStop`);
+- desde a noite de 2026-12-25, o aviso do vídeo no ar também não chega: cada tentativa deixa um aviso do `HubClient` no log e nada mais. O site esquece o vídeo 90 s depois do último aviso que recebeu e volta a mostrá-lo no primeiro aviso que chegar.
 
 Este comportamento vem da leitura do código e dos testes unitários; **não foi observado** com o site real fora do ar.
 
@@ -656,7 +815,7 @@ Enquanto o jogo não entra, o programa repete o ciclo a cada 3 minutos: fecha o 
 
 ### O jogo não conecta
 
-O log repete `The game did not join the server in time and will be started again.` a cada 3 minutos. O programa considera o jogo pronto quando duas coisas são verdade: a resposta do `status` tem `hostname:` (está num servidor) **e** a resposta do `getpos` tem uma posição diferente de zero (o mapa terminou de carregar). Use os dois comandos pelo console para saber em qual das duas ele parou.
+O log repete `The game did not join the server in time and will be started again.` a cada 3 minutos. O programa considera o jogo pronto quando a resposta do `status` tem `hostname:` (está num servidor), a resposta do `getpos` tem uma posição diferente de zero (o mapa terminou de carregar) **e**, desde a noite de 2026-12-25, a conta aparece como `active` na lista de jogadores e a posição mudou desde a primeira verificação, ou passou 1 minuto (o jogo já desenha a partida). Use os comandos pelo [console do jogo](#falar-com-o-console-do-jogo) para saber em qual delas ele parou.
 
 | Hipótese | Como confirmar |
 |---|---|
@@ -665,7 +824,7 @@ O log repete `The game did not join the server in time and will be started again
 | O endereço que o site informa não é alcançável da rede da máquina | No `curl` do site, veja `"address"`; pelo console do jogo, tente `connect <endereço>` e leia a resposta |
 | O servidor reserva as vagas (jogo de campeonato com "só os participantes entram") e a conta não está cadastrada no site | O campo **Conta de transmissão** na página do servidor |
 | O console do jogo não responde | O comando do console devolve `Connection refused` com o jogo aberto |
-| O jogo entrou no servidor e o mapa não termina de carregar em 3 minutos | `status` responde `hostname:` e `getpos` não dá uma posição; o retrato da tela mostra a tela de carregamento. Situação **não observada** até agora |
+| O jogo entrou no servidor e o mapa não termina de carregar em 3 minutos | `status` responde `hostname:` e `getpos` não dá uma posição; o retrato da tela mostra a tela de carregamento. **Observada uma vez**, na noite de 2026-12-25, numa partida nova, com o plugin da câmera anterior ao `1.5.2`: o servidor listava a conta como `active`, o `getpos` respondia a posição zero, e o jogo ficou na tela de carregamento. O programa abriu o jogo de novo sozinho, e a segunda abertura entrou. A causa era a conta ser mandada entrar de novo enquanto ainda carregava o mapa, corrigida no plugin `1.5.2` ([Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)): confira a versão com `sm plugins list` no servidor de jogo |
 
 ### A transmissão não inicia
 
@@ -799,6 +958,37 @@ Como olhar o job privado, o runner dele e o script da máquina **não está nest
 
 > ⚠️ **Atenção.** Esta seção vem da leitura do desenho novo, de 2026-12-25. Na máquina foram experimentadas as partes que só leem (o Compose do commit da imagem baixado e validado, a comparação "está atualizado?" e a pergunta "está no ar?"), e depois, no mesmo dia, **o conjunto rodou de ponta a ponta**: trouxe a imagem da revisão `651a247` e recriou o servidor, que estava fora do ar. Deu certo: nenhuma das hipóteses da tabela foi observada com ele ([o que foi e o que não foi testado](06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)). O `docker compose images` também não foi executado para esta página: é um comando do próprio Compose.
 
+## O que ainda é feito à mão
+
+O programa resolve sozinho o que está em [O que o programa já resolve sozinho](#o-que-o-programa-já-resolve-sozinho), e a máquina busca a própria imagem. O que sobra para uma pessoa está aqui, uma linha por item, com o lugar em que cada um está explicado. A última coluna é uma **ideia**: nenhuma dessas automações está feita.
+
+**No dia a dia e depois de uma mudança:**
+
+| O que se faz à mão | Quando | Onde está explicado | Daria para automatizar? |
+|---|---|---|---|
+| Fazer uma mudança do plugin da câmera chegar aos servidores de jogo, e **conferir a versão** com `sm plugins list` | A cada mudança em `plugins/`. Este repositório só confere o `.smx`: o plugin chega pelo pipeline do repositório do servidor de jogo, que roda num push lá, numa *release* do site ou à mão. Uma partida em andamento fica com o plugin antigo até o modo de partida ser carregado de novo | [Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar) e [Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina) | Em parte, e **não está feito**: hoje alguém começa esse pipeline à mão, ou a mudança espera a próxima *release* do site. Uma mudança em `plugins/` na `main` poderia dispará-lo sozinha, mas isso pede um token de acesso ao outro repositório, que só o dono do projeto pode criar e guardar como segredo. A conferência da versão no servidor continuaria com uma pessoa |
+| Trocar o contêiner que a atualização pulou por estar no ar | Quando uma imagem nova sai durante uma transmissão. A execução seguinte troca sozinha, em até meia hora, se não houver outra transmissão | [Atualizar a imagem](#atualizar-a-imagem) e [Deploy por pipeline](06-deploy-por-pipeline.md#operar-no-dia-a-dia) | Em parte: a automação da máquina poderia tentar de novo logo depois de a transmissão acabar, em vez de esperar a meia hora |
+| Trazer de volta uma imagem preta, com `retry` no console do jogo | Só se o [Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta) voltar: é uma saída de emergência, não uma rotina | [Caso 20](#caso-20-a-transmissão-de-uma-partida-nova-saía-preta) | Não hoje: o programa não olha a imagem que captura, então não sabe que ela está preta |
+| Recriar um contêiner que reinicia sem parar | Só com uma imagem anterior à noite de 2026-12-25 | [Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) | Já está: o script de início limpa o que a execução anterior deixou |
+| Fazer um teste em produção com um jogador: pôr **Jogadores necessários para transmitir** em 1, entrar no servidor, carregar o modo de partida e, no fim, **devolver o campo ao vazio** | A cada teste em produção | [Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md#o-teste-em-produção-com-um-jogador) | Não: pede uma pessoa no servidor de jogo. Esquecer o campo em 1 faz toda partida de um jogador ir ao ar |
+| Apagar do canal as transmissões de teste | Depois de cada teste: uma transmissão pública fica no canal como um vídeo público | [Canal do YouTube](03-canal-do-youtube.md#16-apagar-as-transmissões-de-teste) | Em parte: um teste com **Quem pode assistir** em privada não deixa um vídeo público, mas não serve para testar o vídeo na página do servidor, que não mostra uma transmissão privada. Apagar pela API não é algo que o programa faça |
+| Marcar "permitir incorporação" numa transmissão que não toca dentro do site | Só se o [Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site) voltar | [Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site) | Já está: o programa pede a incorporação sozinho, até cinco vezes |
+| Acertar o `.env` e o `servidor-N.settings.env` quando uma versão muda o que o programa espera deles | Raro: a atualização troca a imagem e o Compose, nunca esses arquivos | [Deploy por pipeline](06-deploy-por-pipeline.md#o-que-fica-na-máquina) | Não: os arquivos guardam o segredo da máquina, e nenhum workflow daqui chega a ela |
+| Mudar a lista de addons e recriar o contêiner | Quando a lista muda | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) | Não vale a pena: é uma linha num arquivo |
+| Ligar a máquina pelo botão | Depois de desligá-la: o Wake on LAN está desligado | [Desligar e ligar a máquina](#desligar-e-ligar-a-máquina) | Ligar pela rede não foi testado |
+| Conferir que os contêineres voltam sozinhos depois de a máquina ser desligada e ligada | Uma vez, ainda **por fazer**: com o script de início corrigido, só o `stop` e `up -d` do mesmo contêiner foi visto | [Desligar e ligar a máquina](#desligar-e-ligar-a-máquina) e [Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) | Não: é um teste, e pede alguém para apertar o botão |
+
+**Uma vez, na montagem, e de novo só se algo se perder** (são manuais por natureza):
+
+| O que se faz à mão | Por que não tem como ser automático | Onde está explicado |
+|---|---|---|
+| O login da Steam dentro do contêiner, com **Remember me** | A Steam pede a senha e o código do Steam Guard a uma pessoa. A sessão fica no volume; se ela cair, o login é refeito | [Primeira configuração](02-primeira-configuracao.md#7-login-na-steam) e [A Steam pede login de novo](#a-steam-pede-login-de-novo) |
+| Desligar os avisos da Steam, que aparecem por cima do jogo | É uma tela da Steam, dentro do contêiner | [`README.pt.md`](../../README.pt.md#5-desligar-os-avisos-da-steam) |
+| As chaves do YouTube digitadas no site | São segredos do dono do canal, e a autorização do canal é dada por uma pessoa, no navegador | [Canal do YouTube](03-canal-do-youtube.md#11-onde-cada-valor-vai-no-site) |
+| A transmissão ao vivo e os recursos avançados ativados no canal | O YouTube pede a verificação do dono do canal | [Canal do YouTube](03-canal-do-youtube.md#5b-os-recursos-avançados-para-o-vídeo-tocar-no-site) |
+| A conta de transmissão, a aba Transmissão e a chave de transmissão, no site | São decisões de um administrador do site | [Primeira configuração](02-primeira-configuracao.md#2-no-site-a-conta-a-aba-transmissão-e-a-chave-de-transmissão) e [Trocar a chave de transmissão](#trocar-a-chave-de-transmissão) |
+| As duas linhas de plugin na lista de cada modo de partida transmitido | Só numa instalação fora dos servidores da comunidade, que já as trazem | [Primeira configuração](02-primeira-configuracao.md#3-os-plugins-no-servidor-de-jogo) |
+
 ## Depois do incidente
 
 - Anote a data, o sintoma, a causa e o que resolveu. Se a causa for nova, ela ganha uma linha na tabela e uma história nesta página.
@@ -826,7 +1016,7 @@ Como olhar o job privado, o runner dele e o script da máquina **não está nest
    <details><summary>Resposta</summary>Porque a parada não espera a fila: a captura para, o jogo fecha e a transmissão é encerrada sem enviar o último minuto. Depois o contêiner sobe, lê o plano no site, espera os "Segundos antes de a transmissão começar", abre o jogo de novo e cria <strong>outra</strong> transmissão.</details>
 
 7. A transmissão começou e o log mostra `A match started on ...`, mas trinta segundos depois ainda não há `The broadcast "..." started.` É um defeito?
-   <details><summary>Resposta</summary>Não. O programa espera o jogo terminar de carregar o mapa antes de criar a transmissão: ele pergunta <code>status</code> e <code>getpos</code>, e só segue quando há <code>hostname:</code> e uma posição diferente de zero. No teste de 2026-12-24 isso levou 33 s. Vira problema se passar de 3 minutos (<code>StartTimeout</code>).</details>
+   <details><summary>Resposta</summary>Não. O programa espera o jogo terminar de carregar o mapa antes de criar a transmissão: ele pergunta <code>status</code> e <code>getpos</code>, e só segue quando há <code>hostname:</code> e uma posição diferente de zero. No teste de 2026-12-24 isso levou 33 s. Desde a noite de 2026-12-25 ele espera também o jogo desenhar a partida (a conta <code>active</code> na lista e a posição diferente da primeira que viu, ou 1 minuto): nas duas partidas novas conferidas nessa noite, a transmissão foi criada 1 min 51 s e 1 min 36 s depois de o jogo ser aberto. Vira problema se passar de 3 minutos sem o jogo ficar dentro do mapa (<code>StartTimeout</code>).</details>
 
 8. O placar do site mudou e o título da live continua o mesmo. Cite duas razões normais.
    <details><summary>Resposta</summary>O programa lê as partidas uma vez por minuto, e a mudança ainda espera o atraso da transmissão, para o título não contar o resultado antes de o vídeo mostrá-lo. Além disso, o resultado do último mapa só chega ao site quando a rodada seguinte começa.</details>
@@ -842,3 +1032,12 @@ Como olhar o job privado, o runner dele e o script da máquina **não está nest
 
 12. O log mostra <code>The site answered Unauthorized for .../api/broadcast/settings.</code> uma vez por minuto, num contêiner que ontem funcionava. O que aconteceu, e como você confirma?
    <details><summary>Resposta</summary>A chave de transmissão do <code>.env</code> deixou de valer: alguém gerou outra no site, removeu a chave, ou o servidor foi desativado. "Uma vez por minuto" diz que o programa já tinha um plano (sem plano, ele tentaria a cada 10 s). O comando do plano responde <code>401</code>; desde a v0.10.94 do site o corpo é sempre <code>{"error":"Unauthorized"}</code> e não diz qual das causas foi (até a v0.10.93 dizia: <code>InvalidKey</code> ou <code>Disabled</code>), então o resto se confere no site, na aba Chave de transmissão e no cadastro do servidor. Conserto: gerar uma chave nova, pôr em <code>Stream__Hub__Key</code> e recriar o contêiner, fora de partidas.</details>
+
+13. A transmissão de uma partida nova saía preta. Por que três correções no programa não seguraram, e qual segurou?
+   <details><summary>Resposta</summary>A causa eram os dois <code>mat_setvideomode</code> dos comandos de abertura chegando nos cerca de 15 s em que o jogo, mandado entrar de novo pelo sistema de casters, já aparece como <code>active</code> na lista de jogadores e ainda não desenha a partida. A primeira correção (pull request #16) passou a ler a linha da conta no <code>status</code>, mas o jogo fica <code>active</code> antes de desenhar. A segunda (#17) esperava a posição mudar, mas o programa confere a cada 15 s e comparava com a posição zero da verificação anterior. A terceira (#18), que é a regra de hoje, só guarda a posição na primeira verificação e espera outra: acabou com a tela preta, e mostrou outra cara do mesmo problema, o jogo parado 3 minutos na tela de carregamento. A que segurou foi no servidor de jogo: o plugin da câmera <code>1.5.2</code> (#19) só registra a conta como caster 10 s depois de o jogo dela dizer que está ativo. A prova em produção foram duas partidas novas seguidas, com um jogador.</details>
+
+14. Você rodou <code>docker compose stop servidor-1</code> e depois <code>docker compose up -d servidor-1</code>, e o contêiner ficou em <code>Restarting</code>. O que aconteceu, e o que você faz?
+   <details><summary>Resposta</summary>Parar e iniciar não é recriar: o mesmo contêiner volta com os arquivos que a execução anterior deixou no <code>/tmp</code>. Com uma imagem anterior à noite de 2026-12-25, o servidor de som encontra o arquivo de processo antigo e não sobe (<code>E: [pulseaudio] main.c: Daemon startup failed.</code>), o script de início termina, e a política de reinício o inicia de novo, sem fim. A saída é recriar: <code>docker compose up -d --force-recreate servidor-1</code>, fora de partida, e depois atualizar a imagem. Com a imagem dessa noite o script apaga esses restos; isso foi visto duas vezes com <code>stop</code> e <code>up -d</code>, e não foi testado com um reinício da máquina.</details>
+
+15. Uma mudança no plugin da câmera entrou na <code>main</code>. O que falta para ela valer numa partida?
+   <details><summary>Resposta</summary>Três coisas, todas fora deste repositório. O pipeline do repositório do servidor de jogo precisa rodar (num push lá, numa release do site ou à mão): é ele que instala o plugin nos servidores. O modo de partida precisa ser carregado de novo: uma partida em andamento fica com o plugin antigo. E alguém confere a versão, com <code>sm plugins list</code> no console do servidor de jogo. O <code>Build and publish</code> daqui nem roda para uma mudança só em <code>plugins/</code>.</details>

@@ -25,6 +25,8 @@ Referências no repositório: [`README.pt.md`](../../README.pt.md) (seções *Do
 | Revisão do app do Google e do canal | **Feita** em 2026-12-24, no navegador: veja [a revisão](#revisão-do-app-do-google-e-do-canal-2026-12-24). Três achados, nenhum que impeça a transmissão |
 | Primeira transmissão real criada pelo programa | **Feito** na manhã de 2026-12-25, com um jogador de verdade no servidor. O programa criou a transmissão, ligou a chave de stream e entrou no ar; o título ganhou o nome da campanha alguns minutos depois; no fim, o programa encerrou a transmissão, e a gravação, de 56 minutos, ficou no canal ([o registro](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-25)). Antes disso, na noite de 2026-12-24, entre 20:16 e 20:49, o programa tinha detectado uma partida de verdade, aberto o jogo e pedido a transmissão 31 vezes, uma por minuto; o YouTube recusou todas (`403 livePermissionBlocked`, `The user is blocked from live streaming`), porque a liberação só veio às 22:00 |
 | O YouTube recusando ou não respondendo **no meio** de uma transmissão | **Não testado** |
+| Recursos avançados do canal, que incluem incorporar transmissões ao vivo em outros sites | **Ativados** na noite de 2026-12-25, pelo que o YouTube Studio mostrou. Mais cedo nesse dia o canal os mostrava como qualificados, mas não ativados; ninguém registrou a hora em que mudaram. Importa para o vídeo da transmissão na página ao vivo do servidor, no site: nessa noite, uma transmissão de verdade tocou dentro da página, com o pedido de incorporação feito pelo programa quando ela entrou no ar. O teste não diz se os recursos ativados foram necessários para isso ([o passo 5b](#5b-os-recursos-avançados-para-o-vídeo-tocar-no-site) · [item 44](../06-pontos-de-atencao.md#44-o-vídeo-na-página-do-servidor-depende-de-um-recurso-avançado-do-canal)) |
+| Transmissões de teste apagadas do canal | **Manual, a cada teste.** O programa não apaga nada: uma transmissão pública de teste fica no canal como um vídeo público até alguém apagá-la no YouTube Studio ([passo 16](#16-apagar-as-transmissões-de-teste)) |
 | Duas transmissões ao mesmo tempo no mesmo canal | **Não testado** |
 
 ⚠️ O que esta página diz tem agora duas origens, e vale saber qual é qual. Os passos 6 a 10 da [Parte 2](#parte-2--a-api-feito-em-2026-12-24) foram **executados** em 2026-12-24: o que está escrito ali é o que aconteceu. O passo 11 (onde os três valores ficam) mudou no mesmo dia, do `.env` para o site, e na forma nova foi **feito na noite de 2026-12-24**. Do passo 12 em diante (o que o **programa** e o **site** fazem com os valores) a fonte é o **código** das duas partes, lido linha a linha e com testes unitários, e a **documentação do Google**. De verdade, viram-se três coisas. Duas nessa mesma noite: o site entregou um token (o pedido respondeu `200`), e o YouTube **recusou** a criação de uma transmissão, com as lives do canal ainda bloqueadas. A terceira, na manhã de 2026-12-25: **criar, ligar, renomear e encerrar uma transmissão deram certo**, uma vez, na primeira transmissão de verdade. O que o código faz quando o YouTube recusa ou demora no meio de uma transmissão continua sendo leitura do código. Os nomes dos menus do Google mudam com frequência; a página descreve o conceito de cada passo e aponta a documentação oficial com 📚.
@@ -127,6 +129,27 @@ Enquanto a liberação não sai, nenhuma transmissão pode ser criada, nem pela 
 **Como conferir.** No canal da comunidade, a opção de transmitir ao vivo abre o painel de transmissão em vez do aviso de espera.
 
 📚 [YouTube: começar a transmitir ao vivo](https://support.google.com/youtube/answer/2474026)
+
+### 5b. Os recursos avançados, para o vídeo tocar no site
+
+O site mostra o vídeo da transmissão na página ao vivo do servidor, com o player do YouTube dentro da página. Isso se chama **incorporação**, e a ajuda do YouTube lista a incorporação de transmissões ao vivo entre os **recursos avançados** de um canal.
+
+O que fazer:
+
+1. Ative os recursos avançados do canal: YouTube Studio > Configurações > Canal > Qualificação para recursos.
+2. Não é preciso marcar nada em cada transmissão: o programa pede a incorporação sozinho, quando a transmissão entra no ar, e repete o pedido a cada anúncio até o YouTube aceitar, no máximo cinco vezes ([Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#allowonothersitesasync-três-requisições)). Depois que a repetição entrou (pull request #15), o pedido foi conferido em produção em mais duas transmissões da noite de 2026-12-25: nas duas o YouTube aceitou de primeira (a consulta oEmbed do vídeo respondeu `200`, sem aviso no log). A repetição depois de uma recusa, por isso, continua só com testes unitários.
+3. Se uma transmissão mostrar no site só a imagem e o caminho para o YouTube, marque **Permitir incorporação** nela, no YouTube Studio. Feito à mão numa transmissão já no ar, na noite de 2026-12-25, o vídeo passou a tocar na página na hora.
+
+O que se viu nessa noite, em produção, na ordem:
+
+| O pedido de incorporação | O que o YouTube fez |
+|---|---|
+| Nenhum: a transmissão foi criada sem dizer nada | A transmissão nasceu com "permitir incorporação" desligado: o player da página respondeu erro 150, e o site mostrou a imagem da transmissão e o caminho para o YouTube |
+| Na criação da transmissão (`contentDetails.enableEmbed`) | Recusou a transmissão **inteira**: `400 invalidEmbedSetting`. Nenhuma transmissão começou |
+| No vídeo, logo depois de criar a transmissão e ligar a chave (`videos.update`, `status.embeddable`) | Respondeu 200 e **ignorou**: a caixa continuou desmarcada |
+| No vídeo, quando a transmissão entra no ar (o momento em que o código de hoje pede) | Funcionou: a transmissão seguinte tocou dentro do site, sem ninguém abrir o YouTube Studio |
+
+> ⚠️ **Atenção: o teste não separa duas causas.** Mais cedo em 2026-12-25 o YouTube Studio mostrava os recursos avançados do canal como qualificados, mas **não** ativados. Mais tarde nessa noite, depois das duas falhas e antes do acerto, mostrava como **ativados**. Ninguém registrou o momento da mudança. Entre as falhas e o acerto mudaram, então, duas coisas: a hora em que o programa pede, e talvez a ativação dos recursos. Não se sabe qual das duas decidiu, nem se as duas são necessárias. **Não testado:** o pedido na criação (`enableEmbed`) num canal com os recursos já ativados; uma transmissão privada ou não listada com o pedido ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25) · [item 44](../06-pontos-de-atencao.md#44-o-vídeo-na-página-do-servidor-depende-de-um-recurso-avançado-do-canal)).
 
 ---
 
@@ -462,7 +485,7 @@ sequenceDiagram
 
 "A etapa falha" quer dizer: o serviço do YouTube lança `The site gave no access to YouTube.`, e o laço principal registra `The broadcast step failed and will be tried again.` O motivo que o **Google** deu (um `invalid_grant`, por exemplo) não chega ao programa: fica no log **do site**, na linha `Google refused the YouTube keys saved in the settings: <código> <erro>`.
 
-O programa pede um token **a cada operação** (criar, renomear, encerrar) e não o guarda. Uma partida pode durar mais do que a uma hora de validade, e pedir de novo custa uma chamada ao site. Até a v0.10.93 o site fazia, por sua vez, uma chamada ao Google a cada pedido; desde a v0.10.94 (em produção desde a noite de 2026-12-24) ele guarda o acesso em memória até 5 minutos antes de vencer, responde com `Cache-Control: no-store` e registra no log cada acesso que entrega. Essa troca não gasta cota da YouTube Data API.
+O programa pede um token **a cada operação** (criar, renomear, encerrar; desde a noite de 2026-12-25, também a cada pergunta "a transmissão já está no ar?" e a cada tentativa do pedido de incorporação) e não o guarda. Uma partida pode durar mais do que a uma hora de validade, e pedir de novo custa uma chamada ao site. Até a v0.10.93 o site fazia, por sua vez, uma chamada ao Google a cada pedido; desde a v0.10.94 (em produção desde a noite de 2026-12-24) ele guarda o acesso em memória até 5 minutos antes de vencer, responde com `Cache-Control: no-store` e registra no log cada acesso que entrega. Essa troca não gasta cota da YouTube Data API.
 
 O que o código pede em cada criação:
 
@@ -537,9 +560,9 @@ A privacidade é um campo do site: **Quem pode assistir à transmissão**, na ab
 |---|---|---|---|
 | Pública | `Public` | Qualquer pessoa; aparece no canal e na busca | A operação normal |
 | Não listada | `Unlisted` | Só quem tem o link | Mostrar a alguém antes de abrir ao público |
-| Privada | `Private` | Só o dono do canal | Um teste |
+| Privada | `Private` | Só o dono do canal. No site, desde a v0.10.98, uma transmissão privada **não aparece** na página ao vivo do servidor (conferido num navegador em 2026-12-25) | Um teste que não precise do vídeo na página do servidor |
 
-O que um servidor novo usa é **Pública**, e a [revisão dos parâmetros](02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24) de 2026-12-24 manteve assim: é o que o dono do projeto quer. Quem preferir cautela num servidor novo, ou depois de uma mudança grande, pode fazer uma transmissão sair como **Privada**; é opcional. A escolha vale para as transmissões criadas depois dela: a que já está no ar não muda.
+O que um servidor novo usa é **Pública**, e a [revisão dos parâmetros](02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24) de 2026-12-24 manteve assim: é o que o dono do projeto quer. Quem preferir cautela num servidor novo, ou depois de uma mudança grande, pode fazer uma transmissão sair como **Privada**; é opcional. A escolha vale para as transmissões criadas depois dela: a que já está no ar não muda. Uma transmissão privada ou não listada **de ponta a ponta** (criada, no ar, com o pedido de incorporação e encerrada) não foi testada: as transmissões de verdade de 2026-12-25 foram públicas. E uma transmissão pública de teste fica no canal como um vídeo público até alguém apagá-la ([passo 16](#16-apagar-as-transmissões-de-teste)).
 
 ### 15. Roteiro do primeiro teste real (sugerido, ainda não executado)
 
@@ -562,6 +585,29 @@ Se em vez da linha `The broadcast "..." started.` vier `The broadcast step faile
 Anote o resultado em [O que foi testado](../05-testes/01-o-que-foi-testado.md). O da primeira transmissão, de 2026-12-25, está lá.
 
 > 📌 **Onde o roteiro estava, no fim de 2026-12-24.** Ele ainda não tinha sido executado: o dono do projeto marcou a primeira transmissão para **2026-12-25**, e ela aconteceu nesse dia (nota no começo desta seção). Uma parte do item 4 já foi vista sem querer, na noite do dia 24, quando uma partida de verdade aconteceu antes de o YouTube liberar as lives: o programa detectou a partida, abriu o jogo e entrou no servidor, e no lugar de `The broadcast "..." started.` veio `The broadcast step failed and will be tried again.`, uma vez por minuto, com a recusa do YouTube (`403 livePermissionBlocked`). Dali para a frente (itens 5 a 9) nada foi visto nessa noite ([O que a produção mostrou](../05-testes/01-o-que-foi-testado.md#o-que-a-produção-mostrou-em-2026-12-24)).
+
+### 16. Apagar as transmissões de teste
+
+Toda transmissão que o programa cria vira, quando termina, **um vídeo no canal**: a gravação dela. O programa cria a transmissão, muda o título e a descrição e a encerra; ele **não apaga nada**. Uma transmissão de teste feita como **Pública** fica, então, no canal como um vídeo público, com o título de uma partida que não foi uma partida. Os testes em produção de 2026-12-25 deixaram doze assim, apagadas na mesma noite pelos passos abaixo.
+
+Apagar é um passo **manual**, feito por quem administra o canal:
+
+1. Abra o YouTube Studio **no canal da comunidade** (confira o canal ativo no canto da tela: é o mesmo cuidado do [passo 4](#4-a-verificação-por-telefone-no-canal-certo)).
+2. Vá a **Conteúdo** e abra a aba **Ao vivo**.
+3. Ache as transmissões de teste pela data e pelo título e marque a caixa de cada uma (a caixa do cabeçalho marca todas as da lista).
+4. Na barra que aparece, abra **Mais ações** e escolha **Excluir para sempre**.
+5. O YouTube mostra quantos vídeos serão excluídos e pede para marcar que você entende que a exclusão é permanente: a exclusão **não tem volta**. Confirme em **Excluir para sempre**.
+
+Uma transmissão ainda **no ar** aparece na mesma lista: espere o programa encerrá-la antes de apagar.
+
+Estes passos foram seguidos em 2026-12-25, com o YouTube Studio em português. Um cuidado visto nesse dia: o YouTube Studio pode abrir no canal pessoal de quem está logado, e não no da comunidade; troque de canal antes, pelo menu da conta, e confira o nome do canal na tela. Os nomes dos menus mudam com o tempo.
+
+| Em vez de apagar | O que acontece | Quando serve |
+|---|---|---|
+| Mudar a visibilidade do vídeo para **Privada** ou **Não listada**, no YouTube Studio | O vídeo sai da página pública do canal e continua existindo | Quando a gravação pode servir de prova de um teste |
+| Fazer o teste já como **Privada** ([passo 14](#14-privacidade)) | A gravação nasce privada, e não há o que apagar com pressa. Uma transmissão privada de ponta a ponta **não foi testada** | Num teste que não precisa do vídeo na página do servidor: o site não mostra uma transmissão privada |
+
+Daria para automatizar? O programa não tem um pedido de exclusão, e nada no site apaga vídeos. Hoje é um passo de quem testa, e está na lista do Runbook ([O que ainda é feito à mão](04-runbook.md#o-que-ainda-é-feito-à-mão)) e na receita do [teste em produção](../05-testes/02-teste-ponta-a-ponta.md#o-teste-em-produção-com-um-jogador).
 
 ## Revisão do app do Google e do canal (2026-12-24)
 
@@ -645,6 +691,7 @@ O que é certo, pelo código: há dois lugares onde a criação pode falhar. **N
 | As transmissões aparecem no canal pessoal | O consentimento foi dado com o canal errado, e o passo E não foi feito | O YouTube Studio do canal pessoal | Refazer o passo 10, escolhendo o canal da comunidade, e salvar o token novo no site |
 | A transmissão saiu pública e eu queria privada (ou o contrário) | **Quem pode assistir à transmissão** estava em outro valor quando ela começou | A aba Transmissão do servidor, no site | Mudar no site vale para a próxima. A que está no ar se muda à mão, no YouTube Studio |
 | `The title and the description of the broadcast could not be changed: ...` | A chamada que muda o título e a descrição falhou, ou demorou demais. Com `The site gave no access to YouTube.` no fim, quem falhou foi o pedido do token | A linha traz a resposta do Google, ou a do site | Nada urgente: a transmissão continua com o título anterior, e o programa tenta de novo na próxima leitura (no mínimo 30 s depois). Se repetir sempre, anotar a mensagem: esta chamada foi aceita pela API real em 2026-12-25, e uma recusa dela nunca foi vista |
+| Uma transmissão de teste ficou no canal, pública | O programa cria e encerra transmissões, mas não apaga nenhuma: toda transmissão vira um vídeo do canal | A aba das transmissões ao vivo, em Conteúdo, no YouTube Studio | Apagar à mão, ou mudar a visibilidade do vídeo ([passo 16](#16-apagar-as-transmissões-de-teste)) |
 | `The broadcast could not be ended: ...` no fim da partida | A chamada de encerramento falhou | A linha traz a resposta do Google | Nada urgente: o `enableAutoStop` encerra a transmissão quando o vídeo para. Conferir no YouTube Studio |
 
 ## ✅ Autoavaliação

@@ -6,7 +6,7 @@ Arquivos: [`Game/GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) �
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o `GameClient` é o "controle remoto" do jogo: inicia o processo com o endereço do servidor, descobre se o jogo está **fora do servidor, carregando o mapa ou jogando** perguntando `status` e `getpos` por uma porta TCP local, envia comandos de console por essa mesma porta e, na hora de fechar, pede `quit` com educação antes de matar o processo.
+> **Em uma frase:** o `GameClient` é o "controle remoto" do jogo: inicia o processo com o endereço do servidor, descobre se o jogo está **fora do servidor, carregando o mapa ou jogando** perguntando `status`, `getpos` e `name` por uma porta TCP local, envia comandos de console por essa mesma porta e, na hora de fechar, pede `quit` com educação antes de matar o processo.
 
 ## Para que serve
 
@@ -54,12 +54,12 @@ public enum GameState
 | Valor | Quer dizer | O que o diretor faz com ele |
 |---|---|---|
 | `Offline` | O jogo está fechado, abrindo, no menu ou ainda conectando: **não está num servidor** | Espera (em `Starting`) ou manda entrar de novo (em `Live`) |
-| `Loading` | O jogo já está no servidor, mas **a tela ainda é a de carregamento** | Espera. Não entra no ar, não envia comandos e não manda entrar de novo |
-| `Playing` | O jogo está no servidor **e o mapa terminou de carregar** | Envia os `ConnectedCommands` e entra no ar |
+| `Loading` | O jogo já está no servidor, mas **a tela ainda é a de carregamento**, ou (desde a noite de 2026-12-25) o jogo acabou de ficar ativo e **ainda não desenha a partida** | Espera. Não entra no ar, não envia comandos e não manda entrar de novo |
+| `Playing` | O jogo está no servidor, o mapa terminou de carregar **e o jogo desenha a partida** | Envia os `ConnectedCommands` e entra no ar |
 
 > ⚠️ **Atenção.** Até 2026-12-23 o método se chamava `IsConnectedAsync` e devolvia `bool`. Ele só olhava a linha `hostname:` do `status`, e por isso a transmissão começava na tela de carregamento. O porquê da troca está em [Por que `hostname:` não basta](#por-que-hostname-não-basta).
 
-Nos testes do diretor, quem está atrás dessa interface é o `FakeGameClient`. A classe de verdade roda com um jogo de verdade (ou com o dublê do teste do contêiner) e, desde 2026-12-24, tem quatro testes unitários só para o `StateAsync`, contra uma porta de console de mentira ([Testes do módulo](#testes-do-módulo)).
+Nos testes do diretor, quem está atrás dessa interface é o `FakeGameClient`. A classe de verdade roda com um jogo de verdade (ou com o dublê do teste do contêiner) e, desde 2026-12-24, tem testes unitários só para o `StateAsync`, contra uma porta de console de mentira: eram quatro, e são doze desde a noite de 2026-12-25 ([Testes do módulo](#testes-do-módulo)).
 
 ## Os tempos de `AppConsts.Game`
 
@@ -69,32 +69,45 @@ public const string ConsolePortPlaceholder = "{consolePort}";
 public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";
 public const string StatusCommand = "status";
 public const string PositionCommand = "getpos";
+public const string NameCommand = "name";
 public const string ConnectCommand = "connect ";
 public const string QuitCommand = "quit";
 public const string ConnectedMarker = "hostname:";
 public const string PositionMarker = "setpos ";
 public const string LoadingPosition = "setpos 0.000000 0.000000 0.000000";
+public const string NamePattern = "^\"name\" = \"(?<name>.*)\" \\( def\\.";
+public const string PlayerLineStart = "#";
+public const string ActivePlayerMarker = " active ";
+public const string PlayerIdPattern = "^#\\s*(?<id>[0-9]+)";
+public const string PositionPattern = "setpos [^;\\r\\n]*";
 public const char ConsoleLineBreak = '\n';
 public const int ConsoleBufferSize = 65536;
 
 public static readonly TimeSpan ConsoleStatusListen = TimeSpan.FromSeconds(2);
 public static readonly TimeSpan ConsoleCommandListen = TimeSpan.FromMilliseconds(500);
 public static readonly TimeSpan GameQuitTimeout = TimeSpan.FromSeconds(10);
+public static readonly TimeSpan GameDrawTimeout = TimeSpan.FromMinutes(1);
 public static readonly TimeSpan ProcessPollInterval = TimeSpan.FromMilliseconds(500);
 ```
 
 | Constante | Valor | Efeito |
 |---|---|---|
-| `ConsoleStatusListen` | 2 s | Tempo ouvindo a resposta do `status` e do `getpos` |
+| `ConsoleStatusListen` | 2 s | Tempo ouvindo a resposta do `status`, do `getpos` e do `name` |
 | `ConsoleCommandListen` | 500 ms | Tempo ouvindo depois de enviar comandos que não precisam de resposta |
 | `GameQuitTimeout` | 10 s | Quanto o jogo tem para sair sozinho depois do `quit` |
+| `GameDrawTimeout` | 1 min | Desde a noite de 2026-12-25: quanto o programa espera a posição do jogo mudar, depois de vê-lo ativo, antes de tomá-lo por jogando mesmo assim. É para a partida sem ninguém para a câmera mostrar |
 | `ProcessPollInterval` | 500 ms | Intervalo entre duas olhadas "o processo ainda existe?" durante essa espera |
 | `ConsoleBufferSize` | 65.536 bytes | Tamanho do bloco de leitura da resposta |
 | `ConsoleLineBreak` | `\n` | Fim de cada comando |
 | `AddressPattern` | `\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z` | O formato que um endereço precisa ter para chegar ao jogo: um nome ou IP que **não começa por hífen nem por ponto** (desde 2026-12-24), dois-pontos e uma porta. Quem aplica é `ServerSummary.HasAddress()` ([Hub e detecção](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
 | `ConnectedMarker` | `hostname:` | O que a resposta do `status` tem quando o jogo está num servidor |
 | `PositionMarker` | `setpos ` | O que a resposta do `getpos` tem |
-| `LoadingPosition` | `setpos 0.000000 0.000000 0.000000` | A posição que o `getpos` dá **enquanto o mapa carrega** |
+| `LoadingPosition` | `setpos 0.000000 0.000000 0.000000` | A posição que o `getpos` dá **enquanto o mapa carrega** pela primeira vez |
+| `NamePattern` | `^"name" = "(?<name>.*)" \( def\.` | A linha com que o jogo responde ao `name`: dela sai o nome da conta no jogo |
+| `PlayerLineStart` | `#` | Como começa cada linha da lista de jogadores do `status` |
+| `ActivePlayerMarker` | ` active ` (com os espaços) | O que a linha de um jogador tem quando ele já está no jogo. Sem isso, a conta está carregando |
+| `PlayerIdPattern` | `^#\s*(?<id>[0-9]+)` | O número da conta na lista de jogadores: a primeira coluna da linha |
+| `PositionPattern` | `setpos [^;\r\n]*` | A posição dentro da resposta do `getpos`, sem o ângulo: é o texto que o programa compara de uma verificação para a outra |
 
 Os três tempos que você **configura** (`StartTimeout`, `CheckInterval`, `JoinTimeout`) não são usados aqui. São do diretor, que decide **quando** chamar o `GameClient` ([página 07](07-diretor-da-sessao.md)).
 
@@ -186,7 +199,7 @@ Com o endereço fictício `203.0.113.10:27015` e a porta padrão, os argumentos 
 ```text
 stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
-            +mat_grain_scale_override 0 +mat_queue_mode 0
+            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1
             +connect 203.0.113.10:27015
 ```
 
@@ -201,6 +214,7 @@ O exemplo usa 1080p, o padrão do site.
 | `-x 0 -y 0` | A janela no canto superior esquerdo da tela virtual, que tem sempre 1920x1080. É dali que a captura lê ([Tela virtual](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md#a-tela-é-sempre-a-maior-a-janela-é-que-muda)) |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo. É um comando de console, por isso cabe aqui; o antisserrilhado e o filtro anisotrópico não cabem, e vão pelo arquivo de vídeo do jogo ([Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Também é um comando de console: escrito no arquivo de vídeo, o jogo não o obedeceu. Entrou em 2026-12-25 e foi publicado no mesmo dia. Conferido no contêiner, com um jogo aberto à mão num mapa local: o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e o jogo desenhou 55 imagens novas por segundo ([Imagem e scripts](08-imagem-e-scripts.md) · [a medição](../05-testes/01-o-que-foi-testado.md#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)) |
+| `+crosshair 1` | Liga a mira. O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira; um argumento vale mais que o valor salvo. Entrou na noite de 2026-12-25, foi publicado e visto em produção nessa noite. (`cl_crosshair_alpha` já estava em 255: não era a causa) |
 | `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033` | Configurações de rede do cliente. Com as do padrão do jogo (lerp de 100 ms), o ZoneMod avisava que o cliente seria movido para espectador por lerp; estas resolveram |
 | `+connect 203.0.113.10:27015` | Entra no servidor assim que o jogo abre |
 
@@ -322,40 +336,108 @@ Como não existe marca de "fim da resposta", o método **sempre** escuta o tempo
 
 ## "O jogo entrou? Já dá para mostrar?": `StateAsync`
 
+> 📌 **Reescrito três vezes na noite de 2026-12-25** (pull requests #16, #17 e #18), atrás de uma transmissão que saía preta. A listagem abaixo é a do código que ficou. A história, com o que cada tentativa deixou passar, está em [O jogo ativo que ainda não desenha](#o-jogo-ativo-que-ainda-não-desenha).
+
+O método guarda quatro valores entre uma chamada e a seguinte:
+
+```csharp
+private string positionOnEntry = string.Empty;
+private string playerOnEntry = string.Empty;
+private DateTimeOffset drawDeadline;
+private bool isDrawing;
+```
+
+| Campo | O que guarda |
+|---|---|
+| `positionOnEntry` | A posição que o `getpos` deu na **primeira** verificação em que o jogo estava ativo. Vazio quer dizer "ainda não vi o jogo ativo" |
+| `playerOnEntry` | O número da conta na lista de jogadores do servidor, nessa mesma verificação |
+| `drawDeadline` | Até quando esperar a posição mudar: essa verificação mais `GameDrawTimeout` (1 minuto) |
+| `isDrawing` | O jogo já foi visto desenhando a partida. Enquanto for verdade, e o número for o mesmo, a resposta é `Playing` |
+
 ```csharp
 public async Task<GameState> StateAsync(CancellationToken cancellationToken)
 {
+    string output;
+
     try
     {
-        var output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand], AppConsts.ConsoleStatusListen, cancellationToken);   // (1)
-
-        if (!output.Contains(AppConsts.ConnectedMarker))                                                         // (2)
-            return GameState.Offline;
-
-        var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);   // (3)
-
-        return spawned ? GameState.Playing : GameState.Loading;
+        output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand, AppConsts.NameCommand], AppConsts.ConsoleStatusListen, cancellationToken);   // (1)
     }
-    catch (SocketException)                                                                                      // (4)
+    catch (SocketException)                                                                                      // (2)
     {
-        return GameState.Offline;
+        output = string.Empty;
     }
+
+    var connected = output.Contains(AppConsts.ConnectedMarker);                                                  // (3)
+    var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);      // (4)
+    var name = Regex.Match(output, AppConsts.NamePattern, RegexOptions.Multiline);                               // (5)
+    var player = $"\"{name.Groups["name"].Value}\"";
+    var lines = output.Split(AppConsts.ConsoleLineBreak);
+    var own = lines.LastOrDefault(line => name.Success && line.StartsWith(AppConsts.PlayerLineStart) && line.Contains(player));
+
+    var loading = own is not null && !own.Contains(AppConsts.ActivePlayerMarker);                                // (6)
+
+    if (!connected || !spawned || loading)                                                                       // (7)
+    {
+        positionOnEntry = string.Empty;
+        isDrawing = false;
+
+        return connected ? GameState.Loading : GameState.Offline;
+    }
+
+    var number = Regex.Match(own ?? string.Empty, AppConsts.PlayerIdPattern);                                    // (8)
+    var playerId = number.Groups["id"].Value;
+
+    if (isDrawing && playerId == playerOnEntry)                                                                  // (9)
+        return GameState.Playing;
+
+    var answer = Regex.Match(output, AppConsts.PositionPattern);
+    var position = answer.Value;
+    var now = time.GetUtcNow();
+
+    if (positionOnEntry.Length == 0 || playerId != playerOnEntry)                                                // (10)
+    {
+        positionOnEntry = position;
+        playerOnEntry = playerId;
+        drawDeadline = now + AppConsts.GameDrawTimeout;
+        isDrawing = false;
+
+        return GameState.Loading;
+    }
+
+    if (position == positionOnEntry && now < drawDeadline)                                                       // (11)
+        return GameState.Loading;
+
+    isDrawing = true;                                                                                            // (12)
+
+    return GameState.Playing;
 }
 ```
 
+(Os três comentários que o código tem nesse método foram tirados da listagem; o que eles dizem está na tabela.)
+
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| 1 | `ConsoleAsync(["status", "getpos"], ...)` | Envia **dois** comandos na mesma conexão e escuta 2 s | As duas respostas chegam no mesmo texto; o custo continua sendo 2 s por verificação |
-| 2 | `!output.Contains("hostname:")` | Sem a linha `hostname:`, o jogo não está num servidor | É a pergunta antiga, que continua valendo como primeiro filtro |
-| 3 | `Contains("setpos ") && !Contains("setpos 0.000000 0.000000 0.000000")` | Há uma posição, e ela **não é a origem** | É o que separa "carregando" de "jogando" |
-| 4 | `catch (SocketException)` | Ninguém escuta na porta | O jogo está fechado ou ainda abrindo: `Offline`, sem log |
+| 1 | `ConsoleAsync(["status", "getpos", "name"], ...)` | Envia **três** comandos na mesma conexão e escuta 2 s | As três respostas chegam no mesmo texto; o custo continua sendo 2 s por verificação |
+| 2 | `catch (SocketException)` | Ninguém escuta na porta | O jogo está fechado ou ainda abrindo. A resposta vira um texto vazio, que cai no `Offline` do passo 7, sem log |
+| 3 | `Contains("hostname:")` | Com a linha `hostname:`, o jogo está num servidor | É a pergunta mais antiga, e continua sendo o primeiro filtro |
+| 4 | `Contains("setpos ") && !Contains("setpos 0.000000 0.000000 0.000000")` | Há uma posição, e ela **não é a origem** | É a regra de 2026-12-24: separa o primeiro carregamento do resto |
+| 5 | `NamePattern`, e a última linha que começa com `#` e tem o nome entre aspas | Descobre o nome que a conta tem no jogo (a resposta do `name`) e acha a linha **dela** na lista de jogadores do `status` | Sem a resposta do `name`, ou sem a linha, `own` é nulo, e o método segue só pela posição |
+| 6 | `!own.Contains(" active ")` | A linha da conta não diz `active` (diz `spawning`, por exemplo): o jogo está carregando | Um jogo mandado entrar de novo, ou trocando de mapa, **continua respondendo a posição antiga** enquanto carrega. Por isso a linha da conta tem a última palavra |
+| 7 | `!connected \|\| !spawned \|\| loading` | Fora do servidor, sem posição, ou carregando: esquece a posição guardada e responde `Loading` (ou `Offline`, sem `hostname:`) | Qualquer carregamento **recomeça** a espera dos passos 10 e 11 |
+| 8 | `PlayerIdPattern` | Lê o número da conta na lista de jogadores: a primeira coluna da linha | Um jogo que saiu do servidor e voltou entre duas verificações recebe outro número. A reentrada que vem com o registro como caster **mantém** o número ([abaixo](#o-jogo-ativo-que-ainda-não-desenha)) |
+| 9 | `isDrawing && playerId == playerOnEntry` | Já foi visto desenhando, e é a mesma entrada: `Playing` | Uma vez jogando, o jogo continua jogando até ser visto carregando ou fora do servidor. Um jogador parado não volta a `Loading` |
+| 10 | `positionOnEntry.Length == 0 \|\| playerId != playerOnEntry` | A **primeira** verificação que vê o jogo ativo só **guarda** a posição, o número e o prazo, e responde `Loading` | Vale "o que quer que as verificações anteriores tenham visto": é o que a segunda tentativa não fazia |
+| 11 | `position == positionOnEntry && now < drawDeadline` | A posição é a mesma da entrada, e o prazo não passou: `Loading` | O jogo está na lista de jogadores e ainda não desenha a partida |
+| 12 | `isDrawing = true` | A posição mudou, ou passou 1 minuto: `Playing` | A posição muda quando a câmera vai para um jogador. O minuto é para a partida sem ninguém para mostrar |
 
-Dois comandos de console do jogo estão em uso:
+Três comandos de console do jogo estão em uso:
 
-- **`status`** imprime os dados do servidor em que o cliente está. Quando o cliente está num servidor, a resposta traz uma linha `hostname:` com o nome do servidor.
+- **`status`** imprime os dados do servidor em que o cliente está. Quando o cliente está num servidor, a resposta traz uma linha `hostname:` com o nome do servidor e, mais abaixo, a lista de jogadores: uma linha por jogador, começando com `#`, com um número, o nome entre aspas e o estado (`active`, `spawning`).
 - **`getpos`** imprime onde a câmera do cliente está, no formato `setpos <x> <y> <z>;setang <a> <b> <c>` (é um comando pensado para copiar e colar: `setpos` leva o jogador de volta àquele ponto).
+- **`name`** imprime o nome que a conta usa no jogo, no formato `"name" = "<nome>" ( def. ...`. É com ele que o programa acha a própria linha na lista do `status`.
 
-O programa não interpreta nenhuma das duas respostas: só procura três pedaços de texto.
+O programa continua sem interpretar a tabela inteira: procura pedaços de texto e três expressões regulares (`NamePattern`, `PlayerIdPattern` e `PositionPattern`).
 
 ### Por que `hostname:` não basta
 
@@ -383,7 +465,7 @@ Por isso o programa passou a distinguir os dois momentos, e a regra do diretor f
 
 > 💡 **Analogia.** É a diferença entre o ator já estar no teatro (`hostname:`) e já estar no palco com a cortina aberta (`getpos` com posição). Abrir a transmissão quando ele ainda está no camarim mostra a cortina fechada. A analogia deixa de valer num ponto: aqui, mandar "apagar as luzes da plateia" (`gameui_hide`) cedo demais apagava o palco também.
 
-Por que a posição, e não a palavra `spawning`? O `getpos` dá uma resposta de uma linha, com formato fixo, que não depende do nome que a conta tem no servidor. Achar a linha do próprio cliente na lista do `status` exigiria saber esse nome e interpretar a tabela.
+Por que a posição, e não a palavra `spawning`? O `getpos` dá uma resposta de uma linha, com formato fixo, que não depende do nome que a conta tem no servidor. Achar a linha do próprio cliente na lista do `status` exigiria saber esse nome e interpretar a tabela. Foi a escolha de 2026-12-24, e valeu por um dia: na noite de 2026-12-25 a posição sozinha se mostrou insuficiente, e o programa passou a perguntar também o `name` e a ler a linha da conta ([O jogo ativo que ainda não desenha](#o-jogo-ativo-que-ainda-não-desenha)).
 
 ### Tabela de decisão
 
@@ -391,18 +473,76 @@ Por que a posição, e não a palavra `spawning`? O `getpos` dá uma resposta de
 |---|---|---|---|
 | Fechado, ou ainda abrindo (a porta não existe) | `ConnectAsync` lança `SocketException` | `Offline` | Imediato |
 | Aberto, mas fora de um servidor (menu, conectando) | A resposta chega sem `hostname:` (o `status` diz `Not connected to server.`) | `Offline` | 2 s |
-| No servidor, **carregando o mapa** | `hostname:` presente; `getpos` dá a posição zero (ou ainda não respondeu) | `Loading` | 2 s |
-| No servidor, **com o mapa carregado** | `hostname:` presente; `getpos` dá uma posição diferente de zero | `Playing` | 2 s |
+| No servidor, **carregando o mapa** pela primeira vez | `hostname:` presente; `getpos` dá a posição zero (ou ainda não respondeu) | `Loading` | 2 s |
+| No servidor, **carregando de novo**: mandado entrar de novo, ou trocando de mapa | `getpos` dá a posição que o jogo tinha antes; a linha da conta no `status` não diz `active` | `Loading` (desde a noite de 2026-12-25; antes, `Playing`) | 2 s |
+| No servidor, ativo, **visto ativo pela primeira vez** | `hostname:`, uma posição diferente de zero, a conta `active` | `Loading`: a posição é guardada | 2 s |
+| No servidor, ativo, **ainda sem desenhar a partida** | A mesma posição da verificação anterior, há menos de 1 minuto | `Loading` | 2 s |
+| No servidor, **desenhando a partida** | Uma posição diferente da guardada; ou a mesma, há mais de 1 minuto | `Playing`, e continua `Playing` nas verificações seguintes | 2 s |
+| Saiu do servidor e voltou entre duas verificações | A conta `active`, com **outro número** na lista de jogadores | `Loading`: a espera recomeça | 2 s |
 | O programa está parando | O cancelamento sobe | — | — |
+
+A consequência prática: **toda transmissão começa pelo menos uma verificação (15 s, o `CheckInterval`) depois de o jogo ficar ativo**, porque a primeira verificação nunca responde `Playing`.
 
 Quatro observações sobre o que `Playing` **não** garante:
 
 - **Não diz em qual servidor.** O código não compara o `hostname:` com o servidor esperado. Na prática o jogo só recebe um endereço (o do `+connect`), então não há outro servidor em que ele pudesse estar.
-- **Não diz que a imagem está boa.** O jogo pode estar no servidor com um painel cobrindo a tela. Para isso existem os `ConnectedCommands`.
+- **Não diz que a imagem está boa.** O jogo pode estar no servidor com um painel cobrindo a tela. Para isso existem os `ConnectedCommands`. E o programa olha a posição, não o quadro: uma imagem preta com a câmera se mexendo é `Playing`.
 - **Não diz em que time.** Manter a conta nos espectadores é trabalho do plugin ([Plugin stream camera](09-plugin-stream-camera.md)).
 - **Depende de a câmera não estar exatamente na origem do mapa.** Um espectador parado no ponto `0 0 0` seria lido como `Loading`. Não foi observado: a câmera do plugin acompanha jogadores.
 
-> ⚠️ **Atenção.** `Loading` não acontece só na entrada. A cada **troca de mapa** o cliente carrega de novo, e por alguns segundos volta a responder `hostname:` com posição zero. O diretor trata isso: não manda `connect` (o jogo não saiu do servidor) e reenvia os `ConnectedCommands` quando o novo mapa termina de carregar ([Diretor da sessão](07-diretor-da-sessao.md)).
+> ⚠️ **Atenção.** O jogo não carrega só na entrada: a cada **troca de mapa**, e a cada reconexão, ele carrega de novo. O diretor tem um caminho para um `Loading` fora da entrada: não manda `connect` (o jogo não saiu do servidor) e reenvia os `ConnectedCommands` quando o estado volta a `Playing` ([Diretor da sessão](07-diretor-da-sessao.md)). Até a noite de 2026-12-25 esse caminho dependia de o `getpos` responder a posição zero durante o carregamento, e numa reconexão ele não responde: as duas seções seguintes. Uma troca de mapa durante uma transmissão, com a regra nova, **não foi testada**.
+
+### Numa reconexão, o `getpos` não zera
+
+Visto em produção, na noite de 2026-12-25. Um `retry` mandado ao console do jogo (reconectar ao mesmo servidor) recarregou o mapa. Durante **todo** o carregamento, cerca de 35 s, o `getpos` respondeu a posição **anterior**, a que o jogo tinha antes do `retry`, e não `0 0 0`.
+
+A regra de então era só a do passo 4: "jogando" é o `getpos` responder uma posição diferente de `0 0 0`. Ela só separava um jogo carregando de um jogo jogando na **primeira** entrada de um processo do jogo, quando a posição ainda é a origem. Numa reconexão ou numa troca de mapa, o programa tomava um jogo que estava carregando por um jogo que estava jogando, e mandava os comandos dele durante o carregamento.
+
+| Pergunta | Resposta |
+|---|---|
+| O que foi visto? | A reconexão (`retry`), uma vez. A troca de mapa não foi medida do mesmo jeito |
+| Por que importa? | Os `ConnectedCommands` têm o `gameui_hide`, que, mandado durante um carregamento, já deixou a visão preta ([acima](#por-que-hostname-não-basta)) |
+| Tem a ver com a transmissão que saiu preta nessa noite? | **Sim, e foi provado mais tarde na mesma noite**, com outros comandos: os dois `mat_setvideomode` dos comandos de abertura, enviados a um jogo mandado entrar de novo que ainda não desenhava ([a seção seguinte](#o-jogo-ativo-que-ainda-não-desenha)). Quando esta seção foi escrita, isso era só uma pista |
+| Foi corrigido? | Sim, na mesma noite: o passo 6 (a linha da conta no `status`) cobre o carregamento, e os passos 10 a 12 cobrem os segundos depois dele ([pontos de atenção 46 e 47](../06-pontos-de-atencao.md#47-o-jogo-aparece-como-ativo-no-servidor-antes-de-desenhar-a-partida)) |
+| Os testes pegam? | Agora sim: `AGameSentBackIntoTheServerIsLoadingWhileItKeepsItsLastPosition` usa uma resposta com a posição antiga e a conta em `spawning`. Os quatro testes de então usavam só respostas sem `hostname:`, com `hostname:` e sem posição, e com `hostname:` e uma posição |
+
+### O jogo ativo que ainda não desenha
+
+É a história da noite de 2026-12-25. A transmissão de uma partida **nova** saía com o mundo todo preto, do começo ao fim, e só um `retry` trazia a imagem. O relato de operação está no [Caso 20](../04-operacao/04-runbook.md#caso-20-a-transmissão-de-uma-partida-nova-saía-preta) do Runbook; aqui fica o que interessa a este método.
+
+**O que acontece no jogo.** Numa partida nova (o modo de partida acabou de ser carregado, e a lista de casters está vazia), o plugin da câmera registra a conta como caster, e a conta é mandada entrar de novo, para os addons dela carregarem ([Plugin stream camera](09-plugin-stream-camera.md#caster-e-reconexão)). Depois dessa segunda entrada:
+
+| Momento | A linha da conta no `status` | `getpos` | A tela |
+|---|---|---|---|
+| Carregando de novo | `spawning` | A posição antiga | Tela de carregamento |
+| Cerca de 15 s (de 14 a 16 s, em quatro medidas) | **`active`** | Uma posição **fixa**: o ponto em que o servidor pôs o jogador | **Toda preta** |
+| Depois | `active` | Uma posição que **muda**: a câmera foi para um jogador | A partida |
+
+**Por que isso deixava a transmissão preta.** Os comandos de abertura que a máquina define (`Stream:Game:StartCommands`, enviados uma vez a cada abertura do jogo) definem de novo o modo de vídeo, com dois `mat_setvideomode`, para as fontes da HUD de casting ([Addons e fontes](13-addons-e-fontes.md)). Enviados nos segundos pretos da linha do meio, a um jogo aberto do zero, a imagem ficava preta pelo resto da transmissão. Sem os dois comandos, uma partida nova teve imagem; os mesmos comandos, enviados dois minutos depois ou nos segundos pretos de um jogo que já estava na partida havia minutos, não fizeram mal.
+
+**As três tentativas.** Cada uma fechou um buraco e deixou outro:
+
+| Tentativa | O que mudou em `StateAsync` | Testes do `GameClient` | O que se viu em produção |
+|---|---|---|---|
+| 1. Pull request #16 | Os passos 5 e 6: perguntar o `name`, achar a linha da conta e exigir `active` | 7 (199 no total) | Partida nova às 21:03: **preta de novo.** O jogo fica `active` na lista antes de desenhar: a linha do meio da tabela acima |
+| 2. Pull request #17, primeiro commit | Esperar a posição mudar em relação à vista durante o carregamento, por 1 minuto no máximo | 10 (202) | Às 22:00: **preta de novo.** O programa confere a cada 15 s e muitas vezes nem vê a posição do carregamento. A verificação anterior tinha visto a posição zero; então, para a regra, a posição "tinha mudado" |
+| 3. Pull request #18 | Os passos 8 a 12, como estão: a primeira verificação que vê o jogo ativo só guarda a posição | 12 (204) | Às 22:11: **nenhuma tela preta**, e outra cara do mesmo problema de fundo. O jogo ficou 3 minutos na tela de carregamento, com o servidor o listando como `active` e a posição zero; o diretor desistiu e abriu o jogo de novo; a segunda abertura, com a conta já caster, entrou com imagem, e a transmissão só começou depois de a posição mudar (22:16) |
+
+As expressões regulares foram rodadas também contra uma resposta de verdade do console do jogo, além das respostas escritas nos testes.
+
+**A correção de raiz não está neste arquivo.** O problema de fundo era a conta ser mandada entrar de novo enquanto o jogo dela ainda carregava o mapa. O plugin da câmera `1.5.2` (pull request #19) passou a esperar 10 s depois de o jogo dizer que está ativo ([Plugin stream camera](09-plugin-stream-camera.md#caster-e-reconexão)). A regra deste método ficou como segunda barreira.
+
+**A prova, em produção, das 22:29 às 22:33** (partida nova, plugin novo, jogo aberto do zero, com os dois comandos de modo de vídeo no lugar): a primeira entrada ficou ativa, com imagem, às 22:30:05; o plugin registrou a conta como caster e ela foi mandada entrar de novo às 22:30:14; ficou ativa de novo às 22:30:30, com a imagem preta por 14 s; a imagem chegou às 22:30:44; a câmera estava num jogador às 22:31:11; e o programa começou a transmissão às 22:31:24, 1 min 51 s depois de abrir o jogo. Os comandos de abertura foram enviados, e a imagem continuou.
+
+**A segunda rodada, das 22:34 às 22:38**, igual à primeira: o jogo foi aberto às 22:34:24; ficou ativo, com imagem, às 22:34:56; o plugin registrou a conta como caster e ela foi mandada entrar de novo às 22:35:05; ficou ativa de novo às 22:35:21, ainda preta; a imagem chegou às 22:35:37; o programa começou a transmissão às 22:36:00, 1 min 36 s depois de abrir o jogo; ela entrou no ar às 22:37:38, e a imagem continuou até o fim da observação (22:38:02). Foram **duas de duas**.
+
+| Pergunta | Resposta |
+|---|---|
+| O que a regra custa? | Uma verificação a mais (15 s) antes de todo começo de transmissão |
+| E numa partida sem ninguém para a câmera mostrar? | A posição não muda. O programa segue depois de `GameDrawTimeout` (1 minuto). Só tem teste unitário (`AGameThatKeepsThePositionItCameInWithIsPlayingAfterAWhile`) |
+| O número da lista denuncia toda reentrada? | Não. O comentário do código diz que o servidor dá um número novo a cada entrada, e isso vale para um jogo que saiu e voltou. A reentrada que vem com o registro como caster (`ReconnectClient`) **mantém** o número: nas duas rodadas da prova, o número da conta foi o mesmo antes e depois. Essa reentrada é pega pelo passo 6, enquanto a conta não está `active` |
+| Uma troca de mapa durante a transmissão? | **Não testada** com a regra nova. O que o código espera: a conta deixa de estar `active` enquanto o mapa carrega, o estado vira `Loading`, e a espera recomeça quando ela volta |
+| O teste do contêiner, com o jogo substituto? | O substituto responde `hostname:` e uma posição **fixa**, e não responde ao `name`. Pela leitura do código, a primeira verificação responde `Loading` e o `Playing` só vem depois de `GameDrawTimeout`: a transmissão do teste começaria cerca de 1 minuto mais tarde do que antes. **Não foi rodado** com a regra nova |
 
 ## Comandos pós-conexão: `SendAsync`
 
@@ -544,7 +684,9 @@ Este roteiro é de 2026-12-23 e reproduz só a **primeira metade** da pergunta (
 
 **3. Veja o dublê usado no teste do contêiner.** [`tests/container/stand-in-game.py`](../../tests/container/stand-in-game.py) é um "jogo" de 28 linhas que fala este mesmo protocolo: abre uma janela (`glxgears`), escuta na porta recebida, responde `hostname: stand-in` ao `status`, responde `setpos 100.000000 200.000000 300.000000;setang 0.000000 90.000000 0.000000` ao `getpos` e termina ao receber `quit`. É a menor implementação possível do que o `GameClient` espera de um jogo.
 
-A resposta ao `getpos` entrou em 2026-12-24, junto com a detecção de carregamento. Sem ela, o `StateAsync` veria o dublê sempre como `Loading` (há `hostname:`, não há `setpos`), e o teste do contêiner nunca entraria no ar. Com ela, o dublê é `Playing` desde a primeira conferência: ele não imita a tela de carregamento. Na execução de 2026-12-24, a transmissão e a captura começaram 15 s depois de o dublê ser iniciado.
+A resposta ao `getpos` entrou em 2026-12-24, junto com a detecção de carregamento. Sem ela, o `StateAsync` veria o dublê sempre como `Loading` (há `hostname:`, não há `setpos`), e o teste do contêiner nunca entraria no ar. Com ela, o dublê era `Playing` desde a primeira conferência: ele não imita a tela de carregamento. Na execução de 2026-12-24, a transmissão e a captura começaram 15 s depois de o dublê ser iniciado.
+
+> ⚠️ **Com a regra da noite de 2026-12-25, isso mudou, e o teste do contêiner não foi rodado de novo.** O dublê não responde ao `name` e dá sempre a mesma posição. Pela leitura do código, a primeira conferência o vê como `Loading` (só guarda a posição), e ele só passa a `Playing` depois de `GameDrawTimeout`, 1 minuto: a transmissão do teste começaria cerca de 1 minuto mais tarde do que em 2026-12-24.
 
 ## Por que foi feito assim
 
@@ -558,6 +700,8 @@ A resposta ao `getpos` entrou em 2026-12-24, junto com a detecção de carregame
 | Escutar por tempo fixo | O protocolo não marca o fim da resposta. O preço são 2 s por verificação |
 | Três estados (`GameState`) em vez de um `bool` | "No servidor" e "pronto para mostrar" são momentos diferentes, separados por cerca de 20 s. Com um `bool` a live começava na tela de carregamento e ficava preta |
 | `getpos` para saber se o mapa carregou | Uma linha de formato fixo, que não depende do nome da conta no servidor |
+| A linha da conta no `status`, achada pelo `name` (noite de 2026-12-25) | Um jogo mandado entrar de novo continua respondendo a posição antiga enquanto carrega. Só a lista de jogadores diz que ele ainda não está ativo |
+| Esperar a posição **mudar** (noite de 2026-12-25) | O servidor lista o jogo como ativo cerca de 15 s antes de ele desenhar a partida. A posição só muda quando a câmera vai para um jogador, e aí há imagem |
 | Tirar as variáveis `Stream__*` do ambiente do jogo | O jogo entra em servidores de terceiros; não há motivo para ele carregar a chave de transmissão, que dá acesso ao plano do servidor e, por meio do site, ao canal do YouTube |
 | `quit` e depois `Kill` | Saída limpa quando possível, garantia de que nada sobra quando não |
 
@@ -570,6 +714,7 @@ A ficha de fatos não registra alternativas avaliadas para a forma de conversar 
 | O executável não existir? | `Process.Start` lança uma exceção. No começo da sessão ela acontece antes de o diretor mudar de estado; o `StreamWorker` registra o erro e a tentativa se repete a cada segundo (leitura do código, não testado) |
 | O script `stream-game` existir, mas o jogo não estiver instalado? | O script termina com erro (`The game is not installed in ...`), mas `Process.Start` deu certo. O programa não percebe na hora: `StateAsync` devolve `Offline` até estourar o `StartTimeout` (3 min), e o diretor tenta de novo |
 | O jogo demorar para abrir a porta de console? | Cada verificação nesse intervalo dá `SocketException` → `Offline`, sem log. É o caso normal dos primeiros segundos |
+| O jogo ficar ativo e ninguém estiver nos times para a câmera mostrar? | A posição não muda. `StateAsync` devolve `Loading` por até 1 minuto (`GameDrawTimeout`) e depois `Playing`. Só tem um teste unitário |
 | O mapa demorar muito para carregar? | `StateAsync` devolve `Loading` a cada verificação. Em `Starting`, o diretor espera até o `StartTimeout` (3 min contados da abertura do jogo; ou, desde 2026-12-25, da última verificação que o encontrou jogando, quando ele já tinha entrado e a transmissão ainda não foi criada: [página 07](07-diretor-da-sessao.md#starting-o-jogo-está-entrando)); se passar disso, fecha o jogo e começa de novo. Em `Live` (troca de mapa), só espera: não manda `connect` |
 | Outro programa estiver usando a porta 27999? | A conexão é aceita por esse outro programa, que provavelmente não responde `hostname:` → `Offline` para sempre. Troque `Stream:Game:ConsolePort`; o `{consolePort}` nos argumentos acompanha |
 | O jogo estiver num servidor e alguém escrever `hostname:` no chat? | Não muda nada: o jogo já está num servidor. O caso inverso (texto com `hostname:` aparecendo no console com o jogo **fora** de um servidor) daria um falso `Loading`; não foi observado |
@@ -582,23 +727,34 @@ A ficha de fatos não registra alternativas avaliadas para a forma de conversar 
 
 ## Testes do módulo
 
-A maior parte do `GameClient` é feita de `Process` e `TcpClient`, e um teste unitário disso seria um teste do sistema operacional. A exceção é a **leitura do estado**, que é só texto que entra e enum que sai. Desde 2026-12-24 ela tem quatro testes, em [`Game/GameClientTests.cs`](../../tests/L4D2MatchStream.Tests/Game/GameClientTests.cs):
+A maior parte do `GameClient` é feita de `Process` e `TcpClient`, e um teste unitário disso seria um teste do sistema operacional. A exceção é a **leitura do estado**, que é só texto que entra e enum que sai. Desde 2026-12-24 ela tem testes, em [`Game/GameClientTests.cs`](../../tests/L4D2MatchStream.Tests/Game/GameClientTests.cs): eram quatro, e são **doze** desde a noite de 2026-12-25 (sete com o pull request #16, dez com o #17, doze com o #18).
 
 | Teste | O console de mentira responde | Resultado esperado |
 |---|---|---|
 | `AGameWithNoConsoleIsOffline` | Nada: a porta foi fechada antes da chamada | `Offline` |
 | `AGameThatIsNotOnAServerIsOffline` | `Not connected to server.` e a posição zero | `Offline` |
-| `AGameOnTheServerWithNoPositionYetIsLoading` | `hostname: Competitive 1` e a posição zero | `Loading` |
-| `AGameOnTheServerWithAPositionIsPlaying` | `hostname: Competitive 1` e `setpos 10715.875000 7907.875000 -480.500000;...` | `Playing` |
+| `AGameOnTheServerWithNoPositionYetIsLoading` | `hostname:` e a posição zero | `Loading` |
+| `AGameOnTheServerIsPlayingWhenItsPositionChanges` (no lugar do antigo `AGameOnTheServerWithAPositionIsPlaying`) | Duas verificações com a conta ativa, com posições diferentes | `Loading` na primeira, `Playing` na segunda |
+| `AGameSentBackIntoTheServerIsLoadingWhileItKeepsItsLastPosition` | Uma posição de verdade, com a linha da conta em `spawning` | `Loading` |
+| `AGameWhoseOwnPlayerIsActiveIsPlayingWhileAnotherPlayerLoads` | Duas verificações com a conta ativa e **outro** jogador carregando, com posições diferentes | `Playing` na segunda: só a linha da própria conta conta |
+| `AGameThatIsNotOnTheListOfPlayersGoesByItsPosition` | Duas verificações sem a linha da conta na lista, com posições diferentes | `Playing` na segunda: sem a linha, vale só a posição |
+| `AGameSeenActiveForTheFirstTimeIsLoadingWhateverItsPositionWas` | Quatro verificações com a conta ativa: sem posição, com uma posição, com a mesma, com outra | `Loading` nas três primeiras, `Playing` na quarta. É o buraco da segunda tentativa: a primeira posição vista não é comparada com o "sem posição" de antes |
+| `AGameThatKeepsThePositionItCameInWithIsPlayingAfterAWhile` | A mesma posição, com o relógio do teste adiantado em `GameDrawTimeout` | `Playing` depois do prazo |
+| `AGameThatLoadsAgainWaitsForItsPositionToChangeAgain` | Jogando, depois carregando, depois ativo de novo | A espera recomeça |
+| `AGameThatCameBackBetweenTwoChecksWaitsForItsPositionToChangeAgain` | Jogando, e depois ativo com **outro número** na lista de jogadores | A espera recomeça |
+| `AGameThatLeftTheServerWaitsForItsPositionToChangeAgain` | Jogando, depois fora do servidor, depois ativo de novo | A espera recomeça |
 
-O console de mentira é o [`Fakes/FakeGameConsole.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameConsole.cs): um `TcpListener` numa **porta livre escolhida pelo sistema** (`new TcpListener(IPAddress.Loopback, 0)`), que aceita uma conexão, lê o que chegar e escreve a resposta combinada. O teste cria um `GameClient` de verdade com `ConsolePort` apontando para essa porta. Cada um desses testes leva os 2 s de `ConsoleStatusListen`, porque o console de mentira mantém a conexão aberta (o primeiro é imediato).
+O console de mentira é o [`Fakes/FakeGameConsole.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameConsole.cs): um `TcpListener` numa **porta livre escolhida pelo sistema** (`new TcpListener(IPAddress.Loopback, 0)`), que aceita uma conexão, lê o que chegar e escreve a resposta combinada. Desde a noite de 2026-12-25 ele recebe **várias** respostas (`FakeGameConsole(params string[] answers)`), uma para cada conexão, em ordem, porque o programa abre uma conexão nova a cada verificação: é o que deixa um teste contar uma história de duas ou três verificações. O relógio é um `FakeTimeProvider`, que o teste adianta. O teste cria um `GameClient` de verdade com `ConsolePort` apontando para essa porta. Cada verificação leva os 2 s de `ConsoleStatusListen`, porque o console de mentira mantém a conexão aberta (a do primeiro teste é imediata).
+
+Os testes usam respostas escritas à mão. Na noite de 2026-12-25 as três expressões regulares foram rodadas também contra uma resposta de verdade do console do jogo, fora da suíte.
 
 O resto:
 
 | Onde | O que exercita |
 |---|---|
 | [`Fakes/FakeGameClient.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameClient.cs) | Não testa o `GameClient`: **substitui** o `GameClient` nos testes do diretor. Guarda os endereços e os vídeos de `Start`, os comandos de `SendAsync` e quantas vezes fechou. `StateAsync` devolve `Offline` quando `IsRunning` ou `IsConnected` é falso; senão, `Loading` se `IsLoading` for verdadeiro e `Playing` se não |
-| Teste do contêiner ([`tests/container/`](../../tests/container/)) | O `GameClient` de verdade contra o dublê `stand-in-game.py`: `Start` com `{consolePort}`, `status` → `hostname:`, `getpos` → `setpos`, `quit`, procura por nome (`glxgears`). Rodado em 2026-12-23, antes da detecção de carregamento, e em 2026-12-24, com ela, até o começo da captura |
+| Teste do contêiner ([`tests/container/`](../../tests/container/)) | O `GameClient` de verdade contra o dublê `stand-in-game.py`: `Start` com `{consolePort}`, `status` → `hostname:`, `getpos` → `setpos`, `quit`, procura por nome (`glxgears`). Rodado em 2026-12-23, antes da detecção de carregamento, e em 2026-12-24, com ela, até o começo da captura. **Não rodado** com a regra da noite de 2026-12-25 |
+| Produção, na noite de 2026-12-25 | O `GameClient` de verdade contra o jogo de verdade, numa partida nova: a transmissão só começou depois de o jogo desenhar a partida ([O jogo ativo que ainda não desenha](#o-jogo-ativo-que-ainda-não-desenha)). Duas rodadas, duas partidas novas |
 | Desenvolvimento no Windows | "Game controlled through the console port: Tested on Windows" (README) |
 | Teste ponta a ponta na máquina real | O `GameClient` contra o jogo de verdade dentro do contêiner: abriu, entrou num servidor em ZoneMod, recebeu os `ConnectedCommands`, foi fechado no fim. Na segunda rodada (2026-12-24), o primeiro quadro capturado já era o jogo, sem tela de carregamento e sem console ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
 
@@ -617,7 +773,7 @@ São os testes de `StreamDirectorTests` com `Game` no nome (`AGameThatNeverJoins
 2. Quanto tempo leva uma chamada de `StateAsync` quando o jogo está aberto? E quando está fechado?
    <details><summary>Resposta</summary>Aberto: 2 segundos (<code>ConsoleStatusListen</code>), porque não há marca de fim de resposta e o método escuta o tempo todo. Fechado: é imediato, a conexão é recusada (<code>SocketException</code> → <code>Offline</code>).</details>
 3. O que exatamente o programa procura na resposta do `status` e do `getpos`?
-   <details><summary>Resposta</summary>Três textos, em qualquer lugar da resposta: <code>hostname:</code> (sem ele, <code>Offline</code>), <code>setpos </code> (há uma posição) e <code>setpos 0.000000 0.000000 0.000000</code> (a posição é a origem). Com <code>hostname:</code> e uma posição diferente de zero, <code>Playing</code>; com <code>hostname:</code> e sem isso, <code>Loading</code>. Não interpreta mais nada.</details>
+   <details><summary>Resposta</summary>Três textos, em qualquer lugar da resposta: <code>hostname:</code> (sem ele, <code>Offline</code>), <code>setpos </code> (há uma posição) e <code>setpos 0.000000 0.000000 0.000000</code> (a posição é a origem). Com <code>hostname:</code> e sem uma posição diferente de zero, <code>Loading</code>. Até 2026-12-24 era só isso. Desde a noite de 2026-12-25 o programa pergunta também o <code>name</code>, acha a linha da própria conta na lista de jogadores e lê nela se a conta está <code>active</code> e qual é o número dela; e compara a posição com a da primeira verificação em que viu o jogo ativo. <code>Playing</code> só vem quando a posição muda, ou depois de 1 minuto.</details>
 4. Em que ordem o `StopAsync` age, e por que não mata o processo direto?
    <details><summary>Resposta</summary>Confere se há processo; envia <code>quit</code>; espera até 10 s olhando a cada 500 ms; mata o que sobrou (com os filhos). Pedir primeiro deixa o jogo sair do jeito normal; matar depois garante que nada fique aberto.</details>
 5. Os argumentos têm `{address}`, `{consolePort}`, `{width}` e `{height}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
@@ -628,3 +784,7 @@ São os testes de `StreamDirectorTests` com `Game` no nome (`AGameThatNeverJoins
    <details><summary>Resposta</summary>A tela de carregamento. O <code>gameui_hide</code> escondia a tela de carregamento e a visão do jogo ficava preta pelo resto da sessão. Por isso o <code>StateAsync</code> devolve <code>Loading</code> nesse intervalo (o <code>getpos</code> dá a posição zero) e o diretor só envia os comandos e entra no ar em <code>Playing</code>.</details>
 8. Por que o jogo é iniciado sem as variáveis `Stream__*`?
    <details><summary>Resposta</summary>Porque um processo filho herda o ambiente de quem o inicia, e entre essas variáveis está a chave de transmissão (<code>Stream__Hub__Key</code>), com a qual se pede ao site um token de acesso ao canal. O jogo entra em servidores de outras pessoas; ele não precisa desse segredo e não deve carregá-lo. (Antes de 2026-12-24 eram o client secret e o refresh token do canal.)</details>
+9. A primeira verificação que encontra o jogo ativo, com uma posição de verdade, responde `Loading`. Por quê, e quanto isso custa?
+   <details><summary>Resposta</summary>Porque o servidor lista um jogo mandado entrar de novo como <code>active</code> cerca de 15 s antes de ele desenhar a partida: o quadro é preto, e o <code>getpos</code> responde uma posição fixa. Os comandos de abertura que definem de novo o modo de vídeo, enviados nesses segundos, deixavam a transmissão inteira preta. A primeira verificação só guarda a posição; <code>Playing</code> vem quando uma verificação seguinte encontra outra posição (a câmera foi para um jogador, então há imagem), ou depois de 1 minuto (<code>GameDrawTimeout</code>), para a partida sem ninguém para mostrar. Custa uma verificação a mais, 15 s, em todo começo de transmissão.</details>
+10. Por que a correção de raiz da transmissão preta ficou no plugin da câmera, e não aqui?
+    <details><summary>Resposta</summary>Porque o problema de fundo era a conta ser mandada entrar de novo enquanto o jogo dela ainda carregava o mapa, e quem manda é o plugin. Com a terceira regra deste método a tela preta sumiu, mas o jogo ficou 3 minutos na tela de carregamento e teve de ser aberto de novo. O plugin <code>1.5.2</code> espera 10 s depois de o jogo dizer que está ativo antes de registrar a conta como caster. A regra daqui ficou como segunda barreira. A prova em produção foram duas partidas novas seguidas.</details>
