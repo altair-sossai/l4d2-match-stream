@@ -736,6 +736,8 @@ Em 2026-12-25 o dono da máquina a desligou e ligou. Era o teste que faltava des
 
 Tudo voltou sozinho. O que esse teste não cobre: ligar a máquina pela rede (Wake on LAN), que continua **não testado**.
 
+Na noite do mesmo dia, às 23:29, a máquina foi reiniciada de novo, agora com o script de início corrigido ([Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)): segundos depois o contêiner estava de pé, sem reiniciar em laço, com a placa de vídeo visível dentro dele, a Steam aberta, o firewall e o Docker ativos e o programa iniciado sem erros. Era o teste que faltava para essa correção.
+
 > 📌 **Nota.** A linha dos *runners* é história: desde 2026-12-25 o repositório público não tem mais runner (a seção seguinte).
 
 ### O deploy saiu deste repositório

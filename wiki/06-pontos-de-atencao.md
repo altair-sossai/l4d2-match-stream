@@ -124,7 +124,8 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 45 | O anúncio do vídeo só serve com o site novo no ar | Operação (os dois lados em produção desde a noite de 2026-12-25; visto funcionando) | Baixo: com um site mais antigo, o vídeo não aparece na página e o log ganha um aviso a cada anúncio; a transmissão no YouTube não é afetada |
 | 46 | A transmissão de uma partida nova saía preta | Comportamento (**corrigido** na noite de 2026-12-25: causa provada; plugin da câmera `1.5.2` e a regra nova do programa; visto corrigido em produção, em duas partidas novas) | Era alto: a transmissão inteira saía preta até alguém enviar `retry` ao console do jogo. Hoje, baixo: falta ver uma partida inteira |
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
-| 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção não foi testado |
+| 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
+| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado em 2026-12-26, sem correção) | Médio: o som do jogo sai limpo, a voz não |
 
 ---
 
@@ -798,6 +799,22 @@ flowchart LR
 - **O que observar:** depois de ligar a máquina, ou de um `stop` e `up -d`, `docker compose ps` mostrando o contêiner como `Restarting`.
 
 ---
+
+### 49. A voz dos jogadores sai picotada na transmissão
+
+- **O que foi relatado:** nas transmissões de partidas de verdade, o áudio "pipocava". Num teste com um jogador, sem ninguém falando, o som saiu normal.
+- **O que foi medido em 2026-12-26**, em produção, com um jogador:
+
+  | Trecho do caminho do som | Como foi medido | Resultado |
+  |---|---|---|
+  | Do servidor de som do contêiner até a gravação (o que o `ffmpeg` da captura faz) | Um tom tocado no servidor de som e gravado com os mesmos argumentos da captura | Limpo: nenhum buraco, nenhum salto |
+  | O som do jogo (tiros, música, ambiente) | Gravação direta do servidor de som, com a transmissão no ar, e dos segmentos já codificados | Sem buracos de silêncio. Quem ouviu a transmissão disse que estava normal |
+  | A **voz** de um jogador | Um jogo de fora transmitiu uma fala sintetizada como se fosse o microfone (`voice_inputfromfile`), com `voice_loopback` ligado para o próprio jogo, no Windows, também decodificá-la. A fala enviada foi comparada com a decodificada no Windows e com a que o jogo do contêiner tocou | No Windows faltaram cerca de 50 ms de fala em 10 a 13 s falados. No contêiner faltaram de 320 a 620 ms, em dezenas de pedaços de 5 a 70 ms |
+
+- **O que isso diz:** o defeito não está na captura, na codificação nem no envio ao YouTube. Está em como o jogo do contêiner (Linux) toca a voz que recebe. A medida é por comparação de envelopes, não por ouvido: falta alguém ouvir uma partida com gente falando para confirmar que é esse o som relatado.
+- **O que foi tentado, sem resolver:** `snd_mixahead` em 0.2 e 0.4 (melhora parcial e irregular), `fps_max` em 60 e em 120 (sem melhora). Os valores voltaram ao padrão no fim do teste.
+- **Dois fatos vistos de passagem**, que não explicam o defeito: o jogo do contêiner abre a saída de som com 6 canais, e o servidor de som a mistura para 2; e o som do jogo chega baixo à gravação (pico perto de um décimo do máximo), enquanto a voz chega bem mais alta.
+- **O que fazer:** gravar o som bruto durante uma partida de verdade, com jogadores falando, e ouvir. Se a voz for mesmo o problema e não houver ajuste que a limpe, a saída é decidir entre transmitir com a voz como está ou sem ela (`voice_enable 0` nos comandos de abertura do jogo).
 
 ## Riscos vistos na leitura do código (não testados)
 
