@@ -1,0 +1,20 @@
+# The game servers take the camera plugin from the main branch of this repository, and their own deploy listens to
+# this pipeline: it has nothing to build, it only has to finish for a change of the plugin to reach them.
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - plugins
+
+pr: none
+
+pool:
+  vmImage: "ubuntu-latest"
+
+steps:
+  - checkout: none
+
+  - script: echo "The camera plugin changed on $(Build.SourceBranchName) at $(Build.SourceVersion)."
+    displayName: "🎥 Tell the deploy of the game servers that the camera plugin changed"
