@@ -576,7 +576,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
   "Stream": {
     "Game": {
       "Executable": "stream-game",
-      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+clientport", "{clientPort}", "+connect", "{address}" ],
+      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+voice_scale", "2", "+clientport", "{clientPort}", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
     },
@@ -616,6 +616,7 @@ No motor Source, o que começa com `-` é **opção de inicialização** e o que
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | A mesma imagem parada pediu 6804 kbit/s com granulado e 2797 kbit/s sem: 2,4 vezes mais. Este o jogo aceita como comando; escrito no `video.txt`, não foi obedecido |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Como o granulado, o jogo aceita este como comando; escrito no `video.txt`, não foi obedecido. Entrou em 2026-12-25, foi publicado no mesmo dia e conferido dentro do contêiner: a nota abaixo |
 | `+crosshair 1` | Liga a mira | O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira. Um argumento vale mais que o valor salvo. `cl_crosshair_alpha` já estava em 255: não era a causa. Entrou na noite de 2026-12-25, foi publicado e visto em produção nessa noite |
+| `+voice_scale 2` | Aumenta a voz dos jogadores | O jogo guarda `0.7` como padrão, e a voz saía baixa perto dos tiros e da música. Em 2026-12-26, numa live com 9 jogadores, o valor foi alternado entre 1 e 2,5 a cada 5 s por quase 3 minutos: com 2,5, os trechos em que a voz domina o som dobraram (de 9 % para 19 %). Não foi medido quanto a voz sobe; o valor 2 foi escolhido de ouvido |
 | `+clientport {clientPort}` | A porta UDP de onde o jogo fala com o servidor | `{clientPort}` vira `Game:ClientPort`, que o Compose define para cada servidor. Dois jogos atrás do mesmo roteador falando com o mesmo endereço pela mesma porta podem não conseguir conectar ([as opções que ficaram de fora](../02-fundamentos/04-steam-e-o-jogo-no-linux.md) estão na mesma página). Desde 2026-12-26 |
 | `+connect {address}` | Entra no servidor | `{address}` é o endereço que o site informou |
 

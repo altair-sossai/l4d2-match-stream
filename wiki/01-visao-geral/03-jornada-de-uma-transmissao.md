@@ -337,7 +337,7 @@ State = SessionState.Starting;
 ```
 stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
-            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +clientport 27667
+            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +voice_scale 2 +clientport 27667
             +connect <ip>:<porta>
 ```
 
@@ -353,6 +353,7 @@ No teste de 2026-12-23 o tamanho era fixo: `-w 1280 -h 720`, numa tela virtual d
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo, que mais que dobra os bits que a imagem pede |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa thread só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner (desde 2026-12-25, publicado no mesmo dia) |
 | `+crosshair 1` | Liga a mira. O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira; um argumento vale mais que o valor salvo (desde a noite de 2026-12-25) |
+| `+voice_scale 2` | Aumenta a voz dos jogadores no som da transmissão. O jogo guarda `0.7` como padrão, e a voz saía baixa perto dos tiros e da música. Em 2026-12-26, numa live com 9 jogadores, o valor foi alternado entre 1 e 2,5 a cada 5 s por quase 3 minutos: com 2,5, os trechos em que a voz domina o som dobraram (de 9 % para 19 %). Não foi medido quanto a voz sobe; o valor 2 foi escolhido de ouvido |
 | `+clientport 27667` | A porta de onde o jogo fala com o servidor. Cada contêiner tem a sua (`27667` no servidor-1, `27668` no servidor-2), para dois jogos da mesma casa não falarem com o mesmo endereço pela mesma porta (desde 2026-12-26) |
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede. Com os padrões do jogo (*lerp* de 100 ms), o ZoneMod avisava "movido para espectador por lerp" |
 | `+connect <ip>:<porta>` | Entra no servidor assim que o jogo abre |
