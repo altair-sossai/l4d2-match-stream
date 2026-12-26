@@ -332,16 +332,16 @@ State = SessionState.Starting;
 - `deadline`: o jogo tem `StartTimeout` (3 min) para entrar no servidor. Desde 2026-12-25 esse prazo é renovado no passo 5, a cada conferência que encontra o jogo dentro do mapa.
 - `nextCheck`: a primeira conferência será daqui a `CheckInterval` (15 s).
 
-`GameClient.Start` monta a linha de comando trocando `{address}`, `{consolePort}`, `{width}` e `{height}` nos argumentos de [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json). O que é executado hoje, com os padrões do site (1080p):
+`GameClient.Start` monta a linha de comando trocando `{address}`, `{consolePort}`, `{clientPort}`, `{width}` e `{height}` nos argumentos de [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json). O que é executado hoje, com os padrões do site (1080p):
 
 ```
 stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
-            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1
+            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +clientport 27667
             +connect <ip>:<porta>
 ```
 
-No teste de 2026-12-23 o tamanho era fixo: `-w 1280 -h 720`, numa tela virtual do mesmo tamanho, sem `-x`, `-y` nem o argumento do granulado. O `+mat_queue_mode 0` é de 2026-12-25 e está na imagem em produção desde esse dia. O `+crosshair 1` é da noite do mesmo dia, também publicado.
+No teste de 2026-12-23 o tamanho era fixo: `-w 1280 -h 720`, numa tela virtual do mesmo tamanho, sem `-x`, `-y` nem o argumento do granulado. O `+mat_queue_mode 0` é de 2026-12-25 e está na imagem em produção desde esse dia. O `+crosshair 1` é da noite do mesmo dia, também publicado. O `+clientport` é de 2026-12-26.
 
 | Argumento | Para quê |
 |---|---|
@@ -353,6 +353,7 @@ No teste de 2026-12-23 o tamanho era fixo: `-w 1280 -h 720`, numa tela virtual d
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo, que mais que dobra os bits que a imagem pede |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa thread só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner (desde 2026-12-25, publicado no mesmo dia) |
 | `+crosshair 1` | Liga a mira. O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira; um argumento vale mais que o valor salvo (desde a noite de 2026-12-25) |
+| `+clientport 27667` | A porta de onde o jogo fala com o servidor. Cada contêiner tem a sua (`27667` no servidor-1, `27668` no servidor-2), para dois jogos da mesma casa não falarem com o mesmo endereço pela mesma porta (desde 2026-12-26) |
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede. Com os padrões do jogo (*lerp* de 100 ms), o ZoneMod avisava "movido para espectador por lerp" |
 | `+connect <ip>:<porta>` | Entra no servidor assim que o jogo abre |
 

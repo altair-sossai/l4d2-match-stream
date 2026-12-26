@@ -385,7 +385,7 @@ Veja [Inicialização e configuração](../03-codigo/01-inicializacao-e-configur
 | **6080** | Contêiner | HTTP + WebSocket | `websockify` (noVNC) | O navegador da pessoa, por túnel SSH | Sim, mas **só em `127.0.0.1`** da máquina: `6081` (servidor-1) e `6082` (servidor-2). E só existe com `VNC_PASSWORD` |
 | 5900 | Contêiner | VNC | `x11vnc` (`-localhost`) | `websockify` | Não |
 | **27999** | Contêiner | TCP, texto puro | O jogo (`-netconport`) | O programa, em `127.0.0.1` | Não (o Compose não a publica) |
-| A do servidor de jogo | Servidor de jogo | UDP | `srcds` | O jogo | É uma conexão de saída; a porta vem no `address` que o site devolve |
+| A do servidor de jogo | Servidor de jogo | UDP | `srcds` | O jogo | É uma conexão de saída; a porta vem no `address` que o site devolve. O jogo fala de uma porta só dele: `27667` no servidor-1 e `27668` no servidor-2 (`+clientport`) |
 | 443 | Site | HTTPS | O site | O programa; os plugins | Saída |
 | 443 | Google | HTTPS | `www.googleapis.com` (a API do YouTube) | O programa | Saída. O `oauth2.googleapis.com` quem chama agora é o site |
 | A do endereço de envio | YouTube | RTMP ou RTMPS, sobre TCP | A ingestão do YouTube | O `ffmpeg` nº 2 | Saída; o endereço completo vem da API |

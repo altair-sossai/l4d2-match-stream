@@ -66,6 +66,7 @@ Nos testes do diretor, quem está atrás dessa interface é o `FakeGameClient`. 
 ```csharp
 public const string AddressPlaceholder = "{address}";
 public const string ConsolePortPlaceholder = "{consolePort}";
+public const string ClientPortPlaceholder = "{clientPort}";
 public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";
 public const string StatusCommand = "status";
 public const string PositionCommand = "getpos";
@@ -131,12 +132,14 @@ public void Start(string address, VideoFormat video)
         start.Environment.Remove(name);
 
     var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
+    var clientPort = settings.ClientPort.ToString(CultureInfo.InvariantCulture);
 
     foreach (var argument in settings.Arguments)        // (4)
     {
         var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
-        var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
-        var withVideo = video.Fill(withPort);
+        var withConsolePort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+        var withClientPort = withConsolePort.Replace(AppConsts.ClientPortPlaceholder, clientPort);
+        var withVideo = video.Fill(withClientPort);
 
         start.ArgumentList.Add(withVideo);              // (5)
     }
@@ -152,7 +155,7 @@ public void Start(string address, VideoFormat video)
 | 1 | `FileName = settings.Executable` | O que executar | Na imagem é `stream-game`, um script, não o jogo em si ([Imagem e scripts](08-imagem-e-scripts.md)) |
 | 2 | `UseShellExecute = false` | Inicia o processo direto, sem passar por um shell | É o que permite usar `ArgumentList` e mexer em `Environment` |
 | 3 | `start.Environment.Remove(name)` | Tira do ambiente do jogo toda variável que começa com `Stream__` | O jogo **não herda** as configurações do programa. Veja [O jogo não recebe os segredos](#o-jogo-não-recebe-os-segredos) |
-| 4 | `foreach (var argument in settings.Arguments)` | Percorre os argumentos configurados | Cada argumento passa pelas três trocas (endereço, porta e vídeo), mesmo que não tenha placeholder |
+| 4 | `foreach (var argument in settings.Arguments)` | Percorre os argumentos configurados | Cada argumento passa pelas quatro trocas (endereço, porta de console, porta do cliente e vídeo), mesmo que não tenha placeholder |
 | 5 | `start.ArgumentList.Add(withVideo)` | Um item da lista = um argumento do processo | Não há texto único a ser "quebrado" por espaços ou aspas. Um endereço estranho não vira dois argumentos. O que a lista não impede é um argumento que **começa por hífen** ser lido pelo jogo como opção; disso cuida a regra do endereço, mais abaixo |
 | 6 | `using var process = Process.Start(start)` | Inicia e **solta** o objeto | O `using` descarta o `Process` ao sair do método. Isso não fecha o jogo: só libera o "cabo" que o .NET tinha para ele |
 
@@ -753,6 +756,7 @@ O resto:
 | Onde | O que exercita |
 |---|---|
 | [`Fakes/FakeGameClient.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeGameClient.cs) | Não testa o `GameClient`: **substitui** o `GameClient` nos testes do diretor. Guarda os endereços e os vídeos de `Start`, os comandos de `SendAsync` e quantas vezes fechou. `StateAsync` devolve `Offline` quando `IsRunning` ou `IsConnected` é falso; senão, `Loading` se `IsLoading` for verdadeiro e `Playing` se não |
+| `TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments`, em [`GameClientTests.cs`](../../tests/L4D2MatchStream.Tests/Game/GameClientTests.cs) | `Start` de verdade, com um shell no lugar do jogo, que grava num arquivo os argumentos com que foi iniciado: `{clientPort}` e `{address}` chegam trocados (desde 2026-12-26) |
 | Teste do contêiner ([`tests/container/`](../../tests/container/)) | O `GameClient` de verdade contra o dublê `stand-in-game.py`: `Start` com `{consolePort}`, `status` → `hostname:`, `getpos` → `setpos`, `quit`, procura por nome (`glxgears`). Rodado em 2026-12-23, antes da detecção de carregamento, e em 2026-12-24, com ela, até o começo da captura. **Não rodado** com a regra da noite de 2026-12-25 |
 | Produção, na noite de 2026-12-25 | O `GameClient` de verdade contra o jogo de verdade, numa partida nova: a transmissão só começou depois de o jogo desenhar a partida ([O jogo ativo que ainda não desenha](#o-jogo-ativo-que-ainda-não-desenha)). Duas rodadas, duas partidas novas |
 | Desenvolvimento no Windows | "Game controlled through the console port: Tested on Windows" (README) |
@@ -776,7 +780,7 @@ São os testes de `StreamDirectorTests` com `Game` no nome (`AGameThatNeverJoins
    <details><summary>Resposta</summary>Três textos, em qualquer lugar da resposta: <code>hostname:</code> (sem ele, <code>Offline</code>), <code>setpos </code> (há uma posição) e <code>setpos 0.000000 0.000000 0.000000</code> (a posição é a origem). Com <code>hostname:</code> e sem uma posição diferente de zero, <code>Loading</code>. Até 2026-12-24 era só isso. Desde a noite de 2026-12-25 o programa pergunta também o <code>name</code>, acha a linha da própria conta na lista de jogadores e lê nela se a conta está <code>active</code> e qual é o número dela; e compara a posição com a da primeira verificação em que viu o jogo ativo. <code>Playing</code> só vem quando a posição muda, ou depois de 1 minuto.</details>
 4. Em que ordem o `StopAsync` age, e por que não mata o processo direto?
    <details><summary>Resposta</summary>Confere se há processo; envia <code>quit</code>; espera até 10 s olhando a cada 500 ms; mata o que sobrou (com os filhos). Pedir primeiro deixa o jogo sair do jeito normal; matar depois garante que nada fique aberto.</details>
-5. Os argumentos têm `{address}`, `{consolePort}`, `{width}` e `{height}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
+5. Os argumentos têm `{address}`, `{consolePort}`, `{clientPort}`, `{width}` e `{height}`. Onde são trocados, e por que usar `ArgumentList` em vez de montar um texto único?
    <details><summary>Resposta</summary>Em <code>GameClient.Start</code>, argumento por argumento (os dois do vídeo, por <code>VideoFormat.Fill</code>). Com <code>ArgumentList</code>, cada item é entregue ao processo como um argumento inteiro: não há regra de aspas ou espaços para errar.</details>
 6. Por que os `ConnectedCommands` são mandados de novo depois de uma reconexão?
    <details><summary>Resposta</summary>Porque ao entrar de novo no servidor o jogo mostra outra vez o painel de boas-vindas (e o que mais aparecer na entrada). Os comandos limpam a tela a cada entrada. Quem decide quando reenviar é o diretor: desde 2026-12-24, em toda verificação em que o jogo está em <code>Playing</code>, e não só quando ele chega a esse estado, porque o servidor pode abrir o painel depois da chegada.</details>

@@ -295,7 +295,7 @@ O Left 4 Dead 2 roda no motor **Source**, da Valve. A linha de comando dele tem 
 Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json):
 
 ```json
-"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+connect", "{address}" ],
+"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+clientport", "{clientPort}", "+connect", "{address}" ],
 ```
 
 | Argumento | O que faz | Por que está aqui |
@@ -310,7 +310,17 @@ Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deplo
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | O granulado mais que dobra a taxa de bits que a imagem pede ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)) |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa *thread* só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo dentro do contêiner, com a captura a 60. O jogo não lê este valor do arquivo de vídeo ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)). Entrou em 2026-12-25, foi publicado no mesmo dia e conferido no contêiner: 55 imagens novas por segundo |
 | `+crosshair 1` | Liga a mira | O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira. Um argumento vale mais que o valor salvo. Entrou na noite de 2026-12-25 e foi visto em produção nessa noite: a mira apareceu |
+| `+clientport {clientPort}` | A porta UDP **de onde** o jogo fala com o servidor (o padrão do jogo é `27005`). O programa troca `{clientPort}` por `Stream__Game__ClientPort`, que o Compose define para cada servidor: `27667` no servidor-1 e `27668` no servidor-2 | Dois jogos atrás do mesmo roteador que falam com o mesmo endereço pela mesma porta podem não conseguir conectar (o erro é o jogo repetindo "Retrying" até desistir). Os dois contêineres e os computadores da casa ficam atrás do mesmo roteador, então cada contêiner usa uma porta só dele, diferente da de quem joga na casa. Entrou em 2026-12-26, conferido no contêiner: o console responde `"clientport" = "27667"` e a porta UDP 27667 aparece aberta |
 | `+connect {address}` | Conecta ao servidor. O programa troca `{address}` pelo endereço que o site informou | É o objetivo de abrir o jogo |
+
+Do que os jogadores costumam pôr nas opções de inicialização, o resto ficou de fora de propósito:
+
+| Opção | Por que não entrou |
+|---|---|
+| `-lv` | Tira o sangue e a violência da imagem. Quem assiste tem de ver o jogo como ele é |
+| `+precache_all_survivors 1` | É uma variável protegida por *cheats* e do lado do servidor: num servidor de verdade o valor volta ao padrão ao conectar. Só faz efeito em quem hospeda a partida no próprio jogo |
+| `-nojoy` | Desliga o suporte a controle. O contêiner não tem controle nenhum |
+| `-noforcemaccel`, `-noforcemparms`, `-noforcemspd` | Impedem o jogo de mexer na aceleração do mouse do Windows. O contêiner é Linux e ninguém usa o mouse nele |
 
 A porta de console merece atenção. Ela não tem senha. O que a protege é o lugar: ela existe só dentro do contêiner, e o Compose **não a publica**. O programa fala com ela por `127.0.0.1`.
 
@@ -424,7 +434,7 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 
 | Passo | Comando |
 |---|---|
-| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +connect 203.0.113.10:27015` |
+| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +clientport 27667 +connect 203.0.113.10:27015` |
 | 1b. O `stream-game`, antes de abrir o jogo | Escreve `mat_antialias` 4 e `mat_forceaniso` 16 no `video.txt` do jogo |
 | 2. O `stream-game` vira | `vglrun <steam>/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh ./hl2.sh -game left4dead2 -steam -novid -console ... +connect 203.0.113.10:27015` |
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
