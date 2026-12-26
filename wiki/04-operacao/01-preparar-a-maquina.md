@@ -484,13 +484,30 @@ Duas consequências para saber antes de ligar:
 
 > ✅ **Conferido.** Na máquina do projeto esta proteção foi aplicada em 2026-12-24. Antes, foi testada entre redes de teste (o que passa e o que não passa). Depois de aplicada, um contêiner de teste na rede do Compose deixou de alcançar o roteador, outro computador da rede e o SSH da própria máquina, e continuou alcançando a internet e resolvendo nomes. O contêiner do programa voltou sozinho e ficou em espera. A primeira transmissão de verdade, na manhã de 2026-12-25, aconteceu nessa máquina, com a proteção aplicada desde a véspera: o contêiner chegou ao site, ao servidor de jogo e ao YouTube. No mesmo dia a máquina foi desligada e ligada, e o firewall voltou ativo sozinho.
 
-## Wake on LAN (ideia, não testado)
+## Dormir e acordar sozinha
 
-Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à toa. **Wake on LAN** é um recurso das placas de rede: com o computador desligado, a placa continua escutando e liga a máquina quando recebe um "pacote mágico" endereçado ao seu MAC.
+Uma máquina ligada o dia inteiro para transmitir algumas horas gasta energia à toa. A ideia de origem era o **Wake on LAN**, um recurso das placas de rede: com o computador desligado, a placa continua escutando e liga a máquina quando recebe um "pacote mágico" endereçado ao seu MAC.
 
-A ideia registrada para este projeto é ligar a máquina só quando houver jogo. Ela depende de três coisas: a opção ligada na BIOS, a placa de rede configurada para aceitar o pacote, e alguém na mesma rede para enviá-lo.
+Na máquina do projeto isso não existe, e em 2026-12-26 foi testado o que ela consegue fazer:
 
-> ⚠️ **Atenção.** Isto é **só uma ideia: não foi testado**. Nenhuma configuração de Wake on LAN foi feita na máquina do projeto, e nada no código liga ou desliga a máquina. Enquanto não existir, a máquina fica ligada enquanto houver partidas. Na máquina do projeto o Wake on LAN está **desligado**: ela só liga pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)). O que foi testado, em 2026-12-25, é desligar e ligar a máquina: o contêiner, a placa de vídeo dentro dele, a Steam, o firewall, o Docker e os dois *runners* do GitHub Actions que ela tinha naquela manhã voltaram sozinhos (o deste repositório deixou de existir no mesmo dia).
+| O que foi tentado | Resultado |
+|---|---|
+| Ligar pela rede (Wake on LAN) | Não dá: o driver da placa de rede dela não tem o recurso, e a BIOS não tem a opção |
+| Desligar e ligar sozinha pelo alarme do relógio da placa-mãe (`rtcwake -m off`) | **Não ligou**, em duas tentativas (1 e 5 minutos). A BIOS não tem opção de ligar em horário marcado nem de voltar depois de uma falta de luz |
+| Dormir (suspender para a memória) e acordar pelo mesmo alarme | **Funcionou.** Dormiu e acordou sozinha três minutos depois |
+| O que voltou depois de acordar | O contêiner não reiniciou, a placa de vídeo continuou desenhando dentro dele, a Steam reconectou em meio minuto e a rede voltou em cerca de dez segundos |
+
+Por isso a máquina do projeto **dorme em vez de desligar**. Desde 2026-12-26, uma automação da própria máquina, que não está neste repositório, a suspende depois de meia hora sem nada em uso e marca o alarme do relógio para acordá-la de meia em meia hora, numa janela da noite. Ao acordar ela olha se há jogadores nos servidores de jogo; se não houver, volta a dormir em cinco minutos. "Em uso" quer dizer: jogadores num servidor de jogo transmitido, o jogo ou uma transmissão rodando num contêiner, alguém conectado por SSH, ou uma manutenção em andamento.
+
+O que isso muda para as transmissões:
+
+- Uma partida que começa com a máquina dormindo só é transmitida depois do próximo despertar: até meia hora de espera dentro da janela.
+- Fora da janela ela dorme até alguém apertar o botão.
+- Desligada de verdade (pelo comando, pelo botão ou por falta de luz) ela **não volta sozinha**: só pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)).
+
+> ⚠️ **Atenção: com placa NVIDIA, suspenda pelo systemd.** `systemctl suspend` funciona. Pedir a suspensão direto ao kernel (`rtcwake -m mem`) foi **recusado** pelo driver, porque pula os serviços `nvidia-suspend` e `nvidia-resume`, que guardam e devolvem a memória de vídeo. O alarme se marca à parte (`rtcwake -m no -s <segundos>`), antes de suspender.
+
+> 📝 **O programa não sabe disso.** Nada no código liga, desliga ou suspende a máquina. Para ele, uma máquina que dormiu é só um tempo sem rodar: ao acordar, o laço continua, lê o plano no site e segue.
 
 ## Checklist final
 
@@ -536,4 +553,4 @@ A ideia registrada para este projeto é ligar a máquina só quando houver jogo.
    <details><summary>Resposta</summary>Porque nada de fora precisa encontrar a máquina: é ela que inicia as conexões com o site, com o servidor de jogo e com o YouTube. O IP fixo só facilita a <strong>sua</strong> entrada por SSH.</details>
 
 6. Dá para ligar a máquina sozinha quando uma partida começa?
-   <details><summary>Resposta</summary>Hoje não. Wake on LAN é uma ideia registrada e <strong>não testada</strong>: nada foi configurado na máquina e nada no código envia o pacote. A máquina precisa estar ligada enquanto houver partidas.</details>
+   <details><summary>Resposta</summary>Ligar, não: a máquina do projeto não tem Wake on LAN e não liga sozinha pelo relógio (testado em 2026-12-26). O que ela faz desde esse dia é <strong>dormir</strong> quando nada está em uso e acordar pelo relógio de meia em meia hora, numa janela da noite, para olhar se há partida. Uma partida que começa com ela dormindo espera o próximo despertar.</details>

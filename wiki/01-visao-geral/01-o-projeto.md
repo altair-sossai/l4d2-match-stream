@@ -273,7 +273,7 @@ O código está em [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-
 - **Não guarda a gravação.** Cada segmento é apagado da máquina depois de enviado.
 - **Não transmite dois servidores com um contêiner**, nem com uma conta.
 - **Não faz o login na Steam nem instala o jogo.** Uma pessoa faz isso uma vez por contêiner, pela tela remota, digitando a senha e o código do Steam Guard.
-- **Não liga nem desliga a máquina.** Ligar só quando houver jogo (Wake on LAN) é uma ideia; **não testado**.
+- **Não liga, não desliga nem suspende a máquina.** Desde 2026-12-26 a máquina do projeto dorme sozinha quando nada está em uso e acorda pelo relógio, por uma automação dela, fora deste repositório ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md#dormir-e-acordar-sozinha)).
 - **Não torna a conta invulnerável.** Um admin root e o console do servidor ainda conseguem expulsá-la, por desenho do SourceMod. Veja [Pontos de atenção](../06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor).
 - **Não avisa ninguém quando falha.** Há logs; não há alerta.
 - **Não atualiza nenhuma máquina.** Desde 2026-12-25 este repositório não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados. O repositório é público, e um runner do GitHub Actions de um repositório público, instalado na máquina, pode ser levado a rodar o código de um pull request de outra pessoa. Quem busca a imagem é a própria máquina: um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto a baixa e recria cada servidor que **não está no ar**; o que está no ar fica para uma rodada seguinte. Essa automação rodou de ponta a ponta em 2026-12-25 e trouxe a imagem da revisão `651a247`. Veja [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem).
@@ -344,7 +344,7 @@ Também foi corrigido no código, em 2026-12-25, o defeito visto na noite de 202
 | Reinício da máquina | Testado em 2026-12-25: a máquina foi desligada e ligada pelo dono, e tudo voltou sozinho (o contêiner de pé, a placa de vídeo visível dentro dele, a Steam rodando, o firewall e o Docker ativos, os dois runners que a máquina tinha nesse momento ativos; o deste repositório foi removido depois, no mesmo dia) |
 | **Duas lives ao mesmo tempo** no mesmo canal | **Não testado** |
 | **Uma transmissão com 4 ou mais jogadores de verdade** | **Não testado.** A live de 2026-12-25 teve um jogador, e os três testes de produção da tarde também |
-| **Wake on LAN** | **Não testado** |
+| **Ligar a máquina sozinha** | **Testado em 2026-12-26, e não dá:** a placa de rede não tem Wake on LAN e o alarme do relógio não a liga desligada. Dormir e acordar pelo alarme funcionou, e é o que a máquina faz desde então. Uma noite inteira dormindo e acordando sozinha: **não testado** |
 | **Addons da transmissão** carregando depois do registro como caster | **Visto em 2026-12-25**, no terceiro teste de produção da tarde: três addons, em ZoneMod, com um jogador. Uma partida inteira com 8 jogadores e os addons, e outros modos de partida: **não testado** |
 | **Uso por muitas horas** | **Não testado** |
 

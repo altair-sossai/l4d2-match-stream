@@ -311,10 +311,13 @@ O trecho mostra o **texto** das linhas, lido no código, e não uma saída copia
 
 A máquina pode ser desligada quando não há partida. **Desligar durante uma transmissão corta a transmissão**: o contêiner recebe o sinal de parada e tem os 45 s do `stop_grace_period` para encerrar, sem esperar a fila do atraso esvaziar (a regra 2 de [Antes de tudo](#antes-de-tudo-três-regras)).
 
+Desde 2026-12-26 a máquina do projeto também **dorme sozinha** quando nada está em uso e acorda pelo relógio dela ([Preparar a máquina](01-preparar-a-maquina.md#dormir-e-acordar-sozinha)). Dormir não é desligar: o contêiner fica como estava e volta a rodar ao acordar. Se o SSH não responder, ela pode estar dormindo: um toque curto no botão a acorda.
+
 | O que fazer | Como |
 |---|---|
 | Desligar | `sudo poweroff`, por SSH (pede a senha do dono da máquina), ou um toque curto no botão de ligar |
-| Ligar | Só pelo **botão**. O Wake on LAN está desligado na máquina: não há como ligá-la pela rede |
+| Ligar | Só pelo **botão**. A máquina não tem Wake on LAN e o relógio dela não a liga desligada (testado em 2026-12-26) |
+| Acordar, quando ela está dormindo | Um toque curto no botão, ou esperar o próximo despertar pelo relógio |
 
 Depois de ligar, não há nada a fazer à mão. Volta sozinho: o Docker, o firewall, o contêiner (pela política `restart: unless-stopped`, desde que você não o tenha parado antes) e a Steam, que entra na conta com a sessão guardada no volume. Confira com o [checklist rápido de saúde](#checklist-rápido-de-saúde). O runner deste repositório, que também voltava sozinho, não existe mais desde 2026-12-25: a atualização da imagem está em [Atualizar a imagem](#atualizar-a-imagem).
 
@@ -975,7 +978,7 @@ O programa resolve sozinho o que está em [O que o programa já resolve sozinho]
 | Marcar "permitir incorporação" numa transmissão que não toca dentro do site | Só se o [Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site) voltar | [Caso 19](#caso-19-o-vídeo-não-tocava-dentro-do-site) | Já está: o programa pede a incorporação sozinho, até cinco vezes |
 | Acertar o `.env` e o `servidor-N.settings.env` quando uma versão muda o que o programa espera deles | Raro: a atualização troca a imagem e o Compose, nunca esses arquivos | [Deploy por pipeline](06-deploy-por-pipeline.md#o-que-fica-na-máquina) | Não: os arquivos guardam o segredo da máquina, e nenhum workflow daqui chega a ela |
 | Mudar a lista de addons e recriar o contêiner | Quando a lista muda | [Acrescentar ou tirar um addon](#acrescentar-ou-tirar-um-addon-da-transmissão) | Não vale a pena: é uma linha num arquivo |
-| Ligar a máquina pelo botão | Depois de desligá-la: o Wake on LAN está desligado | [Desligar e ligar a máquina](#desligar-e-ligar-a-máquina) | Ligar pela rede não foi testado |
+| Ligar a máquina pelo botão | Depois de desligá-la ou de uma falta de luz. Dormindo, ela acorda sozinha pelo relógio | [Desligar e ligar a máquina](#desligar-e-ligar-a-máquina) | Ligar pela rede ou pelo relógio não funciona nesta máquina (testado em 2026-12-26) |
 | Conferir que os contêineres voltam sozinhos depois de a máquina ser desligada e ligada | **Feito em 2026-12-25, às 23:29**, já com o script de início corrigido: a máquina foi reiniciada e, segundos depois, o contêiner estava de pé, sem reiniciar em laço, com a placa de vídeo dentro dele, a Steam aberta e o programa iniciado | [Desligar e ligar a máquina](#desligar-e-ligar-a-máquina) e [Caso 21](#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) | Não: é um teste, e pede alguém para reiniciar a máquina |
 
 **Uma vez, na montagem, e de novo só se algo se perder** (são manuais por natureza):
