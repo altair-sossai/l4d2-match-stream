@@ -524,7 +524,7 @@ Esta etapa não mexe em nada da transmissão e pode ser feita a qualquer hora. F
 
 | Parte | Campo | O que pôr |
 |---|---|---|
-| **General** | Profile name | O endereço curto do site que leva ao canal (`https://<site>/yt`). É o nome que aparece dentro do jogo, e é texto puro: quem lê já sabe onde assistir |
+| **General** | Profile name | O endereço curto do site que leva ao canal, sem o `https://` (`<site>/yt`): fica mais curto no placar. É o nome que aparece dentro do jogo, e é texto puro: quem lê já sabe onde assistir |
 | | Real name | O nome do canal do YouTube |
 | | Custom URL | Vazio |
 | | Country | `Brazil`. O campo **State/Province**, que aparece em seguida, fica em `(Do not display)` |
