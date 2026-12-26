@@ -12,6 +12,9 @@ namespace L4D2MatchStream.Game;
 
 public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameClient> logger) : IGameClient
 {
+    private string positionWhileLoading = string.Empty;
+    private DateTimeOffset? showDeadline;
+
     public bool IsRunning
     {
         get
@@ -74,8 +77,35 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
 
             // A game sent back into the server, as a new match does with the account, or one changing map keeps answering its last position while it loads. Commands sent then can leave the picture black, so its own line of the status has the last word.
             var loading = own is not null && !own.Contains(AppConsts.ActivePlayerMarker);
+            var answer = Regex.Match(output, AppConsts.PositionPattern);
+            var position = answer.Value;
 
-            return spawned && !loading ? GameState.Playing : GameState.Loading;
+            if (!spawned || loading)
+            {
+                positionWhileLoading = position;
+                showDeadline = null;
+
+                return GameState.Loading;
+            }
+
+            if (position != positionWhileLoading)
+            {
+                positionWhileLoading = string.Empty;
+
+                return GameState.Playing;
+            }
+
+            // A game sent back into the server is active on its list some seconds before it draws the match, and until then it answers the position it had while it loaded. A video mode set in those seconds left the picture black for the whole broadcast. A game that never moves, with nobody to watch, is taken for playing after a while.
+            var now = time.GetUtcNow();
+
+            showDeadline ??= now + AppConsts.GameShowTimeout;
+
+            if (now < showDeadline)
+                return GameState.Loading;
+
+            positionWhileLoading = string.Empty;
+
+            return GameState.Playing;
         }
         catch (SocketException)
         {

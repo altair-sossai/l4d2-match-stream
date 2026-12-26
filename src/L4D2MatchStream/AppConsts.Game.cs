@@ -16,11 +16,13 @@ public static partial class AppConsts
     public const string NamePattern = "^\"name\" = \"(?<name>.*)\" \\( def\\.";
     public const string PlayerLineStart = "#";
     public const string ActivePlayerMarker = " active ";
+    public const string PositionPattern = "setpos [^;\\r\\n]*";
     public const char ConsoleLineBreak = '\n';
     public const int ConsoleBufferSize = 65536;
 
     public static readonly TimeSpan ConsoleStatusListen = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan ConsoleCommandListen = TimeSpan.FromMilliseconds(500);
     public static readonly TimeSpan GameQuitTimeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan GameShowTimeout = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan ProcessPollInterval = TimeSpan.FromMilliseconds(500);
 }

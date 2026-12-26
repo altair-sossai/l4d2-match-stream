@@ -6,7 +6,10 @@ mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 display_number="${DISPLAY#:}"
-rm -f "/tmp/.X${display_number}-lock"
+
+# A container that is started again keeps the files of its last run. The sound server takes its old process file for a server that is running and does not start, and the old socket of the screen would pass for a screen that is up.
+rm -rf "$XDG_RUNTIME_DIR/pulse"
+rm -f "/tmp/.X${display_number}-lock" "/tmp/.X11-unix/X${display_number}"
 
 Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" -nolisten tcp &
 
