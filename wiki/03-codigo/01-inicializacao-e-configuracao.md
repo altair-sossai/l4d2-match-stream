@@ -315,7 +315,7 @@ Uma variável `Stream__Match__...` que tenha sobrado num `.env` antigo não dá 
 | Chave | Padrão | Na imagem | Efeito | Quem usa |
 |---|---|---|---|---|
 | `Stream:Game:Executable` | vazio | `stream-game` | O programa que abre o jogo | `GameClient.Start` |
-| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... -w {width} -h {height} -x 0 -y 0 ... +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +volume 0.7 +voice_scale 5 +clientport {clientPort} +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
+| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... -w {width} -h {height} -x 0 -y 0 ... +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +volume 0.7 +voice_scale 1 +clientport {clientPort} +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
 | `Stream:Game:WorkingDirectory` | vazio | — | Pasta de trabalho do processo. Vazio = a pasta atual do programa | `GameClient.Start` |
 | `Stream:Game:ProcessName` | vazio | `hl2_linux` | Nome do processo do jogo, para saber se está aberto e para fechá-lo | `GameClient.IsRunning`, `StopAsync` |
 | `Stream:Game:ConsolePort` | `27999` | — | Porta TCP da console de rede do jogo. Substitui `{consolePort}` | `GameClient` |

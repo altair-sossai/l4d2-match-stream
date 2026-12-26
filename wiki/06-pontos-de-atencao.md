@@ -125,7 +125,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 46 | A transmissão de uma partida nova saía preta | Comportamento (**corrigido** na noite de 2026-12-25: causa provada; plugin da câmera `1.5.2` e a regra nova do programa; visto corrigido em produção, em duas partidas novas) | Era alto: a transmissão inteira saía preta até alguém enviar `retry` ao console do jogo. Hoje, baixo: falta ver uma partida inteira |
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
-| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado três vezes em 2026-12-26, sem correção) | Médio: nas medições o som do jogo sai limpo, a voz não. Um segundo relato, de cortes e estalos sem ninguém falando, não foi reproduzido |
+| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado três vezes em 2026-12-26. O chiado na voz tinha causa, corrigida no mesmo dia; os picotes não) | Médio: nas medições o som do jogo sai limpo, a voz não. Um segundo relato, de cortes e estalos sem ninguém falando, não foi reproduzido |
 
 ---
 
@@ -833,17 +833,18 @@ flowchart LR
 - **Um fato visto de passagem:** a saída de som do contêiner trabalha a 44,1 kHz e a captura pede 48 kHz, então é o servidor de som que converte, com o conversor mais rápido dele (`speex-float-1`). Não foi mostrado que isso cause o que foi ouvido. Trocar quem faz a conversão é uma mudança possível, não testada.
 - **O que fazer:** quem ouvir um corte anota o minuto da gravação. Com o minuto, o trecho é medido direto, em vez de amostras ao acaso.
 
-**O terceiro relato, no fim da tarde de 2026-12-26.** Numa partida de verdade com 11 jogadores, quem ouviu disse que a voz saía com **chiado**, e que o chiado não vinha do microfone de quem falava. A causa **não foi achada**:
+**O terceiro relato, no fim da tarde de 2026-12-26: a voz com chiado.** Em partidas de verdade, quem ouviu disse que a voz dos jogadores saía com **chiado**, como um microfone ruim, e que dentro do jogo a mesma voz se ouvia bem. A causa foi achada: **o `voice_scale` acima de 1 corta a voz no teto**.
 
 | O que | Como foi medido | Resultado |
 |---|---|---|
-| O som perto do minuto apontado | Cerca de um minuto da gravação do YouTube e gravações do som bruto do contêiner, em espectrogramas | Um som em rajadas, no centro, com tons fixos (perto de 3,5, 5,5, 6,3 e 7,9 kHz). Parecia a voz chiando, mas **continua com a voz desligada** (`voice_enable 0`, por dois minutos e meio): é um som do jogo |
-| A voz, do envio até o que o contêiner toca | No segundo contêiner, num servidor vazio: uma fala sintetizada limpa enviada como microfone (`voice_inputfromfile`) e ouvida de volta (`voice_loopback`), com o arquivo que o jogo decodifica (`voice_recordtofile`) | Voltou limpa, sem chiado a mais. O ganho automático da Steam a aumentou de 1,7 a 4,4 vezes, com 0,3 % das amostras no máximo |
-| A voz estourando por estar alta | As gravações da live com `voice_scale` 2 e 5 comparadas | Não mostrado: o ruído não cresceu com o volume da voz de um jeito que as medidas confirmem |
+| O som bruto do contêiner com `voice_scale 5` | 75 s gravados numa partida com 14 jogadores | Três falas (0,6 s, 1,1 s e 2 s) em que o som fica de 53 a 65 % do tempo preso num mesmo nível, alternando entre o teto positivo e o negativo: uma onda quadrada. As passagens de um teto ao outro levam exatamente 4 ou 8 amostras, o passo da voz do jogo (11.025 Hz, um quarto dos 44.100 Hz da saída), e a energia fica toda abaixo de 5,5 kHz. É a voz, cortada |
+| O mesmo com `voice_scale 1` | 90 s gravados logo depois, na mesma partida | Nenhum trecho preso no teto |
+| A voz, do envio até o que o contêiner toca | À tarde, no segundo contêiner, num servidor vazio: uma fala sintetizada limpa enviada como microfone (`voice_inputfromfile`) e ouvida de volta (`voice_loopback`), com o arquivo que o jogo decodifica (`voice_recordtofile`) | Voltou limpa. A voz decodificada já vem perto do máximo (aumentada de 1,7 a 4,4 vezes pelo ganho automático, com 0,3 % das amostras no teto): não sobra espaço para multiplicá-la |
 
-- **O limite do teste da voz:** quem falava era o próprio jogo do contêiner. Esse caminho não passa pelo `voice_scale` nem por um jogador falando do Windows.
-- **Para repetir o teste:** o jogo aberto à mão precisa de `XDG_RUNTIME_DIR` para ter som; a fonte de som padrão do contêiner é o próprio som da transmissão, então um microfone aberto ali (`+voicerecord`) sem `voice_inputfromfile` mandaria o som do jogo para o servidor; `voice_recordtofile` só escreve os arquivos no `-voicerecord`; e `voice_writevoices` não existe neste jogo.
-- **O que fazer:** quem ouvir o chiado anota o segundo da gravação e quem estava falando. Sem isso, o que resta é um teste com um jogador de verdade falando do Windows.
+- **Por que demorou a aparecer:** a voz ouvida de volta pelo próprio jogo não passa pelo `voice_scale`, então o teste da tarde não mostrava o corte. E um som do jogo em rajadas, com tons fixos perto de 3,5, 5,5, 6,3 e 7,9 kHz, foi tomado por voz chiando: ele continua com a voz desligada (`voice_enable 0`).
+- **A correção:** o jogo é aberto com `+voice_scale 1` ([os argumentos](03-codigo/03-cliente-do-jogo.md)). Para a voz ficar acima do jogo, abaixa-se o jogo (`+volume 0.7`), não se aumenta a voz.
+- **O limite da medida:** os 90 s com `1` não provam que a mesma pessoa falou neles. Alternando 1, 2, 3 e 5 a cada 6 s por dois minutos e meio, na mesma partida, ninguém falou alto o bastante para prender o som no teto em nenhum dos valores. Que 2 também corta vem da conta (a voz já chega perto do máximo), não de uma gravação.
+- **Para repetir o teste da voz:** o jogo aberto à mão precisa de `XDG_RUNTIME_DIR` para ter som; a fonte de som padrão do contêiner é o próprio som da transmissão, então um microfone aberto ali (`+voicerecord`) sem `voice_inputfromfile` mandaria o som do jogo para o servidor; `voice_recordtofile` só escreve os arquivos no `-voicerecord`; e `voice_writevoices` não existe neste jogo.
 
 ## Riscos vistos na leitura do código (não testados)
 
