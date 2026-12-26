@@ -15,8 +15,8 @@ flowchart TB
     N3["3. Servidor de jogo local<br/>os plugins de verdade, com bots e com a conta real"]
     N4["4. Máquina real<br/>Steam, jogo, placa, captura e atraso de verdade<br/>só o site e o YouTube são substitutos"]
     N1 --> N2 --> N3 --> N4
-    N4 -.-> P["Fora dos níveis: produção<br/>2026-12-25: a primeira live de verdade no YouTube,<br/>com um jogador, 56 minutos<br/>à tarde, dois testes com as correções:<br/>um jogador, alguns minutos cada"]
-    P -.-> X["Ainda não testado:<br/>duas lives, muitas horas, times cheios no ar,<br/>dois jogos em 1080p ao mesmo tempo,<br/>uma partida inteira com as correções,<br/>o deploy novo com um servidor no ar"]
+    N4 -.-> P["Fora dos níveis: produção<br/>2026-12-25: a primeira live de verdade no YouTube,<br/>com um jogador, 56 minutos<br/>à tarde, dois testes com as correções:<br/>um jogador, alguns minutos cada<br/>2026-12-26: duas lives ao mesmo tempo,<br/>um jogador em cada servidor"]
+    P -.-> X["Ainda não testado:<br/>muitas horas, times cheios no ar do começo ao fim,<br/>uma partida inteira com as correções,<br/>o deploy novo com um servidor no ar"]
 ```
 
 O que é de verdade em cada nível:
@@ -622,7 +622,7 @@ As correções têm teste unitário ou teste em servidor local, e foram publicad
 
 | O quê | Situação |
 |---|---|
-| Duas lives ao mesmo tempo | Não testado. O segundo contêiner foi montado e o jogo aberto nele à mão em 2026-12-26 ([Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo)) |
+| Duas lives ao mesmo tempo | Testado em 2026-12-26, com um jogador em cada servidor ([O que 2026-12-26 acrescentou](#o-que-2026-12-26-acrescentou)) |
 | O YouTube recusando ou não respondendo **no meio** de uma live | Não visto: nessa live ele aceitou tudo |
 | Uma transmissão com 4 ou mais jogadores de verdade | Não vista: havia um jogador |
 | O placar no título, depois de um mapa terminar | Não relatado |
@@ -1017,7 +1017,7 @@ Quando esta tabela foi escrita, a causa não estava provada, e nada tinha sido c
 O que **não** foi testado:
 
 - **Uma partida inteira, com 8 jogadores, com os addons.**
-- **Duas transmissões ao mesmo tempo.**
+- **Duas transmissões ao mesmo tempo.** (Testado depois, em 2026-12-26.)
 - **Uma transmissão privada ou não listada, de ponta a ponta**, com o pedido de incorporação. (Do lado do site, desde a v0.10.98, uma transmissão privada não aparece na página.)
 - **O pedido na criação (`enableEmbed`) num canal com os recursos avançados já ativados.**
 - **O pedido de incorporação recusado e repetido**, com o YouTube de verdade.
@@ -1090,7 +1090,7 @@ O que **não** foi testado:
 - **Uma partida inteira, com 8 jogadores.**
 - **Uma troca de mapa durante uma transmissão**, com a regra nova.
 - **Uma partida sem ninguém para assistir**: o limite de 1 minuto só tem testes unitários.
-- **Duas transmissões ao mesmo tempo.**
+- **Duas transmissões ao mesmo tempo.** (Testado depois, em 2026-12-26.)
 - **Uma transmissão privada ou não listada, de ponta a ponta.**
 - **O teste do contêiner com o jogo substituto**, com a regra nova. O substituto responde sempre a mesma posição; pela leitura do código, a transmissão do teste só começaria depois do limite de 1 minuto.
 
@@ -1187,9 +1187,11 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 
 | O que | Como foi visto | Resultado |
 |---|---|---|
-| A porta de cliente por servidor (`+clientport`) | Um teste unitário (`TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments`, 205 no total) e o jogo aberto à mão nos dois contêineres | O console respondeu `"clientport" = "27667"` no primeiro e `"27668"` no segundo, com a porta UDP aberta. O jogo aberto **pelo programa** com ela, numa partida: não visto ainda |
-| O segundo servidor | Montado de ponta a ponta na máquina do projeto | [Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo). Uma transmissão dele até o YouTube: não testado |
+| A porta de cliente por servidor (`+clientport`) | Um teste unitário (`TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments`, 205 no total) e o jogo aberto à mão nos dois contêineres | O console respondeu `"clientport" = "27667"` no primeiro e `"27668"` no segundo, com a porta UDP aberta. O jogo aberto **pelo programa** com ela, numa partida: visto na tarde do mesmo dia, nas duas lives ao mesmo tempo (`+clientport 27667` e `+clientport 27668` nos argumentos dos dois jogos) |
+| O segundo servidor | Montado de ponta a ponta na máquina do projeto | [Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo). Uma transmissão dele até o YouTube: vista na tarde do mesmo dia (linha de baixo) |
 | A máquina dormir e acordar sozinha | À mão, uma vez: suspender pelo systemd com o alarme do relógio marcado | Dormiu e acordou três minutos depois; o contêiner não reiniciou, a placa de vídeo continuou desenhando nele e a Steam reconectou em meio minuto ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md#dormir-e-acordar-sozinha)). Uma noite inteira de ciclos: não testado |
+| **Duas lives ao mesmo tempo**, uma por servidor de jogo, no mesmo canal | Em produção, das 14:43 às 15:10, com um jogador de verdade em cada servidor e **Jogadores necessários** baixado para 1 nos dois só para o teste (devolvido a vazio, o padrão de 4, no fim) | As duas abriram sozinhas, com um minuto de diferença, e entraram no ar cerca de três minutos depois de o jogo abrir (14:46:55 e 14:47:55). Encerraram sozinhas quando o mínimo voltou a 4. Avisos no log: só `Increasing reorder buffer to 2` no começo e os dois `Failed to update header` do fim. Com as duas no ar: cada jogo usou cerca de um núcleo inteiro e cada captura quase outro (88 %); a placa de vídeo ficou em 52 a 53 % de uso, 2,8 GB de memória, duas sessões de NVENC e 65 °C; a carga média da máquina ficou entre 5,7 e 7,9, em 8 núcleos lógicos. |
+| A primeira live com **4 ou mais jogadores de verdade** | Em produção, às 15:25 do mesmo dia: uma partida de verdade começou no primeiro servidor, com 5 jogadores, e chegou a 7 | Abriu sozinha e entrou no ar em três minutos (15:28:19). O fim dela não foi acompanhado |
 
 ## A tabela completa
 
@@ -1327,7 +1329,7 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato.
 | **O enquadramento do Tank com a câmera nova** (plugin 1.4.0 em diante) | Não visto numa partida de verdade. No teste em produção a câmera foi vista em primeira e em terceira pessoa, com um jogador; o relato não fala do Tank. No segundo teste da tarde, o foco no Tank também não foi visto. Em servidor local, a câmera ficou atrás do jogador, na inclinação configurada | O plugin mexe nos ângulos da conta a cada quadro do servidor. A câmera atrás de um Tank, com jogadores de verdade nos dois times, pode pedir outra inclinação (`stream_camera_third_person_pitch`) |
 | **Partes do mapa faltando em terceira pessoa** | Visto na live da manhã de 2026-12-25 e **não reproduzido** depois: 50 pares de capturas de tela com a câmera nova não mostraram diferença. A causa é uma hipótese. Os dois testes em produção da tarde não a tiram desta lista: cada um foi um jogador e alguns minutos | Se a hipótese estiver errada, o defeito volta numa partida de verdade, mesmo com a câmera nova ([item 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) |
 | **O YouTube recusando ou não respondendo no meio de uma live** | Não visto. Do serviço real o programa recebeu duas coisas: as 31 recusas da noite de 2026-12-24 (`403 livePermissionBlocked`, antes de a live existir) e, em 2026-12-25, uma live inteira em que o YouTube aceitou tudo | Uma mudança de título recusada, uma ligação com a chave que falha (item 15 dos pontos de atenção), um encerramento que não responde: só existem nos testes unitários |
-| **Uma transmissão com 4 ou mais jogadores de verdade** | Não vista. A live de 2026-12-25 teve um jogador, com o mínimo baixado para 1; a partida de 2026-12-24, com 4 jogadores, não foi ao ar | A câmera com dois times cheios, o chat de voz, as pausas, uma campanha inteira |
+| **Uma transmissão com 4 ou mais jogadores de verdade** | Vista começar em 2026-12-26: uma partida de verdade, com 5 a 7 jogadores, abriu a live sozinha e entrou no ar ([O que 2026-12-26 acrescentou](#o-que-2026-12-26-acrescentou)); o fim dela e uma campanha inteira não foram acompanhados. Até então: não vista. A live de 2026-12-25 teve um jogador, com o mínimo baixado para 1; a partida de 2026-12-24, com 4 jogadores, não foi ao ar | A câmera com dois times cheios, o chat de voz, as pausas, uma campanha inteira |
 | **Uma queda de conexão durante uma live de verdade** | Não vista. A queda do destino só foi provocada com um servidor RTMP local | O envio reabrir contra o YouTube como reabriu contra o MediaMTX |
 | **O token de acesso pedido ao site, com o Google de verdade** | Visto em produção: na noite de 2026-12-24 o pedido respondeu `200`, e a live de 2026-12-25 dependeu dele para criar, renomear e encerrar. O que não foi visto: o Google recusando a troca (o `502` do site), e o comportamento ao longo de dias | O *refresh token* pode deixar de valer (revogado, ou o app voltando ao modo de teste), e isso só aparece numa transmissão que não começa |
 | **O contêiner com substitutos, com o plano de mentira** | Não rodado desde que o plano foi para `hub/api/broadcast/settings`, nem desde que a tela da imagem passou a 1920x1080 (o teste continua capturando 1280x720 fixos), nem desde que o `playing.json` ganhou `"configuration"` (2026-12-25) | Um erro no arquivo do plano ou no `appsettings.json` do teste só aparece ao rodar. E a janela de engrenagens precisa estar no canto que a captura lê |

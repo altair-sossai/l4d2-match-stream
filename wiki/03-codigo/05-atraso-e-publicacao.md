@@ -787,7 +787,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../
 | Segunda rodada (2026-12-24) | Atraso medido de cerca de 64 s com `Delay` de 1 min; com 90 s vindos do site, fluxo aberto 93 s depois da captura; chave de stream 0 vezes no log; servidor RTMP reiniciado no meio da transmissão e fluxo reaberto 2 s depois, sem segmento deixado de fora; transmissão encerrada 64 s depois do fim da captura |
 | Primeira live de verdade (2026-12-25, em produção) | O publicador de verdade contra o **YouTube real**, de ponta a ponta, com o jogo de verdade e uma partida real: o fluxo abriu cerca de 1 min depois de a transmissão ser criada (o atraso); no fim, a captura parou às 10:53:00 e a transmissão foi encerrada às 10:54:07 (os 60 s de atraso que faltava enviar). Os únicos avisos foram dois do `ffmpeg` ao fechar o fluxo (`Failed to update header with correct duration/filesize`), esperados numa saída FLV ao vivo. A gravação, de 56 min, ficou no canal ([O que foi testado](../05-testes/01-o-que-foi-testado.md)) |
 
-O que **não** foi testado: uma queda de conexão durante uma live de verdade no YouTube, duas transmissões ao mesmo tempo e o uso por muitas horas.
+O que **não** foi testado: uma queda de conexão durante uma live de verdade no YouTube e o uso por muitas horas. Duas transmissões ao mesmo tempo foram testadas em 2026-12-26.
 
 ## ✅ Autoavaliação
 

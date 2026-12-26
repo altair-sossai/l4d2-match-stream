@@ -1040,7 +1040,7 @@ O nome da chave de stream é o identificador público do servidor de jogo, que c
 | Ninguém configura um nome | Não existe mais esse caso. Antes, com `StreamTitle` esquecido, todos usavam o padrão `l4d2-match-stream` e caíam na linha acima |
 | O contêiner já tinha uma chave com o nome antigo (de `StreamTitle`) | Ela fica no canal, sem uso. Na primeira partida depois da mudança, o passo 2 não acha uma chave com o identificador do servidor e o passo 3 cria outra. Leitura do código; não observado |
 
-Duas lives simultâneas no mesmo canal ainda **não foram testadas**.
+Duas lives simultâneas no mesmo canal foram testadas em 2026-12-26, uma de cada servidor de jogo.
 
 ## 🧪 Experimente
 

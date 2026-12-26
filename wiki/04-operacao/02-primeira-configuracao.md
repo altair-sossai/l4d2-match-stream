@@ -589,7 +589,7 @@ O primeiro responde `1` para uma conta limitada. O segundo conta os links que a 
 
 ## Um segundo servidor de jogo
 
-Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. O perfil da conta (etapa 12) é o mesmo, com o número do servidor trocado. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: **não testado**.
+Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. O perfil da conta (etapa 12) é o mesmo, com o número do servidor trocado. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: testado em 2026-12-26.
 
 > ✅ **Feito em 2026-12-26**, na máquina do projeto, com a segunda conta e o segundo servidor de jogo. O que se viu, na ordem:
 >
@@ -604,7 +604,7 @@ Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no
 > | A conta no servidor, **sem** modo de partida carregado | Entrou como um jogador comum, num dos sobreviventes. É o esperado: o plugin que diz ao servidor qual conta é a de transmissão é carregado pelos modos de partida. O programa só entra num servidor com um modo carregado |
 > | A conta no servidor, **com** o ZoneMod carregado | Foi para os espectadores em segundos e a câmera automática assumiu |
 >
-> **Não testado:** uma transmissão de verdade do segundo servidor até o YouTube, e as duas transmissões ao mesmo tempo. A primeira partida transmitida no segundo servidor é esse teste.
+> **Testado na tarde do mesmo dia:** uma transmissão de verdade do segundo servidor até o YouTube, ao mesmo tempo que uma do primeiro, com um jogador em cada servidor ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-que-2026-12-26-acrescentou)).
 
 ## E se...?
 
