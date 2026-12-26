@@ -586,7 +586,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
     },
     "Capture": {
       "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
-      "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+      "EncoderArguments": [ "-vf", "eq=gamma=1.45", "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
       "Directory": "/var/lib/match-stream/buffer"
     }
   }
@@ -667,6 +667,7 @@ São as **entradas** do `ffmpeg`. Cada `-i` é uma entrada, e as opções antes 
 
 | Argumento | O que faz |
 |---|---|
+| `-vf eq=gamma=1.45` | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
 | `-c:v h264_nvenc` | Codifica o vídeo em H.264 **na placa** (NVENC), sem gastar processador |
 | `-preset p6` | Qualidade alta (a escala vai de `p1`, mais rápido, a `p7`, melhor). Era `p4` até 2026-12-24: na medição, o `p6` custou o mesmo à placa e valeu cerca de 900 kbit/s; o `p7` fez o chip codificador chegar a 42% por quase nada a mais |
 | `-g 120` | Um quadro-chave a cada 120 quadros: 2 s a 60 quadros por segundo. Tem que ser igual a `SegmentSeconds` (padrão 2), porque cada segmento começa num quadro-chave. A 30 quadros por segundo ele vale 4 s, e ficou assim: o programa força um quadro-chave a cada segmento de qualquer jeito (`-force_key_frames`, logo abaixo) |

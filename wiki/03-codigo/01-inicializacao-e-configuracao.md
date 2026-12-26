@@ -333,7 +333,7 @@ Detalhes em [Cliente do jogo](03-cliente-do-jogo.md) e [Diretor da sessão](07-d
 |---|---|---|---|---|
 | `Stream:Capture:FfmpegPath` | `ffmpeg` | — | O executável do `ffmpeg` (o mesmo para capturar e para publicar) | `CaptureEncoder`, `DelayedPublisher` |
 | `Stream:Capture:InputArguments` | lista vazia | Som (`pulse`) e tela (`x11grab`), com `{framesPerSecond}` e `{width}x{height}` | Argumentos das **entradas** do `ffmpeg`. Aceita [placeholders](#os-placeholders) | `CaptureEncoder.Start` |
-| `Stream:Capture:EncoderArguments` | lista vazia | `h264_nvenc` (`preset p6`) + `aac`, com `{videoBitrate}` e `{videoBuffer}` | Argumentos dos **codificadores**. Aceita [placeholders](#os-placeholders) | `CaptureEncoder.Start` |
+| `Stream:Capture:EncoderArguments` | lista vazia | O filtro de brilho (`eq=gamma=1.45`), `h264_nvenc` (`preset p6`) + `aac`, com `{videoBitrate}` e `{videoBuffer}` | Argumentos dos **codificadores**. Aceita [placeholders](#os-placeholders) | `CaptureEncoder.Start` |
 | `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | — | O vídeo usado quando o site **não** o escolhe (um site anterior a estas configurações). Com o site de hoje, vale o do plano | `StreamDirector`, por `BroadcastPlan.VideoOr` |
 | `Stream:Capture:SegmentSeconds` | `2` | — | Duração de cada segmento | `CaptureEncoder.Start`; `DelayedPublisher` (ritmo de envio) |
 | `Stream:Capture:Directory` | vazio | `/var/lib/match-stream/buffer` | Pasta dos segmentos que esperam o atraso | `SegmentDirectory` |

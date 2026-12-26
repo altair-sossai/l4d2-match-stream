@@ -257,6 +257,7 @@ ffmpeg
   -thread_queue_size 1024 -f pulse -i stream.monitor                             (2) configuração: som
   -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080
       -draw_mouse 0 -i :0                                                        (2) configuração + site: tela
+  -vf eq=gamma=1.45                                                              (3) configuração: brilho
   -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1
       -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p               (3) configuração + site: vídeo
   -c:a aac -b:a 160k -ar 48000                                                   (3) configuração: som
@@ -296,6 +297,7 @@ O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a 
 
 | Argumento | Efeito |
 |---|---|
+| `-vf eq=gamma=1.45` | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
 | `-c:v h264_nvenc` | Vídeo em H.264, comprimido **pela placa de vídeo** (NVENC) |
 | `-preset p6` | Perto do fim da escala do NVENC, que vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24. Na medição, o `p6` custou o mesmo à placa e rendeu o que o `p4` só dava com cerca de 900 kbit/s a mais |
 | `-g 120` | No máximo 120 quadros entre dois quadros-chave. A 60 quadros por segundo, **2 segundos**. A 30, seriam 4 segundos; o corte continua a cada 2, pelo item (4) |
