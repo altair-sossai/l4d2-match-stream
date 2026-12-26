@@ -202,7 +202,7 @@ Com o endereço fictício `203.0.113.10:27015` e a porta padrão, os argumentos 
 ```text
 stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0
             +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033
-            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1
+            +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +voice_scale 2
             +connect 203.0.113.10:27015
 ```
 
@@ -218,6 +218,7 @@ O exemplo usa 1080p, o padrão do site.
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo. É um comando de console, por isso cabe aqui; o antisserrilhado e o filtro anisotrópico não cabem, e vão pelo arquivo de vídeo do jogo ([Steam e o jogo no Linux](../02-fundamentos/04-steam-e-o-jogo-no-linux.md#os-gráficos-do-jogo-game_video_settings)) |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só. Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Também é um comando de console: escrito no arquivo de vídeo, o jogo não o obedeceu. Entrou em 2026-12-25 e foi publicado no mesmo dia. Conferido no contêiner, com um jogo aberto à mão num mapa local: o console respondeu `"mat_queue_mode" = "0" ( def. "-1" )`, e o jogo desenhou 55 imagens novas por segundo ([Imagem e scripts](08-imagem-e-scripts.md) · [a medição](../05-testes/01-o-que-foi-testado.md#a-imagem-que-engasgava-quantos-quadros-novos-por-segundo)) |
 | `+crosshair 1` | Liga a mira. O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira; um argumento vale mais que o valor salvo. Entrou na noite de 2026-12-25, foi publicado e visto em produção nessa noite. (`cl_crosshair_alpha` já estava em 255: não era a causa) |
+| `+voice_scale 2` | Aumenta a voz dos jogadores no som da transmissão. O jogo guarda `0.7` como padrão, e a voz saía baixa perto dos tiros e da música. Em 2026-12-26, numa live com 9 jogadores, o valor foi alternado entre 1 e 2,5 a cada 5 s por quase 3 minutos: com 2,5, os trechos em que a voz domina o som dobraram (de 9 % para 19 %). Não foi medido quanto a voz sobe; o valor 2 foi escolhido de ouvido |
 | `+rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033` | Configurações de rede do cliente. Com as do padrão do jogo (lerp de 100 ms), o ZoneMod avisava que o cliente seria movido para espectador por lerp; estas resolveram |
 | `+connect 203.0.113.10:27015` | Entra no servidor assim que o jogo abre |
 
