@@ -8,14 +8,14 @@ public sealed class FakeGameConsole : IDisposable
 {
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
 
-    public FakeGameConsole(string answer)
+    public FakeGameConsole(params string[] answers)
     {
         listener.Start();
 
         var endpoint = (IPEndPoint)listener.LocalEndpoint;
 
         Port = endpoint.Port;
-        _ = AnswerAsync(answer);
+        _ = AnswerAsync(answers);
     }
 
     public int Port { get; }
@@ -25,17 +25,21 @@ public sealed class FakeGameConsole : IDisposable
         listener.Dispose();
     }
 
-    private async Task AnswerAsync(string answer)
+    // Each answer goes to one connection, in order: the program opens a new one at every check of the game.
+    private async Task AnswerAsync(string[] answers)
     {
-        using var client = await listener.AcceptTcpClientAsync();
+        foreach (var answer in answers)
+        {
+            using var client = await listener.AcceptTcpClientAsync();
 
-        var stream = client.GetStream();
-        var buffer = new byte[1024];
+            var stream = client.GetStream();
+            var buffer = new byte[1024];
 
-        await stream.ReadAtLeastAsync(buffer, 1);
+            await stream.ReadAtLeastAsync(buffer, 1);
 
-        var bytes = Encoding.UTF8.GetBytes(answer);
+            var bytes = Encoding.UTF8.GetBytes(answer);
 
-        await stream.WriteAsync(bytes);
+            await stream.WriteAsync(bytes);
+        }
     }
 }
