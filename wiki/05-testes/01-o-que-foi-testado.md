@@ -622,7 +622,7 @@ As correções têm teste unitário ou teste em servidor local, e foram publicad
 
 | O quê | Situação |
 |---|---|
-| Duas lives ao mesmo tempo | Não testado |
+| Duas lives ao mesmo tempo | Não testado. O segundo contêiner foi montado e o jogo aberto nele à mão em 2026-12-26 ([Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo)) |
 | O YouTube recusando ou não respondendo **no meio** de uma live | Não visto: nessa live ele aceitou tudo |
 | Uma transmissão com 4 ou mais jogadores de verdade | Não vista: havia um jogador |
 | O placar no título, depois de um mapa terminar | Não relatado |
