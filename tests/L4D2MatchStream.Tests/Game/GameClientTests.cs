@@ -14,10 +14,11 @@ public class GameClientTests
     private const string NoPosition = "setpos 0.000000 0.000000 0.000000;setang 0.000000 0.000000 0.000000\n";
     private const string Position = "setpos 10715.875000 7907.875000 -480.500000;setang 0.000000 160.499268 0.000000\n";
     private const string NotConnected = "Not connected to server.\n" + NoPosition;
-    private const string PositionWhileLoading = "setpos 10728.000000 7836.000000 -527.487305;setang 0.000000 0.000000 0.000000\n";
+    private const string PositionOnEntry = "setpos 10728.000000 7836.000000 -527.487305;setang 0.000000 0.000000 0.000000\n";
     private const string Name = "\"name\" = \"Broadcast - Server 1\" ( def. \"unnamed\" )\n";
     private const string OtherPlayerLoading = "# 4 1 \"Someone\" STEAM_1:0:1 00:05 40 0 spawning 100000\n";
     private const string OwnPlayerLoading = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:03 33 0 spawning 100000\n";
+    private const string OwnPlayerBackActive = "# 12 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:02 33 0 active 100000\n";
     private const string OwnPlayerActive = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 04:31 33 0 active 100000\n";
 
     [TestMethod]
@@ -53,13 +54,19 @@ public class GameClientTests
     }
 
     [TestMethod]
-    public async Task AGameOnTheServerWithAPositionIsPlaying()
+    public async Task AGameOnTheServerIsPlayingWhenItsPositionChanges()
     {
-        using var console = new FakeGameConsole(OnTheServer + Position);
+        using var console = new FakeGameConsole(OnTheServer + PositionOnEntry, OnTheServer + Position, OnTheServer + Position);
 
-        var state = await Client(console).StateAsync(CancellationToken.None);
+        var client = Client(console);
 
-        Assert.AreEqual(GameState.Playing, state);
+        var entered = await client.StateAsync(CancellationToken.None);
+        var moved = await client.StateAsync(CancellationToken.None);
+        var still = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Loading, entered);
+        Assert.AreEqual(GameState.Playing, moved);
+        Assert.AreEqual(GameState.Playing, still);
     }
 
     [TestMethod]
@@ -75,9 +82,15 @@ public class GameClientTests
     [TestMethod]
     public async Task AGameWhoseOwnPlayerIsActiveIsPlayingWhileAnotherPlayerLoads()
     {
-        using var console = new FakeGameConsole(OnTheServer + OtherPlayerLoading + OwnPlayerActive + Position + Name);
+        using var console = new FakeGameConsole(
+            OnTheServer + OtherPlayerLoading + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OtherPlayerLoading + OwnPlayerActive + Position + Name);
 
-        var state = await Client(console).StateAsync(CancellationToken.None);
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
 
         Assert.AreEqual(GameState.Playing, state);
     }
@@ -85,82 +98,131 @@ public class GameClientTests
     [TestMethod]
     public async Task AGameThatIsNotOnTheListOfPlayersGoesByItsPosition()
     {
-        using var console = new FakeGameConsole(OnTheServer + OtherPlayerLoading + Position + Name);
+        using var console = new FakeGameConsole(
+            OnTheServer + OtherPlayerLoading + PositionOnEntry + Name,
+            OnTheServer + OtherPlayerLoading + Position + Name);
 
-        var state = await Client(console).StateAsync(CancellationToken.None);
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
 
         Assert.AreEqual(GameState.Playing, state);
     }
 
     [TestMethod]
-    public async Task AGameSentBackIntoTheServerIsLoadingUntilItsPositionChanges()
+    public async Task AGameSeenActiveForTheFirstTimeIsLoadingWhateverItsPositionWas()
     {
         using var console = new FakeGameConsole(
-            OnTheServer + OwnPlayerLoading + PositionWhileLoading + Name,
-            OnTheServer + OwnPlayerActive + PositionWhileLoading + Name,
-            OnTheServer + OwnPlayerActive + Position + Name,
+            OnTheServer + OwnPlayerActive + NoPosition + Name,
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
             OnTheServer + OwnPlayerActive + Position + Name);
 
-        var client = Client(console, TimeProvider.System);
+        var client = Client(console);
 
-        var loading = await client.StateAsync(CancellationToken.None);
-        var active = await client.StateAsync(CancellationToken.None);
+        var withNoPosition = await client.StateAsync(CancellationToken.None);
+        var entered = await client.StateAsync(CancellationToken.None);
+        var waiting = await client.StateAsync(CancellationToken.None);
         var moved = await client.StateAsync(CancellationToken.None);
-        var still = await client.StateAsync(CancellationToken.None);
 
-        Assert.AreEqual(GameState.Loading, loading);
-        Assert.AreEqual(GameState.Loading, active);
+        Assert.AreEqual(GameState.Loading, withNoPosition);
+        Assert.AreEqual(GameState.Loading, entered);
+        Assert.AreEqual(GameState.Loading, waiting);
         Assert.AreEqual(GameState.Playing, moved);
-        Assert.AreEqual(GameState.Playing, still);
     }
 
     [TestMethod]
-    public async Task AGameThatKeepsThePositionItLoadedWithIsPlayingAfterAWhile()
+    public async Task AGameThatKeepsThePositionItCameInWithIsPlayingAfterAWhile()
     {
         var time = new FakeTimeProvider(Clock.Start);
 
         using var console = new FakeGameConsole(
-            OnTheServer + OwnPlayerLoading + PositionWhileLoading + Name,
-            OnTheServer + OwnPlayerActive + PositionWhileLoading + Name,
-            OnTheServer + OwnPlayerActive + PositionWhileLoading + Name,
-            OnTheServer + OwnPlayerActive + PositionWhileLoading + Name);
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name);
 
         var client = Client(console, time);
 
         await client.StateAsync(CancellationToken.None);
 
-        var active = await client.StateAsync(CancellationToken.None);
+        var waiting = await client.StateAsync(CancellationToken.None);
 
-        time.Advance(AppConsts.GameShowTimeout);
+        time.Advance(AppConsts.GameDrawTimeout);
 
         var late = await client.StateAsync(CancellationToken.None);
-        var still = await client.StateAsync(CancellationToken.None);
 
-        Assert.AreEqual(GameState.Loading, active);
+        Assert.AreEqual(GameState.Loading, waiting);
         Assert.AreEqual(GameState.Playing, late);
-        Assert.AreEqual(GameState.Playing, still);
     }
 
     [TestMethod]
     public async Task AGameThatLoadsAgainWaitsForItsPositionToChangeAgain()
     {
         using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
             OnTheServer + OwnPlayerActive + Position + Name,
             OnTheServer + OwnPlayerLoading + Position + Name,
             OnTheServer + OwnPlayerActive + Position + Name,
-            OnTheServer + OwnPlayerActive + PositionWhileLoading + Name);
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name);
 
-        var client = Client(console, TimeProvider.System);
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
 
         var playing = await client.StateAsync(CancellationToken.None);
         var loading = await client.StateAsync(CancellationToken.None);
-        var active = await client.StateAsync(CancellationToken.None);
+        var entered = await client.StateAsync(CancellationToken.None);
         var moved = await client.StateAsync(CancellationToken.None);
 
         Assert.AreEqual(GameState.Playing, playing);
         Assert.AreEqual(GameState.Loading, loading);
-        Assert.AreEqual(GameState.Loading, active);
+        Assert.AreEqual(GameState.Loading, entered);
         Assert.AreEqual(GameState.Playing, moved);
+    }
+
+    [TestMethod]
+    public async Task AGameThatCameBackBetweenTwoChecksWaitsForItsPositionToChangeAgain()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerBackActive + Position + Name,
+            OnTheServer + OwnPlayerBackActive + Position + Name,
+            OnTheServer + OwnPlayerBackActive + PositionOnEntry + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var back = await client.StateAsync(CancellationToken.None);
+        var waiting = await client.StateAsync(CancellationToken.None);
+        var moved = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Loading, back);
+        Assert.AreEqual(GameState.Loading, waiting);
+        Assert.AreEqual(GameState.Playing, moved);
+    }
+
+    [TestMethod]
+    public async Task AGameThatLeftTheServerWaitsForItsPositionToChangeAgain()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + Position + Name,
+            NotConnected,
+            OnTheServer + OwnPlayerActive + Position + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+        await client.StateAsync(CancellationToken.None);
+
+        var offline = await client.StateAsync(CancellationToken.None);
+        var entered = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Offline, offline);
+        Assert.AreEqual(GameState.Loading, entered);
     }
 
     private static GameClient Client(FakeGameConsole console)

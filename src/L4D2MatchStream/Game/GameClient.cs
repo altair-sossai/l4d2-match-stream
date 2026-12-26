@@ -12,8 +12,10 @@ namespace L4D2MatchStream.Game;
 
 public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameClient> logger) : IGameClient
 {
-    private string positionWhileLoading = string.Empty;
-    private DateTimeOffset? showDeadline;
+    private string positionOnEntry = string.Empty;
+    private string playerOnEntry = string.Empty;
+    private DateTimeOffset drawDeadline;
+    private bool isDrawing;
 
     public bool IsRunning
     {
@@ -62,55 +64,63 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
 
     public async Task<GameState> StateAsync(CancellationToken cancellationToken)
     {
+        string output;
+
         try
         {
-            var output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand, AppConsts.NameCommand], AppConsts.ConsoleStatusListen, cancellationToken);
-
-            if (!output.Contains(AppConsts.ConnectedMarker))
-                return GameState.Offline;
-
-            var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);
-            var name = Regex.Match(output, AppConsts.NamePattern, RegexOptions.Multiline);
-            var player = $"\"{name.Groups["name"].Value}\"";
-            var lines = output.Split(AppConsts.ConsoleLineBreak);
-            var own = lines.LastOrDefault(line => name.Success && line.StartsWith(AppConsts.PlayerLineStart) && line.Contains(player));
-
-            // A game sent back into the server, as a new match does with the account, or one changing map keeps answering its last position while it loads. Commands sent then can leave the picture black, so its own line of the status has the last word.
-            var loading = own is not null && !own.Contains(AppConsts.ActivePlayerMarker);
-            var answer = Regex.Match(output, AppConsts.PositionPattern);
-            var position = answer.Value;
-
-            if (!spawned || loading)
-            {
-                positionWhileLoading = position;
-                showDeadline = null;
-
-                return GameState.Loading;
-            }
-
-            if (position != positionWhileLoading)
-            {
-                positionWhileLoading = string.Empty;
-
-                return GameState.Playing;
-            }
-
-            // A game sent back into the server is active on its list some seconds before it draws the match, and until then it answers the position it had while it loaded. A video mode set in those seconds left the picture black for the whole broadcast. A game that never moves, with nobody to watch, is taken for playing after a while.
-            var now = time.GetUtcNow();
-
-            showDeadline ??= now + AppConsts.GameShowTimeout;
-
-            if (now < showDeadline)
-                return GameState.Loading;
-
-            positionWhileLoading = string.Empty;
-
-            return GameState.Playing;
+            output = await ConsoleAsync([AppConsts.StatusCommand, AppConsts.PositionCommand, AppConsts.NameCommand], AppConsts.ConsoleStatusListen, cancellationToken);
         }
         catch (SocketException)
         {
-            return GameState.Offline;
+            output = string.Empty;
         }
+
+        var connected = output.Contains(AppConsts.ConnectedMarker);
+        var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);
+        var name = Regex.Match(output, AppConsts.NamePattern, RegexOptions.Multiline);
+        var player = $"\"{name.Groups["name"].Value}\"";
+        var lines = output.Split(AppConsts.ConsoleLineBreak);
+        var own = lines.LastOrDefault(line => name.Success && line.StartsWith(AppConsts.PlayerLineStart) && line.Contains(player));
+
+        // A game sent back into the server, as a new match does with the account, or one changing map keeps answering its last position while it loads, so its own line of the status has the last word.
+        var loading = own is not null && !own.Contains(AppConsts.ActivePlayerMarker);
+
+        if (!connected || !spawned || loading)
+        {
+            positionOnEntry = string.Empty;
+            isDrawing = false;
+
+            return connected ? GameState.Loading : GameState.Offline;
+        }
+
+        // The server gives a player a new number each time it comes in: a game that left and came back between two checks is told by it.
+        var number = Regex.Match(own ?? string.Empty, AppConsts.PlayerIdPattern);
+        var playerId = number.Groups["id"].Value;
+
+        if (isDrawing && playerId == playerOnEntry)
+            return GameState.Playing;
+
+        var answer = Regex.Match(output, AppConsts.PositionPattern);
+        var position = answer.Value;
+        var now = time.GetUtcNow();
+
+        // A game that has just come in can be on the list of players some seconds before it draws the match, and a video mode set in those seconds left the picture black for the whole broadcast. Until it draws, it keeps answering the position it came in with. The first check only keeps that position, whatever the checks before it saw, and the game is taken for playing when the position changes, or after a while when there is nobody to watch.
+        if (positionOnEntry.Length == 0 || playerId != playerOnEntry)
+        {
+            positionOnEntry = position;
+            playerOnEntry = playerId;
+            drawDeadline = now + AppConsts.GameDrawTimeout;
+            isDrawing = false;
+
+            return GameState.Loading;
+        }
+
+        if (position == positionOnEntry && now < drawDeadline)
+            return GameState.Loading;
+
+        isDrawing = true;
+
+        return GameState.Playing;
     }
 
     public async Task SendAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken)
