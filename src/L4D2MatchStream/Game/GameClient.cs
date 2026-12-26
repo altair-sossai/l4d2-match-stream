@@ -47,12 +47,14 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
             start.Environment.Remove(name);
 
         var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
+        var clientPort = settings.ClientPort.ToString(CultureInfo.InvariantCulture);
 
         foreach (var argument in settings.Arguments)
         {
             var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
-            var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
-            var withVideo = video.Fill(withPort);
+            var withConsolePort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+            var withClientPort = withConsolePort.Replace(AppConsts.ClientPortPlaceholder, clientPort);
+            var withVideo = video.Fill(withClientPort);
 
             start.ArgumentList.Add(withVideo);
         }

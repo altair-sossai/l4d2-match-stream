@@ -24,6 +24,10 @@ services:
       - servidor-1.env
       - path: servidor-1.settings.env
         required: false
+    # The port the game talks from. One for each server, and none the one a player of the same house uses: two games
+    # behind the same router that talk to the same address from the same port can fail to connect.
+    environment:
+      Stream__Game__ClientPort: "27667"
     ports:
       - "127.0.0.1:6081:6080"
     volumes:
@@ -37,6 +41,8 @@ services:
       - servidor-2.env
       - path: servidor-2.settings.env
         required: false
+    environment:
+      Stream__Game__ClientPort: "27668"
     ports:
       - "127.0.0.1:6082:6080"
     volumes:

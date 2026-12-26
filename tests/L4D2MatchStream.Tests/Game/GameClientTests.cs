@@ -1,3 +1,4 @@
+using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game;
 using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Settings;
@@ -223,6 +224,47 @@ public class GameClientTests
 
         Assert.AreEqual(GameState.Offline, offline);
         Assert.AreEqual(GameState.Loading, entered);
+    }
+
+    [TestMethod]
+    public async Task TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments()
+    {
+        // A shell stands for the game: it writes the arguments it was started with to a file.
+        var output = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        string[] windowsArguments = ["/c", "echo", "+clientport", "{clientPort}", "+connect", "{address}", ">", output];
+        string[] linuxArguments = ["-c", "echo \"$@\" > \"$0\"", output, "+clientport", "{clientPort}", "+connect", "{address}"];
+
+        var settings = new GameSettings
+        {
+            Executable = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            Arguments = OperatingSystem.IsWindows() ? windowsArguments : linuxArguments,
+            ClientPort = 27667
+        };
+
+        var client = new GameClient(settings, TimeProvider.System, NullLogger<GameClient>.Instance);
+
+        client.Start("203.0.113.5:27015", new VideoFormat());
+
+        var written = string.Empty;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+
+        while (written.Length == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+
+            try
+            {
+                written = await File.ReadAllTextAsync(output);
+            }
+            catch (IOException)
+            {
+                // The shell has not written the file yet, or is still writing it.
+            }
+        }
+
+        File.Delete(output);
+
+        Assert.AreEqual("+clientport 27667 +connect 203.0.113.5:27015", written.Trim());
     }
 
     private static GameClient Client(FakeGameConsole console)

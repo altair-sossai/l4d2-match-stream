@@ -4,6 +4,7 @@ public static partial class AppConsts
 {
     public const string AddressPlaceholder = "{address}";
     public const string ConsolePortPlaceholder = "{consolePort}";
+    public const string ClientPortPlaceholder = "{clientPort}";
     public const string AddressPattern = @"\A[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}\z";
     public const string StatusCommand = "status";
     public const string PositionCommand = "getpos";
