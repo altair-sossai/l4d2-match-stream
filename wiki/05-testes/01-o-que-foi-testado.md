@@ -1183,6 +1183,14 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 
 ---
 
+## O que 2026-12-26 acrescentou
+
+| O que | Como foi visto | Resultado |
+|---|---|---|
+| A porta de cliente por servidor (`+clientport`) | Um teste unitário (`TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments`, 205 no total) e o jogo aberto à mão nos dois contêineres | O console respondeu `"clientport" = "27667"` no primeiro e `"27668"` no segundo, com a porta UDP aberta. O jogo aberto **pelo programa** com ela, numa partida: não visto ainda |
+| O segundo servidor | Montado de ponta a ponta na máquina do projeto | [Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo). Uma transmissão dele até o YouTube: não testado |
+| A máquina dormir e acordar sozinha | À mão, uma vez: suspender pelo systemd com o alarme do relógio marcado | Dormiu e acordou três minutos depois; o contêiner não reiniciou, a placa de vídeo continuou desenhando nele e a Steam reconectou em meio minuto ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md#dormir-e-acordar-sozinha)). Uma noite inteira de ciclos: não testado |
+
 ## A tabela completa
 
 | Parte | Como foi testada | Resultado |
