@@ -16,7 +16,7 @@ Duas classes dividem o trabalho:
 
 | Classe | Pergunta que responde | Toca o mundo externo? |
 |---|---|---|
-| `HubClient` | "Como este servidor é transmitido?" (o plano), "o que o site diz sobre o servidor **agora**?", "que partidas esse servidor jogou?" e "me dê o acesso ao YouTube" | Sim (HTTP) |
+| `HubClient` | "Como este servidor é transmitido?" (o plano), "o que o site diz sobre o servidor **agora**?", "que partidas esse servidor jogou?" e "me dê o acesso ao YouTube". Desde a noite de 2026-12-25, também dois avisos: "este vídeo está no ar" e "a transmissão saiu do ar" | Sim (HTTP) |
 | `MatchDetector` | "Juntando o plano e as últimas respostas, isso é uma **partida**?" | Não (lógica pura) |
 
 Quem as conecta é o `StreamDirector`, no início de cada passo:
@@ -41,6 +41,8 @@ if (now >= nextPoll)
 O resto do diretor só olha `detector.IsActive`. O primeiro bloco é explicado em [O plano de transmissão](#o-plano-de-transmissão-o-que-o-site-manda-fazer).
 
 O `HubClient` tem cinco chamadas. Duas **não** participam da detecção e alimentam o título e a descrição da transmissão: a lista de partidas do servidor e o detalhe de uma partida ([página 12](12-titulo-e-descricao-da-transmissao.md)). Uma terceira, o pedido de acesso ao YouTube, é usada pelo serviço de transmissão ([página 06](06-transmissoes-youtube-e-rtmp.md)). Esta página cobre o plano, a consulta ao vivo e o que todas têm em comum: o método `SendAsync<T>`, que faz as cinco.
+
+Desde a noite de 2026-12-25, as chamadas são **sete**. As duas novas não perguntam nada: avisam o site de qual vídeo do YouTube está no ar e de que a transmissão acabou ([As duas chamadas do vídeo no ar](#as-duas-chamadas-do-vídeo-no-ar-onairasync-e-offairasync)). Para elas, o envio e o tratamento de erro saíram de `SendAsync<T>` para um método próprio, `TextAsync`, que serve às sete.
 
 > 💡 **Analogia.** O `HubClient` é alguém que olha pela janela a cada 10 segundos e descreve o que vê. O `MatchDetector` é um **termostato**: ele não liga o aquecedor no instante em que a temperatura cai um grau, nem desliga quando sobe um grau. Espera a mudança se firmar. A analogia deixa de valer num ponto: um termostato usa duas temperaturas diferentes para ligar e desligar; o detector usa **o mesmo** limite de jogadores e dois **tempos** diferentes.
 
@@ -399,6 +401,28 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     // MatchesAsync(server) e MatchAsync(id): veja a página 12
 
+    public async Task OnAirAsync(string video, CancellationToken cancellationToken)             // (D)
+    {
+        var report = new OnAirReport
+        {
+            VideoId = video
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        request.Content = JsonContent.Create(report, options: Options);
+
+        await TextAsync(request, cancellationToken);
+    }
+
+    public async Task OffAirAsync(CancellationToken cancellationToken)                           // (E)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, AppConsts.OnAirPath);
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        await TextAsync(request, cancellationToken);
+    }
+
     private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
     {
         using var request = new HttpRequestMessage(method, path);
@@ -416,6 +440,25 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     private async Task<T?> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken) where T : class
     {
+        var text = await TextAsync(request, cancellationToken);                                  // (F)
+
+        if (text is null)
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, Options);                                 // (5)
+        }
+        catch (JsonException exception)                                                          // (8)
+        {
+            logger.LogWarning("The answer of the site could not be read: {Message}", exception.Message);
+        }
+
+        return null;                                                                             // (10)
+    }
+
+    private async Task<string?> TextAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         try
         {
             using var response = await http.SendAsync(request, cancellationToken);               // (3)
@@ -423,17 +466,13 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
             var text = await response.Content.ReadAsStringAsync(cancellationToken);              // (4)
 
             if (response.IsSuccessStatusCode)
-                return JsonSerializer.Deserialize<T>(text, Options);                             // (5)
+                return text;
 
             logger.LogWarning("The site answered {Status} for {Url}.", response.StatusCode, request.RequestUri);   // (6)
         }
         catch (HttpRequestException exception)                                                   // (7)
         {
             logger.LogWarning("The site could not be reached: {Message}", exception.Message);
-        }
-        catch (JsonException exception)                                                          // (8)
-        {
-            logger.LogWarning("The answer of the site could not be read: {Message}", exception.Message);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)          // (9)
         {
@@ -445,19 +484,24 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 }
 ```
 
+A listagem é a do código publicado na noite de 2026-12-25. Antes dele não existiam `OnAirAsync`, `OffAirAsync` nem `TextAsync`: as linhas 3 a 10 ficavam todas dentro de `SendAsync<T>`, com os três `catch` juntos. O que cada linha faz não mudou; mudou o método em que ela mora.
+
 ### Linha a linha
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | `new(JsonSerializerDefaults.Web)` | Opções "web" do `System.Text.Json` | Nomes em camelCase e sem diferenciar maiúsculas: `server.name` casa com `Server.Name` |
 | 2 | `JsonStringEnumConverter` | Lê enum a partir de **texto** | `"state": "Online"` vira `ServerState.Online`, e `"privacy": "Unlisted"` vira `BroadcastPrivacy.Unlisted`. Um texto que não é nome do enum faz a leitura falhar |
-| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `SendWithKeyAsync<T>`, e só `PlanAsync` e `YouTubeTokenAsync` o chamam. Até 2026-12-24 cada um dos dois montava a requisição e punha o cabeçalho por conta própria; agora quem lê a classe vê num lugar só quais chamadas levam a chave. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está |
+| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `SendWithKeyAsync<T>`, e só `PlanAsync` e `YouTubeTokenAsync` o chamam. Até 2026-12-24 cada um dos dois montava a requisição e punha o cabeçalho por conta própria; agora quem lê a classe vê num lugar só quais chamadas levam a chave. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está. Desde a noite de 2026-12-25 o cabeçalho aparece em mais dois lugares, as linhas D e E: os dois avisos não leem resposta e por isso não passam por `SendWithKeyAsync<T>` |
+| D | `OnAirAsync`: `PUT api/broadcast/on-air`, com a chave e o corpo `{"videoId":"..."}` | Diz ao site qual vídeo do YouTube está no ar | Noite de 2026-12-25. O corpo é um `OnAirReport`, escrito com as mesmas `Options` da leitura (daí o nome `videoId`, em camelCase). Não devolve nada: uma falha vira um aviso no log, dentro de `TextAsync`, e quem chamou não fica sabendo. Veja [abaixo](#as-duas-chamadas-do-vídeo-no-ar-onairasync-e-offairasync) |
+| E | `OffAirAsync`: `DELETE api/broadcast/on-air`, com a chave e sem corpo | Diz ao site que a transmissão saiu do ar | Idem |
+| F | `TextAsync(request, ...)` | Envia a requisição e devolve o **texto** da resposta, ou `null` se algo falhou | Noite de 2026-12-25. `SendAsync<T>` ficou só com a leitura do JSON (linhas 5 e 8); o envio e os outros avisos (linhas 3, 4, 6, 7 e 9) passaram para `TextAsync`, que também serve aos dois avisos, que não têm JSON para ler |
 | C | `Uri.EscapeDataString(server)` | Escapa o identificador do servidor antes de colá-lo no caminho | De 2026-12-24. O identificador vem do plano, ou seja, do site. Um valor com `/`, `?` ou `#` mudaria o endereço pedido (`../outra-rota`, por exemplo); escapado, ele é sempre **um** pedaço do caminho. `MatchesAsync` já escapava o dele. Não há teste unitário com um identificador desses: os testes usam `competitive-1`, que sai igual |
 | B | `new HttpRequestMessage(HttpMethod.Get, path)` | Monta um `GET` **sem** a chave | É o caminho das três leituras públicas: estado ao vivo, lista de partidas, detalhe de partida |
 | 3 | `http.SendAsync(request, ...)` | Envia a requisição | O caminho é **relativo** (`api/v1/servers/<id>` na consulta ao vivo); o endereço base (com `/` no fim), o tempo limite e o **tamanho máximo da resposta** foram postos no `HttpClient` pelo `Program.cs` |
 | 4 | `ReadAsStringAsync` | Lê o corpo inteiro como texto | Feito antes de olhar o código de resposta |
 | 5 | `Deserialize<T>(text, Options)` | Texto → objeto | Só se o código for de sucesso (2xx). `T` é `BroadcastPlan`, `YouTubeToken`, `ServerLive`, `MatchPage` ou `MatchDetails`, conforme a chamada |
-| 6 | `LogWarning("The site answered {Status} for {Url}.")` | Resposta sem sucesso (401, 404, 500...) | Um aviso, e segue para o `return null`. A mensagem mostra o **endereço** pedido, porque o método serve a cinco rotas. O cabeçalho com a chave **não** vai para o log |
+| 6 | `LogWarning("The site answered {Status} for {Url}.")` | Resposta sem sucesso (401, 404, 500...) | Um aviso, e segue para o `return null`. A mensagem mostra o **endereço** pedido, porque o método serve a todas as chamadas (sete, desde a noite de 2026-12-25; cinco antes). O cabeçalho com a chave **não** vai para o log |
 | 7 | `catch (HttpRequestException)` | Sem conexão, DNS falhou, conexão recusada, **resposta grande demais** | Só a mensagem vai para o log, sem a pilha |
 | 8 | `catch (JsonException)` | O corpo não é o JSON esperado | Uma página HTML de erro com código 200, um campo `required` ausente, um `state` desconhecido |
 | 9 | `catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)` | Tempo limite (`Stream:Hub:Timeout`, 10 s) | O `HttpClient` sinaliza tempo limite com `TaskCanceledException`. O filtro separa os dois casos: se quem cancelou foi a **parada do programa**, a exceção segue adiante e encerra o laço |
@@ -488,11 +532,54 @@ O limite agora é **1 megabyte**, muito mais do que a resposta jamais tem. Uma r
 | Resposta com mais de 1 MB | `The site could not be reached: <mensagem>` | `null` |
 | 200 com HTML, JSON truncado ou sem um campo obrigatório | `The answer of the site could not be read: <mensagem>` | `null` |
 | Sem resposta em 10 s | `The site took too long to answer.` | `null` |
+| 204 no aviso do vídeo no ar ou no do fim da transmissão (desde a noite de 2026-12-25) | — | Nada: os dois métodos não devolvem valor |
+| 404 num dos dois avisos (um site anterior à rota) | `The site answered NotFound for <site>/api/broadcast/on-air.` Lido do código; **não observado** | Nada. Quem chamou não fica sabendo, e nada mais muda |
 | O programa está parando | — | Não devolve: a exceção de cancelamento sobe |
 
 Para o `MatchDetector`, um estado ao vivo `null` significa a mesma coisa que "servidor sem jogadores". Isso tem uma consequência importante, que aparece mais abaixo: **uma queda longa do site encerra a transmissão**.
 
 O plano tem um tratamento a mais, no diretor: um `null` **não substitui** o plano que já existe (`?? plan`). Uma queda do site, então, afeta as duas perguntas de jeitos diferentes: o plano antigo continua valendo, e o estado ao vivo vira "sem jogadores".
+
+### As duas chamadas do vídeo no ar: `OnAirAsync` e `OffAirAsync`
+
+> 📌 **Publicado e visto em produção na noite de 2026-12-25.** O programa (pull request #11) e o lado do site foram para produção nessa noite. Com uma partida e uma transmissão de verdade, o site aceitou o aviso (nenhuma linha de aviso sobre o site no log), a página ao vivo do servidor mostrou o vídeo, e o vídeo saiu da página quando a transmissão acabou ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). As falhas desta seção continuam lidas do código e dos testes unitários.
+
+São as únicas chamadas do `HubClient` que **dizem** algo ao site em vez de perguntar. Quem as usa é o `BroadcastAnnouncer` ([página 06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)): com elas, o site sabe qual vídeo do YouTube mostrar na página ao vivo do servidor.
+
+```csharp
+// Hub/Models/OnAirReport.cs
+public class OnAirReport
+{
+    public required string VideoId { get; init; }
+}
+```
+
+```http
+PUT /api/broadcast/on-air HTTP/1.1
+Host: <endereço do site>
+Authorization: <id público do servidor>:<segredo>
+Content-Type: application/json; charset=utf-8
+
+{"videoId":"<id da transmissão no YouTube>"}
+```
+
+```http
+DELETE /api/broadcast/on-air HTTP/1.1
+Host: <endereço do site>
+Authorization: <id público do servidor>:<segredo>
+```
+
+| Pergunta | Resposta |
+|---|---|
+| O que o site responde? | `204`, sem corpo, às duas. O programa não lê nada da resposta: só olha se o código é de sucesso |
+| Como o site sabe de qual servidor é o vídeo? | Pela chave de transmissão, como no plano. O corpo só leva o identificador do vídeo |
+| Com que frequência o `PUT` é enviado? | Enquanto a transmissão está no ar, a cada anúncio do `BroadcastAnnouncer`: 30 s durante a partida e 20 s na drenagem. O site esquece um vídeo de que não ouve falar há 90 s, então o `PUT` repetido é um sinal de vida |
+| E o `DELETE`? | Uma vez, quando a transmissão termina, e só se ela chegou a entrar no ar |
+| O que acontece numa falha? | O mesmo aviso das outras chamadas (`The site answered ...`, `The site could not be reached: ...`, `The site took too long to answer.`), e mais nada: os métodos não devolvem valor nem lançam. O anúncio seguinte tenta de novo por si |
+| E num site que ainda não tem a rota? | `The site answered NotFound for <site>/api/broadcast/on-air.` a cada anúncio, enquanto a transmissão durar. Lido do código, não observado. O site de produção tem a rota desde a noite de 2026-12-25; o caso vale para um site de uma versão anterior ([Pontos de atenção](../06-pontos-de-atencao.md#45-o-anúncio-do-vídeo-só-serve-com-o-site-novo-no-ar)) |
+| Por que não passam por `SendWithKeyAsync<T>`? | Porque ele lê um JSON da resposta, e estas não têm resposta para ler. Elas montam a requisição, põem a chave e chamam `TextAsync` direto |
+
+Os testes são três, em `HubClientTests`: `TheVideoOnTheAirIsToldWithTheKey`, `TheEndOfTheBroadcastIsToldWithTheKey` e `ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` ([abaixo](#testes-do-módulo)).
 
 ## `MatchDetector` completo
 
@@ -707,7 +794,7 @@ Quando o laço do PowerShell terminar, o programa passa a registrar `The site co
 | Um plano que falha não apaga o anterior | Uma queda do site no meio da noite não muda as regras da partida em andamento |
 | Consultar de tempos em tempos (*polling*) | Uma requisição simples a cada 10 s. Não há conexão permanente para manter nem para reconectar |
 | Toda falha vira `null` | O diretor tem **um** caminho para "não sei" e "não há ninguém": o detector decide o que fazer com o tempo |
-| Um só método (`SendAsync<T>`) para as cinco rotas | O tratamento de erro é escrito uma vez. Uma rota nova já nasce com tempo limite, limite de tamanho e `null` na falha. Foi o que aconteceu com o plano e com o pedido de acesso ao YouTube |
+| Um só método (`SendAsync<T>`) para as cinco rotas | O tratamento de erro é escrito uma vez. Uma rota nova já nasce com tempo limite, limite de tamanho e `null` na falha. Foi o que aconteceu com o plano e com o pedido de acesso ao YouTube. Desde a noite de 2026-12-25 o envio desceu para `TextAsync`, e os dois avisos do vídeo no ar nasceram do mesmo jeito, sem escrever tratamento de erro nenhum |
 | Endereço aceito só como `host:porta` | O que vem do site vira argumento do jogo e linha de console. Um formato fechado impede que um endereço adulterado vire um comando |
 | Resposta limitada a 1 MB | Uma resposta absurda não vira consumo de memória a cada 10 s |
 | Atraso por servidor, vindo do site | Quem administra o servidor de jogo ajusta pela tela, sem acesso à máquina da transmissão. Hoje ele é um dos campos do plano |
@@ -716,7 +803,7 @@ Quando o laço do PowerShell terminar, o programa passa a registrar `The site co
 | `Observe` recebe a hora por parâmetro | A regra inteira é testável com horários escritos à mão |
 | Dois tempos em vez de um | Começar e terminar têm custos diferentes (tabela acima) |
 
-O preço da decisão do plano, dito sem enfeite: o programa passou a depender do site para **mais uma coisa**. Antes, com o site fora desde a partida do programa, ele só não detectava partida. Hoje, além disso, ele não sabe nem qual servidor vigiar. E a chave de transmissão virou o segredo da máquina: quem a tem lê o plano e pode pedir o acesso ao canal.
+O preço da decisão do plano, dito sem enfeite: o programa passou a depender do site para **mais uma coisa**. Antes, com o site fora desde a partida do programa, ele só não detectava partida. Hoje, além disso, ele não sabe nem qual servidor vigiar. E a chave de transmissão virou o segredo da máquina: quem a tem lê o plano e pode pedir o acesso ao canal. Desde a noite de 2026-12-25, pode também dizer ao site qual vídeo mostrar na página ao vivo do servidor.
 
 A ficha de fatos não registra outras alternativas avaliadas e descartadas para esta parte.
 
@@ -746,7 +833,7 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 
 ## Testes do módulo
 
-### `HubClientTests` — 16 testes, 18 casos
+### `HubClientTests` — 19 testes, 21 casos
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs). Usam o `FakeHttpHandler`: um `HttpMessageHandler` de mentira que guarda as requisições enviadas e devolve as respostas enfileiradas pelo teste. Se a fila está vazia, ele lança `HttpRequestException("No connection.")`.
 
@@ -768,8 +855,11 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 | `ASiteThatCannotBeReachedHasNoMatches` | Sem conexão → `null` para a lista e para o detalhe, sem exceção |
 | `ASiteThatCannotBeReachedIsNoServer` | Sem conexão (fila vazia) → `null`, sem exceção |
 | `AnAnswerThatIsNotTheLiveServerIsNoServer` | 200 com `<html></html>` → `null` |
+| `TheVideoOnTheAirIsToldWithTheKey` | O vídeo no ar é dito com `PUT` em `https://stats.example.com/api/broadcast/on-air`, com a chave inteira no cabeçalho `Authorization` e o corpo exatamente `{"videoId":"video-1"}`; a resposta de mentira é um `204` sem corpo. Teste novo da noite de 2026-12-25 |
+| `TheEndOfTheBroadcastIsToldWithTheKey` | O fim é dito com `DELETE` no mesmo endereço, com a chave no cabeçalho. Idem |
+| `ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` | Sem conexão, `OnAirAsync` e `OffAirAsync` voltam **sem exceção**; as duas requisições foram tentadas. Idem |
 
-O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de dentro do estado ao vivo, foi removido junto com o campo. Não há teste para o tempo limite (linha 9 do código), para o limite de 1 MB nem para o identificador escapado na consulta ao vivo (linha C). A regra do endereço é testada pelo lado do diretor (`AnAddressThatIsNotAHostAndAPortNeverReachesTheGame`, [página 07](07-diretor-da-sessao.md)).
+Eram 16 testes e 18 casos até os três do vídeo no ar. O teste `TheDelayOfTheBroadcastIsReadWhenTheSiteHasOne`, que lia o atraso de dentro do estado ao vivo, foi removido junto com o campo. Não há teste para o tempo limite (linha 9 do código), para o limite de 1 MB nem para o identificador escapado na consulta ao vivo (linha C). A regra do endereço é testada pelo lado do diretor (`AnAddressThatIsNotAHostAndAPortNeverReachesTheGame`, [página 07](07-diretor-da-sessao.md)).
 
 ### `MatchDetectorTests` — 13 testes
 
@@ -814,7 +904,7 @@ dotnet test --filter "FullyQualifiedName~HubClientTests|FullyQualifiedName~Match
 8. De onde vem o atraso de uma transmissão, e quem pode mudá-lo sem tocar na máquina?
    <details><summary>Resposta</summary>Do campo <code>delayInSeconds</code> do plano de transmissão, que o programa lê do site com a chave de transmissão. Um administrador define o valor (60 a 900 s; vazio vale 60) na aba Transmissão do servidor de jogo, no site. Não há mais reserva no <code>.env</code>, e a API pública não traz mais o atraso.</details>
 9. Quais chamadas do `HubClient` levam a chave de transmissão, e quais não?
-   <details><summary>Resposta</summary>Levam: a leitura do plano (<code>GET api/broadcast/settings</code>) e o pedido de acesso ao YouTube (<code>POST api/broadcast/youtube-token</code>). Não levam: o estado ao vivo, a lista de partidas e o detalhe de uma partida, que são rotas públicas.</details>
+   <details><summary>Resposta</summary>Levam: a leitura do plano (<code>GET api/broadcast/settings</code>) e o pedido de acesso ao YouTube (<code>POST api/broadcast/youtube-token</code>). Desde a noite de 2026-12-25, levam também os dois avisos do vídeo no ar (<code>PUT</code> e <code>DELETE api/broadcast/on-air</code>). Não levam: o estado ao vivo, a lista de partidas e o detalhe de uma partida, que são rotas públicas.</details>
 10. O site fica fora do ar por 3 minutos durante uma partida. O que acontece com o plano e com a partida?
     <details><summary>Resposta</summary>O plano que o diretor já tinha continua valendo: um <code>null</code> não o substitui. O estado ao vivo vira <code>null</code>, o detector liga o cronômetro de parada e, como 3 minutos é menos que os 300 s do plano, a partida segue. Quando o site volta, a primeira resposta com jogadores zera o cronômetro.</details>
 11. O programa acabou de iniciar e a chave de transmissão está errada. De quanto em quanto tempo ele pergunta pelo plano, e o que ele pergunta sobre o estado ao vivo?

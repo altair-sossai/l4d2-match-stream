@@ -288,13 +288,31 @@ chmod 700 "$XDG_RUNTIME_DIR"
 
 ```sh
 display_number="${DISPLAY#:}"
-rm -f "/tmp/.X${display_number}-lock"
+
+rm -rf "$XDG_RUNTIME_DIR/pulse"
+rm -f "/tmp/.X${display_number}-lock" "/tmp/.X11-unix/X${display_number}"
 ```
+
+(O script tem um comentário antes dos dois `rm`, que diz o porquê; ele foi tirado da listagem e está na tabela.)
 
 | Trecho | O que faz |
 |---|---|
 | `${DISPLAY#:}` | Remove o `:` do começo: `:0` vira `0` |
-| `rm -f /tmp/.X0-lock` | Apaga a trava que um `Xvfb` anterior deixou. Quando o contêiner **reinicia**, o `/tmp` dele continua lá, com a trava de um processo que não existe mais, e o `Xvfb` novo se recusaria a subir. `-f`: sem erro se o arquivo não existe |
+| `rm -rf "$XDG_RUNTIME_DIR/pulse"` | Apaga a pasta que o servidor de som (PulseAudio) deixou na execução anterior, com o arquivo de processo dele. **Desde a noite de 2026-12-25.** `-r`: a pasta e o que há dentro; `-f`: sem erro se ela não existe |
+| `rm -f /tmp/.X0-lock` | Apaga a trava que um `Xvfb` anterior deixou. Sem isso, o `Xvfb` novo se recusaria a subir. Esta linha é a mais antiga das três |
+| `rm -f /tmp/.X11-unix/X0` | Apaga o socket que a tela anterior deixou. **Desde a noite de 2026-12-25.** O laço de espera, logo abaixo, pergunta "o socket existe?": com o socket antigo no lugar, a resposta seria "sim" antes de a tela nova estar pronta |
+
+**Por que esses três restos existem.** Um contêiner que é **parado e iniciado de novo** (`docker compose stop` e `up -d` sem nada ter mudado, `docker compose restart`, ou a máquina ligando) é o **mesmo** contêiner: o `/tmp` dele continua lá, com os arquivos de processos que não existem mais. Só um contêiner **recriado** começa com o `/tmp` vazio. O volume não entra nessa conta: ele guarda o login da Steam e o jogo, e sobrevive aos dois casos.
+
+**O que aconteceu sem as duas linhas novas.** Na noite de 2026-12-25, por volta das 21:42, um `docker compose stop` seguido de `docker compose up -d` no mesmo contêiner o deixou reiniciando sem parar, com o log cheio de `E: [pulseaudio] main.c: Daemon startup failed.`. O servidor de som achou o arquivo de processo antigo, tomou-o por um servidor rodando e não subiu; como o script roda com `set -e`, ele terminou ali; e o `restart: unless-stopped` iniciou o contêiner de novo, com os mesmos arquivos. A saída na hora foi recriar o contêiner (`docker compose up -d --force-recreate servidor-1`).
+
+| O quê | Estado |
+|---|---|
+| A correção (pull request #17, segundo commit) | Vista em produção duas vezes na mesma noite (22:24 e 22:28): `stop` e `up -d` do mesmo contêiner, que voltou e funcionou |
+| O socket antigo da tela enganando a espera | Achado na leitura do script. Não foi visto acontecer |
+| Um reinício da máquina com a correção | **Não testado.** O reinício da manhã de 2026-12-25 voltou sozinho com o script antigo, e por que ele não caiu no defeito não foi investigado |
+
+O relato de operação está no [Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) do Runbook.
 
 ```sh
 Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" -nolisten tcp &
@@ -558,7 +576,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
   "Stream": {
     "Game": {
       "Executable": "stream-game",
-      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+connect", "{address}" ],
+      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
     },
@@ -577,7 +595,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
 
 O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código.
 
-A seção `Addons` é de 2026-12-25 e, nesse dia, estava na branch, ainda não publicada. Ela segue a mesma divisão: a imagem diz as **duas pastas** (a de addons do jogo e a das fontes), que são as mesmas em todo contêiner; as **listas** do que instalar vêm do ambiente de cada servidor. Uma imagem com as pastas e um servidor sem lista não instalam nada ([Addons e fontes](13-addons-e-fontes.md)).
+A seção `Addons` é de 2026-12-25, publicada na noite desse dia (pull request #11). Ela segue a mesma divisão: a imagem diz as **duas pastas** (a de addons do jogo e a das fontes), que são as mesmas em todo contêiner; as **listas** do que instalar vêm do ambiente de cada servidor. Uma imagem com as pastas e um servidor sem lista não instalam nada ([Addons e fontes](13-addons-e-fontes.md)).
 
 Desde 2026-12-24 há cinco **marcadores** de vídeo no arquivo: `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` e `{videoBuffer}`. O programa os troca pelo vídeo escolhido no site, na aba **Transmissão** do servidor de jogo (1920, 1080, 60, 12000 e 24000 com os padrões). O arquivo guarda o que depende da máquina (o codificador, o `preset`, a ordem das entradas); os números da qualidade são de quem administra o servidor. Quem faz a troca é o `VideoFormat.Fill` ([Captura](04-captura.md#videoformat-o-vídeo-da-transmissão)). O arquivo não tem `Capture:Video`: a reserva para um site antigo usa os padrões do código (1280x720, 60, 6000). Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
 
@@ -597,6 +615,7 @@ No motor Source, o que começa com `-` é **opção de inicialização** e o que
 | `+cl_interp_ratio 2`, `+cl_interp 0.033` | Interpolação ("lerp") | Com o padrão do cliente o lerp é de 100 ms, e o ZoneMod avisava "movido para espectador por lerp". Pela fórmula do motor, lerp = maior entre `cl_interp` e `cl_interp_ratio / cl_updaterate` = maior entre 0,033 e 2/100 = **33 ms** |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | A mesma imagem parada pediu 6804 kbit/s com granulado e 2797 kbit/s sem: 2,4 vezes mais. Este o jogo aceita como comando; escrito no `video.txt`, não foi obedecido |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa linha de execução só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo no contêiner, com a captura a 60. Como o granulado, o jogo aceita este como comando; escrito no `video.txt`, não foi obedecido. Entrou em 2026-12-25, foi publicado no mesmo dia e conferido dentro do contêiner: a nota abaixo |
+| `+crosshair 1` | Liga a mira | O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira. Um argumento vale mais que o valor salvo. `cl_crosshair_alpha` já estava em 255: não era a causa. Entrou na noite de 2026-12-25, foi publicado e visto em produção nessa noite |
 | `+connect {address}` | Entra no servidor | `{address}` é o endereço que o site informou |
 
 > 📝 **Entrou em 2026-12-25: `+mat_queue_mode 0`.** Na primeira live de verdade a imagem saiu **travando**. A captura rodava a 60 quadros por segundo, mas o jogo só desenhava cerca de **17 imagens novas por segundo**: o resto eram repetições.
@@ -733,13 +752,13 @@ networks:
 | `x-stream: &stream` | Um bloco que o Compose ignora (todo nome que começa com `x-`) e que o YAML guarda com o apelido `stream` | Evita repetir as mesmas linhas em cada serviço |
 | `<<: *stream` | Cola o bloco dentro do serviço | É uma "classe base" de YAML |
 | `image: ...:latest` | A imagem publicada pela [pipeline](../04-operacao/05-pipelines.md) | — |
-| `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando. A volta depois de a máquina ligar foi **testada de verdade** em 2026-12-25: a máquina foi desligada e ligada pelo dono, e tudo voltou sozinho (contêiner de pé, placa de vídeo visível dentro dele, Steam rodando, firewall e Docker ativos, os dois runners que a máquina tinha naquele momento ativos; este repositório não tem mais runner nenhum) |
+| `restart: unless-stopped` | Reinicia o contêiner se ele cair e quando a máquina liga; não reinicia se você o parou | A máquina fica sem ninguém olhando. A volta depois de a máquina ligar foi **testada de verdade** em 2026-12-25: a máquina foi desligada e ligada pelo dono, e tudo voltou sozinho (contêiner de pé, placa de vídeo visível dentro dele, Steam rodando, firewall e Docker ativos, os dois runners que a máquina tinha naquele momento ativos; este repositório não tem mais runner nenhum). Esse teste foi com o script de início antigo; com o da noite de 2026-12-25, que limpa os restos da execução anterior, a volta depois de ligar a máquina **não foi testada** ([acima](#2-o-entrypointsh)) |
 | `stop_grace_period: 45s` | Quanto tempo o Docker espera, depois do `SIGTERM`, antes de matar o contêiner à força (`SIGKILL`) | O padrão é 10 s. Veja [o prazo da parada](#o-prazo-da-parada) |
 | `shm_size: 1gb` | Tamanho da memória compartilhada (`/dev/shm`) | O padrão do Docker é 64 MB; a interface da Steam é um navegador embutido, que usa bem mais |
 | `runtime: nvidia` | Usa o runtime da NVIDIA no lugar do padrão | Com `mode = "legacy"` na máquina, é ele que entrega ao contêiner as bibliotecas do driver, inclusive as de **32 bits**. No modo padrão o contêiner só recebia as de 64, e o jogo é de 32 ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md)) |
 | `seccomp:unconfined`, `apparmor:unconfined`, `systempaths=unconfined` | Desligam três proteções do Docker **para este contêiner** | A Steam nova roda dentro de um contêiner próprio e precisa criar *user namespaces*; com as proteções ligadas ela para em "Steam now requires user namespaces to be enabled". Sem o perfil do Docker por cima, o comando `/usr/games/steam` cai no perfil de AppArmor `steam` que o próprio Ubuntu traz, e que libera isso. Nada muda no host |
 | `env_file:` com `servidor-1.env` | Lê as variáveis de um arquivo | Segredos ficam fora do Compose e fora do git (`deploy/*.env` está no `.gitignore`) |
-| `- path: servidor-1.settings.env` com `required: false` | Lê um **segundo** arquivo, se ele existir | De 2026-12-25, na branch, ainda não publicada. É o arquivo do que **não** é segredo: os addons, as fontes e os comandos da HUD. Sem ele o servidor sobe como antes. Veja [os dois arquivos](#o-arquivo-env-de-cada-servidor) |
+| `- path: servidor-1.settings.env` com `required: false` | Lê um **segundo** arquivo, se ele existir | De 2026-12-25, publicado na noite desse dia. É o arquivo do que **não** é segredo: os addons, as fontes e os comandos da HUD. Sem ele o servidor sobe como antes. Veja [os dois arquivos](#o-arquivo-env-de-cada-servidor) |
 | `"127.0.0.1:6081:6080"` | Publica a porta 6080 do contêiner na 6081 da máquina, **só no endereço local** | A tela remota nunca fica aberta para a rede; chega-se a ela por túnel SSH |
 | `servidor-1-home:/home/stream` | Um volume com nome, por serviço | Cada contêiner tem a sua Steam, o seu login e a sua cópia do jogo |
 | `devices:` com os cinco `/dev/nvidia*` | Nomeia os dispositivos da placa que o contêiner usa | Sem isso o contêiner perdia a placa quando o systemd da máquina recarregava as unidades ([Pontos de atenção](../06-pontos-de-atencao.md)) |
@@ -808,7 +827,7 @@ Uma sexta variável só aparece em testes: `Stream__Hub__AllowHttp=true`, que ac
 
 Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente do que inicia depois de usar (o `tini`, que veio antes, fica com ela).
 
-**O segundo arquivo (2026-12-25, na branch, ainda não publicado).** Ao lado do `servidor-1.env` pode haver um `servidor-1.settings.env`, sem segredo nenhum. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example):
+**O segundo arquivo (2026-12-25).** Ao lado do `servidor-1.env` pode haver um `servidor-1.settings.env`, sem segredo nenhum. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example):
 
 ```text
 Stream__Addons__Workshop__0=545743473
@@ -842,6 +861,8 @@ O atraso, o molde do título e os tempos da partida não têm mais variável: o 
 | ...o jogo ainda não estiver instalado no volume? | O `stream-game` sai com "The game is not installed in ...". O programa não vê o processo `hl2_linux`, espera `StartTimeout` (3 min) e tenta de novo. Para preparar um contêiner sem esse ciclo, deixe **Transmitir as partidas deste servidor** desligado no site ([Runbook](../04-operacao/04-runbook.md)) |
 | ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
 | ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
+| ...eu parar o contêiner e iniciá-lo de novo, sem recriar? | Com a imagem da noite de 2026-12-25, ele volta: o script apaga o que a execução anterior deixou (visto duas vezes). Com uma imagem anterior, ele pode ficar reiniciando sem parar, com `E: [pulseaudio] main.c: Daemon startup failed.` no log; a saída é `docker compose up -d --force-recreate servidor-1` ([Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
+| ...a máquina for desligada e ligada? | O Docker inicia o **mesmo** contêiner. Voltou sozinho em 2026-12-25 de manhã, com o script antigo. Com o script corrigido nessa noite, **não foi testado** |
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
 | ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
 | ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
@@ -912,7 +933,7 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>O programa rodaria, mas como filho do shell. O <code>SIGTERM</code> do <code>docker stop</code> chegaria ao shell, não ao <code>dotnet</code>: o programa não encerraria a sessão com calma (parar a captura, fechar o jogo, encerrar a transmissão) e seria morto à força quando o prazo do Docker acabasse.</details>
 
 4. Por que o script espera o socket `/tmp/.X11-unix/X0` em vez de dar um `sleep 2` depois do `Xvfb`?
-   <details><summary>Resposta</summary>Porque o socket aparece exatamente quando a tela está aceitando conexões. Um tempo fixo seria longo demais numa máquina rápida e curto demais numa lenta. O laço espera o necessário e desiste, com erro, depois de 10 s.</details>
+   <details><summary>Resposta</summary>Porque o socket aparece exatamente quando a tela está aceitando conexões. Um tempo fixo seria longo demais numa máquina rápida e curto demais numa lenta. O laço espera o necessário e desiste, com erro, depois de 10 s. Desde a noite de 2026-12-25 o script apaga, antes de subir a tela, o socket que uma execução anterior possa ter deixado: sem isso, num contêiner iniciado de novo, o laço acharia o socket antigo e passaria cedo demais.</details>
 
 5. Por que o som vem antes do vídeo em `InputArguments`?
    <details><summary>Resposta</summary>Foi o que resolveu um problema medido: com o vídeo primeiro, o <code>ffmpeg</code> duplicava e descartava cerca de 20% dos quadros quando o som entrava. Com o som primeiro e <code>-thread_queue_size 1024</code> em cada entrada, zero duplicados e 60 quadros por segundo.</details>
@@ -937,3 +958,6 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
 
 10. O que acontece no build se alguém trocar `VIRTUALGL_VERSION` e esquecer os resumos?
    <details><summary>Resposta</summary>Os pacotes da versão nova têm outro SHA-256. O <code>sha256sum --check</code> falha e o build para antes de instalar. É preciso trocar os dois resumos junto com a versão.</details>
+
+11. Um contêiner parado e iniciado de novo reiniciava sem parar. O que sobrava da execução anterior, e por que um contêiner recriado não tinha o problema?
+   <details><summary>Resposta</summary>Um contêiner parado guarda o <code>/tmp</code> da última execução. Lá ficava a pasta do servidor de som, com o arquivo de processo dele: o PulseAudio novo o tomava por um servidor rodando e não subia, o script terminava (<code>set -e</code>), e o <code>restart: unless-stopped</code> iniciava o mesmo contêiner de novo. Um contêiner recriado começa com o <code>/tmp</code> vazio. Desde a noite de 2026-12-25 o script apaga essa pasta e o socket antigo da tela, além da trava da tela. Visto duas vezes com <code>stop</code> e <code>up -d</code>; não testado com um reinício da máquina.</details>

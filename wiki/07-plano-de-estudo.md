@@ -25,7 +25,7 @@ flowchart LR
     E7 --> E8
 ```
 
-> **A montagem de teste.** Várias práticas usam [`tests/container`](../tests/container), com um jogo de mentira que responde ao `status` e ao `getpos`, as duas perguntas que o programa faz antes de ir ao ar. Em 2026-12-24, com o programa daquele dia, ela foi rodada até o começo da captura. Desde 2026-12-25 o estado ao vivo de mentira traz também o modo de partida (`configuration`), que o detector passou a exigir. O site de mentira dela não serve as partidas: ali o título nunca ganha placar ([Pontos de atenção, item 21](06-pontos-de-atencao.md#21-o-teste-de-contêiner-não-exercita-o-título-com-placar)).
+> **A montagem de teste.** Várias práticas usam [`tests/container`](../tests/container), com um jogo de mentira que responde ao `status` e ao `getpos`, as duas perguntas que o programa fazia antes de ir ao ar. Em 2026-12-24, com o programa daquele dia, ela foi rodada até o começo da captura. Desde a noite de 2026-12-25 o programa pergunta também `name` e espera a posição mudar, ou 1 minuto: com a posição fixa do jogo de mentira, pela leitura do código, a transmissão do teste começa 1 minuto mais tarde do que antes, e a montagem não foi rodada com a regra nova. Desde 2026-12-25 o estado ao vivo de mentira traz também o modo de partida (`configuration`), que o detector passou a exigir. O site de mentira dela não serve as partidas: ali o título nunca ganha placar ([Pontos de atenção, item 21](06-pontos-de-atencao.md#21-o-teste-de-contêiner-não-exercita-o-título-com-placar)).
 
 > ⚠️ **Atenção.** Em todas as etapas vale a mesma leitura crítica: quando uma página diz "**não testado**", o que vem depois é o que o código pretende fazer, não o que alguém viu acontecer. A lista está em [Pontos de atenção](06-pontos-de-atencao.md#5-o-que-não-foi-testado).
 
@@ -55,7 +55,7 @@ flowchart LR
   dotnet test
   ```
 
-  Esperado: `Passed: 167` (são 167 testes, todos passando em 2026-12-25 com o código da branch do fim desse dia, que trouxe 24: os dos addons e das fontes e o do ajuste da regra de reentrada; eram 143 depois da revisão de código da tarde desse dia, que trouxe um; eram 142 depois das correções desse dia, que trouxeram dois testes e foram publicadas no mesmo dia; eram 140 depois da revisão de organização e da segunda revisão, as duas publicadas em 2026-12-24, e 128 antes delas; se o seu for outro, os testes mudaram depois desta página).
+  Esperado: `Passed: 204` (são 204 testes, com o código da `main` no fim da noite de 2026-12-25. Esse dia trouxe 61: os dos addons e das fontes, o do ajuste da regra de reentrada, os 19 do aviso do vídeo no ar, os 10 do pedido de incorporação e os 8 da regra que espera o jogo desenhar a partida; eram 143 depois da revisão de código da tarde desse dia, que trouxe um; eram 142 depois das correções desse dia, que trouxeram dois testes e foram publicadas no mesmo dia; eram 140 depois da revisão de organização e da segunda revisão, as duas publicadas em 2026-12-24, e 128 antes delas; se o seu for outro, os testes mudaram depois desta página).
 - [ ] Abra [`src/L4D2MatchStream`](../src/L4D2MatchStream) e leia só os **nomes** das pastas e dos arquivos. Para cada pasta, diga em uma frase o que deve haver ali. Confira com o diagrama "Dentro do programa" da [Arquitetura](01-visao-geral/02-arquitetura.md#dentro-do-programa).
 - [ ] Sem olhar, desenhe no papel o diagrama "O que roda onde". Compare.
 
@@ -180,7 +180,7 @@ flowchart LR
   docker compose exec stream bash -c 'exec 3<>/dev/tcp/127.0.0.1/27999; echo status >&3; head -n 1 <&3'
   ```
 
-  A resposta é `hostname: stand-in`: é o que o substituto do jogo devolve, e é o primeiro dos dois textos que `StateAsync` procura. Troque `status` por `getpos` e repita: vem `setpos 100.000000 200.000000 300.000000;setang ...`, o segundo texto. Com os dois, o programa conclui `Playing`.
+  A resposta é `hostname: stand-in`: é o que o substituto do jogo devolve, e é o primeiro dos dois textos que `StateAsync` procura. Troque `status` por `getpos` e repita: vem `setpos 100.000000 200.000000 300.000000;setang ...`, o segundo texto. Com os dois, o programa concluía `Playing` na hora. Desde a noite de 2026-12-25 ele espera também a posição **mudar**, ou 1 minuto (`GameDrawTimeout`): com a posição fixa do substituto, pela leitura do código, o `Playing` só vem depois desse minuto. O teste de contêiner não foi rodado de novo com a regra nova.
 - [ ] Leia [`tests/container/stand-in-game.py`](../tests/container/stand-in-game.py) (28 linhas). Liste o que um "jogo" precisa fazer para o programa acreditar nele. Depois abra [`GameClient.cs`](../src/L4D2MatchStream/Game/GameClient.cs), ache `StateAsync` e responda: qual resposta do script leva o programa a concluir `Playing`? Em que estado o programa ficaria se o script respondesse `setpos 0.000000 0.000000 0.000000`, ou não respondesse ao `getpos`?
 - [ ] Rode os testes do cliente do jogo e leia os quatro nomes como a definição dos três estados:
 
@@ -327,7 +327,7 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (574 linhas na versão 1.5.1, de 2026-12-25; eram 566 na 1.5.0 e 339 na 1.4.0, as duas do mesmo dia, e 263 na 1.3.0; a 1.5.0 é a que o servidor de produção carregou na tarde de 2026-12-25), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (590 linhas na versão 1.5.2, da noite de 2026-12-25; eram 574 na 1.5.1, 566 na 1.5.0 e 339 na 1.4.0, as três do mesmo dia, e 263 na 1.3.0; a 1.5.0 é a que o servidor de produção carregou na tarde de 2026-12-25), de ponta a ponta
 
 **Prática**
 

@@ -295,7 +295,7 @@ O Left 4 Dead 2 roda no motor **Source**, da Valve. A linha de comando dele tem 
 Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json):
 
 ```json
-"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+connect", "{address}" ],
+"Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+connect", "{address}" ],
 ```
 
 | Argumento | O que faz | Por que está aqui |
@@ -309,6 +309,7 @@ Os argumentos da imagem estão em [`deploy/docker/appsettings.json`](../../deplo
 | `+rate`, `+cl_cmdrate`, `+cl_updaterate`, `+cl_interp_ratio`, `+cl_interp` | Configurações de rede | A seção seguinte |
 | `+mat_grain_scale_override 0` | Desliga o granulado de filme do jogo | O granulado mais que dobra a taxa de bits que a imagem pede ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)) |
 | `+mat_queue_mode 0` | Faz o jogo desenhar numa *thread* só | Com a escolha do próprio jogo (`-1`), ele desenhava cerca de 17 imagens novas por segundo dentro do contêiner, com a captura a 60. O jogo não lê este valor do arquivo de vídeo ([Os gráficos do jogo](#os-gráficos-do-jogo-game_video_settings)). Entrou em 2026-12-25, foi publicado no mesmo dia e conferido no contêiner: 55 imagens novas por segundo |
+| `+crosshair 1` | Liga a mira | O jogo do contêiner de produção tinha `crosshair 0` salvo nas configurações dele, e a visão em primeira pessoa da transmissão saía sem mira. Um argumento vale mais que o valor salvo. Entrou na noite de 2026-12-25 e foi visto em produção nessa noite: a mira apareceu |
 | `+connect {address}` | Conecta ao servidor. O programa troca `{address}` pelo endereço que o site informou | É o objetivo de abrir o jogo |
 
 A porta de console merece atenção. Ela não tem senha. O que a protege é o lugar: ela existe só dentro do contêiner, e o Compose **não a publica**. O programa fala com ela por `127.0.0.1`.
@@ -404,15 +405,18 @@ Entrar no servidor não deixa a tela pronta para filmar. Quando o programa perce
 | `net_graph 0` | Desliga o gráfico de rede | Limpa a tela |
 | `cl_showpos 0` | Desliga o mostrador de posição | Limpa a tela |
 
-E como o programa sabe em que ponto o jogo está? Mandando `status` e `getpos` pela mesma porta, numa conexão só, e lendo a resposta:
+E como o programa sabe em que ponto o jogo está? Mandando `status`, `getpos` e `name` (o terceiro, desde a noite de 2026-12-25) pela mesma porta, numa conexão só, e lendo a resposta:
 
 | O que a resposta tem | Estado | O que o programa faz |
 |---|---|---|
 | Nenhuma linha `hostname:` (ou a porta nem responde) | `Offline`: fora de um servidor | Espera; se já estava no ar, manda `connect` de novo (ou abre o jogo de novo, se ele fechou) |
 | `hostname:`, mas a posição é `setpos 0.000000 0.000000 0.000000` (ou não veio) | `Loading`: no servidor, ainda na tela de carregamento | Espera, sem mandar nada |
-| `hostname:` e um `setpos` com uma posição de verdade | `Playing`: o mapa carregou | Manda os `ConnectedCommands`, cria a transmissão e inicia a captura |
+| `hostname:` e uma posição, mas a linha da própria conta na lista de jogadores não diz `active`; ou diz, e a posição ainda é a da primeira vez em que foi vista assim | `Loading`: o jogo está entrando, ou já consta como ativo e ainda não desenhou a partida | Espera, sem mandar nada |
+| `hostname:`, a conta `active`, e um `setpos` com uma posição que **mudou** desde a primeira vez (ou 1 minuto depois dela) | `Playing`: o mapa carregou e o jogo desenha | Manda os `ConnectedCommands`, cria a transmissão e inicia a captura |
 
 Por que não basta o `hostname:`? Porque ele aparece assim que o servidor aceita o cliente, **antes** de o mapa carregar. No teste de 2026-12-24, o `hostname:` apareceu 14 s depois de o jogo ser iniciado, e a posição só deixou de ser zero aos 33 s. Até 2026-12-23 o programa ia ao ar no `hostname:`: a transmissão começava na tela de carregamento, e o `gameui_hide` mandado nesse intervalo deixava a visão preta ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#por-que-hostname-não-basta)).
+
+E por que não basta a posição diferente de zero, como foi de 2026-12-24 até a noite de 2026-12-25? Porque um jogo mandado entrar de novo no servidor (é o que o sistema de casters faz com a conta numa partida nova) continua respondendo a posição **anterior** enquanto carrega, e o servidor já o lista como `active` de 14 a 16 s antes de ele desenhar a partida. Os dois `mat_setvideomode` da abertura, enviados nesses segundos a um jogo aberto do zero, deixavam a imagem preta pela transmissão inteira. Por isso a regra de hoje olha a linha da conta na lista de jogadores e espera a posição **mudar** ([Cliente do jogo](../03-codigo/03-cliente-do-jogo.md#o-jogo-ativo-que-ainda-não-desenha)).
 
 ## Exemplo concreto
 
@@ -420,12 +424,12 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 
 | Passo | Comando |
 |---|---|
-| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +mat_queue_mode 0 +connect 203.0.113.10:27015` |
+| 1. O programa executa | `stream-game -novid -console -netconport 27999 -windowed -noborder -w 1920 -h 1080 -x 0 -y 0 +rate 100000 +cl_cmdrate 100 +cl_updaterate 100 +cl_interp_ratio 2 +cl_interp 0.033 +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +connect 203.0.113.10:27015` |
 | 1b. O `stream-game`, antes de abrir o jogo | Escreve `mat_antialias` 4 e `mat_forceaniso` 16 no `video.txt` do jogo |
 | 2. O `stream-game` vira | `vglrun <steam>/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh ./hl2.sh -game left4dead2 -steam -novid -console ... +connect 203.0.113.10:27015` |
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
 | 4. O jogo | Pergunta a conta à Steam, abre a janela de 1920x1080 no canto da tela `:0`, abre a porta `27999` e conecta ao servidor |
-| 5. O programa, a cada 15 s | Manda `status` e `getpos` para `127.0.0.1:27999` e procura `hostname:` e um `setpos` diferente de zero |
+| 5. O programa, a cada 15 s | Manda `status`, `getpos` e `name` para `127.0.0.1:27999` e procura `hostname:`, a própria conta `active` na lista de jogadores e um `setpos` que mudou desde a primeira vez |
 | 6. Ao encontrar os dois | Manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, cria a transmissão e inicia a captura |
 
 No teste ponta a ponta de 2026-12-23, com o programa daquele dia (que só olhava o `hostname:`), o jogo foi iniciado às 23:11:51 e a captura começou às 23:12:08, 17 segundos depois: a primeira conferência acontece 15 s depois de abrir o jogo, e nela o jogo já estava no servidor. Com o programa de hoje, a captura espera o mapa: no teste de 2026-12-24, o primeiro quadro capturado já era do jogo.
@@ -557,5 +561,5 @@ E a conta do lerp você pode refazer no papel: troque `cl_updaterate` por `30` e
 6. Como o programa sabe que o jogo entrou no servidor, e o que ele faz em seguida?
    <details><summary>Resposta</summary>
 
-   Ele manda `status` e `getpos` pela porta de console (`-netconport 27999`, TCP local). `hostname:` na resposta diz que o jogo está num servidor; um `setpos` com posição diferente de zero diz que o mapa terminou de carregar. Só com os dois ele manda os `ConnectedCommands` (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`) para limpar a tela, cria a transmissão e inicia a captura.
+   Ele manda `status` e `getpos` pela porta de console (`-netconport 27999`, TCP local). `hostname:` na resposta diz que o jogo está num servidor; um `setpos` com posição diferente de zero diz que o mapa terminou de carregar; e, desde a noite de 2026-12-25, o programa pergunta também `name`, confere que a própria conta está `active` na lista de jogadores e espera a posição **mudar** (ou 1 minuto), porque o jogo consta como ativo alguns segundos antes de desenhar a partida. Só então ele manda os `ConnectedCommands` (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`) para limpar a tela, cria a transmissão e inicia a captura.
    </details>

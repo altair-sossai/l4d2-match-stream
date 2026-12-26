@@ -6,7 +6,7 @@
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (o da chave de stream), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, com um **access token** que pede ao site; quem guarda o **refresh token** do **OAuth 2.0** e o troca no Google é o **site**, e ninguém nessa cadeia conhece a senha da conta Google.
 
-> ⚠️ **Atenção.** O **programa** pôs a primeira live de verdade no ar em **2026-12-25**, em produção, com um jogador. Foi a primeira vez em que criar a transmissão, vinculá-la ao fluxo e entrar no ar deram certo no YouTube real. A mesma live mostrou a mudança de título (ele ganhou o nome da campanha minutos depois), uma troca de mapa sem a live cair e o encerramento (`complete`); a gravação, de 56 min, ficou no canal. Antes disso, do YouTube de verdade o programa só tinha recebido recusas, na noite de 2026-12-24, com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). A configuração do Google (projeto, tela de consentimento publicada, cliente OAuth e *refresh token* do canal) é de 2026-12-24 ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). **Continuam não testados:** duas lives simultâneas num canal, o YouTube recusar ou não responder no meio de uma live, a conexão cair durante uma live de verdade e uma live com 4 ou mais jogadores de verdade. Três coisas não foram relatadas nessa live e também seguem em aberto: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p. Para essas situações, o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código. Além da live, existem 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira, e o envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. O relato da live está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+> ⚠️ **Atenção.** O **programa** pôs a primeira live de verdade no ar em **2026-12-25**, em produção, com um jogador. Foi a primeira vez em que criar a transmissão, vinculá-la ao fluxo e entrar no ar deram certo no YouTube real. A mesma live mostrou a mudança de título (ele ganhou o nome da campanha minutos depois), uma troca de mapa sem a live cair e o encerramento (`complete`); a gravação, de 56 min, ficou no canal. Antes disso, do YouTube de verdade o programa só tinha recebido recusas, na noite de 2026-12-24, com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). A configuração do Google (projeto, tela de consentimento publicada, cliente OAuth e *refresh token* do canal) é de 2026-12-24 ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). **Continuam não testados:** duas lives simultâneas num canal, o YouTube recusar ou não responder no meio de uma live, a conexão cair durante uma live de verdade e uma live com 4 ou mais jogadores de verdade. Três coisas não foram relatadas nessa live e também seguem em aberto: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p. Para essas situações, o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código. Além da live, existem 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação, os dois vistos contra o YouTube de verdade nessa noite), e o envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. O relato da live está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 ## O problema que isso resolve
 
@@ -116,6 +116,23 @@ No fim da partida, depois de enviar o último segmento, o programa ainda pede ex
 
 Visto na primeira live de verdade (2026-12-25): a transmissão foi criada, vinculada e entrou no ar sem ninguém clicar. No fim, o programa parou a captura às 10:53:00 e registrou o encerramento da transmissão às 10:54:07, depois de enviar o minuto de vídeo que ainda esperava na fila.
 
+### Incorporação: o vídeo tocando em outro site
+
+**Incorporar** um vídeo é fazê-lo tocar dentro de outra página, com o player do YouTube. O site faz isso na página ao vivo do servidor. Cada vídeo do YouTube tem uma opção "permitir incorporação", que na API é o campo `status.embeddable` do **vídeo** (o recurso `videos`), e não da transmissão. Com ela desligada, o player dentro de outro site recusa o vídeo (erro 150), e o site mostra a saída dele: a imagem da transmissão e o caminho para o YouTube.
+
+O que se viu na noite de 2026-12-25, em produção, com transmissões públicas de verdade:
+
+| O que o programa fez | O que o YouTube fez |
+|---|---|
+| Criou a transmissão sem dizer nada sobre incorporação | A transmissão nasceu com a opção **desligada**. Marcada à mão no YouTube Studio, na transmissão já no ar, o vídeo passou a tocar no site na hora |
+| Pediu na criação: `contentDetails.enableEmbed = true` (pull request #12) | Recusou a transmissão **inteira**: `400 invalidEmbedSetting` ("Embed setting was invalid"). Nenhuma transmissão começou com essa versão |
+| Criou como antes e pediu no vídeo (`videos.update`, `status.embeddable`), logo depois de criar e vincular (pull request #13) | Respondeu 200 e **ignorou**: a opção continuou desligada |
+| Fez o mesmo pedido quando a transmissão entrou no ar (pull request #14; o código de hoje, do pull request #15, repete esse pedido até o YouTube aceitar) | **Funcionou**: a transmissão seguinte tocou dentro do site sozinha |
+
+É por isso que o programa cria a transmissão **sem** `enableEmbed` e faz o pedido da primeira resposta `live` em diante, a cada anúncio, até o YouTube aceitar ou as cinco tentativas acabarem ([`AllowOnOtherSitesAsync`](../03-codigo/06-transmissoes-youtube-e-rtmp.md#allowonothersitesasync-três-requisições)).
+
+> ⚠️ **Atenção: isto é o que foi observado, não uma regra provada.** A ajuda do YouTube lista a incorporação de transmissões ao vivo entre os **recursos avançados** de um canal. Mais cedo em 2026-12-25 o YouTube Studio mostrava esses recursos, no canal das transmissões, como qualificados, mas não ativados; mais tarde nessa noite, depois das duas falhas e antes do acerto, como ativados. Ninguém registrou a hora da mudança. Entre as falhas e o acerto mudaram duas coisas: o momento do pedido e, talvez, a ativação dos recursos. O teste não diz qual decidiu, nem se as duas são necessárias. Outro projeto relata a mesma ordem: a incorporação só é ligada depois de a transmissão estar no ar. **Não testado:** o pedido na criação (`enableEmbed`) num canal com os recursos avançados já ativados, e uma transmissão privada ou não listada com o pedido ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md#5b-os-recursos-avançados-para-o-vídeo-tocar-no-site)).
+
 ### Várias lives num mesmo canal
 
 Um canal aguenta várias lives ao mesmo tempo (até 10 fluxos ativos). Por isso os contêineres podem **compartilhar um canal**, desde que cada um use o **seu** fluxo. O programa cuida disso sozinho: o nome do fluxo é o **identificador público do servidor de jogo** que o contêiner transmite, e ele vem do site, junto com o resto do plano de transmissão.
@@ -222,13 +239,15 @@ A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projet
 | `liveBroadcasts.bind` | Toda partida | 1 |
 | `liveBroadcasts.update` | A cada mudança de título e descrição: no máximo uma a cada 30 s, e só quando o texto muda | 1 por mudança |
 | `liveBroadcasts.transition` | Toda partida, no fim | 1 |
-| **Total por partida** | | **4, mais 1 por mudança de título** (5 na primeira partida de um fluxo) |
+| `liveBroadcasts.list` | Só desde a noite de 2026-12-25: a pergunta "a transmissão já está no ar?", no máximo uma a cada 20 s (durante a partida, a cada 30 s), e só até a resposta ser sim | 1 por pergunta |
+| `videos.list` e `videos.update` | Só desde a noite de 2026-12-25: o pedido de incorporação, a partir da entrada no ar: uma leitura e uma escrita por tentativa, no máximo cinco tentativas por transmissão, e uma só quando o YouTube aceita de primeira | Não são métodos de transmissão ao vivo, e o custo deles **não foi conferido** na tabela oficial para esta página |
+| **Total por partida** | | **4, mais 1 por mudança de título** (5 na primeira partida de um fluxo). Desde a noite de 2026-12-25, mais 1 por pergunta "já está no ar?" e as duas chamadas de cada tentativa do pedido de incorporação (de uma a cinco tentativas); quantas perguntas uma transmissão de verdade faz não foi medido |
 
-> ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usa.
+> ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usava. Desde a noite de 2026-12-25 ele usa dois métodos de fora desse grupo, `videos.list` e `videos.update`, de uma a cinco vezes por transmissão: confira o custo deles na tabela oficial.
 
 Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**. As chamadas rodaram contra a API real, com sucesso, pela primeira vez na live de 2026-12-25: achar ou criar o fluxo, criar a transmissão, vincular, mudar o título e encerrar.
 
-A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site. O programa pede um access token ao site uma vez no início, uma por mudança de título e uma no fim de cada transmissão; o site, desde a v0.10.94, responde com o acesso que guardou enquanto ele vale e só faz a troca no Google quando precisa de um novo.
+A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site. O programa pede um access token ao site uma vez no início, uma por mudança de título e uma no fim de cada transmissão (desde a noite de 2026-12-25, também uma por pergunta "já está no ar?" e uma por tentativa do pedido de incorporação); o site, desde a v0.10.94, responde com o acesso que guardou enquanto ele vale e só faz a troca no Google quando precisa de um novo.
 
 ### O que o código chama
 
@@ -297,7 +316,7 @@ private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, Cance
 | Trecho | O que faz |
 |---|---|
 | `AppConsts.YouTubeTokenPath` | `api/broadcast/youtube-token`, no endereço do site |
-| `SendWithKeyAsync<T>` | O único lugar do `HubClient` que põe a chave numa requisição (desde 2026-12-24). Só duas chamadas passam por ele: esta e a leitura do plano |
+| `SendWithKeyAsync<T>` | O único lugar do `HubClient` que põe a chave numa requisição (desde 2026-12-24). Só duas chamadas passam por ele: esta e a leitura do plano. Desde a noite de 2026-12-25 a chave vai em mais duas, os avisos do vídeo no ar (`OnAirAsync` e `OffAirAsync`), que não leem resposta e põem o cabeçalho por conta própria |
 | `AppConsts.KeyHeader`, `settings.Key` | O cabeçalho `Authorization` leva a chave de transmissão (`Stream:Hub:Key`), pura, sem `Bearer` na frente. Por ela viajar assim, o programa só inicia com um site `https` ([a regra](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `SendAsync<YouTubeToken>` | Devolve `null` quando o site não responde com sucesso, depois de registrar `The site answered <estado> for <endereço>.` |
 | `?? throw new HttpRequestException(...)` | Sem token não há o que fazer: a operação falha com `The site gave no access to YouTube.` e é tentada de novo depois |
@@ -351,18 +370,36 @@ sequenceDiagram
     Note over P: captura começa; 1 min depois, o envio
     P->>I: RTMP(S): vídeo com atraso
     Note over Y: a transmissão entra no ar sozinha (enableAutoStart)
+    loop desde 2026-12-25, a cada 20 s, até a resposta ser live
+        P->>S: POST api/broadcast/youtube-token
+        S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
+        P->>Y: GET liveBroadcasts?part=id,status (a transmissão já está no ar?)
+    end
+    loop desde 2026-12-25, da primeira resposta live até o YouTube aceitar (no máximo 5 vezes)
+        P->>S: POST api/broadcast/youtube-token
+        S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
+        P->>Y: GET videos?part=id,status (lê a privacidade do vídeo)
+        P->>Y: PUT videos?part=id,status (o que foi lido, e embeddable: true)
+        Y-->>P: o vídeo como ficou (embeddable)
+    end
+    loop desde 2026-12-25, enquanto a transmissão está no ar
+        P->>S: PUT api/broadcast/on-air (chave de transmissão, id do vídeo)
+    end
     opt o título ou a descrição mudaram
         P->>S: POST api/broadcast/youtube-token
         S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
         P->>Y: PUT liveBroadcasts (id, título, descrição, scheduledStartTime)
     end
     Note over P: a partida acaba e a fila esvazia
+    P->>S: DELETE api/broadcast/on-air (desde 2026-12-25)
     P->>S: POST api/broadcast/youtube-token
     S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
     P->>Y: POST liveBroadcasts/transition?broadcastStatus=complete
 ```
 
-| Passo | Método e endereço (constantes em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs); os dois do site, em [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)) | Corpo |
+Os passos marcados "desde 2026-12-25" são da noite desse dia: a pergunta ao YouTube, o pedido de incorporação e os dois avisos ao site. Foram publicados e vistos em produção nessa mesma noite, com transmissões públicas de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)).
+
+| Passo | Método e endereço (constantes em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs); os do site, em [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)) | Corpo |
 |---|---|---|
 | Plano | `GET <site>/api/broadcast/settings`, com a chave de transmissão no cabeçalho `Authorization` | |
 | Token | `POST <site>/api/broadcast/youtube-token`, com o mesmo cabeçalho | Vazio. (É o site que manda ao Google o formulário com `client_id`, `client_secret`, `refresh_token` e `grant_type`) |
@@ -372,6 +409,10 @@ sequenceDiagram
 | Vincular | `POST .../youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id=<transmissão>&streamId=<fluxo>` | |
 | Mudar o título e a descrição | `PUT .../youtube/v3/liveBroadcasts?part=id,snippet` | `id`, `snippet` (título, descrição e o mesmo `scheduledStartTime` da criação) |
 | Encerrar | `POST .../youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id=<transmissão>` | |
+| Perguntar se a transmissão já está no ar (desde a noite de 2026-12-25) | `GET .../youtube/v3/liveBroadcasts?part=id,status&id=<transmissão>` | |
+| Pedir que o vídeo possa tocar em outros sites (idem; da entrada no ar em diante, até o YouTube aceitar, no máximo cinco vezes) | `GET .../youtube/v3/videos?part=id,status&id=<transmissão>` e, em seguida, `PUT .../youtube/v3/videos?part=id,status` | No `PUT`: `id` e `status` (`privacyStatus`, `license` e `publicStatsViewable` como vieram no `GET`; `selfDeclaredMadeForKids` também, ou `false` se o vídeo não o trouxer; e `embeddable: true`). A resposta é lida: sem `embeddable: true` nela, vale como recusa |
+| Dizer ao site qual vídeo está no ar (idem) | `PUT <site>/api/broadcast/on-air`, com a chave de transmissão no cabeçalho `Authorization` | `{"videoId":"<transmissão>"}` |
+| Dizer ao site que a transmissão acabou (idem) | `DELETE <site>/api/broadcast/on-air`, com o mesmo cabeçalho | |
 
 Qualquer resposta do YouTube que não seja de sucesso vira uma exceção com o código e o texto que ele mandou (`YouTube answered 403: ...`), que aparece no log do contêiner. Uma recusa do **site** no pedido do token aparece de outro jeito: `The site answered <estado> for .../api/broadcast/youtube-token.`, seguida de `The site gave no access to YouTube.`
 
@@ -382,7 +423,7 @@ Qualquer resposta do YouTube que não seja de sucesso vira uma exceção com o c
 | `Kind` | Classe | O que faz |
 |---|---|---|
 | `YouTube` | `YouTubeBroadcastService` | Tudo o que esta página descreve |
-| `Rtmp` (o padrão do código) | `RtmpBroadcastService` | Nada de API: devolve o endereço fixo de `Stream:Broadcast:RtmpUrl`. Não cria nem encerra nada, e não pede token ao site. O plano de transmissão continua sendo lido: é ele que diz se o servidor é transmitido, com quantos jogadores e com que atraso |
+| `Rtmp` (o padrão do código) | `RtmpBroadcastService` | Nada de API: devolve o endereço fixo de `Stream:Broadcast:RtmpUrl`. Não cria nem encerra nada, e não pede token ao site. Desde a noite de 2026-12-25, responde sempre "não" à pergunta "já está no ar?", e por isso o site nunca é avisado de vídeo nenhum neste modo. O plano de transmissão continua sendo lido: é ele que diz se o servidor é transmitido, com quantos jogadores e com que atraso |
 
 O modo `Rtmp` é o que os testes usam: o envio vai para um servidor RTMP local (o **mediamtx**), e dá para assistir com um player. Foi assim que o atraso de 63 segundos foi medido no teste ponta a ponta. O que esse teste prova é a metade de baixo desta página (FLV sobre RTMP, com o atraso certo). A metade de cima (API e OAuth) foi vista funcionando na primeira live de verdade, em 2026-12-25, em produção, com `Kind=YouTube`.
 
@@ -460,7 +501,7 @@ O título vem do modelo que o site manda no plano (o campo **Título da transmis
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 13 testes. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
+Eram 13 testes até a tarde de 2026-12-25; desde a noite desse dia são 24 casos (21 métodos), com os da pergunta "já está no ar?" e os do pedido de incorporação. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
 
 **RTMP de verdade, sem YouTube** (precisa de Docker e do `ffmpeg`). Suba um servidor RTMP local, envie uma imagem de teste e assista:
 
@@ -574,7 +615,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira. Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Visto em produção em 2026-12-25, na primeira live de verdade: o programa chamando a API real do YouTube com sucesso (criação, vínculo, entrada no ar, mudança de título, encerramento), e a gravação no canal. Não testado: duas lives simultâneas num canal; o YouTube recusar ou não responder no meio de uma live; a conexão cair durante uma live de verdade. Não relatado nessa live: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação). Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Visto em produção em 2026-12-25, na primeira live de verdade: o programa chamando a API real do YouTube com sucesso (criação, vínculo, entrada no ar, mudança de título, encerramento), e a gravação no canal. Visto em produção na noite de 2026-12-25: o YouTube respondendo <code>live</code> à pergunta "já está no ar?" e aceitando o pedido de incorporação feito nessa hora. Não testado: duas lives simultâneas num canal; uma transmissão privada ou não listada com o pedido de incorporação; o YouTube recusar ou não responder no meio de uma live; a conexão cair durante uma live de verdade. Não relatado nessa live: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?

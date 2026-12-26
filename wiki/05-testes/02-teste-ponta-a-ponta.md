@@ -21,7 +21,7 @@ Este é o teste em que quase tudo é de verdade: a imagem, a Steam, o jogo, a pl
 | O vídeo chega em H.264 1280x720 com o som do jogo em AAC 48 kHz | O site de verdade (o estado ao vivo foi um arquivo escrito à mão) |
 | O atraso de um minuto existe de fato | |
 | No fim da partida: a captura para, o jogo fecha, a fila esvazia | |
-| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; um deploy com uma transmissão no ar (nem pelo workflow de então, apagado em 2026-12-25, nem pelo arranjo de hoje); o vídeo em 1080p (as rodadas foram em 1280x720) |
+| Na segunda rodada: a transmissão só começa com o mapa carregado; o atraso vem do site; o título ganha o placar; os segredos não chegam ao jogo; a chave não aparece no log; o envio se recupera de uma queda do destino | A mudança de título e descrição **no YouTube**; um deploy com uma transmissão no ar (não pelo workflow de então, apagado em 2026-12-25; no arranjo de hoje, a atualização que pula um servidor no ar foi vista em produção, na noite de 2026-12-25); o vídeo em 1080p (as rodadas foram em 1280x720) |
 
 ## A montagem
 
@@ -551,8 +551,43 @@ Do arranjo novo, em 2026-12-25 as partes só de leitura foram experimentadas na 
 | O site de verdade entregando o plano e o token de acesso ao contêiner | Não testado neste roteiro. Visto em produção: o plano lido desde a noite de 2026-12-24, e o token usado na transmissão de 2026-12-25 ([O que foi testado](01-o-que-foi-testado.md)) |
 | Este roteiro com o campo `configuration` (a regra do modo de partida, de 2026-12-25) | Não rodado. A regra tem teste unitário, foi publicada em 2026-12-25 (pull request #8) e foi vista em produção no mesmo dia, fora deste roteiro: com o servidor ainda no jogo comum o programa não abriu o jogo, e com o ZoneMod carregado a transmissão abriu ([O que foi testado](01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)) |
 | Duas transmissões ao mesmo tempo | Não testadas |
-| Um deploy com uma transmissão no ar | Nunca visto. O workflow de então foi apagado em 2026-12-25 sem que isso tivesse acontecido diante de alguém: a espera só foi vista com o script rodado à mão e a transmissão simulada. No arranjo de hoje, que rodou de ponta a ponta em 2026-12-25 com o servidor fora do ar, uma execução que encontra um servidor no ar e o pula também não foi vista ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)) |
+| Um deploy com uma transmissão no ar | Não visto neste roteiro. O workflow de então foi apagado em 2026-12-25 sem que isso tivesse acontecido diante de alguém: a espera só foi vista com o script rodado à mão e a transmissão simulada. No arranjo de hoje, que rodou de ponta a ponta em 2026-12-25 com o servidor fora do ar, uma execução que encontra um servidor no ar e o pula **foi vista** na noite desse dia, em produção, fora deste roteiro: a atualização não trocou o contêiner e deixou para uma execução seguinte ([Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#o-que-foi-e-o-que-não-foi-testado)) |
 | O vídeo em 1080p, de ponta a ponta | Não conferido neste roteiro. As rodadas desta página foram em 1280x720; a transmissão da manhã de 2026-12-25 chegou ao YouTube, mas com que qualidade ela saiu não foi relatado; num segundo teste em produção, na tarde desse dia, a página de exibição do YouTube mostrou a live em 1920x1080, por alguns minutos ([o registro](01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)); as medições de 1080p gravaram num arquivo local ([O que foi testado](01-o-que-foi-testado.md#a-qualidade-do-vídeo-2026-12-24)) |
+
+## O teste em produção, com um jogador
+
+O roteiro acima troca o site e o YouTube por substitutos. Os testes de 2026-12-25 foram de outro tipo: **em produção, com tudo de verdade**, e com um jogador só. Foi assim que a primeira transmissão de verdade foi feita, e foi assim que a transmissão preta de uma partida nova foi achada e corrigida ([a investigação](01-o-que-foi-testado.md#a-investigação-da-transmissão-preta-noite-de-2026-12-25)). Esta seção é a receita, escrita de forma genérica: ela é toda feita **à mão**.
+
+> ⚠️ **Atenção: é produção.** A transmissão vai para o canal de verdade e aparece na página do servidor, no site. Faça fora de partidas, num servidor de jogo vazio, e desfaça os dois passos do fim.
+
+| # | O que fazer | Onde | Detalhe |
+|---|---|---|---|
+| 1 | Conferir que não há transmissão no ar e que o contêiner está com a imagem que você quer testar | Na máquina | `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux \|\| pgrep -x ffmpeg"` não imprime nada; o commit da imagem está no rótulo `org.opencontainers.image.revision` ([Runbook](../04-operacao/04-runbook.md#atualizar-a-imagem)) |
+| 2 | Se o teste é do plugin da câmera, conferir a versão dele no servidor de jogo | No console do servidor de jogo | `sm plugins list`, com um modo de partida carregado ([Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
+| 3 | Pôr **Jogadores necessários para transmitir** em `1` | No site, na aba **Transmissão** do servidor de jogo | O padrão é 4. O programa relê o plano uma vez por minuto: não precisa mexer no contêiner |
+| 4 | Entrar no servidor de jogo, num time | No jogo, com uma conta de jogador | Bots e espectadores não contam |
+| 5 | Carregar o modo de partida | No servidor de jogo, pelo comando de sempre (`!forcematch`, no chat) | Sem modo de partida o programa não abre o jogo. Carregar o modo começa uma **partida nova**, com a lista de casters vazia |
+| 6 | Acompanhar | Na máquina, no site e no YouTube | A tabela abaixo |
+| 7 | Encerrar: sair do servidor de jogo | No jogo | O programa espera os **Segundos antes de a transmissão terminar** do plano, fecha o jogo, envia o minuto do atraso e encerra a transmissão sozinho (`The broadcast ended.`) |
+| 8 | **Devolver Jogadores necessários para transmitir ao vazio** | No site | Vazio vale o padrão. Com o campo esquecido em `1`, toda partida de um jogador vai ao ar |
+| 9 | **Apagar a transmissão de teste do canal** | No YouTube Studio | Uma transmissão pública de teste fica no canal como um vídeo público ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md#16-apagar-as-transmissões-de-teste)) |
+
+**O que acompanhar, no passo 6:**
+
+| Onde | Como | O que esperar |
+|---|---|---|
+| O log do programa | `docker compose logs -f --tail 50 servidor-1` | `A match started on ...`, depois `The broadcast "..." started.`, e mais tarde `The broadcast is on the air. The site is told while it lasts.` |
+| A imagem que o jogo desenha | O retrato da tela ([Runbook](../04-operacao/04-runbook.md#ver-a-tela-sem-ligar-o-vnc)) | A partida, e não uma tela preta nem a de carregamento |
+| O que o programa vê do jogo | `status`, `getpos` e `name` pelo console ([Runbook](../04-operacao/04-runbook.md#falar-com-o-console-do-jogo)) | A conta `active` na lista de jogadores, e uma posição que muda de uma leitura para a outra |
+| O site | A página ao vivo do servidor | O vídeo tocando, depois de a transmissão entrar no ar |
+| O canal | O YouTube | A transmissão no ar, com o atraso |
+
+> 📌 **O caso a testar é a partida nova.** A transmissão preta só aparecia numa partida **nova**, com o jogo **aberto do zero**: é aí que a conta é registrada como caster e mandada entrar de novo. Um teste numa partida que já estava em andamento, com a conta já na lista de casters, **não passa por esse caminho**: três rodadas assim saíram com imagem na mesma noite em que três partidas novas saíram pretas. Para exercitar a reentrada:
+>
+> - **deixe a lista de casters vazia**: carregue o modo de partida de novo antes do teste, em vez de reaproveitar uma partida em andamento;
+> - **deixe o programa abrir o jogo do zero**: espere a transmissão anterior terminar (`The broadcast ended.`), porque o programa fecha o jogo no fim de cada partida.
+
+O que esta receita **não** prova: uma partida inteira com 8 jogadores, uma troca de mapa durante a transmissão, duas transmissões ao mesmo tempo e uma transmissão privada ou não listada de ponta a ponta. Nada disso foi testado até a noite de 2026-12-25.
 
 ## Os problemas que o teste revelou
 
@@ -673,3 +708,6 @@ Com o teste montado e a partida rodando:
 
 10. Como o teste provou que a chave de stream não vai para o log?
    <details><summary>Resposta</summary>Apontando o destino para um endereço inalcançável com uma chave de mentira, o que faz o <code>ffmpeg</code> escrever o endereço nas mensagens de erro, e contando no log: a chave apareceu 0 vezes e <code>&lt;hidden&gt;</code>, 42 vezes.</details>
+
+11. Você quer conferir, em produção, que a transmissão de uma partida nova não sai preta. Por que não serve testar numa partida que já está em andamento, e o que você desfaz no fim?
+   <details><summary>Resposta</summary>Porque numa partida em andamento a conta já está na lista de casters e não é mandada entrar de novo: o teste não passa pelo caminho em que o defeito aparecia. O caso a testar é a partida nova (o modo de partida carregado de novo, com a lista de casters vazia) e o jogo aberto do zero pelo programa. No fim: devolver <strong>Jogadores necessários para transmitir</strong> ao vazio, no site, e apagar a transmissão de teste do canal, no YouTube Studio.</details>

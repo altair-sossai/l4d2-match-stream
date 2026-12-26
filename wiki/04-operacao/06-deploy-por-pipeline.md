@@ -12,7 +12,7 @@ Referências no repositório: [`deploy/docker-compose.yml`](../../deploy/docker-
 >
 > A automação de hoje mora num **repositório privado** do dono do projeto. Esta página a descreve pelo que ela faz, sem os arquivos: eles não são deste repositório e não aparecem aqui.
 
-> ⚠️ **O que foi e o que não foi testado.** Em 2026-12-25 o arranjo novo rodou **de ponta a ponta**: trouxe a imagem da revisão `651a247`, recriou o `servidor-1`, que estava fora do ar, e mais tarde uma execução agendada, que ninguém começou, achou tudo em dia. Uma transmissão de verdade foi feita com a imagem trazida assim. **Não visto:** uma imagem nova chegando com o servidor no ar, e a máquina desligada na hora da atualização. O detalhe está em [O que foi e o que não foi testado](#o-que-foi-e-o-que-não-foi-testado).
+> ⚠️ **O que foi e o que não foi testado.** Em 2026-12-25 o arranjo novo rodou **de ponta a ponta**: trouxe a imagem da revisão `651a247`, recriou o `servidor-1`, que estava fora do ar, e mais tarde uma execução agendada, que ninguém começou, achou tudo em dia. Uma transmissão de verdade foi feita com a imagem trazida assim. Na noite de 2026-12-25, com uma transmissão no ar, a atualização não trocou o contêiner: avisou e deixou para uma execução seguinte. **Não visto:** a máquina desligada na hora da atualização. O detalhe está em [O que foi e o que não foi testado](#o-que-foi-e-o-que-não-foi-testado).
 
 ## O problema
 
@@ -157,10 +157,10 @@ O que se perdeu: o deploy imediato e o registro dele na aba Actions deste reposi
 | **Uma execução que encontra uma imagem nova e recria um servidor** | **Vista**, depois do merge, com a imagem nova publicada: baixou a imagem, trocou o arquivo do Compose pelo do commit dela, recriou o `servidor-1`, que estava fora do ar, na revisão `651a247`, e apagou a imagem antiga |
 | **Uma execução agendada**, que ninguém começou | **Vista**, mais tarde no mesmo dia: rodou sozinha e achou tudo em dia |
 | Uma transmissão com a imagem trazida assim | Feita no mesmo dia, em produção, com um jogador ([o segundo teste de produção da tarde](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)) |
-| Uma execução que encontra um servidor no ar e o pula | **Não vista.** Pelo desenho, a automação pula o servidor e tenta de novo numa execução seguinte |
+| Uma execução que encontra um servidor no ar e o pula | **Vista**, na noite de 2026-12-25, em produção: com uma transmissão no ar, a atualização não trocou o contêiner; avisou e deixou para uma execução seguinte. É o comportamento esperado |
 | A máquina desligada na hora da atualização | **Não visto** |
 
-O conjunto rodou **de ponta a ponta** em 2026-12-25, e um contêiner foi recriado por esse caminho. O que falta ver são os dois casos das últimas linhas.
+O conjunto rodou **de ponta a ponta** em 2026-12-25, e um contêiner foi recriado por esse caminho. O que falta ver é o caso da última linha.
 
 ## Por que o deploy saiu deste repositório
 
@@ -234,7 +234,7 @@ docker compose up -d servidor-1
 |---|---|
 | `docker compose exec -T servidor-1 sh -c "pgrep ..."` | Pergunta se há transmissão no ar. Sem transmissão, **não imprime nada**. Se imprimir um número, espere |
 | `docker compose pull` | Baixa a imagem nova. Não mexe em contêiner nenhum |
-| `docker compose up -d servidor-1` | Recria o contêiner, **o que encerra uma transmissão que está no ar**. Se nada mudou, o Compose não faz nada |
+| `docker compose up -d servidor-1` | Recria o contêiner, **o que encerra uma transmissão que está no ar**. Se nada mudou, o Compose não faz nada com um contêiner que está rodando, e só **inicia** um que estava parado, sem recriá-lo. Iniciar o mesmo contêiner de novo é diferente de recriar: com uma imagem anterior à noite de 2026-12-25, ele podia ficar reiniciando sem parar ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)); para recriar mesmo sem mudança, `docker compose up -d --force-recreate servidor-1` |
 
 Se o `docker-compose.yml` mudou no repositório, pegue o do commit de que a imagem foi construída (o rótulo `org.opencontainers.image.revision` dela): os dois mudam juntos. A automação faz isso sozinha; à mão, é copiar o arquivo.
 
@@ -247,6 +247,8 @@ Estes comandos são os de sempre. O que **não** foi feito é um ensaio deles la
 | Publicar uma mudança do programa | Merge na `main`. O `Build and publish` publica a imagem. A máquina a busca na execução seguinte do job agendado: em até meia hora, se o servidor não estiver no ar |
 | Aplicar só uma mudança de `docker-compose.yml` | Um commit que muda só arquivos de `deploy/` também dispara o build. Sai uma imagem nova, com uma revisão nova, e a máquina busca o Compose desse commit |
 | Não esperar a meia hora | Começar o job do repositório privado à mão, ou [atualizar à mão](#atualizar-à-mão) |
+| Trocar o contêiner que foi pulado por estar no ar | Nada, se puder esperar: a execução seguinte o troca, desde que não haja outra transmissão. Ele **não** é trocado no instante em que a transmissão acaba. Para não esperar, depois de `The broadcast ended.` no log: começar o job à mão, ou [atualizar à mão](#atualizar-à-mão) |
+| Publicar uma mudança do plugin da câmera | Não é por aqui: um commit só de `plugins/` não constrói imagem. O plugin chega aos servidores de jogo pelo pipeline do repositório do servidor de jogo, começado à mão ou junto com a próxima *release* do site, e a versão se confere com `sm plugins list` no servidor ([Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
 | Saber que versão está na máquina | `docker image inspect <imagem>:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'`, como em [Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina) |
 | Saber se a máquina já buscou a imagem nova | Comparar essa revisão com o commit da `main` que o `Build and publish` construiu |
 | Voltar atrás | Reverter o commit na `main`: sai uma imagem nova com o código antigo, e a máquina a busca. Fixar outra tag à mão no Compose **da máquina** não foi testado com o arranjo novo: pela descrição dele, a execução seguinte compara o que roda com a imagem e o Compose do commit, e traria a `latest` de volta |
@@ -300,6 +302,7 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
 | O build ficou verde e a máquina continua com a imagem antiga | Ainda não passou a meia hora; ou o servidor estava no ar e foi pulado | A revisão da imagem na máquina (o rótulo `org.opencontainers.image.revision`) e o commit que o build construiu | Esperar a execução seguinte; ou começar o job do repositório privado à mão; ou [atualizar à mão](#atualizar-à-mão) |
 | A imagem nova não chega, execução após execução | Há mesmo uma transmissão; ou sobrou um `ffmpeg` ou um jogo preso no contêiner | `docker compose exec servidor-1 pgrep -a ffmpeg` e os logs do contêiner | Esperar; ou investigar pelo [Runbook](04-runbook.md#a-imagem-nova-não-chegou) |
 | Um servidor continuou com a imagem antiga, e os outros não | O servidor estava **parado**: a automação só olha os que estão rodando | `docker compose ps -a` | `docker compose up -d servidor-N` à mão |
+| Depois de um `stop` e `up -d`, ou de ligar a máquina, o contêiner fica em `Restarting` | O mesmo contêiner foi iniciado de novo com uma imagem anterior à noite de 2026-12-25: o servidor de som não sobe com os arquivos da execução anterior. Visto nessa noite; com a imagem nova, o `stop` e `up -d` voltou duas vezes, e um reinício da máquina não foi testado | `docker compose logs --tail 20 servidor-N` mostra `E: [pulseaudio] main.c: Daemon startup failed.` | `docker compose up -d --force-recreate servidor-N` ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
 | O build nem rodou | O commit só mudou documentação (`.md`) ou `plugins/`: o `Build and publish` ignora esses caminhos | A aba Actions | Nada: não há imagem nova para buscar |
 | Depois de uma atualização a Steam pede login | A pasta da instalação mudou de nome (volumes novos) | `docker volume ls` mostra dois conjuntos de volumes | Voltar a usar a pasta antiga |
 | Depois de uma atualização o site responde `Unauthorized` | A imagem nova espera algo do `.env` que o arquivo da máquina não tem | Os logs do contêiner | Acertar o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)) |
@@ -329,6 +332,6 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
    <details><summary>Resposta</summary>O Compose usa o nome da pasta para dar nome aos volumes. Com outro nome, ele cria volumes novos e vazios: o contêiner sobe sem o login da Steam e sem o jogo.</details>
 
 8. O que do arranjo de hoje foi visto funcionar, e o que não foi?
-   <details><summary>Resposta</summary>Em 2026-12-25 o conjunto rodou de ponta a ponta. Começado à mão antes do merge do pull request #10, achou a imagem igual e não mexeu no servidor. Depois do merge, baixou a imagem nova, trocou o Compose pelo do commit dela, recriou o <code>servidor-1</code>, que estava fora do ar, na revisão <code>651a247</code>, e apagou a imagem antiga. Mais tarde, uma execução agendada rodou sozinha e achou tudo em dia. Uma transmissão de verdade foi feita com essa imagem. Não visto: uma imagem nova chegando com o servidor no ar (pelo desenho, a automação pula e tenta depois) e a máquina desligada na hora da atualização.</details>
+   <details><summary>Resposta</summary>Em 2026-12-25 o conjunto rodou de ponta a ponta. Começado à mão antes do merge do pull request #10, achou a imagem igual e não mexeu no servidor. Depois do merge, baixou a imagem nova, trocou o Compose pelo do commit dela, recriou o <code>servidor-1</code>, que estava fora do ar, na revisão <code>651a247</code>, e apagou a imagem antiga. Mais tarde, uma execução agendada rodou sozinha e achou tudo em dia. Uma transmissão de verdade foi feita com essa imagem. Na noite desse dia, com uma transmissão no ar, a automação não trocou o contêiner e deixou para uma execução seguinte. Não visto: a máquina desligada na hora da atualização.</details>
 
 📚 [Runners auto-hospedados (GitHub)](https://docs.github.com/pt/actions/hosting-your-own-runners) · [Aprovação de workflows de forks (GitHub)](https://docs.github.com/pt/actions/managing-workflow-runs/approving-workflow-runs-from-public-forks) · [Rótulos de imagem OCI](https://github.com/opencontainers/image-spec/blob/main/annotations.md)

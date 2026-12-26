@@ -80,7 +80,7 @@ Cinco lugares, e o que vive em cada um:
 | **Site** | A conta de transmissão e as configurações da transmissão de cada servidor, as chaves do canal do YouTube (criptografadas), as estatísticas das partidas e as APIs | [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
 | **YouTube** | A live e o vídeo que o público vê | [Canal do YouTube](../04-operacao/03-canal-do-youtube.md) |
 
-> 📌 **Como uma imagem nova chega à máquina.** Não é por este repositório. Desde 2026-12-25 ele não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados, e o repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. Quem busca a imagem é a própria máquina: um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê no rótulo `org.opencontainers.image.revision` o commit de que ela foi construída, baixa o `deploy/docker-compose.yml` desse commit e recria cada servidor que não está no ar. O conjunto rodou de ponta a ponta em 2026-12-25 e trouxe a imagem da revisão `651a247`; uma imagem nova chegando com o servidor no ar não foi vista. Veja [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem) e, sobre o que ainda liga a máquina a este repositório, [O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório).
+> 📌 **Como uma imagem nova chega à máquina.** Não é por este repositório. Desde 2026-12-25 ele não atualiza nenhuma máquina: o workflow `Deploy to the homelab`, o `deploy/update.sh` e o `deploy/github-runner.service` foram apagados, e o repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. Quem busca a imagem é a própria máquina: um job agendado (a cada meia hora, e à mão) de um repositório privado do dono do projeto, num runner desse repositório instalado na máquina, roda um script que a configuração da própria máquina instalou. O script baixa a imagem, lê no rótulo `org.opencontainers.image.revision` o commit de que ela foi construída, baixa o `deploy/docker-compose.yml` desse commit e recria cada servidor que não está no ar. O conjunto rodou de ponta a ponta em 2026-12-25 e trouxe a imagem da revisão `651a247`; na noite desse dia, com uma transmissão no ar, a atualização não trocou o contêiner e deixou para uma execução seguinte. Veja [Deploy por pipeline](../04-operacao/06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem) e, sobre o que ainda liga a máquina a este repositório, [O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório).
 
 > 💡 **Analogia.** Pense numa emissora que cobre jogos em vários estádios. O **site** é a central de escalas ("tem jogo no estádio 1"). O **contêiner** é a unidade móvel estacionada, com câmera, mesa de corte e antena. A **conta de transmissão** é o cinegrafista que entra no estádio. Os **plugins** são a organização do estádio, que dá um crachá ao cinegrafista e avisa os seguranças para não o tirarem de lá. **Onde a analogia deixa de valer:** o cinegrafista não decide para onde aponta a câmera. Quem decide é o estádio (o plugin, no servidor de jogo); a unidade móvel só grava o que aparece.
 
@@ -195,7 +195,7 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 | 0 | Programa | Site | HTTP(S), `GET /api/broadcast/settings`, com a **chave de transmissão** no cabeçalho `Authorization`. Ao iniciar e a cada 1 min (`SettingsInterval`); a cada 10 s enquanto o site não respondeu nenhuma vez | O **plano de transmissão**: o identificador público do servidor, ligada ou desligada, título, privacidade, jogadores, segundos para começar e para terminar, atraso e o vídeo (largura, altura, quadros por segundo, taxa de bits) | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`PlanAsync`) |
 | 1 | Programa | Site | HTTP(S), `GET /api/v1/servers/{publicId}` a cada 10 s, sem chave (é a API pública). O `publicId` é o que veio no plano | Estado ao vivo: servidor, sobreviventes, infectados, espectadores. Desde 2026-12-24 **não traz mais o atraso**. Desde 2026-12-25 o programa lê dele também o modo de partida do servidor (`configuration`, por exemplo "ZoneMod ..."): vazio, não há partida | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`LiveAsync`) |
 | 1b | Programa | Site | HTTP(S), `GET /api/v1/matches?server={publicId}` a cada 1 min durante a transmissão, e `GET /api/v1/matches/{id}` quando um mapa termina | As partidas do servidor: campanha, placar, times, jogadores e prêmios | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs), [`BroadcastJournal.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastJournal.cs) |
-| 2 | Programa | Jogo | **TCP local**, porta 27999, texto puro (a porta de console, `-netconport`) | `status` e `getpos`, os comandos de limpeza da tela, `connect`, `quit` | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
+| 2 | Programa | Jogo | **TCP local**, porta 27999, texto puro (a porta de console, `-netconport`) | `status`, `getpos` e `name`, os comandos de limpeza da tela, `connect`, `quit` | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) |
 | 3 | Jogo | Servidor de jogo | O protocolo de rede do jogo, sobre **UDP**, no endereço que o site informou | A partida: posições, eventos, chat, som | (é o próprio jogo) |
 | 4 | Jogo | Steam (no mesmo contêiner) | Comunicação local entre processos | A identidade da conta | [`game.sh`](../../deploy/docker/game.sh) (`-steam`, `SteamAppId=550`) |
 | 5 | Jogo | `Xvfb` | X11, por um soquete local (`/tmp/.X11-unix/X0`) | A janela do jogo | `DISPLAY=:0` no [`Dockerfile`](../../Dockerfile) |
@@ -207,6 +207,9 @@ O miolo novo (de 2026-12-24) é uma regra de segurança: a senha da tela remota 
 | 11a | Programa | Site | HTTP(S), `POST /api/broadcast/youtube-token`, com a chave de transmissão. Antes de criar, de renomear e de encerrar cada live | Um **token de acesso** ao canal, que dura cerca de uma hora. `401` se a chave não vale, `409` se o site não tem as chaves do YouTube, `502` se o Google recusou | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`YouTubeTokenAsync`) |
 | 11b | Site | Google | HTTPS (`oauth2.googleapis.com`) | A troca do *refresh token* pelo token de acesso. O *refresh token* e o *client secret* **não saem do site** | `YouTubeTokenClient.cs` (repositório do site) |
 | 11c | Programa | YouTube | HTTPS (YouTube Data API v3), com o token de acesso | Procura ou criação da chave de stream, criação da live, ligação, mudança de título e descrição, encerramento | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) |
+| 11d | Programa | YouTube | HTTPS (YouTube Data API v3), `GET liveBroadcasts?part=id,status&id=<transmissão>`, com o token de acesso. No máximo uma vez a cada 20 s (`OnAirReportInterval`; durante a partida, a cada 30 s), e **só até** o YouTube responder que a live está no ar. Desde a noite de 2026-12-25 | O estado da live (`lifeCycleStatus`): o programa espera por `live` | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) (`IsLiveAsync`), [`BroadcastAnnouncer.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastAnnouncer.cs) |
+| 11e | Programa | Site | HTTP(S), `PUT /api/broadcast/on-air`, com a chave de transmissão, enquanto a live está no ar (a cada 30 s durante a partida e a cada 20 s enquanto a fila esvazia); e `DELETE /api/broadcast/on-air`, uma vez, quando ela termina. Idem: desde a noite de 2026-12-25 | O identificador do vídeo no YouTube (`{"videoId":"..."}`), para o site mostrar o vídeo na página ao vivo do servidor. O site responde `204` e esquece o vídeo se passar 90 s sem ouvir falar dele | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) (`OnAirAsync`, `OffAirAsync`), [`BroadcastAnnouncer.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastAnnouncer.cs) |
+| 11f | Programa | YouTube | HTTPS (YouTube Data API v3), com o token de acesso: `GET videos?part=id,status&id=<transmissão>` e `PUT videos?part=id,status`. A partir da primeira resposta de que a transmissão está no ar, a cada anúncio, **no máximo cinco vezes**, até o YouTube aceitar. Idem: desde a noite de 2026-12-25 | O pedido para o vídeo poder tocar em outros sites (`embeddable`), com a privacidade, a licença e as estatísticas públicas que o vídeo tem, lidas na primeira chamada. Uma recusa é só um aviso no log | [`YouTubeBroadcastService.cs`](../../src/L4D2MatchStream/Broadcasts/YouTubeBroadcastService.cs) (`AllowOnOtherSitesAsync`), [`BroadcastAnnouncer.cs`](../../src/L4D2MatchStream/Broadcasts/BroadcastAnnouncer.cs) |
 | 12 | `l4d2_broadcast_accounts` | Site | HTTPS, `GET /api/broadcast-accounts`, com o token do servidor de jogo | `{"accounts":[...]}`: os SteamID64 das contas de transmissão daquele servidor | `l4d2_broadcast_accounts.sp` (repositório do site) |
 | 13 | `l4d2_stream_camera` e os outros plugins | `l4d2_broadcast_accounts` | Chamada de **native** (função entre plugins, dentro do mesmo servidor) | `L4D2Broadcast_IsBroadcastAccount(client)` → verdadeiro ou falso | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
 | 14 | Pessoa | Tela remota | Navegador → túnel SSH → porta 6081 da máquina → 6080 do contêiner | A tela do contêiner, para o login na Steam | `entrypoint.sh`, [`docker-compose.yml`](../../deploy/docker-compose.yml) |
@@ -216,6 +219,8 @@ Três observações sobre essa tabela:
 **O programa nunca fala com o servidor de jogo.** Ele sabe da partida pelo site (linhas 0 e 1) e "entra" no servidor só por intermédio do jogo (linhas 2 e 3). Também nunca fala com os plugins.
 
 **O programa nunca fala com o Google para pedir acesso.** Até 2026-12-24 ele trocava o *refresh token* direto no Google. Agora pede um token de acesso ao site (linha 11a), e é o site que fala com o Google (linha 11b). Só as chamadas à API do YouTube, já com o token, saem da máquina (linha 11c).
+
+**O programa passa a contar uma coisa ao site, em vez de só perguntar** (linhas 11d a 11f; noite de 2026-12-25). Depois de o YouTube responder que a live está no ar, o programa pede a ele que o vídeo possa tocar em outros sites (a cada anúncio, no máximo cinco vezes, até o YouTube aceitar), diz ao site qual é o vídeo e repete o aviso enquanto ela durar. É o que deixa o site mostrar o vídeo na página ao vivo do servidor. Publicado e visto em produção nessa mesma noite, com transmissões públicas de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)).
 
 **Os plugins nunca falam com o programa.** A câmera é decidida inteira no servidor de jogo. O programa nem sabe quem está sendo mostrado: ele grava a tela, seja o que for.
 
@@ -247,7 +252,7 @@ sequenceDiagram
     P->>J: inicia com +connect e o endereço
     J->>G: conecta (UDP)
     G->>J: espectador + jogador a observar
-    P->>J: status + getpos (TCP 27999)
+    P->>J: status + getpos + name (TCP 27999)
     J-->>P: hostname e uma posição real (o mapa carregou)
     P->>S: POST /api/broadcast/youtube-token (chave de transmissão)
     Note over S: o site troca o refresh token no Google
@@ -256,18 +261,27 @@ sequenceDiagram
     Y-->>P: endereço de envio
     Note over P: captura, fila de 1 min
     P->>Y: vídeo atrasado (RTMP)
+    loop desde 2026-12-25, a cada 20 s, até a resposta ser live
+        P->>Y: a live já está no ar? (HTTPS, com o token)
+        Y-->>P: o estado da live
+    end
+    P->>Y: desde 2026-12-25, até o YouTube aceitar: o vídeo pode tocar em outros sites (HTTPS)
+    loop desde 2026-12-25, enquanto a live está no ar
+        P->>S: PUT /api/broadcast/on-air (chave de transmissão, id do vídeo)
+    end
     loop a cada 1 min
         P->>S: GET /api/v1/matches?server={publicId}
         S-->>P: partidas, placar, times
     end
     P->>Y: título e descrição novos, tão atrasados quanto o vídeo (HTTPS)
     P->>J: quit
+    P->>S: DELETE /api/broadcast/on-air (desde 2026-12-25)
     P->>Y: encerra a live (HTTPS)
 ```
 
-O pedido do token (`POST /api/broadcast/youtube-token`) aparece uma vez no desenho, mas se repete: o programa pede um token novo ao site **antes de cada** criação, mudança de título e encerramento.
+O pedido do token (`POST /api/broadcast/youtube-token`) aparece uma vez no desenho, mas se repete: o programa pede um token novo ao site **antes de cada** criação, mudança de título e encerramento (e, desde a noite de 2026-12-25, antes de cada pergunta "a live já está no ar?" e do pedido de incorporação).
 
-Essa sequência inteira foi vista de verdade, em produção e com o YouTube real, na manhã de 2026-12-25: da detecção ao encerramento da live. O passo a passo com os horários está em [A jornada de uma transmissão](03-jornada-de-uma-transmissao.md), e o relato, em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+Essa sequência inteira foi vista de verdade, em produção e com o YouTube real, na manhã de 2026-12-25: da detecção ao encerramento da live. Os passos marcados "desde 2026-12-25" (a pergunta ao YouTube, o pedido de incorporação e os dois avisos ao site) são da noite desse dia e foram vistos em produção nessa mesma noite, com transmissões públicas de verdade ([o teste de produção da noite](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). O passo a passo com os horários está em [A jornada de uma transmissão](03-jornada-de-uma-transmissao.md), e o relato, em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 ## Dentro do programa
 
@@ -289,6 +303,7 @@ flowchart TB
     RB["RtmpBroadcastService"]
     BJ["BroadcastJournal<br/>quando o título e a descrição mudam"]
     BW["BroadcastWriter<br/>o que o título e a descrição dizem"]
+    BA["BroadcastAnnouncer<br/>diz ao site qual vídeo está no ar"]
 
     SW --> SD
     SD --> HC
@@ -298,9 +313,12 @@ flowchart TB
     SD --> DP
     SD --> BS
     SD --> BJ
+    SD --> BA
     BJ --> HC
     BJ --> BS
     BJ --> BW
+    BA --> HC
+    BA --> BS
     CE --> SDIR
     DP --> SDIR
     DP --> SQ
@@ -309,10 +327,11 @@ flowchart TB
     YB -- "pede o token de acesso" --> HC
 ```
 
-- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 58 dos 167 testes são dele (contagem da branch de 2026-12-25).
-- **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal.
+- **Só o `StreamDirector` conhece o todo.** Cada uma das outras classes faz uma coisa e não sabe das demais. Isso é o que permite testar o diretor com substitutos (*fakes*) de todas elas: 59 dos 204 testes são dele (contagem do código da `main` no fim da noite de 2026-12-25).
+- **O `HubClient` é a porta única para o site.** O diretor lê por ele o plano de transmissão e o estado ao vivo; o `BroadcastJournal`, as partidas; e o `YouTubeBroadcastService`, o token de acesso ao canal. Desde a noite de 2026-12-25, o `BroadcastAnnouncer` avisa por ele qual vídeo está no ar.
 - **O `MatchDetector` não tem mais configuração própria.** Os jogadores e os tempos chegam a cada observação, dentro do plano de transmissão. Desde 2026-12-25 ele também exige que o estado ao vivo traga o modo de partida do servidor (`live.Server.Configuration`): um servidor que ainda é o jogo puro não conta como partida. A mudança tem teste unitário, foi publicada no mesmo dia (pull request #8) e foi vista num teste de produção com um jogador: com o servidor ainda no jogo comum, o programa não abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)).
 - **O `BroadcastJournal` usa outras duas peças.** Ele lê as partidas pelo `HubClient` e escreve pelo `IBroadcastService`, mas só quando o diretor o chama. Veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
+- **O `BroadcastAnnouncer` usa as mesmas duas** (noite de 2026-12-25). Ele pergunta ao `IBroadcastService` se o YouTube já toca a transmissão; da primeira resposta "sim" em diante, pede ao mesmo serviço que o vídeo possa tocar em outros sites (até ele aceitar, no máximo cinco vezes) e diz ao site pelo `HubClient` qual vídeo está no ar; no fim, diz que ela saiu do ar. Também só age quando o diretor o chama. Veja [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar).
 - **`IBroadcastService` tem duas implementações**, escolhidas em [`Program.cs`](../../src/L4D2MatchStream/Program.cs) por `Stream:Broadcast:Kind`. `Rtmp` devolve um endereço fixo e foi a usada nos testes; `YouTube` cria a live pela API e **funcionou contra o serviço real em 2026-12-25**, na primeira live de verdade: criar, ligar à chave de stream, entrar no ar, mudar o título e encerrar. Na noite de 2026-12-24, em produção, o YouTube tinha recusado a criação, com as lives do canal ainda bloqueadas. Continua **não testado** o YouTube recusando ou deixando de responder no meio de uma live.
 - **O relógio é injetado** (`TimeProvider`). Nenhuma classe chama `DateTime.Now`; nos testes, o tempo avança por comando.
 
@@ -408,7 +427,7 @@ services:
 | `/usr/local/bin/stream-entrypoint` | O [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) | Vem da imagem |
 | `/usr/local/bin/stream-game` | O [`game.sh`](../../deploy/docker/game.sh), que abre o jogo | Vem da imagem |
 | `/home/stream` | **Volume.** A Steam, o login e o jogo | **Sim** |
-| `/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2` | O jogo (`hl2.sh`, `hl2_linux`, `left4dead2/addons`). Desde 2026-12-25, na branch, o programa instala em `left4dead2/addons` os addons da lista, como `workshop_<número>.vpk`, e as fontes em `/home/stream/.fonts` ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)) | Sim (está no volume) |
+| `/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2` | O jogo (`hl2.sh`, `hl2_linux`, `left4dead2/addons`). Desde 2026-12-25, o programa instala em `left4dead2/addons` os addons da lista, como `workshop_<número>.vpk`, e as fontes em `/home/stream/.fonts` ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)) | Sim (está no volume) |
 | `/home/stream/.steam/debian-installation/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh` | O Steam Linux Runtime 1.0, as bibliotecas antigas de que o jogo precisa | Sim |
 | `/var/lib/match-stream/buffer` | **A fila de segmentos**: arquivos como `0001-000000.ts`, `0001-000001.ts`... | Não. E é limpa a cada transmissão nova |
 | `/tmp/runtime-stream/game.log` | A saída do jogo | Não |
@@ -423,7 +442,7 @@ services:
 |---|---|
 | `deploy/docker-compose.yml` | Um serviço por servidor de jogo. Na máquina, fica na pasta da instalação (`~/l4d2-match-stream`). A atualização automática da máquina usa o do commit de que a imagem foi construída: os dois mudam juntos ([O que ainda depende deste repositório](../04-operacao/06-deploy-por-pipeline.md#o-que-ainda-depende-deste-repositório)) |
 | `deploy/servidor-1.env`, `servidor-2.env` | O endereço do site e a **chave de transmissão** de cada servidor (copiados de [`server.env.example`](../../deploy/server.env.example)). Fora do git. As chaves do YouTube não ficam mais aqui |
-| `deploy/servidor-1.settings.env`, `servidor-2.settings.env` (2026-12-25, na branch, ainda não publicado) | O que não é segredo: os addons, as fontes e os comandos da HUD de cada servidor (copiados de [`server.settings.env.example`](../../deploy/server.settings.env.example)). Podem não existir. Fora do git neste repositório; quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado |
+| `deploy/servidor-1.settings.env`, `servidor-2.settings.env` (2026-12-25) | O que não é segredo: os addons, as fontes e os comandos da HUD de cada servidor (copiados de [`server.settings.env.example`](../../deploy/server.settings.env.example)). Podem não existir. Fora do git neste repositório; quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado |
 | `/etc/nvidia-container-runtime/config.toml` | Onde fica `mode = "legacy"`, sem o qual o contêiner não recebe as bibliotecas de 32 bits do driver |
 | Volumes `servidor-1-home`, `servidor-2-home` | Guardados pelo Docker |
 
@@ -472,7 +491,7 @@ Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada
 1. Quantos processos `ffmpeg` existem durante uma transmissão, e o que cada um faz?
    <details><summary>Resposta</summary>Dois. O primeiro captura tela (<code>x11grab</code>) e som (<code>pulse</code>), codifica (<code>h264_nvenc</code> + <code>aac</code>) e corta em segmentos <code>.ts</code>. O segundo recebe pelo stdin os segmentos que já cumpriram o atraso e os envia por RTMP com <code>-c copy</code>, sem recodificar.</details>
 2. Como o programa sabe que o jogo entrou no servidor?
-   <details><summary>Resposta</summary>Ele conecta na porta de console do jogo (TCP 27999, em <code>127.0.0.1</code>), manda <code>status</code> e <code>getpos</code>, e procura <code>hostname:</code> e uma posição de verdade na resposta. Só o <code>hostname:</code> quer dizer "no servidor, ainda carregando"; com a posição, "dentro do mapa". É <code>GameClient.StateAsync</code>.</details>
+   <details><summary>Resposta</summary>Ele conecta na porta de console do jogo (TCP 27999, em <code>127.0.0.1</code>), manda <code>status</code>, <code>getpos</code> e <code>name</code>, e procura <code>hostname:</code>, a própria conta ativa na lista de jogadores e uma posição de verdade na resposta. Só o <code>hostname:</code> quer dizer "no servidor, ainda carregando"; com a conta ativa e a posição <strong>mudando</strong> de uma verificação para a outra, "dentro do mapa, desenhando" (a espera pela mudança é da noite de 2026-12-25). É <code>GameClient.StateAsync</code>.</details>
 3. O programa fala com o servidor de jogo? E com os plugins?
    <details><summary>Resposta</summary>Não, com nenhum dos dois. Ele pergunta ao site se há partida e entra no servidor por intermédio do jogo. A câmera é decidida inteira pelo plugin, no servidor de jogo.</details>
 4. Onde está escrito, na configuração do programa, o SteamID da conta de transmissão?
@@ -486,6 +505,6 @@ Essa separação tem um efeito bom e um ruim. O bom: cada peça pode ser testada
 8. Quero que o servidor só transmita com 8 jogadores. Onde mudo, e preciso reiniciar o contêiner?
    <details><summary>Resposta</summary>No site, na aba Transmissão do servidor de jogo ("Jogadores necessários para transmitir"). Não precisa reiniciar: o programa relê o plano de transmissão a cada minuto. Até 2026-12-24 isso era uma variável do <code>.env</code> (<code>Stream__Match__MinimumPlayers</code>) e pedia recriar o contêiner. O "freio" da fase de preparação também mudou de lugar: é a transmissão desligada no site.</details>
 9. Quais pedidos o programa faz ao site com a chave de transmissão, e qual faz sem chave?
-   <details><summary>Resposta</summary>Com a chave: <code>GET /api/broadcast/settings</code> (o plano) e <code>POST /api/broadcast/youtube-token</code> (o token de acesso ao canal). Sem chave, pela API pública: o estado ao vivo do servidor e as partidas.</details>
+   <details><summary>Resposta</summary>Com a chave: <code>GET /api/broadcast/settings</code> (o plano) e <code>POST /api/broadcast/youtube-token</code> (o token de acesso ao canal). Desde a noite de 2026-12-25, também <code>PUT</code> e <code>DELETE /api/broadcast/on-air</code> (qual vídeo está no ar, e que a transmissão acabou). Sem chave, pela API pública: o estado ao vivo do servidor e as partidas.</details>
 
 📚 [Docker Compose: referência do arquivo](https://docs.docker.com/reference/compose-file/) · [Configuração no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/configuration) · [Worker Services no .NET](https://learn.microsoft.com/pt-br/dotnet/core/extensions/workers) · [Xvfb (manual)](https://www.x.org/releases/current/doc/man/man1/Xvfb.1.xhtml)
