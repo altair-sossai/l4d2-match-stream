@@ -142,7 +142,7 @@ contêiner servidor-1 → chave de transmissão do servidor "competitive-1" → 
 contêiner servidor-2 → chave de transmissão do servidor "competitive-2" → fluxo "competitive-2"
 ```
 
-Os identificadores são fictícios. Só haveria dois contêineres no mesmo fluxo se os dois recebessem a chave de transmissão do **mesmo** servidor de jogo. Duas lives simultâneas num canal **não foram testadas**.
+Os identificadores são fictícios. Só haveria dois contêineres no mesmo fluxo se os dois recebessem a chave de transmissão do **mesmo** servidor de jogo. Duas lives simultâneas num canal foram testadas em 2026-12-26, uma de cada servidor de jogo.
 
 > **Até 2026-12-24** o nome do fluxo era uma configuração de cada contêiner (`Stream:Broadcast:YouTube:StreamTitle`), e era preciso dar um valor diferente a cada um. Ela não existe mais.
 

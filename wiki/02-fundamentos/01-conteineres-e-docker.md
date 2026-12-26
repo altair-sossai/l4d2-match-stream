@@ -362,7 +362,7 @@ Dois serviços no ar, lado a lado. O que cada um tem de **próprio** e o que é 
 | Conta Steam | uma | outra | Não: uma conta não abre o jogo em dois lugares |
 | Kernel, driver e placa de vídeo | | | **Sim** |
 
-Dois contêineres ao mesmo tempo, com duas lives, ainda **não foram testados**.
+Dois contêineres ao mesmo tempo, com duas lives, foram testados em 2026-12-26, com um jogador em cada servidor ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-que-2026-12-26-acrescentou)).
 
 ## 🧪 Experimente
 

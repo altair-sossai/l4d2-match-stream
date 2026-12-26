@@ -212,7 +212,7 @@ Os dois produzem o mesmo formato (H.264); muda quem faz a conta. No `ffmpeg`, a 
 
 O NVENC dentro do contêiner foi testado no Ubuntu Server 24.04 com uma GTX 1060 e o driver 580.
 
-> ⚠️ **Atenção.** O driver das placas GeForce limita quantas sessões de NVENC podem existir ao mesmo tempo, e cada contêiner transmitindo usa uma. Duas transmissões simultâneas na mesma placa **não foram testadas**. A tabela oficial está nos links do fim da página.
+> ⚠️ **Atenção.** O driver das placas GeForce limita quantas sessões de NVENC podem existir ao mesmo tempo, e cada contêiner transmitindo usa uma. Duas transmissões simultâneas na mesma placa foram testadas em 2026-12-26: duas sessões de NVENC ao mesmo tempo, com a placa em 52 a 53 % de uso. A tabela oficial está nos links do fim da página.
 
 ### Como medir
 
