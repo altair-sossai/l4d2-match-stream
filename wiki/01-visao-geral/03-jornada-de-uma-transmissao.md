@@ -537,6 +537,7 @@ A linha de comando da captura, montada por [`CaptureEncoder.Start`](../../src/L4
 ffmpeg -hide_banner -loglevel warning -nostats
        -thread_queue_size 1024 -f pulse -i stream.monitor
        -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0
+       -vf eq=gamma=1.45
        -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1 -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p
        -c:a aac -b:a 160k -ar 48000
        -force_key_frames expr:gte(t,n_forced*2)
@@ -548,6 +549,7 @@ ffmpeg -hide_banner -loglevel warning -nostats
 |---|---|
 | `-f pulse -i stream.monitor` | Entrada de **som**: tudo o que foi tocado no dispositivo falso `stream` |
 | `-f x11grab ... -i :0` | Entrada de **vídeo**: o retângulo da janela do jogo na tela virtual, 60 vezes por segundo, sem o cursor. O ritmo e o tamanho vêm do site |
+| `-vf eq=gamma=1.45` | Clareia a imagem antes de comprimir, porque os mapas noturnos saíam escuros demais na live ([ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md)) |
 | `-c:v h264_nvenc ...` | Codifica o vídeo em H.264 **na placa de vídeo**, a 12000 kbit/s. A taxa vem do site; no teste de 2026-12-23 era fixa em 6000 kbit/s, com `-preset p4` e 1280x720 ([Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24)) |
 | `-c:a aac ...` | Codifica o som em AAC, 160 kbit/s, 48 kHz |
 | `-force_key_frames expr:gte(t,n_forced*2)` | Força um **quadro-chave** a cada 2 s, para cada segmento começar num quadro que se decodifica sozinho |

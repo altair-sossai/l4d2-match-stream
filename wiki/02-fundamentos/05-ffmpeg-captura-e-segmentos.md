@@ -245,7 +245,7 @@ E a configuração da imagem, em [`deploy/docker/appsettings.json`](../../deploy
 
 ```json
 "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
-"EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+"EncoderArguments": [ "-vf", "eq=gamma=1.45", "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
 ```
 
 Juntando tudo, com os padrões do site (1080p a 60 quadros por segundo, taxa automática de 12000 kbit/s), o comando que roda é este (as quebras de linha são só para leitura):
@@ -254,6 +254,7 @@ Juntando tudo, com os padrões do site (1080p a 60 quadros por segundo, taxa aut
 ffmpeg -hide_banner -loglevel warning -nostats \
   -thread_queue_size 1024 -f pulse -i stream.monitor \
   -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0 \
+  -vf eq=gamma=1.45 \
   -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1 -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p \
   -c:a aac -b:a 160k -ar 48000 \
   -force_key_frames "expr:gte(t,n_forced*2)" \
@@ -270,6 +271,7 @@ ffmpeg -hide_banner -loglevel warning -nostats \
 | `-f pulse -i stream.monitor` | Entrada 0 | O som que toca no *sink* `stream` |
 | `-thread_queue_size 1024` | Entrada 1 | Fila maior para a entrada de tela |
 | `-f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0` | Entrada 1 | A tela `:0`, 60 vezes por segundo, sem ponteiro. O ritmo e o tamanho vêm do site (`{framesPerSecond}`, `{width}x{height}`) |
+| `-vf eq=gamma=1.45` | Saída, vídeo | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
 | `-c:v h264_nvenc` | Saída, vídeo | Comprimir em H.264 na placa ([Placa de vídeo](03-placa-de-video-no-conteiner.md#nvenc--libx264-quem-comprime-o-vídeo)) |
 | `-preset p6` | Saída, vídeo | O ponto entre velocidade e qualidade do NVENC. A escala vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24; o `p6` custou o mesmo à placa e rendeu mais ([a medição](#como-a-qualidade-foi-escolhida-2026-12-24)) |
 | `-g 120` | Saída, vídeo | Quadro-chave a cada 120 quadros |
