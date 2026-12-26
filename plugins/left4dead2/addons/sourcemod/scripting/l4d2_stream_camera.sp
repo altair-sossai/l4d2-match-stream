@@ -15,6 +15,8 @@
 #define OBSERVER_FIRST_PERSON 4
 #define OBSERVER_THIRD_PERSON 5
 #define DIRECTOR_INTERVAL 1.0
+// The time a player is left alone after it is in the game, before it is made a caster and sent back in.
+#define CASTER_DELAY 10.0
 #define PERCENT 100
 #define PITCH 0
 #define YAW 1
@@ -52,7 +54,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.5.1",
+    version     = "1.5.2",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -93,6 +95,7 @@ float g_fNextSwitch[MAXPLAYERS + 1];
 float g_fCameraYaw[MAXPLAYERS + 1];
 float g_fShotStart[MAXPLAYERS + 1];
 float g_fInterest[MAXPLAYERS + 1];
+float g_fActiveSince[MAXPLAYERS + 1];
 float g_fTankUntil = 0.0;
 
 int g_iTankUserId = 0;
@@ -133,6 +136,7 @@ public void OnPluginStart()
     AddMoment("weapon_fire", "userid", "", 0.3, 0.0);
 
     HookEvent("player_hurt", PlayerHurt_Event);
+    HookEvent("player_activate", PlayerActivate_Event);
     HookEvent("round_start", RoundStart_Event);
 
     CreateTimer(DIRECTOR_INTERVAL, Director_Timer, _, TIMER_REPEAT);
@@ -210,6 +214,15 @@ public void OnClientDisconnect(int client)
 {
     g_fInterest[client] = 0.0;
     g_bWasGhost[client] = false;
+    g_fActiveSince[client] = 0.0;
+}
+
+void PlayerActivate_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+
+    if (client > 0)
+        g_fActiveSince[client] = GetEngineTime();
 }
 
 void Moment_Event(Event event, const char[] name, bool dontBroadcast)
@@ -346,7 +359,10 @@ Action Director_Timer(Handle timer)
         if (!IsClientInGame(client) || !IsBroadcastAccount(client))
             continue;
 
-        if (g_hCaster.BoolValue && g_bCasterSystemIsAvailable && !IsClientCaster(client))
+        // For the server a player is in the game while its game still loads the map. One sent back in at that moment stayed on the loading screen, or came back to a black picture: the account is made a caster only some seconds after its game says it is in.
+        bool isIn = g_fActiveSince[client] > 0.0 && now - g_fActiveSince[client] >= CASTER_DELAY;
+
+        if (g_hCaster.BoolValue && g_bCasterSystemIsAvailable && isIn && !IsClientCaster(client))
             ServerCommand("sm_caster #%d", GetClientUserId(client));
 
         ShowVGUIPanel(client, WELCOME_PANEL, _, false);
