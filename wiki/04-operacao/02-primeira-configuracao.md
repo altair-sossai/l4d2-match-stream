@@ -524,7 +524,7 @@ Esta etapa não mexe em nada da transmissão e pode ser feita a qualquer hora. F
 
 | Parte | Campo | O que pôr |
 |---|---|---|
-| **General** | Profile name | O endereço curto do site que leva ao canal (`https://<site>/yt`). É o nome que aparece dentro do jogo, e é texto puro: quem lê já sabe onde assistir |
+| **General** | Profile name | O endereço curto do site que leva ao canal, sem o `https://` (`<site>/yt`): fica mais curto no placar. É o nome que aparece dentro do jogo, e é texto puro: quem lê já sabe onde assistir |
 | | Real name | O nome do canal do YouTube |
 | | Custom URL | Vazio |
 | | Country | `Brazil`. O campo **State/Province**, que aparece em seguida, fica em `(Do not display)` |
@@ -590,6 +590,21 @@ O primeiro responde `1` para uma conta limitada. O segundo conta os links que a 
 ## Um segundo servidor de jogo
 
 Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. O perfil da conta (etapa 12) é o mesmo, com o número do servidor trocado. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: **não testado**.
+
+> ✅ **Feito em 2026-12-26**, na máquina do projeto, com a segunda conta e o segundo servidor de jogo. O que se viu, na ordem:
+>
+> | Etapa | O que aconteceu |
+> |---|---|
+> | Subir o `servidor-2` | Nasceu ao lado do `servidor-1`, que não foi tocado: rede, volume, tela remota (porta 6082) e porta de cliente (`27668`) próprios, e a placa de vídeo visível dentro dele. Até receber a chave, respondeu `Unauthorized` a cada 10 s, como o esperado |
+> | Chave de transmissão e login na Steam | A chave foi aceita pelo site e a Steam entrou com a sessão guardada no volume |
+> | Instalar o jogo | 14,4 GB de download, cerca de 25 minutos a 94 Mbit/s; 15 GB em disco. O Steam Linux Runtime 1.0 veio junto |
+> | Addons | Com o jogo instalado e o contêiner recriado, o programa instalou os três addons sozinho, em cerca de um minuto |
+> | Avisos da Steam | Desligados à mão, como na primeira conta ([`README.pt.md`](../../README.pt.md#5-desligar-os-avisos-da-steam)): a configuração é de cada volume |
+> | O jogo, aberto à mão no contêiner com os argumentos da imagem, entrando no segundo servidor vazio | Imagem em 1080p, com a mira e os addons; a porta UDP `27668` aberta; cerca de 1 GB de memória da placa de vídeo |
+> | A conta no servidor, **sem** modo de partida carregado | Entrou como um jogador comum, num dos sobreviventes. É o esperado: o plugin que diz ao servidor qual conta é a de transmissão é carregado pelos modos de partida. O programa só entra num servidor com um modo carregado |
+> | A conta no servidor, **com** o ZoneMod carregado | Foi para os espectadores em segundos e a câmera automática assumiu |
+>
+> **Não testado:** uma transmissão de verdade do segundo servidor até o YouTube, e as duas transmissões ao mesmo tempo. A primeira partida transmitida no segundo servidor é esse teste.
 
 ## E se...?
 

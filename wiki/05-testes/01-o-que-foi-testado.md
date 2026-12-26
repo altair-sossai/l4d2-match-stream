@@ -622,7 +622,7 @@ As correções têm teste unitário ou teste em servidor local, e foram publicad
 
 | O quê | Situação |
 |---|---|
-| Duas lives ao mesmo tempo | Não testado |
+| Duas lives ao mesmo tempo | Não testado. O segundo contêiner foi montado e o jogo aberto nele à mão em 2026-12-26 ([Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo)) |
 | O YouTube recusando ou não respondendo **no meio** de uma live | Não visto: nessa live ele aceitou tudo |
 | Uma transmissão com 4 ou mais jogadores de verdade | Não vista: havia um jogador |
 | O placar no título, depois de um mapa terminar | Não relatado |
@@ -1182,6 +1182,14 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 > 📌 **Em produção.** A `1.5.0` chegou aos servidores de jogo em 2026-12-25 (pull request #9), depois da `1.4.0`, e o servidor de produção a carregou (visto em `sm plugins list`). Isso prova que o plugin carrega lá, não que o diretor corta bem. O [teste de produção](#o-teste-de-produção-com-as-correções-1319-a-1331) das 13:19, pelo que ficou registrado, não exercitou o diretor. No [segundo teste da tarde](#o-segundo-teste-de-produção-da-tarde-1522-a-1536), com a `1.5.0` no servidor de jogo, um caso foi visto na imagem: quando o único humano assumiu um sobrevivente e ficou atirando, a câmera foi para ele, em primeira pessoa, e ficou. O infectado que toma um corpo ou ataca, o sobrevivente agarrado ou caído e o foco no Tank continuam testados só aqui, num servidor local com bots, pelo registro das decisões. A `1.5.1`, do mesmo dia, corrige três pontos achados numa revisão de código ([As revisões de código da tarde](#as-revisões-de-código-da-tarde-e-as-correções)).
 
 ---
+
+## O que 2026-12-26 acrescentou
+
+| O que | Como foi visto | Resultado |
+|---|---|---|
+| A porta de cliente por servidor (`+clientport`) | Um teste unitário (`TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments`, 205 no total) e o jogo aberto à mão nos dois contêineres | O console respondeu `"clientport" = "27667"` no primeiro e `"27668"` no segundo, com a porta UDP aberta. O jogo aberto **pelo programa** com ela, numa partida: não visto ainda |
+| O segundo servidor | Montado de ponta a ponta na máquina do projeto | [Primeira configuração](../04-operacao/02-primeira-configuracao.md#um-segundo-servidor-de-jogo). Uma transmissão dele até o YouTube: não testado |
+| A máquina dormir e acordar sozinha | À mão, uma vez: suspender pelo systemd com o alarme do relógio marcado | Dormiu e acordou três minutos depois; o contêiner não reiniciou, a placa de vídeo continuou desenhando nele e a Steam reconectou em meio minuto ([Preparar a máquina](../04-operacao/01-preparar-a-maquina.md#dormir-e-acordar-sozinha)). Uma noite inteira de ciclos: não testado |
 
 ## A tabela completa
 
