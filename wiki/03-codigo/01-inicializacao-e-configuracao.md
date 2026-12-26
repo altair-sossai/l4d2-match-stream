@@ -315,10 +315,11 @@ Uma variável `Stream__Match__...` que tenha sobrado num `.env` antigo não dá 
 | Chave | Padrão | Na imagem | Efeito | Quem usa |
 |---|---|---|---|---|
 | `Stream:Game:Executable` | vazio | `stream-game` | O programa que abre o jogo | `GameClient.Start` |
-| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... -w {width} -h {height} -x 0 -y 0 ... +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
+| `Stream:Game:Arguments` | lista vazia | `-novid -console -netconport {consolePort} ... -w {width} -h {height} -x 0 -y 0 ... +mat_grain_scale_override 0 +mat_queue_mode 0 +crosshair 1 +clientport {clientPort} +connect {address}` | Argumentos passados ao executável. Aceita [placeholders](#os-placeholders) | `GameClient.Start` |
 | `Stream:Game:WorkingDirectory` | vazio | — | Pasta de trabalho do processo. Vazio = a pasta atual do programa | `GameClient.Start` |
 | `Stream:Game:ProcessName` | vazio | `hl2_linux` | Nome do processo do jogo, para saber se está aberto e para fechá-lo | `GameClient.IsRunning`, `StopAsync` |
 | `Stream:Game:ConsolePort` | `27999` | — | Porta TCP da console de rede do jogo. Substitui `{consolePort}` | `GameClient` |
+| `Stream:Game:ClientPort` | `27005` | — (o Compose define `27667` no servidor-1 e `27668` no servidor-2) | Porta UDP de onde o jogo fala com o servidor. Substitui `{clientPort}`. Uma por contêiner, desde 2026-12-26 | `GameClient.Start` |
 | `Stream:Game:ConnectedCommands` | lista vazia | `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0` | Comandos enviados quando o jogo entra no servidor | `StreamDirector.LiveAsync` |
 | `Stream:Game:StartTimeout` | `00:03:00` | — | Tempo que o jogo tem para entrar no servidor na primeira vez. Estourou: fecha e abre de novo. Desde 2026-12-25, enquanto a sessão espera a transmissão ser criada, o prazo recomeça a cada verificação que encontra o jogo jogando: uma criação recusada pelo YouTube não faz mais o jogo ser reiniciado (publicado no mesmo dia, na imagem da revisão `61830e7`, com teste unitário; [página 07](07-diretor-da-sessao.md#starting-o-jogo-está-entrando)) | `StreamDirector` |
 | `Stream:Game:CheckInterval` | `00:00:15` | — | Tempo entre duas verificações do jogo e da captura | `StreamDirector` |
@@ -431,6 +432,7 @@ São textos entre chaves que o programa troca por um valor na hora de usar. Exis
 |---|---|---|---|
 | `{address}` | `Stream:Game:Arguments` | Endereço do servidor de jogo (`ip:porta`), como veio do site | `GameClient.Start` |
 | `{consolePort}` | `Stream:Game:Arguments` | `Stream:Game:ConsolePort` | `GameClient.Start` |
+| `{clientPort}` | `Stream:Game:Arguments` | `Stream:Game:ClientPort` | `GameClient.Start` |
 | `{width}`, `{height}` | `Stream:Game:Arguments`, `Stream:Capture:InputArguments` e `EncoderArguments` | Largura e altura do vídeo da transmissão (do site; 1920 e 1080 no padrão) | `VideoFormat.Fill`, chamado por `GameClient.Start` e `CaptureEncoder.Start` |
 | `{framesPerSecond}` | Os mesmos três | Quadros por segundo (30 ou 60) | `VideoFormat.Fill` |
 | `{videoBitrate}` | Os mesmos três | Taxa de bits do vídeo, em kbit/s | `VideoFormat.Fill` |

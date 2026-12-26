@@ -152,6 +152,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 15 s | Intervalo das conferências do jogo e da captura (`CheckInterval`) | `GameSettings.cs` |
 | 90 s | Espera entre duas tentativas de entrar de novo (`JoinTimeout`) | `GameSettings.cs` |
 | 27999 | Porta de console do jogo (`ConsolePort`) | `GameSettings.cs` |
+| 27667 e 27668 | Porta de onde o jogo fala com o servidor, no servidor-1 e no servidor-2 (`ClientPort`; o padrão do jogo e do programa é 27005) | `deploy/docker-compose.yml` |
 | 1 min | Intervalo entre duas leituras das partidas do servidor (`MatchesInterval`) | `HubSettings.cs` |
 | 1 MB | Tamanho máximo de uma resposta do site (`HubResponseMaxBytes`) | `AppConsts.cs` |
 | 2 s / 0,5 s | Quanto o programa escuta a resposta do `status`, do `getpos` e do `name` / de outros comandos | [`AppConsts.Game.cs`](../../src/L4D2MatchStream/AppConsts.Game.cs) |

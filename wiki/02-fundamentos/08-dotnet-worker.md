@@ -353,12 +353,14 @@ public void Start(string address, VideoFormat video)
         start.Environment.Remove(name);
 
     var consolePort = settings.ConsolePort.ToString(CultureInfo.InvariantCulture);
+    var clientPort = settings.ClientPort.ToString(CultureInfo.InvariantCulture);
 
     foreach (var argument in settings.Arguments)
     {
         var withAddress = argument.Replace(AppConsts.AddressPlaceholder, address);
-        var withPort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
-        var withVideo = video.Fill(withPort);
+        var withConsolePort = withAddress.Replace(AppConsts.ConsolePortPlaceholder, consolePort);
+        var withClientPort = withConsolePort.Replace(AppConsts.ClientPortPlaceholder, clientPort);
+        var withVideo = video.Fill(withClientPort);
 
         start.ArgumentList.Add(withVideo);
     }
@@ -375,8 +377,8 @@ public void Start(string address, VideoFormat video)
 | `UseShellExecute = false` | Inicia o programa **direto**, sem passar por um shell. O filho herda as variáveis de ambiente do pai: é assim que o jogo e o `ffmpeg` recebem `DISPLAY` e `XDG_RUNTIME_DIR` |
 | `start.Environment.Keys ... Remove(name)` | `start.Environment` começa como uma **cópia** do ambiente do programa. O trecho tira dessa cópia toda variável que começa com `Stream__`: as configurações do programa, entre elas a chave de transmissão (até a manhã de 2026-12-24, os segredos do YouTube). O jogo, que entra em servidores de outras pessoas, é iniciado sem elas (desde 2026-12-24). `DISPLAY` e `XDG_RUNTIME_DIR` ficam |
 | `start.ArgumentList.Add(...)` | Cada argumento é entregue ao programa **separado**, exatamente como está. Com a propriedade `Arguments` (um texto só) seria preciso cuidar de aspas e espaços. Um argumento como `expr:gte(t,n_forced*2)` passa intacto. Os dois `ffmpeg` chegam à mesma lista por outro caminho: `new ProcessStartInfo(caminho, argumentos)`, que recebe a lista inteira no construtor (desde 2026-12-24) |
-| `Replace("{address}", ...)` / `Replace("{consolePort}", ...)` | Troca os marcadores da configuração pelos valores da vez |
-| `video.Fill(withPort)` | O mesmo, para os marcadores de vídeo (`{width}`, `{height}`...), desde 2026-12-24: o tamanho da janela vem do site ([Captura](../03-codigo/04-captura.md#videoformat-o-vídeo-da-transmissão)) |
+| `Replace("{address}", ...)` / `Replace("{consolePort}", ...)` / `Replace("{clientPort}", ...)` | Troca os marcadores da configuração pelos valores da vez |
+| `video.Fill(withClientPort)` | O mesmo, para os marcadores de vídeo (`{width}`, `{height}`...), desde 2026-12-24: o tamanho da janela vem do site ([Captura](../03-codigo/04-captura.md#videoformat-o-vídeo-da-transmissão)) |
 | `using var process = Process.Start(start)` | Inicia e **descarta o objeto**. Descartar um `Process` não mata o processo: só solta os recursos do lado do .NET. O jogo segue rodando |
 
 O `GameClient` não guarda o processo que iniciou. O `stream-game` é uma fila de scripts que terminam no `hl2_linux`; o que interessa é saber se **esse** está vivo:
