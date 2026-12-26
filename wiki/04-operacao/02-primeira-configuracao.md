@@ -47,6 +47,7 @@ flowchart TD
     I -- "não" --> H
     I -- "sim" --> J["10. Tirar a senha do VNC"]
     J --> K["11. Ligar a transmissão no site"]
+    K --> L["12. Preencher o perfil<br/>da conta na Steam"]
 ```
 
 E quem fala com quem, na ordem do tempo:
@@ -92,7 +93,7 @@ Três cuidados práticos:
 
 - **Guarde o acesso ao e-mail da conta.** No primeiro login dentro do contêiner a Steam pede o código do Steam Guard, que numa conta nova chega por e-mail.
 - **Anote o SteamID64.** É o número de 17 dígitos da conta; ele aparece no endereço do perfil (`https://steamcommunity.com/profiles/<SteamID64>`).
-- **Conta nova é "limitada", e isso não atrapalha.** A Steam restringe recursos de comunidade (como enviar pedidos de amizade) em contas que ainda não gastaram um valor mínimo na loja. Nada disso é usado aqui: a conta só precisa ter o jogo, entrar num servidor e assistir.
+- **Conta nova é "limitada", e isso não atrapalha a transmissão.** A Steam restringe recursos de comunidade (como enviar pedidos de amizade) em contas que ainda não gastaram US$ 5 na loja, e o jogo sozinho pode custar menos que isso. Nada disso é usado aqui: a conta só precisa ter o jogo, entrar num servidor e assistir. O limite aparece num lugar só, o texto do perfil, que perde os links para o site ([etapa 12](#12-preencher-o-perfil-da-conta-na-steam)).
 
 📚 [Steam: contas de usuário limitadas](https://help.steampowered.com/pt-br/faqs/view/71D3-35C2-AD96-AA3A)
 
@@ -513,9 +514,82 @@ O `-f` acompanha o log ao vivo (`Ctrl+C` sai do acompanhamento, sem parar o cont
 
 > ⚠️ **Atenção.** Com `Stream__Broadcast__Kind=YouTube`, soltar o freio só faz sentido depois de [Canal do YouTube](03-canal-do-youtube.md): sem as chaves do canal salvas no site, o jogo abre e conecta, mas o site recusa o pedido de acesso ao YouTube e a criação da transmissão falha a cada tentativa (uma por minuto). O padrão de "Quem pode assistir à transmissão" é **Pública**, e é o que o dono do projeto quer; quem preferir ver a primeira transmissão de um servidor sem público pode escolher **Privada** só para ela. (A primeira transmissão de verdade deste projeto foi ao ar em 2026-12-25.) Para ensaiar antes disso, o caminho é o do [teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md): `Kind=Rtmp` apontando para um servidor RTMP local.
 
+## 12. Preencher o perfil da conta na Steam
+
+A conta aparece para os jogadores: na lista de espectadores, no placar e no perfil da Steam, a um clique dali. Um perfil vazio, com a interrogação no lugar da foto, parece uma conta falsa. O perfil preenchido diz o que a conta é e onde assistir. Faça **igual em todas as contas**: só o número do servidor muda.
+
+Esta etapa não mexe em nada da transmissão e pode ser feita a qualquer hora. Feita pela primeira vez em 2026-12-26, na conta do primeiro servidor.
+
+**Onde.** No cliente da Steam de um computador, com a **conta de transmissão**: clique no nome da conta, no alto, depois **View my profile** e **Edit Profile**. Antes de digitar, confira o endereço da página: ele traz o SteamID64 da conta de transmissão (`https://steamcommunity.com/profiles/<SteamID64>/edit/info`), e não o da sua conta pessoal.
+
+| Parte | Campo | O que pôr |
+|---|---|---|
+| **General** | Profile name | O endereço curto do site que leva ao canal (`https://<site>/yt`). É o nome que aparece dentro do jogo, e é texto puro: quem lê já sabe onde assistir |
+| | Real name | O nome do canal do YouTube |
+| | Custom URL | Vazio |
+| | Country | `Brazil`. O campo **State/Province**, que aparece em seguida, fica em `(Do not display)` |
+| | Summary | O texto abaixo |
+| **Avatar** | Upload your avatar | A imagem quadrada do canal do YouTube (a Steam pede pelo menos 184 × 184). O recorte que ela propõe já pega a imagem inteira |
+| Profile Background, Mini Profile, Theme, Privacy Settings | | Não mexa: o perfil fica público, como nasce |
+
+Cada parte tem o **seu botão Save**, no fim da página: salve **General** antes de abrir **Avatar**.
+
+> 💡 **O nome da conta pode mudar à vontade.** O programa não guarda o nome: ele pergunta ao próprio jogo como a conta se chama e procura essa linha na resposta do servidor. O nome foi trocado em 2026-12-25, e a transmissão seguinte funcionou.
+
+O texto do **Summary**. Troque o que está entre `<` e `>`; o `<N>` é a única coisa que muda de uma conta para a outra:
+
+```text
+[h1]Conta de transmissão do <nome do canal>[/h1]
+Esta conta não é uma pessoa. É um programa que entra nas partidas como espectador e transmite o jogo ao vivo no YouTube, com um pequeno atraso para ninguém usar a transmissão a seu favor.
+
+Esta conta transmite o [b]servidor <N>[/b].
+
+- Não joga, não fala e não escreve no chat.
+- Não lê mensagens nem aceita pedidos de amizade.
+- Entra quando a partida começa e sai quando ela termina.
+
+[b]Assista ao vivo:[/b] <endereço do canal no YouTube>
+[b]Servidor 1:[/b] connect <endereço do servidor 1>
+[b]Servidor 2:[/b] connect <endereço do servidor 2>
+[b]Dúvidas e problemas:[/b] <perfil da Steam do responsável>
+
+[h1]English[/h1]
+This is the broadcast account of the <nome do canal> servers. It is not a person: a program joins the matches as a spectator and streams them live on YouTube, a little behind the game. It does not play, talk, chat, read messages or accept friend requests.
+
+[b]Watch live:[/b] <endereço do canal no YouTube>
+[b]Contact:[/b] <perfil da Steam do responsável>
+```
+
+O que a Steam faz com esse texto (visto em 2026-12-26):
+
+| O que se escreve | O que aparece no perfil |
+|---|---|
+| `[h1]` e `[b]` | Título e negrito |
+| `[list]` e `[*]` | O resumo do perfil não os formata: saem como texto. Por isso a lista usa um hífen por linha |
+| O endereço do YouTube ou de um perfil da Steam | Vira link, mesmo numa conta limitada |
+| O endereço do site, numa **conta limitada** | A Steam troca por `{LINK REMOVED}`. Acontece com ou sem `https://`, e também dentro de `[noparse]`. Numa conta sem limite, o mesmo endereço vira link |
+| Acentos | Saem certos |
+
+Por isso o texto **não cita o site**: o endereço dele já está no nome da conta, que a Steam não filtra, e no canal. A conta deixa de ser limitada quando soma US$ 5 gastos na loja; aí dá para acrescentar a linha do site ao texto, nas duas línguas:
+
+```text
+[b]Site, ranking e partidas:[/b] https://<site>
+```
+
+Para conferir, de qualquer computador, sem entrar em conta nenhuma:
+
+```bash
+curl -s "https://steamcommunity.com/profiles/<SteamID64>/?xml=1" | grep -o "<isLimitedAccount>.</isLimitedAccount>"
+curl -s "https://steamcommunity.com/profiles/<SteamID64>/?xml=1" | grep -c "bb_removedlink"
+```
+
+O primeiro responde `1` para uma conta limitada. O segundo conta os links que a Steam removeu do texto: tem de ser `0`. A resposta pode vir atrasada alguns segundos depois de salvar; repita antes de concluir.
+
+> ⚠️ **Atenção.** Ao terminar, **saia da conta de transmissão** no cliente da Steam do computador e volte para a sua. Com a conta aberta em dois lugares a sessão do contêiner continua conectada (visto em 2026-12-26), mas o jogo só abre em um deles de cada vez: se alguém abrir o jogo no computador com essa conta, o contêiner não consegue abrir o dele.
+
 ## Um segundo servidor de jogo
 
-Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: **não testado**.
+Repita a página inteira com tudo em dobro: outra conta Steam, outro servidor no site com a sua aba Transmissão e a **sua chave de transmissão**, `servidor-2.env` com essa chave, e o serviço `servidor-2`, que já está no Compose com a tela remota na porta **6082** e o volume `servidor-2-home`. O perfil da conta (etapa 12) é o mesmo, com o número do servidor trocado. Os dois contêineres usam o mesmo canal do YouTube, porque as chaves do canal são do site inteiro; cada um ganha a sua chave de stream no canal, com o nome do identificador público do servidor. Duas transmissões ao mesmo tempo: **não testado**.
 
 ## E se...?
 
@@ -549,6 +623,7 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 - [ ] A Steam entra sozinha depois de um `restart`.
 - [ ] `VNC_PASSWORD` está vazio, e o `curl` da etapa 10 responde `000`.
 - [ ] **Transmitir as partidas deste servidor** só foi ligado, no site, depois de tudo acima.
+- [ ] O perfil da conta na Steam tem a imagem do canal e o texto da etapa 12, e nenhum link removido.
 
 ## ✅ Autoavaliação
 

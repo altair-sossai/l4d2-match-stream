@@ -983,6 +983,7 @@ O programa resolve sozinho o que está em [O que o programa já resolve sozinho]
 | O que se faz à mão | Por que não tem como ser automático | Onde está explicado |
 |---|---|---|
 | O login da Steam dentro do contêiner, com **Remember me** | A Steam pede a senha e o código do Steam Guard a uma pessoa. A sessão fica no volume; se ela cair, o login é refeito | [Primeira configuração](02-primeira-configuracao.md#7-login-na-steam) e [A Steam pede login de novo](#a-steam-pede-login-de-novo) |
+| O perfil da conta de transmissão na Steam: nome, imagem e o texto que diz o que ela é | É uma tela da Steam, com a conta aberta por uma pessoa | [Primeira configuração](02-primeira-configuracao.md#12-preencher-o-perfil-da-conta-na-steam) |
 | Desligar os avisos da Steam, que aparecem por cima do jogo | É uma tela da Steam, dentro do contêiner | [`README.pt.md`](../../README.pt.md#5-desligar-os-avisos-da-steam) |
 | As chaves do YouTube digitadas no site | São segredos do dono do canal, e a autorização do canal é dada por uma pessoa, no navegador | [Canal do YouTube](03-canal-do-youtube.md#11-onde-cada-valor-vai-no-site) |
 | A transmissão ao vivo e os recursos avançados ativados no canal | O YouTube pede a verificação do dono do canal | [Canal do YouTube](03-canal-do-youtube.md#5b-os-recursos-avançados-para-o-vídeo-tocar-no-site) |
