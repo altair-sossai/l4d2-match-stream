@@ -125,7 +125,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 46 | A transmissão de uma partida nova saía preta | Comportamento (**corrigido** na noite de 2026-12-25: causa provada; plugin da câmera `1.5.2` e a regra nova do programa; visto corrigido em produção, em duas partidas novas) | Era alto: a transmissão inteira saía preta até alguém enviar `retry` ao console do jogo. Hoje, baixo: falta ver uma partida inteira |
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
-| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado em 2026-12-26, sem correção) | Médio: o som do jogo sai limpo, a voz não |
+| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado duas vezes em 2026-12-26, sem correção) | Médio: nas medições o som do jogo sai limpo, a voz não. Um segundo relato, de cortes e estalos sem ninguém falando, não foi reproduzido |
 
 ---
 
@@ -815,6 +815,23 @@ flowchart LR
 - **O que foi tentado, sem resolver:** `snd_mixahead` em 0.2 e 0.4 (melhora parcial e irregular), `fps_max` em 60 e em 120 (sem melhora). Os valores voltaram ao padrão no fim do teste.
 - **Dois fatos vistos de passagem**, que não explicam o defeito: o jogo do contêiner abre a saída de som com 6 canais, e o servidor de som a mistura para 2; e o som do jogo chega baixo à gravação (pico perto de um décimo do máximo), enquanto a voz chega bem mais alta.
 - **O que fazer:** gravar o som bruto durante uma partida de verdade, com jogadores falando, e ouvir. Se a voz for mesmo o problema e não houver ajuste que a limpe, a saída é decidir entre transmitir com a voz como está ou sem ela (`voice_enable 0` nos comandos de abertura do jogo).
+
+**O segundo relato, na tarde de 2026-12-26.** Depois do teste das duas lives ao mesmo tempo, com um jogador em cada servidor e ninguém falando, quem ouviu disse que o som ainda cortava e, às vezes, estalava. Não é o caso da voz. O caminho inteiro foi medido de novo, nas duas lives do teste e numa partida de verdade que começou logo depois:
+
+| O que | Como foi medido | Resultado |
+|---|---|---|
+| O som bruto das duas lives do teste | 30 s gravados do servidor de som de cada contêiner, ao mesmo tempo | Nenhum silêncio de 2 ms ou mais, nenhuma saturação |
+| Os segmentos codificados | Os tempos dos pacotes de 50 s de cada live, e o som decodificado | Som em passos de 21,3 ms, sem falha nem sobreposição; vídeo em 60 quadros exatos; nenhum buraco |
+| O servidor de som com o jogo aberto | Um tom tocado direto nele, com o jogo fazendo som ao lado, 38 s, duas vezes | Nenhum salto de fase, nenhuma queda de nível |
+| O jogo entregando o som a tempo | O registro detalhado do servidor de som, ligado por 6 minutos numa partida de verdade com 5 a 7 jogadores | Zero faltas de som (*underruns*) |
+| O som bruto de uma partida de verdade | 4 minutos gravados do servidor de som | Nenhum corte no meio de um som: os silêncios achados (23 s ao todo) são momentos quietos, com o nível já em zero antes e depois |
+| O que o YouTube entrega | As gravações das duas lives do teste, tocadas no navegador e medidas ali (146 s de uma, 50 s da outra) | Nenhuma queda de 10 ms ou mais |
+| O envio | Os contadores de TCP dos dois contêineres, 20 s | 11 retransmissões em 30 mil pacotes num, 1 em 13 mil no outro |
+
+- **O que isso diz:** nenhum defeito foi reproduzido, do jogo até o que o YouTube entrega. O que foi ouvido não foi localizado.
+- **O limite das medidas:** silêncios e quedas de nível são achados com segurança. Emendas no som (amostras perdidas ou repetidas, que soam como estalo) são mais difíceis de achar em som de jogo: o detector usado acha de 30 a 60 % das emendas postas de propósito numa gravação limpa, com 0 a 1 alarme falso em 30 s. Ele apontou 0 e 1 suspeitas nas duas lives do teste e 22, fracas, nos 4 minutos da partida de verdade, que tem muito mais tiros. Não dá para dizer que são defeitos.
+- **Um fato visto de passagem:** a saída de som do contêiner trabalha a 44,1 kHz e a captura pede 48 kHz, então é o servidor de som que converte, com o conversor mais rápido dele (`speex-float-1`). Não foi mostrado que isso cause o que foi ouvido. Trocar quem faz a conversão é uma mudança possível, não testada.
+- **O que fazer:** quem ouvir um corte anota o minuto da gravação. Com o minuto, o trecho é medido direto, em vez de amostras ao acaso.
 
 ## Riscos vistos na leitura do código (não testados)
 
