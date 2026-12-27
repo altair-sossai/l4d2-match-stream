@@ -427,6 +427,7 @@ Este projeto usa o trabalho de outras pessoas. Nada disso é meu: cada item pert
 | Highway Gothic, a fonte dessa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | Não. O programa a baixa para a máquina que transmite |
 | Left 4 Dead 2 HD REMASTERED 2.0, as texturas e os modelos dos mapas em definição maior | Publicado na Workshop da Steam por ClipoDEL | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075) | Não. O programa o baixa para a máquina que transmite |
 | Informal Skyboxes v2 [Quality4Dead] w/o Color Correction, os céus dos mapas | Publicado na Workshop da Steam por Szalik | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095) | Não. O programa o baixa para a máquina que transmite |
+| Manlet Nick, o sobrevivente Nick bem menor | Publicado na Workshop da Steam por Nickolox | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=2687750861) | Não. O programa o baixa para a máquina que transmite |
 | `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distribuído com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Sim, em `plugins/left4dead2/addons/sourcemod/scripting/include`, copiado como é, só para o plugin da câmera compilar |
 | `readyup.inc` | CanadaRox, Target | O mesmo | Sim, na mesma pasta, copiado como é, pelo mesmo motivo |
 

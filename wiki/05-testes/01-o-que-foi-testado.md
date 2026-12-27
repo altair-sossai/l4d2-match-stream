@@ -1199,7 +1199,7 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 
 ## O que 2026-12-27 acrescentou
 
-O dia achou a causa do som áspero das lives e provou a correção. A história inteira, com as medidas e o jeito de repetir o teste, está no [ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão). O dia também trouxe a versão `1.6.0` do plugin da câmera, na última linha da tabela.
+O dia achou a causa do som áspero das lives e provou a correção. A história inteira, com as medidas e o jeito de repetir o teste, está no [ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão). O dia também trouxe a versão `1.6.0` do plugin da câmera e um addon novo, nas duas últimas linhas da tabela.
 
 | O que | Como foi visto | Resultado |
 |---|---|---|
@@ -1211,6 +1211,7 @@ O dia achou a causa do som áspero das lives e provou a correção. A história 
 | Os testes unitários | `dotnet test`, com o argumento novo | 205 passando. Nenhum deles olha os argumentos do envio: a prova desta correção é a live |
 | **A correção publicada, numa live** | Em produção, a partir das 10:49, no primeiro servidor: a primeira live aberta pela imagem publicada, com o dono do projeto jogando sozinho e **Jogadores necessários** baixado para 1 só para o teste | A linha `AAC sequence header: 11 90.` no log, na abertura do envio, e o argumento no `ffmpeg` em execução. Quem relatou o chiado ouviu a live e achou o som mais limpo, aparentemente resolvido |
 | O plugin da câmera `1.6.0` | Servidor local só com bots, sem o jogo aberto, pelas decisões da câmera escritas num registro, ao lado da `1.5.2` | Um infectado sempre em terceira pessoa, nenhum corte entre quem agarra e quem é agarrado (visto com um Jockey), e os dois padrões novos lidos do console. A imagem e jogadores de verdade: não vistos. O registro inteiro está em [Os infectados em terceira pessoa](#os-infectados-em-terceira-pessoa-2026-12-27), logo abaixo |
+| O addon Manlet Nick | No contêiner do segundo servidor, com o arquivo copiado à mão para a pasta de addons e o jogo aberto à mão num mapa local (`c2m1_highway`), com bots; a tela retratada com o `ffmpeg -f x11grab`, olhando o Nick pelos olhos de outro sobrevivente | O jogo ligou o addon sozinho, e o Nick aparece bem menor que os outros sobreviventes, de perto e de longe. Numa transmissão de verdade, com a câmera do plugin: não visto |
 
 ## Os infectados em terceira pessoa (2026-12-27)
 
