@@ -6,9 +6,9 @@
 
 > **Em uma frase:** um plugin SourceMod que roda **no servidor de jogo**, mantém a conta de transmissão nos espectadores e, uma vez por segundo, decide qual jogador ela mostra: o Tank quando ele nasce, quem está na ação quando algo acontece, ou um revezamento com tempo mínimo e máximo quando nada acontece. Em terceira pessoa, a cada frame do servidor, ele mantém a câmera atrás do jogador. Ninguém no servidor escolhe quem ela mostra.
 
-O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.5.2`, o único que mora neste repositório.
+O contêiner abre o jogo e grava a tela. Mas **o que** aparece na tela não é decidido lá: um espectador de Left 4 Dead 2 vê o jogador que o servidor disser. Quem diz é este plugin, versão `1.6.0`, o único que mora neste repositório.
 
-> ⚠️ **Estado em 2026-12-25.** Esta página descreve a versão `1.5.2`, da noite desse dia: ela muda **quando** a conta é registrada como caster, e está em [Caster e reconexão](#caster-e-reconexão). A `1.5.0` juntou as duas novidades desse dia: o que a `1.4.0` trouxe, com teste em servidor local, e o diretor da câmera, testado num servidor local só com bots, sem a imagem. A `1.4.0` chegou à `main` em 2026-12-25 (pull request #8) e aos servidores de jogo na tarde desse dia, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Num teste em produção, das 13:19 às 13:31, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa, atrás do jogador, e o painel do ready-up ficou escondido. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank, as escolhas do diretor e a hipótese das partes do mapa faltando em terceira pessoa continuam **por ver numa partida de verdade** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, com a `1.5.0` no servidor de jogo, a câmera em terceira pessoa ficou atrás do jogador, o painel do ready-up ficou escondido, e o diretor foi visto num caso: a câmera foi para o jogador que atirava, em primeira pessoa ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). A `1.5.1`, do mesmo dia, corrige três pontos achados numa revisão de código e só foi testada num servidor local. O que é só da `1.4.0`, da `1.5.0` ou da `1.5.1` está marcado ao longo da página.
+> ⚠️ **Estado em 2026-12-27.** Esta página descreve a versão `1.6.0`, desse dia: ela mostra um infectado **sempre em terceira pessoa**, e foi testada só num servidor local com bots, pelo registro das decisões, sem a imagem ([o registro](../05-testes/01-o-que-foi-testado.md#os-infectados-em-terceira-pessoa-2026-12-27)). A `1.5.2`, da noite de 2026-12-25, muda **quando** a conta é registrada como caster, e está em [Caster e reconexão](#caster-e-reconexão). A `1.5.0` juntou as duas novidades desse dia: o que a `1.4.0` trouxe, com teste em servidor local, e o diretor da câmera, testado num servidor local só com bots, sem a imagem. A `1.4.0` chegou à `main` em 2026-12-25 (pull request #8) e aos servidores de jogo na tarde desse dia, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Num teste em produção, das 13:19 às 13:31, com um jogador de verdade, a câmera foi vista em primeira e em terceira pessoa, atrás do jogador, e o painel do ready-up ficou escondido. Foi um jogador e alguns minutos, não uma partida inteira: o enquadramento do Tank, as escolhas do diretor e a hipótese das partes do mapa faltando em terceira pessoa continuam **por ver numa partida de verdade** ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). Num segundo teste em produção, das 15:22 às 15:36, com a `1.5.0` no servidor de jogo, a câmera em terceira pessoa ficou atrás do jogador, o painel do ready-up ficou escondido, e o diretor foi visto num caso: a câmera foi para o jogador que atirava, em primeira pessoa ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)). A `1.5.1`, do mesmo dia, corrige três pontos achados numa revisão de código e só foi testada num servidor local. O que é só da `1.4.0`, da `1.5.0` ou da `1.5.1` está marcado ao longo da página.
 
 A versão `1.2.0`, de 2026-12-24, deu foco ao Tank: a câmera vai para ele, em terceira pessoa, quando ele nasce, e volta a ele com mais frequência enquanto está vivo. Está em [O Tank em foco](#o-tank-em-foco-livingtank-linhas-539-a-548).
 
@@ -36,6 +36,8 @@ A versão `1.5.1`, do mesmo dia, veio de uma **revisão de código** da `1.5.0`.
 A `1.5.1` foi testada em 2026-12-25 num servidor local; os três testes estão em [As revisões de código da tarde](../05-testes/01-o-que-foi-testado.md#as-revisões-de-código-da-tarde-e-as-correções). **Em produção ela não foi vista**: o segundo teste de produção desse dia rodou com a `1.5.0` no servidor de jogo.
 
 A versão `1.5.2`, da noite de 2026-12-25 (pull request #19), é a correção de raiz de um defeito de produção: a transmissão de uma partida nova saía preta, ou o jogo ficava parado na tela de carregamento. O plugin registrava a conta como caster, e com isso a mandava entrar de novo, assim que o servidor a tinha "no jogo", o que para o servidor já é verdade **enquanto o jogo dela ainda carrega o mapa**. A `1.5.2` espera 10 segundos depois de o jogo da conta dizer que está ativo. Foi vista em produção nessa noite, em duas partidas novas seguidas. Está em [A espera antes do registro](#a-espera-antes-do-registro-152).
+
+A versão `1.6.0`, de 2026-12-27, muda **como um infectado é mostrado**: sempre em terceira pessoa, no revezamento e nos cortes para a ação. Até a `1.5.2`, o infectado que tomava um corpo ou atacava aparecia em primeira pessoa, e no revezamento o modo dele era sorteado como o de qualquer jogador. Nas lives, um ataque visto pelos olhos do infectado mostrava pouco mais que os braços dele; a investida do Charger foi o caso que motivou a mudança. Por trás do infectado aparecem ele e quem ele ataca. A chance de `stream_camera_third_person_chance` passou a valer só para os sobreviventes. Está em [`Direct` e `Show`](#direct-e-show-linhas-386-a-437). Foi testada num servidor local só com bots, ao lado da `1.5.2`, pelo registro das decisões: **a imagem não foi vista** ([o registro](../05-testes/01-o-que-foi-testado.md#os-infectados-em-terceira-pessoa-2026-12-27)).
 
 | Arquivo | O que é |
 |---|---|
@@ -133,7 +135,7 @@ Uma **ConVar** é uma variável de console do servidor: tem nome, valor em texto
 | `stream_camera_enabled` | `1` | 0 ou 1 | `0` desliga tudo: o timer não mexe em ninguém |
 | `stream_camera_min_seconds` | `15` | mínimo 3 | Menor tempo num jogador, enquanto nada acontece |
 | `stream_camera_max_seconds` | `30` | mínimo 3 | Maior tempo num jogador, enquanto nada acontece |
-| `stream_camera_third_person_chance` | `30` | 0 a 100 | Chance, em %, de a troca ser em terceira pessoa |
+| `stream_camera_third_person_chance` | `30` | 0 a 100 | Chance, em %, de um sobrevivente ser mostrado em terceira pessoa. Desde a `1.6.0` não vale para um infectado, que é sempre mostrado em terceira pessoa |
 | `stream_camera_infected_chance` | `30` | 0 a 100 | Chance, em %, de a troca **começar procurando** entre os infectados |
 | `stream_camera_tank_seconds` | `20` | mínimo 0 | Quanto tempo a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador. `0` deixa o Tank por conta do sorteio |
 | `stream_camera_tank_chance` | `50` | 0 a 100 | Chance, em %, de o revezamento ir para o Tank, em terceira pessoa, enquanto ele está vivo |
@@ -346,13 +348,13 @@ void Direct(int client, int tank, float now)
 
     if (action > 0 && (isOver || (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)))
     {
-        Show(client, action, ActionMode(action, tank), true, now);
+        Show(client, action, ActionMode(action), true, now);
 
         return;
     }
 
     // The player on screen was caught or went down: third person shows who has them.
-    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current, tank) == OBSERVER_THIRD_PERSON)
+    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current) == OBSERVER_THIRD_PERSON)
         Watch(client, current, OBSERVER_THIRD_PERSON);
 
     // While the action is on the player on screen and nowhere else, the camera stays past the time of the shot.
@@ -363,7 +365,7 @@ void Direct(int client, int tank, float now)
     if (target <= 0)
         return;
 
-    Show(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
+    Show(client, target, GetClientTeam(target) == TEAM_INFECTED ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
 }
 
 void Show(int client, int target, int mode, bool action, float now)
@@ -389,11 +391,11 @@ Um **plano** é o tempo que a câmera passa num jogador, de um corte ao seguinte
 | `isOver` | O plano acabou. Três motivos: não há jogador na tela; o tempo sorteado passou; ou o plano foi um corte para a ação (`g_bIsOnTheAction`), ela esfriou e os 4 s já passaram. O terceiro é o que devolve a câmera ao revezamento logo depois de um ataque, em vez de deixá-la 15 a 30 s em quem já não faz nada |
 | `MostInteresting(current)` | O jogador com mais interesse, fora o que está na tela, se algum tem 30 ou mais. Com o diretor desligado, ninguém |
 | `isOver \|\| (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)` | Quando a câmera vai para a ação: se o plano acabou, vai mesmo que quem está na tela valha mais (é a vez de outro); no meio do plano, só se a ação vale **1,5 vez** a de quem está na tela. Sem essa folga, dois jogadores com interesse parecido fariam a câmera ir e voltar |
-| `Show(client, action, ActionMode(action, tank), true, now)` | O corte para a ação. O modo vem de `ActionMode`: terceira pessoa para o Tank e para o sobrevivente agarrado ou caído, primeira pessoa no resto |
+| `Show(client, action, ActionMode(action), true, now)` | O corte para a ação. O modo vem de `ActionMode`: terceira pessoa para um infectado (desde a `1.6.0`; antes, só para o Tank) e para o sobrevivente agarrado ou caído, primeira pessoa no resto |
 | O `Watch(client, current, OBSERVER_THIRD_PERSON)` do meio | O jogador **já na tela** em primeira pessoa foi agarrado ou caiu: a câmera sai dos olhos dele e vai para trás, onde aparece quem o segura. Não começa um plano novo |
 | `onTheAction \|\| !isOver` → `return` | As duas razões para ficar: a ação está em quem está na tela (mesmo com o tempo esgotado: a câmera não abandona um ataque no meio), ou o plano ainda não acabou |
 | `tank > 0 && tank != current && HasChance(g_hTankChance) ? tank : RandomTarget(current)` | O revezamento, quando nada acontece: com um Tank vivo que não é o alvo atual, um dado de `stream_camera_tank_chance` decide se a câmera vai a ele. Senão, sorteia outro jogador |
-| `target == tank ? OBSERVER_THIRD_PERSON : RandomMode()` | O Tank é sempre mostrado em terceira pessoa; os outros jogadores têm o modo sorteado |
+| `GetClientTeam(target) == TEAM_INFECTED ? OBSERVER_THIRD_PERSON : RandomMode()` | Um infectado, o Tank incluído, é sempre mostrado em terceira pessoa (desde a `1.6.0`; antes, só o Tank); um sobrevivente tem o modo sorteado |
 | `target <= 0` → `return` | Ninguém para mostrar (servidor vazio, todos mortos): deixa como está e tenta de novo em 1 s |
 | `Show`: `g_bIsOnTheAction`, `g_fShotStart`, `g_fNextSwitch` | O que a câmera guarda de cada plano: se foi um corte para a ação, quando começou, e quando termina (`GetRandomFloat(min, max)`, entre 15 e 30 s) |
 
@@ -492,7 +494,7 @@ O que isso dá na transmissão:
 | O que acontece | Para onde a câmera vai |
 |---|---|
 | Nada | Reveza entre os jogadores, 15 a 30 s em cada um, como antes |
-| Um infectado toma um corpo, ou usa o ataque da classe | Para ele, em primeira pessoa: o ataque é visto pelos olhos de quem ataca |
+| Um infectado toma um corpo, ou usa o ataque da classe | Para ele, em terceira pessoa (desde a `1.6.0`): por trás dele aparecem o infectado e quem ele ataca. Até a `1.5.2` era em primeira pessoa |
 | O ataque pega um sobrevivente | Para o sobrevivente, em terceira pessoa, que mostra os dois. Fica enquanto ele estiver preso |
 | Um sobrevivente cai ou fica pendurado | Para ele, em terceira pessoa |
 | O Tank nasce | Para ele, em terceira pessoa, por 20 s, sem exceção. Depois ele segue sendo ação enquanto vive |
@@ -646,7 +648,7 @@ void Watch(int client, int target, int mode)
 
 São duas escritas no jogo e, desde a `1.4.0`, uma anotação do plugin: `g_bCameraIsBehind[client] = false` diz "a câmera acabou de trocar de jogador e ainda não foi posta atrás dele". Quem lê essa anotação é `StayBehind`, na seção seguinte. Todo jogador é uma **entidade** do jogo, com propriedades. As marcadas como `Prop_Send` são as que o servidor **envia ao cliente**: ao mudar `m_iObserverMode` e `m_hObserverTarget` no servidor, o jogo aberto no contêiner recebe os valores novos e passa a desenhar a visão daquele jogador. Não é enviado nenhum comando ao cliente e nada é feito no contêiner.
 
-No revezamento o modo vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Num corte para a ação vem de `ActionMode`. O Tank é sempre em terceira.
+No revezamento o modo de um sobrevivente vem de `RandomMode()`: terceira pessoa quando o dado de `stream_camera_third_person_chance` dá verdadeiro, primeira pessoa no resto. Num corte para a ação vem de `ActionMode`. Um infectado, o Tank incluído, é sempre em terceira (desde a `1.6.0`; até a `1.5.2`, só o Tank).
 
 ## A câmera atrás do jogador: `OnGameFrame` e `StayBehind` (linhas 201 a 211 e 285 a 327)
 
