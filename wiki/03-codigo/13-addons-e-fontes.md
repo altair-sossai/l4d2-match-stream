@@ -331,9 +331,10 @@ O valor é uma **porcentagem**, e não um tamanho, porque a fonte tem um tamanho
 | de `50` a `300` | Monta o addon. Se o arquivo que já está na pasta é igual, byte a byte, não escreve de novo |
 | fora dessa faixa | Aviso no log, nada é montado, nova tentativa em dez minutos |
 
-Três coisas para reparar:
+Quatro coisas para reparar:
 
 - **O addon sozinho não muda nada.** O jogo lê as fontes antes de carregar os addons. O tamanho novo só vale depois que o modo de vídeo é definido de novo, o que os comandos de abertura da HUD de casting já fazem (`mat_setvideomode`, duas vezes, em `Stream:Game:StartCommands`). Sem esses comandos no segundo arquivo, o chat fica do tamanho de sempre.
+- **Só vale para um caster num modo de partida**, como todo addon. Num servidor em que a conta não é caster, o jogo não lê os arquivos dos addons: definir o modo de vídeo de novo lá dentro devolve ao chat o tamanho do jogo (visto no servidor de produção vazio, em 2026-12-27). Numa transmissão a conta é caster, e o chat fica maior (visto na primeira transmissão de verdade, na mesma noite).
 - **A caixa do chat continua do mesmo tamanho.** Com a fonte maior, cabem menos linhas nela e as mensagens compridas quebram em mais linhas.
 - **O formato do pacote é o da versão 1**, a do Left 4 Dead 2: três números no começo, a lista de arquivos em três níveis (extensão, pasta, nome) e o conteúdo. O `chatscheme.res` do jogo vem inteiro dentro do arquivo da lista. O programa também lê o conteúdo que está num arquivo numerado ao lado (`pak01_000.vpk`), que é como a maioria dos arquivos do jogo é guardada.
 
@@ -634,6 +635,7 @@ Arquivo: [`Addons/ChatFontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/
 |---|---|
 | `AddonWorker` | **Sem teste unitário.** Os três intervalos e a regra do jogo aberto são leitura do código |
 | O `ChatFontInstaller` com o pacote do jogo de verdade | Em 2026-12-27: o código rodou uma vez contra o `pak01_dir.vpk` do jogo instalado, e o esquema que ele montou saiu igual, byte a byte, ao do addon de teste que tinha funcionado no jogo. Esse arquivo, posto no contêiner do segundo servidor, levou a fonte do chat de 22 para 35 ([o registro](../05-testes/01-o-que-foi-testado.md)) |
+| O chat maior numa transmissão de verdade | Na noite de 2026-12-27, com a imagem publicada e 12 jogadores no servidor 1: nas imagens da tela do jogo, tiradas no contêiner, as linhas do chat tinham a mesma altura do teste com 35 ([o registro](../05-testes/01-o-que-foi-testado.md)) |
 | O registro no `Program.cs` e a leitura das listas das variáveis de ambiente | No contêiner de verdade, em 2026-12-25, quando o programa novo rodou uma vez ao lado do publicado ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)) |
 | A API de verdade da Steam e o endereço de verdade da fonte | Na mesma execução: a HUD veio byte a byte igual ao arquivo copiado à mão em 2026-12-24, e a fonte Narrow veio com o mesmo md5 |
 | O jogo carregando os addons instalados assim | No teste em produção das 17:00 de 2026-12-25, com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
