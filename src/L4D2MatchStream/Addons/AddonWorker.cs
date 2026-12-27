@@ -2,7 +2,7 @@ using L4D2MatchStream.Game;
 
 namespace L4D2MatchStream.Addons;
 
-public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, IGameClient game, TimeProvider time, ILogger<AddonWorker> logger) : BackgroundService
+public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, ChatFontInstaller chatFont, IGameClient game, TimeProvider time, ILogger<AddonWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -24,8 +24,9 @@ public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, IGameC
         {
             var fontsInstalled = await fonts.InstallAsync(cancellationToken);
             var addonsInstalled = await workshop.InstallAsync(cancellationToken);
+            var chatFontInstalled = chatFont.Install();
 
-            return fontsInstalled && addonsInstalled;
+            return fontsInstalled && addonsInstalled && chatFontInstalled;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {

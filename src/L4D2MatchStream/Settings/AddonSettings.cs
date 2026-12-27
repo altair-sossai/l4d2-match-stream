@@ -9,4 +9,6 @@ public class AddonSettings
     public string FontsDirectory { get; init; } = string.Empty;
 
     public string[] Fonts { get; init; } = [];
+
+    public int ChatFontPercent { get; init; } = AppConsts.ChatFontGamePercent;
 }

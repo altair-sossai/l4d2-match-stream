@@ -24,13 +24,14 @@ Até 2026-12-25 o arquivo da HUD e a fonte dela eram **copiados à mão** para o
 
 > 💡 **Analogia.** É uma lista de compras presa na geladeira. O programa confere a despensa contra a lista: compra o que falta, troca o que venceu e joga fora o que saiu da lista. O que alguém pôs na despensa por conta própria ele não toca. A analogia deixa de valer num ponto: ele só vai às compras quando o jogo está fechado, para não disputar a conexão com a transmissão.
 
-Três classes dividem o trabalho:
+Quatro classes dividem o trabalho:
 
 | Classe | Responde a | Toca o mundo externo? | Testes |
 |---|---|---|---|
 | `WorkshopInstaller` | "A pasta de addons está igual à lista?" | Sim: a API pública da Steam, o endereço de cada arquivo e a pasta de addons | 12 métodos, 15 casos |
 | `FontInstaller` | "As fontes da lista já foram instaladas?" | Sim: o endereço de cada fonte e a pasta das fontes | 7 métodos, 8 casos |
-| `AddonWorker` | "**Quando** conferir?" | Só pelas duas de cima e pelo `IGameClient` | Nenhum |
+| `ChatFontInstaller` (2026-12-27) | "O addon da fonte do chat está montado, do tamanho pedido?" | Sim: o pacote do jogo e a pasta de addons. Nenhuma rede | 12 métodos, 14 casos |
+| `AddonWorker` | "**Quando** conferir?" | Só pelas três de cima e pelo `IGameClient` | Nenhum |
 
 Nenhuma delas tem interface: ninguém mais no programa as usa. O diretor da sessão não sabe que elas existem.
 
@@ -48,6 +49,8 @@ public class AddonSettings
     public string FontsDirectory { get; init; } = string.Empty;
 
     public string[] Fonts { get; init; } = [];
+
+    public int ChatFontPercent { get; init; } = AppConsts.ChatFontGamePercent;
 }
 ```
 
@@ -57,6 +60,7 @@ public class AddonSettings
 | `Stream:Addons:Workshop` | lista vazia | — | Os números dos itens da Workshop da Steam: o número no fim do endereço de cada item | `WorkshopInstaller` |
 | `Stream:Addons:FontsDirectory` | vazio | `/home/stream/.fonts` | A pasta das fontes do jogo | `FontInstaller` |
 | `Stream:Addons:Fonts` | lista vazia | — | Endereços `https` de um arquivo de fonte (`.ttf`, `.otf`) ou de um `.zip` com fontes | `FontInstaller` |
+| `Stream:Addons:ChatFontPercent` | `100` | — | O tamanho da fonte do chat do jogo, em porcentagem do tamanho que o jogo dá a ela. `100` deixa o chat como é | `ChatFontInstaller` |
 
 A divisão é a mesma do resto da configuração da máquina ([Inicialização e configuração](01-inicializacao-e-configuracao.md)): a imagem diz **onde** ficam as pastas, que são iguais em todo contêiner, e cada servidor diz **o que** quer nelas. Um contêiner só precisa da lista.
 
@@ -297,10 +301,48 @@ Três diferenças para os addons, que saem da leitura do código:
 | O que sai da lista é removido? | Sim | **Não.** As fontes e as marcas ficam na pasta |
 | Como forçar de novo | — | Apagar a marca do endereço (leitura do código; não testado) |
 
+## `ChatFontInstaller`: a fonte do chat, maior
+
+De 2026-12-27. O chat do jogo é pequeno para quem assiste, principalmente no celular: em 1920x1080 a fonte dele tem 22 de altura. O jogo não tem comando de console para isso. O tamanho vem de um arquivo dele, o `resource/chatscheme.res`, e a única forma de trocar esse arquivo é com um addon.
+
+O programa **monta** esse addon, em vez de baixar um:
+
+| Passo | O que acontece |
+|---|---|
+| 1 | Lê o `resource/chatscheme.res` do pacote do jogo instalado (`pak01_dir.vpk`, na pasta acima da de addons) |
+| 2 | Acha o bloco da fonte `"ChatFont"` e multiplica todo `"tall"` dentro dele por `Stream:Addons:ChatFontPercent` |
+| 3 | Monta um pacote com dois arquivos, o `addoninfo.txt` e o esquema alterado, e o salva como `stream_chat_font.vpk` na pasta de addons |
+
+Por que montar a partir do jogo instalado: o esquema é um arquivo do jogo, e assim nenhum arquivo do jogo fica no repositório nem na imagem. Uma atualização do jogo que mude o esquema é acompanhada na conferência seguinte.
+
+```csharp
+for (var match = sizes.Match(text, start, end - start); match.Success; match = match.NextMatch())
+{
+    var tall = match.Groups[AppConsts.FontTallGroup];
+    var size = int.Parse(tall.Value, CultureInfo.InvariantCulture);
+    var scaled = (int)Math.Round(size * settings.ChatFontPercent / (double)AppConsts.ChatFontGamePercent, MidpointRounding.AwayFromZero);
+```
+
+O valor é uma **porcentagem**, e não um tamanho, porque a fonte tem um tamanho para cada faixa de altura de tela, e mais de um por faixa (Windows, Linux, Steam Deck). Com `160`, o 22 de 1920x1080 vira 35 e o 14 de 1280x720 vira 22: a proporção entre as resoluções fica a do jogo.
+
+| Valor | O que o programa faz |
+|---|---|
+| `100` (o padrão) | Nada a montar. Se o `stream_chat_font.vpk` existe, é apagado |
+| de `50` a `300` | Monta o addon. Se o arquivo que já está na pasta é igual, byte a byte, não escreve de novo |
+| fora dessa faixa | Aviso no log, nada é montado, nova tentativa em dez minutos |
+
+Três coisas para reparar:
+
+- **O addon sozinho não muda nada.** O jogo lê as fontes antes de carregar os addons. O tamanho novo só vale depois que o modo de vídeo é definido de novo, o que os comandos de abertura da HUD de casting já fazem (`mat_setvideomode`, duas vezes, em `Stream:Game:StartCommands`). Sem esses comandos no segundo arquivo, o chat fica do tamanho de sempre.
+- **A caixa do chat continua do mesmo tamanho.** Com a fonte maior, cabem menos linhas nela e as mensagens compridas quebram em mais linhas.
+- **O formato do pacote é o da versão 1**, a do Left 4 Dead 2: três números no começo, a lista de arquivos em três níveis (extensão, pasta, nome) e o conteúdo. O `chatscheme.res` do jogo vem inteiro dentro do arquivo da lista. O programa também lê o conteúdo que está num arquivo numerado ao lado (`pak01_000.vpk`), que é como a maioria dos arquivos do jogo é guardada.
+
+O nome `stream_chat_font.vpk` não começa com `workshop_`, então o `WorkshopInstaller` não o apaga.
+
 ## `AddonWorker`: quando conferir
 
 ```csharp
-public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, IGameClient game, TimeProvider time, ILogger<AddonWorker> logger) : BackgroundService
+public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, ChatFontInstaller chatFont, IGameClient game, TimeProvider time, ILogger<AddonWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -323,7 +365,7 @@ public class AddonWorker(WorkshopInstaller workshop, FontInstaller fonts, IGameC
 flowchart TB
     A["O jogo está aberto?"] -->|sim| B["Espera 1 min"]
     B --> A
-    A -->|não| C["Fontes, depois addons"]
+    A -->|não| C["Fontes, addons, fonte do chat"]
     C -->|tudo certo| D["Espera 6 h"]
     C -->|algo falhou| E["Espera 10 min"]
     D --> A
@@ -333,13 +375,13 @@ flowchart TB
 | Situação | Próxima conferência | Constante |
 |---|---|---|
 | O jogo está aberto (`game.IsRunning`: existe um processo com o nome do jogo) | Em 1 min | `AddonsBusyInterval` |
-| As duas instalações deram certo | Em 6 h | `AddonsInterval` |
+| As três instalações deram certo | Em 6 h | `AddonsInterval` |
 | Alguma falhou (ou a pasta do jogo ainda não existe) | Em 10 min | `AddonsRetryInterval` |
 
 Quatro coisas para reparar:
 
 - **A primeira conferência é na partida do programa.** O laço não espera antes da primeira volta.
-- **As fontes vêm antes dos addons**, e as duas instalações rodam sempre: uma falha nas fontes não pula os addons.
+- **As fontes vêm antes dos addons, e a fonte do chat por último**, e as três instalações rodam sempre: uma falha nas fontes não pula os addons.
 - **O jogo aberto só é olhado antes de começar.** Se uma partida começar no meio de um download, o download termina. O jogo é aberto pelo diretor, que não sabe do instalador (leitura do código; não testado).
 - **Uma exceção não derruba o laço.** O `catch` escreve `The addons could not be installed and will be tried again.` e a volta conta como falha. É o mesmo cuidado do `StreamWorker`.
 
@@ -356,10 +398,11 @@ builder.Services.AddHttpClient<FontInstaller>(client =>
     client.Timeout = AppConsts.AddonRequestTimeout;
     client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
 });
+builder.Services.AddSingleton<ChatFontInstaller>();
 builder.Services.AddHostedService<AddonWorker>();
 ```
 
-Cada instalador tem o seu `HttpClient`, com 30 s de limite. O das fontes também limita o tamanho da resposta, porque guarda o arquivo inteiro na memória antes de salvar. O dos addons não tem esse limite: ele copia a resposta direto para o disco.
+O `ChatFontInstaller` não fala com a rede, e por isso é um registro simples. Cada um dos outros dois tem o seu `HttpClient`, com 30 s de limite. O das fontes também limita o tamanho da resposta, porque guarda o arquivo inteiro na memória antes de salvar. O dos addons não tem esse limite: ele copia a resposta direto para o disco.
 
 ## O segundo arquivo de configurações
 
@@ -447,9 +490,14 @@ O jogo liga sozinho todo `.vpk` que encontra na pasta. Isso foi **visto**: depoi
 | `A font of Stream:Addons:Fonts is not an https address and was left out.` | Aviso | Um endereço de fonte que não é `https` |
 | `The address {Address} has no font file (.ttf or .otf).` | Aviso | O endereço não é uma fonte nem um `.zip` com fontes |
 | `The fonts of {Address} could not be installed: {Message}` | Aviso | O download ou a extração falhou |
+| `The addon of the chat font was built: the font of the chat is at {Percent}% of the size the game gives it.` | Informação | O `stream_chat_font.vpk` foi montado, novo ou com outro valor |
+| `The chat has the font of the game again: the addon of the chat font was removed.` | Informação | O valor voltou a `100` e o arquivo foi apagado |
+| `Stream:Addons:ChatFontPercent goes from {Minimum} to {Maximum}: the font of the chat was left as it is.` | Aviso | O valor está fora de 50 a 300 |
+| `The addon of the chat font was not built: the game has no chat font to enlarge.` | Aviso | O pacote do jogo não tem o esquema do chat, ou o esquema não tem a `ChatFont` |
+| `The addon of the chat font could not be built: {Message}` | Aviso | O pacote do jogo não pôde ser lido, ou o addon não pôde ser escrito |
 | `The addons could not be installed and will be tried again.` | Erro | Uma exceção que nenhum dos casos acima previu |
 
-Três situações **não** escrevem nada: um item que já está em dia, um item sobre o qual a Steam não devolveu nenhum detalhe, e a pasta do jogo que ainda não existe. Nas duas últimas a conferência conta como falha e volta em dez minutos, em silêncio (leitura do código).
+Quatro situações **não** escrevem nada: o addon da fonte do chat que já está igual, um item que já está em dia, um item sobre o qual a Steam não devolveu nenhum detalhe, e a pasta do jogo que ainda não existe. Nas duas últimas a conferência conta como falha e volta em dez minutos, em silêncio (leitura do código).
 
 ## As constantes
 
@@ -466,6 +514,15 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 | `FontExtensions` | `.ttf`, `.otf` | O que é um arquivo de fonte |
 | `ZipSignature` | `50 4B 03 04` | Os quatro primeiros bytes de um `.zip` |
 | `FontResponseMaxBytes` | 64 MB | O maior arquivo de fontes aceito |
+| `ChatFontAddon` / `ChatFontAddonInformation` | `stream_chat_font.vpk` / o texto do `addoninfo.txt` | O addon da fonte do chat |
+| `ChatFontGamePercent` / `ChatFontMinPercent` / `ChatFontMaxPercent` | `100` / `50` / `300` | O tamanho do jogo e a faixa aceita |
+| `ChatFontKey` / `FontTallPattern` / `FontTallGroup` / `BlockStart` / `BlockEnd` | `"ChatFont"` / `"tall"\s+"(?<tall>[0-9]+)"` / `tall` / `{` / `}` | Como achar a fonte no esquema e cada tamanho dela |
+| `GamePackage` / `PackageDirectorySuffix` / `PackageArchiveSuffix` | `../pak01_dir.vpk` / `_dir.vpk` / `_{0:000}.vpk` | O pacote do jogo, a partir da pasta de addons, e os arquivos numerados ao lado dele |
+| `ChatSchemeExtension` / `ChatSchemeFolder` / `ChatSchemeName` | `res` / `resource` / `chatscheme` | O esquema do chat, como a lista do pacote o guarda |
+| `AddonInformationExtension` / `AddonInformationName` / `PackageRootFolder` / `PackageEntryNames` | `txt` / `addoninfo` / um espaço / `{0}\0{1}\0{2}\0` | O `addoninfo.txt`, na raiz do pacote, e os três nomes de uma entrada |
+| `PackageSignature` / `PackageFirstVersion` / `PackageHeaderLength` | `0x55AA1234` / `1` / `12` | Os três números do começo de um pacote |
+| `PackageOwnArchive` / `PackageEntryEnd` | `0x7FFF` / `0xFFFF` | "O conteúdo está neste arquivo", e o fim de uma entrada |
+| `ChecksumPolynomial` / `BitsOfAByte` | `0xEDB88320` / `8` | A soma de verificação (CRC-32) de cada arquivo do pacote |
 | `AddonRequestTimeout` | 30 s | O limite de cada pedido |
 | `AddonDownloadTimeout` | 30 min | O limite do download inteiro de um addon |
 | `AddonsInterval` / `AddonsRetryInterval` / `AddonsBusyInterval` | 6 h / 10 min / 1 min | Os três intervalos do `AddonWorker` |
@@ -510,7 +567,9 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 | ...o autor publicar uma versão nova? | A data e o tamanho mudam, e a conferência seguinte (até seis horas depois, com o jogo fechado) baixa de novo. Teste `AnAddonThatItsAuthorUpdatedIsDownloadedAgain` |
 | ...o autor apagar o item da Workshop? | A Steam responde "não encontrado": o aviso sai a cada dez minutos, e o arquivo que já está na pasta **fica**, porque o número continua na lista (leitura do código) |
 | ...alguém puser um `.vpk` à mão na pasta? | Fica, e o jogo o carrega. O programa só mexe em `workshop_*` |
-| ...eu quiser a fonte do chat maior com um addon? | Não funcionou no teste de 2026-12-27: o jogo carregou o `.vpk` com um `resource/chatscheme.res` de fontes maiores, mas seguiu usando o arquivo do pacote dele, e o chat ficou do mesmo tamanho. Está em [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| ...eu quiser a fonte do chat maior? | `Stream__Addons__ChatFontPercent=160` no segundo arquivo ([`ChatFontInstaller`](#chatfontinstaller-a-fonte-do-chat-maior)). Um addon posto à mão com o esquema alterado não basta: no primeiro teste de 2026-12-27 o jogo o carregou e o chat ficou do mesmo tamanho, porque as fontes já tinham sido lidas. Está em [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| ...o jogo for atualizado e o esquema do chat mudar? | A conferência seguinte monta o addon de novo, a partir do arquivo novo (leitura do código; não testado) |
+| ...o `ChatFontPercent` estiver ligado sem os comandos `mat_setvideomode` de abertura? | O addon é montado e carregado, mas o chat fica do tamanho de sempre. Visto no teste de 2026-12-27 |
 | ...o segundo arquivo de configurações sumir? | A lista fica vazia, e todo `workshop_*` é apagado na conferência seguinte. As fontes ficam |
 | ...uma partida começar durante um download de 603 MB? | O download continua: o jogo aberto só é olhado antes de a conferência começar. Não testado |
 | ...a pasta do jogo ainda não existir (volume novo, antes do login na Steam)? | A conferência falha em silêncio e volta a cada dez minutos, até o jogo estar instalado. Teste `AGameThatIsNotInstalledYetIsTriedAgainLater` |
@@ -550,11 +609,31 @@ Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests
 | `AnAddressWithoutAFontIsNotInstalled` | Um `.zip` só com `readme.txt` e uma página `.html`: falha, pasta vazia |
 | `WithoutFontsNothingIsAskedNorCreated` | Lista vazia: nenhum pedido, e a pasta das fontes nem é criada |
 
+### `ChatFontInstallerTests` — 12 métodos, 14 casos
+
+Arquivo: [`Addons/ChatFontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/Addons/ChatFontInstallerTests.cs). Cada teste monta, numa pasta temporária, um pacote de jogo de mentira como o de verdade: a lista num arquivo, com os primeiros bytes do esquema, e o resto do conteúdo num arquivo numerado ao lado. A lista tem outros arquivos antes, um deles com o mesmo nome em outra pasta, e a pasta do esquema em maiúsculas.
+
+| Teste | O que confere |
+|---|---|
+| `TheChatFontIsEnlargedAndTheRestOfTheSchemeStays` | Com `160`, o 14, o 20 e o 22 da `ChatFont` viram 22, 32 e 35; as outras fontes e os outros `tall` do esquema ficam como eram; o addon tem o `addoninfo`, e não sobra `.part` |
+| `TheAddonBuiltIsAPackageThisProgramReads` | O addon montado é posto no lugar do pacote do jogo e lido de volta pelas mesmas regras: com `200`, os tamanhos dobram de novo |
+| `TheAddonAlreadyBuiltIsNotWrittenAgain` | Na segunda conferência com o mesmo valor, a data do arquivo não muda |
+| `AnotherPercentBuildsTheAddonAgain` | De `160` para `200`: o addon passa a ter 28, 40 e 44 |
+| `TheSizeOfTheGameRemovesTheAddon` | Com `100` o arquivo é apagado, e uma segunda vez não falha |
+| `APercentOutOfTheRangeBuildsNothing` | Três linhas de dados: `0`, `49` e `301`. Falha, pasta vazia |
+| `APackageWithoutTheChatSchemeBuildsNothing` | O pacote não tem o esquema do chat: falha, pasta vazia |
+| `ASchemeWithoutTheChatFontBuildsNothing` | O esquema só tem a `HL2ChatFont`: falha, pasta vazia |
+| `AFileThatIsNotAPackageBuildsNothing` | O `pak01_dir.vpk` é um arquivo qualquer: falha, pasta vazia |
+| `AGameWithoutItsPackageIsTriedAgainLater` | Sem o `pak01_dir.vpk`: falha, pasta vazia |
+| `AGameThatIsNotInstalledYetIsTriedAgainLater` | Sem a pasta de addons: falha, e a pasta não é criada |
+| `WithoutAFolderOfAddonsNothingIsBuilt` | `Stream:Addons:Directory` vazio: sucesso, nada é montado |
+
 ### O resto
 
 | O quê | Como é exercitado |
 |---|---|
 | `AddonWorker` | **Sem teste unitário.** Os três intervalos e a regra do jogo aberto são leitura do código |
+| O `ChatFontInstaller` com o pacote do jogo de verdade | Em 2026-12-27: o código rodou uma vez contra o `pak01_dir.vpk` do jogo instalado, e o esquema que ele montou saiu igual, byte a byte, ao do addon de teste que tinha funcionado no jogo. Esse arquivo, posto no contêiner do segundo servidor, levou a fonte do chat de 22 para 35 ([o registro](../05-testes/01-o-que-foi-testado.md)) |
 | O registro no `Program.cs` e a leitura das listas das variáveis de ambiente | No contêiner de verdade, em 2026-12-25, quando o programa novo rodou uma vez ao lado do publicado ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)) |
 | A API de verdade da Steam e o endereço de verdade da fonte | Na mesma execução: a HUD veio byte a byte igual ao arquivo copiado à mão em 2026-12-24, e a fonte Narrow veio com o mesmo md5 |
 | O jogo carregando os addons instalados assim | No teste em produção das 17:00 de 2026-12-25, com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |

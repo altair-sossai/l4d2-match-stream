@@ -278,6 +278,8 @@ Um addon da transmissão é um item da Workshop da Steam. Para o programa, ele �
 | Acrescentar um addon | Mais uma linha `Stream__Addons__Workshop__N=<número>`, com o índice seguinte (`__0`, `__1`, `__2`...). Antes disso, o addon entra na seção **Créditos** dos três READMEs |
 | Tirar um addon | Apagar a linha dele |
 | Acrescentar uma fonte | Mais uma linha `Stream__Addons__Fonts__N=<endereço https>`, de um arquivo `.ttf` ou `.otf`, ou de um `.zip` com fontes |
+| Aumentar a fonte do chat (2026-12-27) | A linha `Stream__Addons__ChatFontPercent=160`: a porcentagem do tamanho do jogo. `160` leva o 22 de 1920x1080 para 35. Só vale com os comandos `mat_setvideomode` de abertura no mesmo arquivo |
+| Voltar o chat ao tamanho do jogo | Apagar essa linha, ou pôr `100`. O programa apaga o `stream_chat_font.vpk` |
 | Tirar todos os addons | Apagar todas as linhas `Stream__Addons__Workshop__N`. O programa remove todo `workshop_*` da pasta |
 
 Depois:
@@ -374,6 +376,8 @@ O jogo levou 17 segundos para entrar no servidor, e o envio abriu 63 segundos de
 | `The addon ... (Workshop item ...) was installed.` | `WorkshopInstaller` | Um addon foi baixado, novo ou atualizado. Desde 2026-12-25, como as três linhas de baixo ([todas as linhas](../03-codigo/13-addons-e-fontes.md#o-que-aparece-no-log)) |
 | `The addon ... left the list and was removed.` | `WorkshopInstaller` | Um addon que o programa tinha trazido saiu da lista e foi apagado |
 | `... font files of ... were installed.` | `FontInstaller` | Um endereço de fonte foi instalado, pela primeira e única vez |
+| `The addon of the chat font was built: ...`, `The chat has the font of the game again: ...` | `ChatFontInstaller` | Desde 2026-12-27: o addon da fonte do chat foi montado, ou apagado porque o valor voltou a `100` |
+| `The addon of the chat font was not built: ...`, `... could not be built: ...`, `Stream:Addons:ChatFontPercent goes from ...` | `ChatFontInstaller` | O pacote do jogo não pôde ser lido, não tem a fonte do chat, ou o valor está fora de 50 a 300. O chat fica como está; nova tentativa em 10 minutos |
 | `The Workshop item ... was not installed: ...`, `... could not be downloaded: ...`, `Steam ... about the Workshop items.` | `WorkshopInstaller` | A Steam não entregou um item, um download falhou ou a Steam não respondeu. O que está instalado fica; nova tentativa em 10 minutos |
 | `The console of the game did not take the commands: ...` | `GameClient` | A porta do console não respondeu |
 | `The stream stopped taking data and will be opened again: ...` | `DelayedPublisher` | O `ffmpeg` do envio caiu (o destino recusou ou a rede falhou) |

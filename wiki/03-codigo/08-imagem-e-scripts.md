@@ -855,6 +855,7 @@ Stream__Game__ConnectedCommands__4=+score
 |---|---|
 | `Stream__Addons__Workshop__N` | O número de um item da Workshop da Steam que o programa instala no jogo |
 | `Stream__Addons__Fonts__N` | O endereço `https` de uma fonte, ou de um `.zip` com fontes |
+| `Stream__Addons__ChatFontPercent` | Desde 2026-12-27: o tamanho da fonte do chat, em porcentagem do tamanho do jogo. No modelo a linha vem comentada: sem ela, o chat fica como é |
 | `Stream__Game__StartCommands__0` a `__2` e `Stream__Game__ConnectedCommands__4` | Os comandos da HUD de casting, que até aqui ficavam no arquivo do segredo |
 
 Por que dois arquivos: o primeiro tem a chave de transmissão e não pode sair da máquina; o segundo não tem segredo, e quem roda os contêineres pode manter esse arquivo sob controle de versão, num repositório privado. Neste repositório os dois continuam fora do git (`deploy/*.env`). A forma longa do `env_file`, com `path` e `required`, não é aceita por versões antigas do Docker Compose. O Compose novo **não foi visto em uso na máquina**: chega com a imagem nova. O que o programa faz com as listas está em [Addons e fontes](13-addons-e-fontes.md).
