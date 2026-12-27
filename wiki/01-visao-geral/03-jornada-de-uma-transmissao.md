@@ -641,7 +641,8 @@ Quando `CompletedAt + Delay <= now` para o segmento mais antigo, `TryTakeDue` o 
 ```
 ffmpeg -hide_banner -loglevel warning -nostats
        -f mpegts -i pipe:0
-       -c copy -bsf:a aac_adtstoasc -f flv
+       -c copy -bsf:a aac_adtstoasc
+       -flvflags aac_seq_header_detect -f flv
        <endereço de envio>
 ```
 
@@ -650,6 +651,7 @@ ffmpeg -hide_banner -loglevel warning -nostats
 | `-f mpegts -i pipe:0` | Lê MPEG-TS da entrada padrão. É o programa que escreve ali |
 | `-c copy` | **Não recodifica.** O vídeo e o som passam como estão |
 | `-bsf:a aac_adtstoasc` | Ajusta o empacotamento do som AAC para o formato de saída |
+| `-flvflags aac_seq_header_detect` | Faz o FLV **começar** já com a descrição do som (AAC-LC, 48 kHz, estéreo). Entrou em 2026-12-27; a live deste exemplo ainda não o tinha, e o YouTube lia o som dela na frequência errada ([ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão)) |
 | `-f flv <endereço>` | Empacota em FLV e envia por RTMP |
 
 O programa lê o arquivo inteiro, escreve os bytes na entrada do `ffmpeg` em 8 fatias espaçadas ao longo de 2 s (para o vídeo sair no ritmo em que foi gravado) e, só depois de escrever tudo, **apaga o arquivo**.
@@ -841,6 +843,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 - `EndBroadcastAsync` primeiro fecha o diário (`journal.CloseAsync`): ele lê as partidas uma última vez e escreve **na hora** o último resultado, sem esperar o atraso, porque o público já viu tudo. Desde a noite de 2026-12-25, fecha em seguida o anunciador (`announcer.CloseAsync`), que diz ao site que a transmissão saiu do ar. Depois encerra a transmissão. Com `Kind = Rtmp` não há o que encerrar. Com `Kind = YouTube`, é uma chamada que passa a live para `complete`; funcionou contra o YouTube real em 2026-12-25, e a gravação (56 min) ficou no canal. Se o YouTube recusar ou demorar demais (mais de 30 s), o aviso vai para o log e a sessão termina do mesmo jeito: o serviço do YouTube transforma as duas coisas no mesmo erro, e o diretor tem um `catch` só.
 - O `now < deadline` é a saída de emergência: se o envio emperrou e a fila não esvazia, a sessão termina depois do atraso + 2 min de qualquer maneira.
 - Ao fechar o envio, o `ffmpeg` nº 2 pode escrever dois avisos, `Failed to update header with correct duration` e `Failed to update header with correct filesize`. Foram os únicos avisos do log da live de 2026-12-25, e são esperados: numa saída FLV ao vivo não há como voltar ao começo para corrigir o cabeçalho.
+- Ao abrir o envio, desde 2026-12-27, o `ffmpeg` nº 2 escreve um terceiro aviso, também esperado: `AAC sequence header: 11 90.` É a descrição do som que ele pôs no começo do FLV ([ffmpeg, captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#o-segundo-ffmpeg-o-envio)).
 
 > ⚠️ **Atenção.** O último resultado pode **faltar** na descrição. O site só recebe o último mapa de um jogo quando a rodada seguinte começa. Se todos saírem do servidor logo depois da final, a leitura de fechamento ainda não encontra esse mapa.
 

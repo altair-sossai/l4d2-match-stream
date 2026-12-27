@@ -37,7 +37,7 @@ Onde a analogia deixa de valer: uma procuração traz o nome de quem pode usá-l
 **RTMP** (*Real-Time Messaging Protocol*) nasceu para o Flash Player. O Flash morreu, mas o protocolo sobreviveu numa função: é o padrão para um codificador **enviar** vídeo ao vivo a uma plataforma. O nome dessa etapa é **ingestão**.
 
 - Roda sobre **TCP** (porta padrão `1935`). O **RTMPS** é o mesmo protocolo dentro de TLS, como o HTTPS em relação ao HTTP.
-- O vídeo viaja no formato **FLV** (*Flash Video*), que carrega H.264 e AAC. Por isso o `ffmpeg` do envio termina com `-f flv`. Ao fechar uma live, ele deixa dois avisos esperados sobre o cabeçalho do FLV (`Failed to update header with correct duration` e `... filesize`), explicados em [ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md#o-segundo-ffmpeg-o-envio).
+- O vídeo viaja no formato **FLV** (*Flash Video*), que carrega H.264 e AAC. Por isso o `ffmpeg` do envio termina com `-f flv`. Ao fechar uma live, ele deixa dois avisos esperados sobre o cabeçalho do FLV (`Failed to update header with correct duration` e `... filesize`) e, ao abrir, desde 2026-12-27, um terceiro (`AAC sequence header: 11 90.`), explicados em [ffmpeg, captura e segmentos](05-ffmpeg-captura-e-segmentos.md#o-segundo-ffmpeg-o-envio).
 - O endereço tem três partes:
 
 ```

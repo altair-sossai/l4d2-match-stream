@@ -473,7 +473,8 @@ A linha de comando, inteira em constantes (nada aqui é configurável, fora o en
 ffmpeg
   -hide_banner -loglevel warning -nostats        FfmpegQuietArguments (as mesmas da captura)
   -f mpegts -i pipe:0                            PublishInputArguments
-  -c copy -bsf:a aac_adtstoasc -f flv            PublishOutputArguments
+  -c copy -bsf:a aac_adtstoasc                   PublishOutputArguments
+  -flvflags aac_seq_header_detect -f flv         (a mesma constante)
   <endereço de ingestão>                         veio do IBroadcastService
 ```
 
@@ -482,6 +483,7 @@ ffmpeg
 | `-f mpegts -i pipe:0` | A entrada é um fluxo MPEG-TS lido da **entrada padrão** (`pipe:0`) |
 | `-c copy` | **Não recodifica.** O vídeo e o som saem como a captura os produziu. Este `ffmpeg` quase não usa CPU |
 | `-bsf:a aac_adtstoasc` | Ajusta o empacotamento do som AAC: o formato usado dentro do MPEG-TS é diferente do que o FLV exige. É uma troca de embalagem, não de conteúdo |
+| `-flvflags aac_seq_header_detect` | Faz o FLV começar já com a descrição do som. Sem ele, o primeiro cabeçalho do som saía vazio, e o YouTube lia o som de 48 kHz como se fosse de 44,1 kHz: a live inteira saía mais grave e áspera. Entrou em 2026-12-27 ([ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão)) |
 | `-f flv` | O formato de saída. É o que o RTMP transporta |
 | O endereço | `rtmp://...` ou `rtmps://...`, incluindo a chave de stream |
 
@@ -705,12 +707,12 @@ Saída real (2026-12-23): `Passed!  - Failed: 0, Passed: 6`.
 **3. Cole segmentos por um cano, como o publicador faz.** Use os cinco arquivos gerados no [experimento 1 da página de captura](04-captura.md). No lugar do endereço RTMP, um arquivo `.flv`:
 
 ```bash
-cat buffer/*.ts | ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -f flv saida.flv
+cat buffer/*.ts | ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -flvflags aac_seq_header_detect -f flv saida.flv
 
 ffprobe -v error -show_entries format=duration:stream=codec_name,width,height,sample_rate -of default=nw=1 saida.flv
 ```
 
-Saída real (2026-12-23, ffmpeg 8.1.2):
+Saída real (2026-12-23, ffmpeg 8.1.2, ainda sem o `-flvflags aac_seq_header_detect`; com ele, em 2026-12-27, no ffmpeg 6.1.1 do contêiner, o `ffprobe` respondeu o mesmo `aac` a `48000`, e o `ffmpeg` escreveu a mais o aviso `AAC sequence header: 11 90.`):
 
 ```text
 codec_name=h264
@@ -798,7 +800,7 @@ O que **não** foi testado: uma queda de conexão durante uma live de verdade no
 3. Com `Delay = 60 s` e segmentos de 2 s, um quadro gravado sai quanto tempo depois, no mínimo e no caso típico?
    <details><summary>Resposta</summary>Nunca menos de 60 s. No caso típico, cerca de 62 s: o segmento só fica completo 2 s depois do seu primeiro quadro, espera 60 s e é enviado ao longo de 2 s. No teste ponta a ponta foram medidos 63 s.</details>
 4. O que o `ffmpeg` publicador recodifica?
-   <details><summary>Resposta</summary>Nada. <code>-c copy</code> copia vídeo e som como vieram. Ele só troca a embalagem: de MPEG-TS para FLV, com o ajuste do AAC (<code>aac_adtstoasc</code>).</details>
+   <details><summary>Resposta</summary>Nada. <code>-c copy</code> copia vídeo e som como vieram. Ele só troca a embalagem: de MPEG-TS para FLV, com o ajuste do AAC (<code>aac_adtstoasc</code>) e a descrição do som posta no começo (<code>aac_seq_header_detect</code>).</details>
 5. A conexão RTMP caiu no meio de um segmento. O que acontece com esse segmento?
    <details><summary>Resposta</summary>A escrita falha com <code>IOException</code>; o programa fecha o <code>ffmpeg</code> (e, se fechar o fluxo quebrado também falhar, isso não conta como erro), espera 2 s, abre outro e reenvia o segmento <strong>desde o início</strong>. O arquivo só é apagado depois de entregue por inteiro.</details>
 6. Por que há pausas entre as 8 fatias, e quando elas são puladas?
