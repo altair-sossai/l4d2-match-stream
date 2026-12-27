@@ -65,6 +65,7 @@ builder.Services.AddHttpClient<FontInstaller>(client =>
     client.Timeout = AppConsts.AddonRequestTimeout;
     client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
 });
+builder.Services.AddSingleton<ChatFontInstaller>();
 builder.Services.AddHostedService<AddonWorker>();
 
 var host = builder.Build();
