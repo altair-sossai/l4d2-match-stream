@@ -536,6 +536,8 @@ Esta etapa não mexe em nada da transmissão e pode ser feita a qualquer hora. F
 
 Cada parte tem o **seu botão Save**, no fim da página: salve **General** antes de abrir **Avatar**.
 
+> 📌 **A imagem e o texto em uso estão no repositório** desde 2026-12-27, na pasta [`branding`](../../branding/README.md): a imagem quadrada ([`avatar.png`](../../branding/avatar.png)) e o perfil como foi preenchido nas duas contas ([`steam-profile.md`](../../branding/steam-profile.md)).
+
 > 💡 **O nome da conta pode mudar à vontade.** O programa não guarda o nome: ele pergunta ao próprio jogo como a conta se chama e procura essa linha na resposta do servidor. O nome foi trocado em 2026-12-25, e a transmissão seguinte funcionou.
 
 O texto do **Summary**. Troque o que está entre `<` e `>`; o `<N>` é a única coisa que muda de uma conta para a outra:

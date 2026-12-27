@@ -108,6 +108,8 @@ Quem chega a uma transmissão automática não tem um apresentador para explicar
 
 Nenhum dado pessoal de quem administra precisa aparecer ali.
 
+> 📌 **As imagens e os textos em uso estão no repositório** desde 2026-12-27, na pasta [`branding`](../../branding/README.md): a foto, o banner, a descrição e os links do canal. Quando um deles mudar no YouTube, mude lá também.
+
 ### 4. A verificação por telefone, no canal certo
 
 O YouTube só libera transmissões ao vivo para canais **verificados por telefone**. A armadilha encontrada: a verificação vale para o **canal que está ativo no navegador** naquele momento.
