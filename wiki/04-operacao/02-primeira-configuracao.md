@@ -160,6 +160,8 @@ Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada
 | Quadros por segundo | 60 | **Novo**; o valor é o que a imagem já usava | O jogo é rápido; 30 fica como opção para poupar a máquina (o processador caiu de cerca de 300% para 161% na medição) |
 | Taxa de bits do vídeo | Automática: **12000 kbit/s** para 1080p a 60 (era 6000, fixo) | **Novo** | Abaixo de cerca de 9000 kbit/s, 1080p não compensa: 720p fica igual ou melhor na mesma taxa |
 
+**Desde 2026-12-27 os dois servidores de produção pedem 6 jogadores.** O dono do projeto pôs **6** em **Jogadores necessários para transmitir**, na aba **Transmissão** de cada servidor. O padrão do site continua 4, e vale para um servidor que deixe o campo vazio.
+
 Os três últimos não existiam como campo: eram números fixos na imagem. As medições que levaram a eles estão em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 **O que ficou na máquina, e não no site.** Duas variáveis do contêiner, com padrão na imagem. Só entram no `.env` se alguém quiser outro valor.
