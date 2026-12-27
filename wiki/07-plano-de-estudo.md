@@ -327,7 +327,7 @@ flowchart LR
 - [ ] [Conta de transmissão e imunidade](03-codigo/10-plugin-broadcast-accounts-e-imunidade.md)
 - [ ] [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md)
 - [ ] [Pontos de atenção, item 4](06-pontos-de-atencao.md#4-o-que-ainda-tira-a-conta-do-servidor)
-- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (590 linhas na versão 1.5.2, da noite de 2026-12-25; eram 574 na 1.5.1, 566 na 1.5.0 e 339 na 1.4.0, as três do mesmo dia, e 263 na 1.3.0; a 1.5.0 é a que o servidor de produção carregou na tarde de 2026-12-25), de ponta a ponta
+- [ ] O arquivo: [`l4d2_stream_camera.sp`](../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) (616 linhas na versão 1.6.0, de 2026-12-27; eram 590 na 1.5.2, da noite de 2026-12-25; eram 574 na 1.5.1, 566 na 1.5.0 e 339 na 1.4.0, as três do mesmo dia, e 263 na 1.3.0; a 1.5.0 é a que o servidor de produção carregou na tarde de 2026-12-25), de ponta a ponta
 
 **Prática**
 

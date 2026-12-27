@@ -54,7 +54,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream Camera",
     author      = "Altair Sossai",
     description = "Keeps the accounts that broadcast the match as spectators and chooses which player they watch",
-    version     = "1.5.2",
+    version     = "1.6.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -105,7 +105,7 @@ public void OnPluginStart()
     g_hEnabled = CreateConVar("stream_camera_enabled", "1", "Keeps the broadcast accounts as spectators and chooses which player they watch", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_hMinSeconds = CreateConVar("stream_camera_min_seconds", "15", "Shortest time the camera stays on one player while nothing happens, in seconds", FCVAR_NOTIFY, true, 3.0);
     g_hMaxSeconds = CreateConVar("stream_camera_max_seconds", "30", "Longest time the camera stays on one player while nothing happens, in seconds", FCVAR_NOTIFY, true, 3.0);
-    g_hThirdPersonChance = CreateConVar("stream_camera_third_person_chance", "30", "Chance, from 0 to 100, of showing a player in third person instead of first person", FCVAR_NOTIFY, true, 0.0, true, 100.0);
+    g_hThirdPersonChance = CreateConVar("stream_camera_third_person_chance", "50", "Chance, from 0 to 100, of showing a survivor in third person instead of first person; an infected player is always shown in third person", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hInfectedChance = CreateConVar("stream_camera_infected_chance", "30", "Chance, from 0 to 100, of showing an infected player instead of a survivor", FCVAR_NOTIFY, true, 0.0, true, 100.0);
     g_hTankSeconds = CreateConVar("stream_camera_tank_seconds", "20", "Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds; 0 leaves the Tank to chance", FCVAR_NOTIFY, true, 0.0);
     g_hTankChance = CreateConVar("stream_camera_tank_chance", "50", "Chance, from 0 to 100, of showing the Tank, in third person, each time the camera switches while it is alive", FCVAR_NOTIFY, true, 0.0, true, 100.0);
@@ -114,7 +114,7 @@ public void OnPluginStart()
     g_hHideReadyPanel = CreateConVar("stream_camera_hide_ready_panel", "1", "Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hDirector = CreateConVar("stream_camera_director", "1", "Takes the camera to the action: an attack of the infected, a survivor who is caught, down or fighting; 0 only takes turns between the players", FCVAR_NOTIFY, true, 0.0, true, 1.0);
-    g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "4", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
+    g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "6", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
 
     g_hMoments = new StringMap();
 
@@ -407,13 +407,13 @@ void Direct(int client, int tank, float now)
 
     if (action > 0 && (isOver || (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)))
     {
-        Show(client, action, ActionMode(action, tank), true, now);
+        Show(client, action, ActionMode(action), true, now);
 
         return;
     }
 
     // The player on screen was caught or went down: third person shows who has them.
-    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current, tank) == OBSERVER_THIRD_PERSON)
+    if (onAPlayer && g_hDirector.BoolValue && GetEntProp(client, Prop_Send, OBSERVER_MODE_PROPERTY) == OBSERVER_FIRST_PERSON && ActionMode(current) == OBSERVER_THIRD_PERSON)
         Watch(client, current, OBSERVER_THIRD_PERSON);
 
     // While the action is on the player on screen and nowhere else, the camera stays past the time of the shot.
@@ -424,7 +424,7 @@ void Direct(int client, int tank, float now)
     if (target <= 0)
         return;
 
-    Show(client, target, target == tank ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
+    Show(client, target, GetClientTeam(target) == TEAM_INFECTED ? OBSERVER_THIRD_PERSON : RandomMode(), false, now);
 }
 
 void Show(int client, int target, int mode, bool action, float now)
@@ -451,7 +451,7 @@ int MostInteresting(int except)
 
     for (int client = 1; client <= MaxClients; client++)
     {
-        if (client == except || !IsWatchable(client))
+        if (client == except || !IsWatchable(client) || IsHolding(except, client) || IsHolding(client, except))
             continue;
 
         float interest = Interest(client);
@@ -469,7 +469,7 @@ float Interest(int client)
 {
     float interest = g_fInterest[client];
 
-    if (IsHeld(client))
+    if (IsHeld(client) || IsHoldingASurvivor(client))
         interest += HELD_INTEREST;
     else if (GetClientTeam(client) == TEAM_SURVIVOR && GetEntProp(client, Prop_Send, INCAPACITATED_PROPERTY) == 1)
         interest += DOWN_INTEREST;
@@ -493,12 +493,12 @@ bool IsHeld(int client)
     return false;
 }
 
-int ActionMode(int target, int tank)
+int ActionMode(int target)
 {
-    if (target == tank || IsHeld(target))
+    if (GetClientTeam(target) == TEAM_INFECTED || IsHeld(target))
         return OBSERVER_THIRD_PERSON;
 
-    return GetClientTeam(target) == TEAM_SURVIVOR && GetEntProp(target, Prop_Send, INCAPACITATED_PROPERTY) == 1 ? OBSERVER_THIRD_PERSON : OBSERVER_FIRST_PERSON;
+    return GetEntProp(target, Prop_Send, INCAPACITATED_PROPERTY) == 1 ? OBSERVER_THIRD_PERSON : OBSERVER_FIRST_PERSON;
 }
 
 bool IsDirectedMode(int client)
@@ -587,4 +587,30 @@ int Candidates(int team, bool bots, int[] candidates)
     }
 
     return count;
+}
+
+// The one who holds and the one held are the same scene, seen from behind either of them: a cut between them would show it twice, and it lasts for both while the hold lasts.
+bool IsHolding(int holder, int held)
+{
+    if (holder <= 0 || !IsOnATeam(held) || GetClientTeam(held) != TEAM_SURVIVOR)
+        return false;
+
+    for (int property = 0; property < sizeof(g_sHolders); property++)
+    {
+        if (GetEntPropEnt(held, Prop_Send, g_sHolders[property]) == holder)
+            return true;
+    }
+
+    return false;
+}
+
+bool IsHoldingASurvivor(int client)
+{
+    for (int survivor = 1; survivor <= MaxClients; survivor++)
+    {
+        if (IsHolding(client, survivor))
+            return true;
+    }
+
+    return false;
 }

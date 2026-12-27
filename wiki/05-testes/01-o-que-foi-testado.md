@@ -378,6 +378,7 @@ Plugin de SourceMod não tem teste unitário neste projeto. O que a pipeline gar
 | Câmera 1.4.0: o painel do *ready-up* escondido da conta | O mesmo servidor, em ZoneMod, durante o *ready-up* | Com `stream_camera_hide_ready_panel 0` o painel apareceu na tela da conta; com `1` (o padrão), sumiu. Fora deste nível: no teste em produção de 2026-12-25 o painel ficou escondido ([o teste](#o-teste-de-produção-com-as-correções-1319-a-1331)) |
 | Câmera 1.4.0: partes do mapa que faltariam em terceira pessoa | O mesmo servidor, em 2026-12-25: bots atravessando o primeiro mapa de Dark Carnival, o motel incluído, com a câmera em terceira pessoa atrás do jogador. 50 pares de capturas de tela com o jogo pausado: em cada par, uma com o jogo escondendo as áreas como sempre e outra com todas as áreas desenhadas (`r_portalsopenall 1`) | Nenhuma diferença em nenhum dos 50 pares. O defeito visto na live **não foi reproduzido** com a câmera nova ([item 34](../06-pontos-de-atencao.md#34-partes-do-mapa-faltando-em-terceira-pessoa)) |
 | Câmera 1.5.0: o diretor, que leva a câmera para a ação | Segundo servidor local, em 2026-12-25, só com bots e sem o jogo aberto: uma cópia de teste do plugin registrou cada decisão da câmera. As regras, onze cenários de jogo e duas sessões longas | Todas as regras passaram. A câmera foi para o agarrado ou o caído em terceira pessoa, para o infectado que ataca em primeira, ficou no Tank e voltou ao revezamento quando a ação acabou; nas sessões longas, 7,7 e 8,1 cortes por minuto. Nenhum erro no SourceMod. A imagem não foi vista. Detalhes em [O diretor da câmera](#o-diretor-da-câmera-2026-12-25). Fora deste nível: a 1.5.0 chegou aos servidores de jogo em 2026-12-25 (pull request #9) e o servidor de produção a carregou (visto em `sm plugins list`); o diretor com jogadores de verdade **não foi conferido** |
+| Câmera 1.6.0: um infectado sempre em terceira pessoa | Servidor local, em 2026-12-27, só com bots e sem o jogo aberto: uma cópia de teste da `1.6.0` e outra da `1.5.2`, com as mesmas mudanças de teste, registraram cada decisão da câmera nos mesmos cenários | Na `1.6.0`, todo plano num infectado saiu em terceira pessoa, no revezamento e nos cortes para a ação; na `1.5.2`, em primeira, fora o Tank. Os sobreviventes seguiram a chance configurada nas duas. Nenhum erro no SourceMod. A imagem não foi vista. Detalhes em [Os infectados em terceira pessoa](#os-infectados-em-terceira-pessoa-2026-12-27) |
 | Câmera: registro como caster e reconexão | Servidor local em ZoneMod, com a conta de transmissão real entrando a partir do contêiner | Funcionou. O carregamento dos addons depois da reconexão **não foi testado** neste nível; foi visto em produção em 2026-12-25 ([o terceiro teste da tarde](#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
 | Imunidade: a entrada de admin | `sm_who` com a conta real conectada | Mostra `Broadcast account`, acesso `none` |
 | Imunidade: `sm_kick` e `sm_ban` | Admin com as flags de kick e ban e imunidade 50 | "You cannot target this player" |
@@ -1198,7 +1199,7 @@ Em nenhum momento o SourceMod registrou erro do plugin. O `.smx` do repositório
 
 ## O que 2026-12-27 acrescentou
 
-O dia achou a causa do som áspero das lives e provou a correção. A história inteira, com as medidas e o jeito de repetir o teste, está no [ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão).
+O dia achou a causa do som áspero das lives e provou a correção. A história inteira, com as medidas e o jeito de repetir o teste, está no [ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão). O dia também trouxe a versão `1.6.0` do plugin da câmera, na última linha da tabela.
 
 | O que | Como foi visto | Resultado |
 |---|---|---|
@@ -1208,6 +1209,58 @@ O dia achou a causa do som áspero das lives e provou a correção. A história 
 | **A correção numa live de verdade** | Em produção, das 09:42 às 09:50, no primeiro servidor, com o mesmo jogador, o argumento posto à mão no contêiner só para o teste (tirado no fim) e o mesmo tom, mais alguns tiros | No arquivo que o YouTube entrega: 1000 Hz exatos, sem linhas a mais; os cinco tons nas frequências e no nível tocados; os sons do jogo a 13 dB do bruto (o normal de uma segunda compressão), sem deslize no tempo. No log, `AAC sequence header: 11 90.` na abertura do envio |
 | O que sobrou no tom | A mesma medida, no trecho de 1 kHz da live corrigida | Sete ajustes de 0,33 ms no tempo em 11 s, e nenhum nos 25 s seguintes. Não existem no som bruto. Não investigado |
 | Os testes unitários | `dotnet test`, com o argumento novo | 205 passando. Nenhum deles olha os argumentos do envio: a prova desta correção é a live |
+| O plugin da câmera `1.6.0` | Servidor local só com bots, sem o jogo aberto, pelas decisões da câmera escritas num registro, ao lado da `1.5.2` | Um infectado sempre em terceira pessoa, nenhum corte entre quem agarra e quem é agarrado (visto com um Jockey), e os dois padrões novos lidos do console. A imagem e jogadores de verdade: não vistos. O registro inteiro está em [Os infectados em terceira pessoa](#os-infectados-em-terceira-pessoa-2026-12-27), logo abaixo |
+
+## Os infectados em terceira pessoa (2026-12-27)
+
+A versão `1.6.0` do plugin da câmera mostra um infectado sempre em terceira pessoa ([`Direct` e `Show`](../03-codigo/09-plugin-stream-camera.md#direct-e-show-linhas-386-a-437)). O pedido veio de quem assistiu às lives: a investida de um Charger vista pelos olhos dele mostrava pouco mais que o braço. O teste foi montado como o do [diretor da câmera](#o-diretor-da-câmera-2026-12-25), **sem o jogo aberto**:
+
+| Peça | Como foi no teste |
+|---|---|
+| Servidor de jogo | O servidor local, em modo de rede local, sem modo de partida, só com o plugin de teste carregado, com quatro sobreviventes de bot no primeiro mapa de uma campanha. Uma rodada no modo cooperativo e outra no modo versus, que é o dos servidores de verdade |
+| Conta de transmissão | Um cliente falso criado pelo próprio plugin, posto nos espectadores: **nenhuma imagem foi vista** |
+| Plugin | Duas cópias de teste, uma gerada do fonte da `1.5.2` e outra do fonte da `1.6.0`, com as mesmas mudanças: quem é a conta de transmissão, um registro de cada troca da câmera, um bot valendo o mesmo que uma pessoa e um comando de console para pedir um infectado. As cópias não estão no repositório |
+| Planos | 3 a 4 s cada (`stream_camera_min_seconds` e `stream_camera_max_seconds`), para caberem muitos em pouco tempo |
+
+O que o registro mostrou, no modo versus salvo onde diz o contrário:
+
+| Cenário | `1.5.2` | `1.6.0` |
+|---|---|---|
+| Revezamento só entre sobreviventes, chance de terceira pessoa em 0 | 2 planos, os dois em primeira pessoa | 4 planos, todos em primeira pessoa |
+| O mesmo, com a chance em 100 | 5 planos, todos em terceira pessoa | 5 planos, todos em terceira pessoa |
+| Revezamento só entre infectados parados (um Hunter e um Charger), chance em 0 | 6 planos, todos em **primeira** pessoa | 6 planos, todos em **terceira** pessoa. No modo cooperativo, com um Smoker, um Charger e um Boomer: 6 planos, todos em terceira |
+| Um Charger investe | 3 cortes para o Charger, em **primeira** pessoa; o sobrevivente atingido, em terceira | No modo cooperativo: o Charger em **terceira** pessoa; o sobrevivente atingido, em terceira |
+| Um Smoker puxa | Não atacou no tempo do cenário | No modo cooperativo: o Smoker em **terceira** pessoa; o puxado, em terceira |
+| Um Jockey monta | O montado em terceira pessoa; o Jockey em **primeira** | O montado em terceira pessoa; o Jockey em **terceira**, nos dois modos |
+| O Tank nasce | Tank em terceira pessoa | Tank em terceira pessoa |
+
+Em nenhuma das rodadas o SourceMod registrou erro do plugin. No fim, o `.smx` do repositório, compilado no Linux, foi carregado no mesmo servidor: versão `1.6.0`, rodando. Os 205 testes unitários do programa passaram; eles não tocam o plugin.
+
+### O agarrão como uma cena só
+
+A `1.6.0` também deixa de cortar entre quem agarra e quem é agarrado ([`IsHolding` e `IsHoldingASurvivor`](../03-codigo/09-plugin-stream-camera.md#quem-segura-quem-isholding-e-isholdingasurvivor-linhas-592-a-616)). O cenário, no modo versus: o infectado nasce parado, a câmera vai para ele num plano de 25 s, e só então ele é solto para atacar; os sobreviventes ficam parados por mais 14 s, para o agarrão durar. As duas cópias de teste, a de antes e a de depois da regra, registram também quando um sobrevivente fica preso e quando é solto.
+
+| Cenário | Antes da regra | Com a regra |
+|---|---|---|
+| A câmera no Jockey, e ele monta um sobrevivente | 12 s depois de solto, a câmera **cortou** para o montado, em terceira pessoa | Duas rodadas: o sobrevivente ficou preso 14 s numa e 9 s na outra, e a câmera **ficou** no Jockey o tempo todo; só saiu quando o agarrão acabou |
+| A câmera no Smoker, e ele puxa um sobrevivente | 10 s depois de solto, a câmera **cortou** para o puxado; 10 s depois, voltou ao Smoker | Não visto: nas duas tentativas o Smoker não nasceu |
+| A câmera no Charger ou no Hunter | O bot não agarrou ninguém no tempo do cenário | O Charger não agarrou ninguém no tempo do cenário |
+| A câmera em outro jogador, e um Jockey monta um sobrevivente | A câmera foi para o montado e ficou 24 s; depois de ele ser solto, foi ao Jockey e voltou ao sobrevivente | O mesmo: a regra só vale enquanto o agarrão dura |
+
+A última linha mostra o que a regra **não** muda: depois que o agarrão acaba, o infectado e o sobrevivente voltam a ser dois jogadores com interesse alto, e a câmera ainda pode ir de um ao outro.
+
+Uma vez, numa troca de mapa entre dois cenários, o servidor de teste fechou sem registrar erro, nem no SourceMod nem no Windows; aberto de novo, rodou os cinco cenários seguintes sem repetir. A causa não foi achada. Até ali o mesmo servidor tinha feito umas vinte trocas de mapa seguidas com um cliente falso nos espectadores, o que um servidor de verdade não faz.
+
+### Os dois padrões novos
+
+A `1.6.0` também muda dois valores de partida: `stream_camera_action_seconds` vai de 4 para **6** e `stream_camera_third_person_chance` de 30 para **50**. Num servidor aberto do zero, só com o `.smx` do repositório, o console respondeu `6` e `50`, com o plugin na versão `1.6.0`, rodando. São gostos de quem assiste, e não regras: o efeito deles só se julga numa live, e os dois mudam com `sm_cvar`, sem compilar de novo. Um servidor que já definiu um deles num arquivo de configuração fica com o valor que definiu.
+
+O que ficou de fora, sem enfeite:
+
+- **A imagem.** Tudo acima é "a câmera foi para o jogador certo, no modo certo", lido de um registro. Como o infectado fica enquadrado por trás, classe por classe, só se sabe olhando uma live.
+- **Jogadores de verdade.** Os infectados eram bots. O Hunter, o Boomer e a Spitter de bot não atacaram no tempo dos cenários de ataque; o Charger e o Smoker da `1.6.0` só atacaram na rodada do modo cooperativo. O revezamento, que não depende do ataque, cobriu o Hunter, o Charger, o Smoker e o Boomer.
+- **Uma diferença entre os modos, só do teste.** No modo cooperativo, o jogo tirava a câmera do cliente falso de cima de um infectado a cada segundo, e o plugin a punha de volta; no modo versus isso não aconteceu. As lives de verdade são no modo versus, com uma conta de verdade, e nelas a câmera já ficava nos infectados.
+
 
 ## A tabela completa
 
@@ -1312,6 +1365,7 @@ O dia achou a causa do som áspero das lives e provou a correção. A história 
 | **A transmissão preta de uma partida nova: a causa** | Produção, noite de 2026-12-25: seis rodadas, quatro medidas do tempo entre `active` e a imagem, e os experimentos com e sem os dois `mat_setvideomode` | Preta nas três partidas novas com o jogo aberto do zero, normal nas três com a partida em andamento. O jogo aparece como `active` de 14 a 16 s antes de desenhar. Os dois comandos, enviados nesses segundos a um jogo aberto do zero, deixavam a imagem preta; sem eles, ou enviados depois, não ([a investigação](#a-investigação-da-transmissão-preta-noite-de-2026-12-25)) |
 | A regra que espera o jogo desenhar a partida (pull requests #16, #17 e #18) | 8 testes unitários novos em `GameClientTests` (199, 202 e 204 no total), e três rodadas de produção, uma depois de cada pull request | As duas primeiras regras deixaram a transmissão preta de novo (21:03 e 22:00). Com a terceira, às 22:11, não houve tela preta: o jogo ficou 3 minutos na tela de carregamento, o programa o abriu de novo, e a transmissão começou às 22:16 |
 | **O plugin da câmera `1.5.2`** (pull request #19), com a regra do pull request #18 | Produção, **duas rodadas** seguidas (22:29 a 22:33 e 22:34 a 22:38): partida nova, jogo aberto do zero, os comandos de modo de vídeo no lugar | Nas duas, a conta foi registrada como caster cerca de 10 s depois de ficar ativa; na segunda entrada a imagem veio 14 e 16 s depois de `active`; o programa começou a transmissão 1 min 51 s e 1 min 36 s depois de abrir o jogo, enviou os comandos, e a imagem continuou. 2 de 2 |
+| Plugin da câmera 1.6.0: um infectado sempre em terceira pessoa | Servidor local só com bots, 2026-12-27, sem o jogo aberto, ao lado da `1.5.2` nos mesmos cenários | Infectado em terceira pessoa em todos os planos da `1.6.0` (em primeira na `1.5.2`, fora o Tank); sobreviventes pela chance configurada; nenhum erro no SourceMod. Só no servidor local, pelo registro das decisões ([o registro](#os-infectados-em-terceira-pessoa-2026-12-27)) |
 | O fim da última transmissão da noite | Produção, 22:46 a 22:47 | A partida acabou às 22:46:11; o programa fechou o jogo, parou a captura, enviou o minuto do atraso e encerrou a transmissão sozinho às 22:47:18. O site tirou o vídeo da página |
 | **O contêiner parado e iniciado de novo** | Produção, noite de 2026-12-25 | Com a imagem de então (21:42): reiniciou sem parar, com `E: [pulseaudio] main.c: Daemon startup failed.`; recriar resolveu. Com o script corrigido (22:24 e 22:28): o mesmo contêiner voltou e funcionou ([o registro](#o-contêiner-parado-e-iniciado-de-novo-noite-de-2026-12-25)) |
 | O pedido de incorporação do pull request #15, em produção | Mais duas transmissões da noite de 2026-12-25 | Nas duas, o oEmbed do vídeo respondeu `200`, sem aviso no log. A repetição depois de uma recusa não foi exercitada |
@@ -1377,6 +1431,7 @@ Dito sem rodeios, para ninguém descobrir numa noite de campeonato.
 | **A câmera com os dois times cheios de jogadores de verdade** | A 1.3.0 foi vista numa partida de verdade em 2026-12-25, com **um** jogador: a câmera o acompanhou para o lado dos infectados, e o Tank ganhou o foco em terceira pessoa. Com jogadores nos dois times, não. A 1.4.0, que conserta a câmera em terceira pessoa, chegou aos servidores de jogo na tarde de 2026-12-25 e foi seguida pela 1.5.0; no teste em produção desse dia havia, de novo, **um** jogador | A câmera ou o registro como caster se comportarem diferente com jogadores nos dois times |
 | **Câmera 1.5.0**: a imagem dos cortes do diretor, e o diretor com jogadores de verdade | Não testado: o teste de 2026-12-25 leu as decisões da câmera num registro, com bots, sem o jogo aberto, e foi feito com o diretor escrito sobre a `1.3.0`, antes de ele ser juntado à `1.4.0`. O `.smx` daquele teste foi só carregado; com uma conta de transmissão de verdade ele não rodou ali. Depois, a `1.5.0` chegou aos servidores de jogo (pull request #9) e o servidor de produção a carregou (visto em `sm plugins list`); o teste em produção das 13:19 às 13:31, pelo que ficou registrado, não exercitou o diretor. No segundo teste da tarde, com a `1.5.0`, um caso foi visto na imagem (a câmera indo para o jogador que atirava, em primeira pessoa); o infectado que toma um corpo ou ataca e o foco no Tank, não | Cortes rápidos demais ou no jogador errado numa partida de pessoas. `stream_camera_action_seconds` aumenta o tempo mínimo de um plano, e `stream_camera_director 0` volta à câmera da `1.4.0`, os dois sem compilar de novo; os pontos de cada situação só mudam compilando |
 | **Câmera 1.5.1 em produção** | Não vista. As três correções foram testadas num servidor local em 2026-12-25; o segundo teste de produção desse dia rodou com a `1.5.0` no servidor de jogo. Um servidor com o plugin de *ready-up* antigo, o caso que a terceira correção cobre, não foi testado ([As revisões de código da tarde](#as-revisões-de-código-da-tarde-e-as-correções)) | Um defeito que só aparece com jogadores de verdade: a troca de lados no meio de uma partida, por exemplo |
+| **Câmera 1.6.0**: a imagem de um infectado em terceira pessoa, e com jogadores de verdade | Não visto: o teste de 2026-12-27 leu as decisões da câmera num registro, com bots, sem o jogo aberto ([o registro](#os-infectados-em-terceira-pessoa-2026-12-27)). O Tank já era mostrado assim, e foi visto em lives | Um enquadramento ruim de uma classe: a câmera atrás de um infectado encostado numa parede, por exemplo. A inclinação se ajusta com `stream_camera_third_person_pitch`, sem compilar de novo. A regra de não cortar entre quem agarra e quem é agarrado só foi vista com um Jockey de bot |
 | **O jogo que só volta a um servidor com modo de partida, em produção** | Não visto. Tem teste unitário, de 2026-12-25. O caso precisa de um servidor de jogo que reinicie no meio de uma live e volte como o jogo comum | Se a regra não valer na máquina como vale no teste, a conta de transmissão toma o lugar de um jogador, no ar, enquanto o tempo de terminar corre |
 | `l4d2_fix_team_shuffle` 1.1.0: a conta que herda o lugar de um jogador que saiu | Não testado: precisa de um segundo jogador real que saia antes da troca de mapa. Só o caminho de quem entra foi visto em jogo | A conta ser mandada para o time desse jogador; o `l4d2_broadcast_accounts` 1.2.0 a devolveria aos espectadores no quadro seguinte |
 | A conta posta nos sobreviventes pelo próprio jogo na troca de mapa | Visto uma vez em 2026-12-24, na troca de mapa seguinte a uma rodada em que o `spechud` antigo tinha movido a conta: ela entrou nos sobreviventes e voltou aos espectadores no mesmo segundo. Não se repetiu nas trocas com os plugins novos | Com uma vaga livre nos sobreviventes, a conta ocupar o lugar por um instante |
