@@ -343,7 +343,7 @@ This HUD is the scoreboard of the game redrawn, so it only shows while the score
 | `stream_camera_tank_seconds` | `20` | Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds. `0` leaves the Tank to chance. |
 | `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera takes turns while it is alive. With the director on, a Tank played by a person is the action for as long as it lives. |
 | `stream_camera_director` | `1` | Takes the camera to the action, as described below. `0` only takes turns between the players. |
-| `stream_camera_action_seconds` | `4` | Shortest time the camera stays on one player before the action somewhere else takes it, in seconds. |
+| `stream_camera_action_seconds` | `6` | Shortest time the camera stays on one player before the action somewhere else takes it, in seconds. It was `4` until version 1.5.2. |
 | `stream_camera_caster` | `1` | Registers the broadcast accounts as casters when the match mode has the caster system, and reconnects them once so that their addons load. Since version 1.5.2 the registration comes 10 seconds after the game of the account is active on the server. |
 | `stream_camera_third_person_pitch` | `10` | How far down the camera looks in third person, in degrees. The camera stays behind the player and turns with them; `0` looks straight ahead. |
 | `stream_camera_hide_ready_panel` | `1` | Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture while the players get ready. |

@@ -114,7 +114,7 @@ public void OnPluginStart()
     g_hHideReadyPanel = CreateConVar("stream_camera_hide_ready_panel", "1", "Hides the panel of the ready-up from the broadcast accounts, which covers the left of the picture", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hDirector = CreateConVar("stream_camera_director", "1", "Takes the camera to the action: an attack of the infected, a survivor who is caught, down or fighting; 0 only takes turns between the players", FCVAR_NOTIFY, true, 0.0, true, 1.0);
-    g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "4", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
+    g_hActionSeconds = CreateConVar("stream_camera_action_seconds", "6", "Shortest time the camera stays on one player before the action somewhere else takes it, in seconds", FCVAR_NOTIFY, true, 1.0);
 
     g_hMoments = new StringMap();
 

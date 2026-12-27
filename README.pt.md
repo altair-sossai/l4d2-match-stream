@@ -343,7 +343,7 @@ O `l4d2_stream_camera` só age sobre a conta de transmissão escolhida para o se
 | `stream_camera_tank_seconds` | `20` | Tempo que a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador, em segundos. `0` deixa o Tank por conta do sorteio. |
 | `stream_camera_tank_chance` | `50` | Chance, de 0 a 100, de mostrar o Tank, em terceira pessoa, a cada vez que a câmera reveza enquanto ele está vivo. Com o diretor ligado, um Tank jogado por uma pessoa é a ação enquanto estiver vivo. |
 | `stream_camera_director` | `1` | Leva a câmera para a ação, como descrito abaixo. `0` só reveza entre os jogadores. |
-| `stream_camera_action_seconds` | `4` | Menor tempo que a câmera fica em um jogador antes de a ação em outro lugar levá-la, em segundos. |
+| `stream_camera_action_seconds` | `6` | Menor tempo que a câmera fica em um jogador antes de a ação em outro lugar levá-la, em segundos. Era `4` até a versão 1.5.2. |
 | `stream_camera_caster` | `1` | Registra as contas de transmissão como casters quando o modo de partida tem o sistema de casters, e as reconecta uma vez para que os addons delas carreguem. Desde a versão 1.5.2, o registro vem 10 segundos depois de o jogo da conta estar ativo no servidor. |
 | `stream_camera_third_person_pitch` | `10` | Quanto a câmera olha para baixo em terceira pessoa, em graus. A câmera fica atrás do jogador e vira com ele; `0` olha reto para a frente. |
 | `stream_camera_hide_ready_panel` | `1` | Esconde das contas de transmissão o painel do ready-up, que cobre a esquerda da imagem enquanto os jogadores se preparam. |

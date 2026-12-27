@@ -343,7 +343,7 @@ Esta HUD es el marcador del juego redibujado, así que solo se ve con el marcado
 | `stream_camera_tank_seconds` | `20` | Tiempo que la cámara se queda en el Tank, en tercera persona, cuando aparece o cambia de jugador, en segundos. `0` deja al Tank al azar. |
 | `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, cada vez que la cámara se turna mientras está vivo. Con el director activado, un Tank jugado por una persona es la acción mientras esté vivo. |
 | `stream_camera_director` | `1` | Lleva la cámara a la acción, como se describe abajo. `0` solo se turna entre los jugadores. |
-| `stream_camera_action_seconds` | `4` | Menor tiempo que la cámara se queda en un jugador antes de que la acción en otro lugar se la lleve, en segundos. |
+| `stream_camera_action_seconds` | `6` | Menor tiempo que la cámara se queda en un jugador antes de que la acción en otro lugar se la lleve, en segundos. Era `4` hasta la versión 1.5.2. |
 | `stream_camera_caster` | `1` | Registra las cuentas de transmisión como casters cuando el modo de partida tiene el sistema de casters, y las reconecta una vez para que sus addons se carguen. Desde la versión 1.5.2, el registro llega 10 segundos después de que el juego de la cuenta esté activo en el servidor. |
 | `stream_camera_third_person_pitch` | `10` | Cuánto mira la cámara hacia abajo en tercera persona, en grados. La cámara se queda detrás del jugador y gira con él; `0` mira recto hacia adelante. |
 | `stream_camera_hide_ready_panel` | `1` | Oculta a las cuentas de transmisión el panel del ready-up, que cubre la izquierda de la imagen mientras los jugadores se preparan. |

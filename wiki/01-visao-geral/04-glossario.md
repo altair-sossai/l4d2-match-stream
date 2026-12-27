@@ -196,7 +196,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 600 s / 5 s | Tempo que a conta de transmissão pode ficar sozinha no servidor (`l4d2_broadcast_alone_timeout`; `0` é nunca) / intervalo em que o plugin confere | `l4d2_broadcast_accounts.sp`, `cfg/playstats.cfg` do site |
 | 1 s | Intervalo em que o `l4d2_stream_camera` confere a conta e a câmera. Desde a 1.4.0, o ângulo da câmera em terceira pessoa é acertado a cada frame do servidor, e não a cada segundo | [`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) |
 | 15 a 30 s | Tempo que a câmera automática fica em um jogador enquanto nada acontece | `stream_camera_min_seconds` / `_max_seconds` |
-| 4 s | Menor tempo num jogador antes de a ação em outro lugar levar a câmera. Da versão 1.5.0 | `stream_camera_action_seconds` |
+| 6 s | Menor tempo num jogador antes de a ação em outro lugar levar a câmera. Da versão 1.5.0; eram 4 s até a 1.5.2 | `stream_camera_action_seconds` |
 | 30 | Interesse a partir do qual um jogador é "ação" para o diretor da câmera; cai pela metade a cada 5 s. Da versão 1.5.0 | `ACTION_INTEREST` em `l4d2_stream_camera.sp` |
 | 30% / 30% | Chance de um sobrevivente em terceira pessoa (um infectado é sempre em terceira, desde a 1.6.0) / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
