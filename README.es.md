@@ -338,7 +338,7 @@ Esta HUD es el marcador del juego redibujado, así que solo se ve con el marcado
 | --- | --- | --- |
 | `stream_camera_enabled` | `1` | `0` apaga el plugin. |
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tiempo que la cámara se queda en un jugador mientras no pasa nada. |
-| `stream_camera_third_person_chance` | `30` | Probabilidad, de 0 a 100, de mostrar a un superviviente en tercera persona. Un infectado siempre se muestra en tercera persona (desde la versión 1.6.0). |
+| `stream_camera_third_person_chance` | `50` | Probabilidad, de 0 a 100, de mostrar a un superviviente en tercera persona. Era `30` hasta la versión 1.5.2. Un infectado siempre se muestra en tercera persona (desde la versión 1.6.0). |
 | `stream_camera_infected_chance` | `30` | Probabilidad, de 0 a 100, de mostrar a un jugador infectado. |
 | `stream_camera_tank_seconds` | `20` | Tiempo que la cámara se queda en el Tank, en tercera persona, cuando aparece o cambia de jugador, en segundos. `0` deja al Tank al azar. |
 | `stream_camera_tank_chance` | `50` | Probabilidad, de 0 a 100, de mostrar al Tank, en tercera persona, cada vez que la cámara se turna mientras está vivo. Con el director activado, un Tank jugado por una persona es la acción mientras esté vivo. |

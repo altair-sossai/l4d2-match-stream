@@ -135,7 +135,7 @@ Uma **ConVar** é uma variável de console do servidor: tem nome, valor em texto
 | `stream_camera_enabled` | `1` | 0 ou 1 | `0` desliga tudo: o timer não mexe em ninguém |
 | `stream_camera_min_seconds` | `15` | mínimo 3 | Menor tempo num jogador, enquanto nada acontece |
 | `stream_camera_max_seconds` | `30` | mínimo 3 | Maior tempo num jogador, enquanto nada acontece |
-| `stream_camera_third_person_chance` | `30` | 0 a 100 | Chance, em %, de um sobrevivente ser mostrado em terceira pessoa. Desde a `1.6.0` não vale para um infectado, que é sempre mostrado em terceira pessoa |
+| `stream_camera_third_person_chance` | `50` | 0 a 100 | Chance, em %, de um sobrevivente ser mostrado em terceira pessoa. Eram `30` até a `1.5.2`: a terceira pessoa agradou mais a quem assistiu às lives. Desde a `1.6.0` não vale para um infectado, que é sempre mostrado em terceira pessoa |
 | `stream_camera_infected_chance` | `30` | 0 a 100 | Chance, em %, de a troca **começar procurando** entre os infectados |
 | `stream_camera_tank_seconds` | `20` | mínimo 0 | Quanto tempo a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador. `0` deixa o Tank por conta do sorteio |
 | `stream_camera_tank_chance` | `50` | 0 a 100 | Chance, em %, de o revezamento ir para o Tank, em terceira pessoa, enquanto ele está vivo |
@@ -610,7 +610,7 @@ int RandomTarget(int current)
 }
 ```
 
-`HasChance(convar)` é um dado de 100 lados: `GetRandomInt(1, 100) <= convar.IntValue`. Com o padrão 30, dá verdadeiro em 30% das vezes.
+`HasChance(convar)` é um dado de 100 lados: `GetRandomInt(1, 100) <= convar.IntValue`. Com o valor 30, dá verdadeiro em 30% das vezes.
 
 A busca é uma escada de quatro degraus. `Candidates(time, bots, lista)` enche a lista com quem é `IsWatchable`, está no time e é bot ou humano conforme o segundo argumento:
 

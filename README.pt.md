@@ -338,7 +338,7 @@ O `l4d2_stream_camera` só age sobre a conta de transmissão escolhida para o se
 | --- | --- | --- |
 | `stream_camera_enabled` | `1` | `0` desliga o plugin. |
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Tempo que a câmera fica em um jogador enquanto nada acontece. |
-| `stream_camera_third_person_chance` | `30` | Chance, de 0 a 100, de mostrar um sobrevivente em terceira pessoa. Um infectado é sempre mostrado em terceira pessoa (desde a versão 1.6.0). |
+| `stream_camera_third_person_chance` | `50` | Chance, de 0 a 100, de mostrar um sobrevivente em terceira pessoa. Era `30` até a versão 1.5.2. Um infectado é sempre mostrado em terceira pessoa (desde a versão 1.6.0). |
 | `stream_camera_infected_chance` | `30` | Chance, de 0 a 100, de mostrar um jogador infectado. |
 | `stream_camera_tank_seconds` | `20` | Tempo que a câmera fica no Tank, em terceira pessoa, quando ele nasce ou troca de jogador, em segundos. `0` deixa o Tank por conta do sorteio. |
 | `stream_camera_tank_chance` | `50` | Chance, de 0 a 100, de mostrar o Tank, em terceira pessoa, a cada vez que a câmera reveza enquanto ele está vivo. Com o diretor ligado, um Tank jogado por uma pessoa é a ação enquanto estiver vivo. |

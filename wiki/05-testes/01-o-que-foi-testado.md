@@ -1237,6 +1237,10 @@ A última linha mostra o que a regra **não** muda: depois que o agarrão acaba,
 
 Uma vez, numa troca de mapa entre dois cenários, o servidor de teste fechou sem registrar erro, nem no SourceMod nem no Windows; aberto de novo, rodou os cinco cenários seguintes sem repetir. A causa não foi achada. Até ali o mesmo servidor tinha feito umas vinte trocas de mapa seguidas com um cliente falso nos espectadores, o que um servidor de verdade não faz.
 
+### Os dois padrões novos
+
+A `1.6.0` também muda dois valores de partida: `stream_camera_action_seconds` vai de 4 para **6** e `stream_camera_third_person_chance` de 30 para **50**. Num servidor aberto do zero, só com o `.smx` do repositório, o console respondeu `6` e `50`, com o plugin na versão `1.6.0`, rodando. São gostos de quem assiste, e não regras: o efeito deles só se julga numa live, e os dois mudam com `sm_cvar`, sem compilar de novo. Um servidor que já definiu um deles num arquivo de configuração fica com o valor que definiu.
+
 O que ficou de fora, sem enfeite:
 
 - **A imagem.** Tudo acima é "a câmera foi para o jogador certo, no modo certo", lido de um registro. Como o infectado fica enquadrado por trás, classe por classe, só se sabe olhando uma live.

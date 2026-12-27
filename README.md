@@ -338,7 +338,7 @@ This HUD is the scoreboard of the game redrawn, so it only shows while the score
 | --- | --- | --- |
 | `stream_camera_enabled` | `1` | `0` turns the plugin off. |
 | `stream_camera_min_seconds` / `stream_camera_max_seconds` | `15` / `30` | Time the camera stays on one player while nothing happens. |
-| `stream_camera_third_person_chance` | `30` | Chance, from 0 to 100, of showing a survivor in third person. An infected player is always shown in third person (since version 1.6.0). |
+| `stream_camera_third_person_chance` | `50` | Chance, from 0 to 100, of showing a survivor in third person. It was `30` until version 1.5.2. An infected player is always shown in third person (since version 1.6.0). |
 | `stream_camera_infected_chance` | `30` | Chance, from 0 to 100, of showing an infected player. |
 | `stream_camera_tank_seconds` | `20` | Time the camera stays on the Tank, in third person, when it spawns or changes hands, in seconds. `0` leaves the Tank to chance. |
 | `stream_camera_tank_chance` | `50` | Chance, from 0 to 100, of showing the Tank, in third person, each time the camera takes turns while it is alive. With the director on, a Tank played by a person is the action for as long as it lives. |

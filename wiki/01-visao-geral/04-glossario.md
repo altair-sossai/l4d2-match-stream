@@ -198,7 +198,7 @@ Use esta página como dicionário, não como leitura corrida. A coluna **Onde** 
 | 15 a 30 s | Tempo que a câmera automática fica em um jogador enquanto nada acontece | `stream_camera_min_seconds` / `_max_seconds` |
 | 6 s | Menor tempo num jogador antes de a ação em outro lugar levar a câmera. Da versão 1.5.0; eram 4 s até a 1.5.2 | `stream_camera_action_seconds` |
 | 30 | Interesse a partir do qual um jogador é "ação" para o diretor da câmera; cai pela metade a cada 5 s. Da versão 1.5.0 | `ACTION_INTEREST` em `l4d2_stream_camera.sp` |
-| 30% / 30% | Chance de um sobrevivente em terceira pessoa (um infectado é sempre em terceira, desde a 1.6.0) / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
+| 50% / 30% | Chance de um sobrevivente em terceira pessoa (30% até a 1.5.2; um infectado é sempre em terceira, desde a 1.6.0) / de mostrar um infectado | `stream_camera_third_person_chance` / `_infected_chance` |
 | 20 s / 50% | Tempo que a câmera fica no Tank quando ele nasce / chance de voltar a ele em cada troca enquanto está vivo | `stream_camera_tank_seconds` / `_tank_chance` |
 | 10° (de −89 a 89) | Quanto a câmera olha para baixo em terceira pessoa; `0` olha reto para a frente. Da versão 1.4.0 | `stream_camera_third_person_pitch` |
 | 1 (0 ou 1) | Esconder da conta de transmissão o painel do ready-up, que cobre a esquerda da imagem. Da versão 1.4.0 | `stream_camera_hide_ready_panel` |
