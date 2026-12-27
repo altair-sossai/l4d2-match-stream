@@ -451,7 +451,7 @@ int MostInteresting(int except)
 
     for (int client = 1; client <= MaxClients; client++)
     {
-        if (client == except || !IsWatchable(client))
+        if (client == except || !IsWatchable(client) || IsHolding(except, client) || IsHolding(client, except))
             continue;
 
         float interest = Interest(client);
@@ -469,7 +469,7 @@ float Interest(int client)
 {
     float interest = g_fInterest[client];
 
-    if (IsHeld(client))
+    if (IsHeld(client) || IsHoldingASurvivor(client))
         interest += HELD_INTEREST;
     else if (GetClientTeam(client) == TEAM_SURVIVOR && GetEntProp(client, Prop_Send, INCAPACITATED_PROPERTY) == 1)
         interest += DOWN_INTEREST;
@@ -587,4 +587,30 @@ int Candidates(int team, bool bots, int[] candidates)
     }
 
     return count;
+}
+
+// The one who holds and the one held are the same scene, seen from behind either of them: a cut between them would show it twice, and it lasts for both while the hold lasts.
+bool IsHolding(int holder, int held)
+{
+    if (holder <= 0 || !IsOnATeam(held) || GetClientTeam(held) != TEAM_SURVIVOR)
+        return false;
+
+    for (int property = 0; property < sizeof(g_sHolders); property++)
+    {
+        if (GetEntPropEnt(held, Prop_Send, g_sHolders[property]) == holder)
+            return true;
+    }
+
+    return false;
+}
+
+bool IsHoldingASurvivor(int client)
+{
+    for (int survivor = 1; survivor <= MaxClients; survivor++)
+    {
+        if (IsHolding(client, survivor))
+            return true;
+    }
+
+    return false;
 }

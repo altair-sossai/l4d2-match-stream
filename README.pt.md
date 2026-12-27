@@ -353,7 +353,7 @@ Enquanto nada acontece, a câmera reveza entre os jogadores. Quando algo acontec
 | O que acontece | Para onde a câmera vai |
 | --- | --- |
 | Um jogador infectado toma um corpo, ou usa o ataque da sua classe | Para esse infectado, em terceira pessoa: a câmera atrás dele mostra o infectado e quem ele ataca. |
-| Um sobrevivente é agarrado: pulo do Hunter, língua do Smoker, Jockey ou Charger | Para o sobrevivente, em terceira pessoa, que mostra quem o segura, enquanto ele estiver preso. |
+| Um sobrevivente é agarrado: pulo do Hunter, língua do Smoker, Jockey ou Charger | Para o sobrevivente ou para o infectado que o segura, em terceira pessoa, enquanto ele estiver preso. A câmera não corta de um para o outro: os dois mostram a mesma cena (desde a versão 1.6.0). |
 | Um sobrevivente cai ou fica pendurado numa beirada | Para o sobrevivente, em terceira pessoa. |
 | O Tank está vivo | Para o Tank, em terceira pessoa: depois do foco de `stream_camera_tank_seconds`, ele conta como ação enquanto estiver vivo, então a câmera sempre volta para ele. Durante um plano a câmera só o deixa por algo mais forte, como um sobrevivente que caiu; quando um plano termina, ela pode ir para a ação de outro jogador. |
 | Um sobrevivente enfrenta uma horda, fere um infectado especial, acorda ou mata a Witch, ou levanta um companheiro | Para esse sobrevivente, em primeira pessoa. |

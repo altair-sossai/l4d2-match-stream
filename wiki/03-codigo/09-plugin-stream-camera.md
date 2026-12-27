@@ -41,7 +41,7 @@ A versão `1.6.0`, de 2026-12-27, muda **como um infectado é mostrado**: sempre
 
 | Arquivo | O que é |
 |---|---|
-| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (590 linhas) |
+| [`plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp) | O código (616 linhas) |
 | `plugins/left4dead2/addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin compilado, que o servidor carrega |
 | [`plugins/left4dead2/cfg/stream_camera.cfg`](../../plugins/left4dead2/cfg/stream_camera.cfg) | As configurações, com o padrão de cada uma em comentário |
 | `plugins/left4dead2/addons/sourcemod/scripting/include/` | Os contratos de outros plugins que este usa: `caster_system.inc`, `l4d2_broadcast_accounts.inc` e, desde a `1.4.0`, `readyup.inc` |
@@ -389,7 +389,7 @@ Um **plano** é o tempo que a câmera passa num jogador, de um corte ao seguinte
 | `onTheAction` | O jogador na tela tem interesse de 30 ou mais (`ACTION_INTEREST`): a ação está nele |
 | `canLeave` | O plano já tem `stream_camera_action_seconds` (4 s). Antes disso nenhuma ação tira a câmera de um jogador: é o que impede cortes de um segundo |
 | `isOver` | O plano acabou. Três motivos: não há jogador na tela; o tempo sorteado passou; ou o plano foi um corte para a ação (`g_bIsOnTheAction`), ela esfriou e os 4 s já passaram. O terceiro é o que devolve a câmera ao revezamento logo depois de um ataque, em vez de deixá-la 15 a 30 s em quem já não faz nada |
-| `MostInteresting(current)` | O jogador com mais interesse, fora o que está na tela, se algum tem 30 ou mais. Com o diretor desligado, ninguém |
+| `MostInteresting(current)` | O jogador com mais interesse, fora o que está na tela, se algum tem 30 ou mais. Desde a `1.6.0` também fica de fora quem segura o jogador da tela e quem é seguro por ele (`IsHolding`): os dois são a mesma cena, e um corte entre eles a mostraria duas vezes. Com o diretor desligado, ninguém |
 | `isOver \|\| (canLeave && Interest(action) >= Interest(current) * ACTION_LEAD)` | Quando a câmera vai para a ação: se o plano acabou, vai mesmo que quem está na tela valha mais (é a vez de outro); no meio do plano, só se a ação vale **1,5 vez** a de quem está na tela. Sem essa folga, dois jogadores com interesse parecido fariam a câmera ir e voltar |
 | `Show(client, action, ActionMode(action), true, now)` | O corte para a ação. O modo vem de `ActionMode`: terceira pessoa para um infectado (desde a `1.6.0`; antes, só para o Tank) e para o sobrevivente agarrado ou caído, primeira pessoa no resto |
 | O `Watch(client, current, OBSERVER_THIRD_PERSON)` do meio | O jogador **já na tela** em primeira pessoa foi agarrado ou caiu: a câmera sai dos olhos dele e vai para trás, onde aparece quem o segura. Não começa um plano novo |
@@ -471,7 +471,7 @@ float Interest(int client)
 {
     float interest = g_fInterest[client];
 
-    if (IsHeld(client))
+    if (IsHeld(client) || IsHoldingASurvivor(client))
         interest += HELD_INTEREST;
     else if (GetClientTeam(client) == TEAM_SURVIVOR && GetEntProp(client, Prop_Send, INCAPACITATED_PROPERTY) == 1)
         interest += DOWN_INTEREST;
@@ -484,7 +484,7 @@ float Interest(int client)
 
 | Trecho | O que faz |
 |---|---|
-| `IsHeld(client)` → `+ HELD_INTEREST` (50) | O sobrevivente está preso por um Hunter, um Jockey, um Charger ou um Smoker. `IsHeld` lê do jogo as cinco propriedades que dizem quem o segura (`m_pounceAttacker`, `m_tongueOwner`, ...). Enquanto estiver preso ele tem ao menos 50: a câmera não o larga |
+| `IsHeld(client)` → `+ HELD_INTEREST` (50) | O sobrevivente está preso por um Hunter, um Jockey, um Charger ou um Smoker. `IsHeld` lê do jogo as cinco propriedades que dizem quem o segura (`m_pounceAttacker`, `m_tongueOwner`, ...). Enquanto estiver preso ele tem ao menos 50: a câmera não o larga. Desde a `1.6.0`, o infectado que o segura (`IsHoldingASurvivor`, no fim do arquivo) ganha os mesmos 50: a cena dura para os dois enquanto ele segura |
 | `m_isIncapacitated` → `+ DOWN_INTEREST` (15) | O sobrevivente está caído. Vale menos que preso: um jogador caído e esquecido não segura a câmera para sempre, mas volta a ser ação com qualquer coisa que aconteça com ele |
 | Tank vivo → `+ TANK_INTEREST` (30) | Só por estar vivo, o Tank de um jogador já é ação. Depois do foco inicial a câmera fica nele, e sai para o que valer 1,5 vez mais ou, ao fim de cada plano, para a ação de outro jogador |
 | `IsFakeClient(client) ? interest * BOT_INTEREST : interest` | Um bot vale a metade (`BOT_INTEREST` 0,5). Numa partida os oito são pessoas; o bot que cobre um lugar vago só leva a câmera quando algo forte acontece com ele |
@@ -495,7 +495,7 @@ O que isso dá na transmissão:
 |---|---|
 | Nada | Reveza entre os jogadores, 15 a 30 s em cada um, como antes |
 | Um infectado toma um corpo, ou usa o ataque da classe | Para ele, em terceira pessoa (desde a `1.6.0`): por trás dele aparecem o infectado e quem ele ataca. Até a `1.5.2` era em primeira pessoa |
-| O ataque pega um sobrevivente | Para o sobrevivente, em terceira pessoa, que mostra os dois. Fica enquanto ele estiver preso |
+| O ataque pega um sobrevivente | Se a câmera já está no infectado, fica nele; senão, vai para o sobrevivente ou para o infectado, o que valer mais. Em terceira pessoa, que mostra os dois, enquanto ele estiver preso. Desde a `1.6.0` a câmera não corta de um para o outro |
 | Um sobrevivente cai ou fica pendurado | Para ele, em terceira pessoa |
 | O Tank nasce | Para ele, em terceira pessoa, por 20 s, sem exceção. Depois ele segue sendo ação enquanto vive |
 | Um sobrevivente enfrenta uma horda, fere um infectado especial, acorda a Witch, levanta um companheiro | Para ele, em primeira pessoa |
@@ -633,6 +633,44 @@ int[] candidates =
     Bots(Team.Survivor) is { Length: > 0 } c ? c :
     Bots(Team.Infected);
 ```
+
+### Quem segura quem: `IsHolding` e `IsHoldingASurvivor` (linhas 592 a 616)
+
+Novas na `1.6.0`. Com o infectado mostrado por trás, um agarrão é **a mesma cena** vista de dois lugares: atrás de quem segura ou atrás de quem é seguro. Até então a câmera pulava de um para o outro, e quem assistia via a cena duas vezes.
+
+```sourcepawn
+bool IsHolding(int holder, int held)
+{
+    if (holder <= 0 || !IsOnATeam(held) || GetClientTeam(held) != TEAM_SURVIVOR)
+        return false;
+
+    for (int property = 0; property < sizeof(g_sHolders); property++)
+    {
+        if (GetEntPropEnt(held, Prop_Send, g_sHolders[property]) == holder)
+            return true;
+    }
+
+    return false;
+}
+
+bool IsHoldingASurvivor(int client)
+{
+    for (int survivor = 1; survivor <= MaxClients; survivor++)
+    {
+        if (IsHolding(client, survivor))
+            return true;
+    }
+
+    return false;
+}
+```
+
+| Função | O que responde | Quem usa |
+|---|---|---|
+| `IsHolding(holder, held)` | `held` é um sobrevivente e uma das cinco propriedades de `g_sHolders` aponta para `holder`? São as mesmas que `IsHeld` lê; aqui importa **quem** segura, não só se alguém segura | `MostInteresting`: quem segura o jogador da tela, e quem é seguro por ele, não é candidato a um corte |
+| `IsHoldingASurvivor(client)` | `client` segura algum sobrevivente agora? | `Interest`: quem segura ganha os mesmos 50 de quem é seguro, e a câmera que já está no infectado fica nele enquanto ele segura |
+
+O que isso muda na transmissão: se a câmera está no infectado quando ele agarra, ela **fica** nele; se está em outro jogador, vai para o agarrado ou para quem agarrou, o que valer mais, e não troca entre os dois enquanto o agarrão durar. Depois que ele acaba, os dois voltam a ser jogadores comuns.
 
 ### Mudar a câmera: `Watch` (linhas 439 a 445)
 
