@@ -510,6 +510,7 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 | ...o autor publicar uma versão nova? | A data e o tamanho mudam, e a conferência seguinte (até seis horas depois, com o jogo fechado) baixa de novo. Teste `AnAddonThatItsAuthorUpdatedIsDownloadedAgain` |
 | ...o autor apagar o item da Workshop? | A Steam responde "não encontrado": o aviso sai a cada dez minutos, e o arquivo que já está na pasta **fica**, porque o número continua na lista (leitura do código) |
 | ...alguém puser um `.vpk` à mão na pasta? | Fica, e o jogo o carrega. O programa só mexe em `workshop_*` |
+| ...eu quiser a fonte do chat maior com um addon? | Não funcionou no teste de 2026-12-27: o jogo carregou o `.vpk` com um `resource/chatscheme.res` de fontes maiores, mas seguiu usando o arquivo do pacote dele, e o chat ficou do mesmo tamanho. Está em [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | ...o segundo arquivo de configurações sumir? | A lista fica vazia, e todo `workshop_*` é apagado na conferência seguinte. As fontes ficam |
 | ...uma partida começar durante um download de 603 MB? | O download continua: o jogo aberto só é olhado antes de a conferência começar. Não testado |
 | ...a pasta do jogo ainda não existir (volume novo, antes do login na Steam)? | A conferência falha em silêncio e volta a cada dez minutos, até o jogo estar instalado. Teste `AGameThatIsNotInstalledYetIsTriedAgainLater` |
