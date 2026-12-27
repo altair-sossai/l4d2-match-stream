@@ -127,7 +127,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 46 | A transmissão de uma partida nova saía preta | Comportamento (**corrigido** na noite de 2026-12-25: causa provada; plugin da câmera `1.5.2` e a regra nova do programa; visto corrigido em produção, em duas partidas novas) | Era alto: a transmissão inteira saía preta até alguém enviar `retry` ao console do jogo. Hoje, baixo: falta ver uma partida inteira |
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
-| 49 | A voz dos jogadores sai picotada na transmissão | Som (**corrigido** em 2026-12-27: o começo do envio ao YouTube ia sem a descrição do som, e o YouTube o lia na frequência errada; provado com um tom de teste numa live de verdade, sem e com a correção. A voz cortada pelo `voice_scale` foi corrigida em 2026-12-26) | Era alto: toda live saía com o som cerca de 8 % mais grave e áspero. Hoje, baixo: falta ouvir uma partida de verdade com a correção, e sobraram ajustes de 0,33 ms vistos no tom de teste, não investigados |
+| 49 | A voz dos jogadores sai picotada na transmissão | Som (**corrigido** em 2026-12-27: o começo do envio ao YouTube ia sem a descrição do som, e o YouTube o lia na frequência errada; provado com um tom de teste numa live de verdade, sem e com a correção. A voz cortada pelo `voice_scale` foi corrigida em 2026-12-26) | Era alto: toda live saía com o som cerca de 8 % mais grave e áspero. Hoje, baixo: quem relatou o chiado ouviu uma live de teste com a correção publicada e achou o som mais limpo; falta ouvir uma partida cheia, com várias pessoas falando, e sobraram ajustes de 0,33 ms vistos no tom de teste, não investigados |
 
 ---
 
@@ -806,7 +806,7 @@ flowchart LR
 
 > 📌 **Como está (2026-12-27).** O som áspero das lives tinha **uma causa, no envio**, achada e corrigida nesse dia: o começo do que era enviado ao YouTube levava a descrição do som **vazia**, e o YouTube lia o som de 48 kHz como se fosse de 44,1 kHz. Tudo saía cerca de 8 % mais grave e picotado dezenas de vezes por segundo. É o que foi ouvido como voz picotada, estalos e chiado. A correção é um argumento a mais no `ffmpeg` do envio, provada numa live de verdade (mais abaixo, em **O quarto relato e a causa**).
 >
-> Os três relatos de 2026-12-26 ficam como foram escritos, com uma nota onde a conclusão do dia estava errada. O título do item também ficou, para os links que apontam para ele. **Falta:** alguém ouvir uma partida de verdade com a correção.
+> Os três relatos de 2026-12-26 ficam como foram escritos, com uma nota onde a conclusão do dia estava errada. O título do item também ficou, para os links que apontam para ele. **Ouvido em 2026-12-27:** quem relatou o chiado fez uma live de teste com a correção já publicada e achou o som mais limpo, aparentemente resolvido. **Falta:** ouvir uma partida cheia, com várias pessoas falando.
 
 - **O que foi relatado:** nas transmissões de partidas de verdade, o áudio "pipocava". Num teste com um jogador, sem ninguém falando, o som saiu normal.
 - **O que foi medido em 2026-12-26**, em produção, com um jogador:
@@ -893,7 +893,8 @@ flowchart LR
 
 - **O que os 13 dB dizem:** é o preço normal de uma segunda compressão. Uma passada de AAC a 128 kbit/s pelo `ffmpeg`, neste tipo de som, dá 14 dB. Enviar o som com mais qualidade (AAC a 320 kbit/s), ideia da véspera, não é necessário.
 - **O que sobrou:** no trecho de 1 kHz da live corrigida, o tempo do tom deu sete saltos de 0,33 ms em 11 s (um para trás, cinco para a frente, um para trás), e nenhum nos 25 s seguintes. Eles não existem no som bruto. 0,33 ms é o que falta para um pedaço de som de 21,33 ms caber num tempo inteiro em milissegundos, então a hipótese é o YouTube acompanhando os tempos do FLV. Não foi investigado, e não se sabe se dá para ouvir.
-- **O limite da prova:** um jogador, alguns minutos, um tom e alguns tiros de pistola, ninguém falando. Quem relatou o chiado recebeu os dois trechos do tom (sem e com o argumento), mas uma partida de verdade com a correção ainda não foi ouvida. E as falhas medidas na voz dentro do contêiner (o primeiro relato) continuam sem confirmação de ouvido.
+- **O limite da prova:** um jogador, alguns minutos, um tom e alguns tiros de pistola, ninguém falando. Quem relatou o chiado recebeu os dois trechos do tom (sem e com o argumento). E as falhas medidas na voz dentro do contêiner (o primeiro relato) continuam sem confirmação de ouvido.
+- **A correção publicada, ouvida no mesmo dia:** a imagem com o argumento chegou aos dois contêineres às 10:07. A primeira live aberta por ela começou às 10:49, no primeiro servidor: o log mostrou `AAC sequence header: 11 90.` na abertura do envio, e o `ffmpeg` do envio rodava com o argumento. Quem relatou o chiado jogou sozinho nessa live, ouviu e achou o som mais limpo, aparentemente resolvido. Uma partida cheia, com várias pessoas falando, continua sem ser ouvida.
 
 **Para repetir o teste do som.** Com uma transmissão no ar e `<contêiner>` no lugar do nome do contêiner do servidor:
 

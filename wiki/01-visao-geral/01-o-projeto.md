@@ -185,7 +185,7 @@ public class BroadcastPlan
 | `StartAfterSeconds` | Segundos antes de a transmissão começar | 30 | É preciso ficar com o mínimo por esse tempo antes de a transmissão começar |
 | `StopAfterSeconds` | Segundos antes de a transmissão terminar | 300 | É preciso ficar abaixo do mínimo por esse tempo (5 minutos) antes de ela terminar |
 
-Até 2026-12-24 esses números eram configurações do programa (`Stream:Match:*`), com os mesmos padrões, menos um: os jogadores eram **6**. O dono do projeto baixou para **4** no mesmo dia: com quatro jogadores nos times a transmissão já começa, e quem está esperando vê no YouTube que tem gente entrando. O preço é ter mais vídeos, e mais curtos, no canal. A revisão dos padrões, um por um, está em [Primeira configuração](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24).
+Até 2026-12-24 esses números eram configurações do programa (`Stream:Match:*`), com os mesmos padrões, menos um: os jogadores eram **6**. O dono do projeto baixou para **4** no mesmo dia: com quatro jogadores nos times a transmissão já começa, e quem está esperando vê no YouTube que tem gente entrando. O preço é ter mais vídeos, e mais curtos, no canal. Em 2026-12-27 ele pôs **6** nos dois servidores de produção, no campo do site; o padrão continua 4. A revisão dos padrões, um por um, está em [Primeira configuração](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24).
 
 Essa diferença entre o tempo de ligar e o de desligar chama-se **histerese**. Ela evita que a live abra e feche a cada troca de mapa, a cada jogador que cai e volta, ou a cada falha passageira do site. Veja [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md).
 
