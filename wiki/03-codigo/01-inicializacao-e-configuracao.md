@@ -89,6 +89,7 @@ builder.Services.AddHttpClient<FontInstaller>(client =>
     client.Timeout = AppConsts.AddonRequestTimeout;
     client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
 });
+builder.Services.AddSingleton<ChatFontInstaller>();
 builder.Services.AddHostedService<AddonWorker>();
 
 var host = builder.Build();
@@ -113,7 +114,7 @@ host.Run();                                                                 // (
 | 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso. O `HttpClient` do YouTube tem tempo limite de 30 s (`AppConsts.YouTubeTimeout`, de 2026-12-24; antes, os 100 s padrão) |
 | 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner. `BroadcastWriter` e `BroadcastJournal`, que escrevem o título e a descrição, entraram em 2026-12-24 ([página 12](12-titulo-e-descricao-da-transmissao.md)). `BroadcastAnnouncer`, que diz ao site qual vídeo está no ar, é da noite de 2026-12-25 ([página 06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)) |
 | 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | Até 2026-12-25 era o único serviço em segundo plano registrado; o passo 12b registra o segundo |
-| 12b | `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddHostedService<AddonWorker>()` | Registra os dois instaladores, cada um com o seu `HttpClient` (30 s de limite), e o **segundo** serviço em segundo plano, que os chama | De 2026-12-25. O `AddonWorker` roda ao lado do `StreamWorker` e só instala com o jogo fechado ([Addons e fontes](13-addons-e-fontes.md#addonworker-quando-conferir)) |
+| 12b | `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddSingleton<ChatFontInstaller>()`, `AddHostedService<AddonWorker>()` | Registra os dois instaladores que baixam, cada um com o seu `HttpClient` (30 s de limite), o que monta o addon da fonte do chat (2026-12-27, sem rede) e o **segundo** serviço em segundo plano, que os chama | De 2026-12-25. O `AddonWorker` roda ao lado do `StreamWorker` e só instala com o jogo fechado ([Addons e fontes](13-addons-e-fontes.md#addonworker-quando-conferir)) |
 | 13 | `host.Run()` | Sobe o host e bloqueia até o processo receber o sinal de parar | Ao parar, o host chama `StreamWorker.StopAsync` |
 
 O `appsettings.json` da pasta do programa ([`src/L4D2MatchStream/appsettings.json`](../../src/L4D2MatchStream/appsettings.json)) **não tem** a seção `Stream`. Ele só configura o log: uma linha por mensagem, com data e hora, e as mensagens do `HttpClient` só a partir de `Warning` (senão cada consulta ao site geraria quatro linhas).
@@ -491,6 +492,7 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 | `BroadcastWriter` | Singleton | Não guarda estado: só monta texto |
 | `StreamWorker` | Serviço hospedado | Criado quando o host sobe |
 | `WorkshopInstaller`, `FontInstaller` | Transitório (padrão do `AddHttpClient`) | De 2026-12-25. Sem interface: só o `AddonWorker` os usa, e é criado um de cada |
+| `ChatFontInstaller` | Único (`AddSingleton`) | De 2026-12-27. Sem interface e sem rede: só o `AddonWorker` o usa |
 | `AddonWorker` | Serviço hospedado | O segundo. Recebe o mesmo `IGameClient` do diretor, só para perguntar se o jogo está aberto |
 
 Dois detalhes:

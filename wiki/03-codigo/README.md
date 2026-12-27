@@ -69,6 +69,7 @@ src/L4D2MatchStream/
     ├── AddonWorker.cs          ← o segundo serviço em segundo plano: confere ao iniciar e a cada 6 h, só com o jogo fechado
     ├── WorkshopInstaller.cs    ← pergunta à Steam, baixa os itens da Workshop, remove os que saíram da lista
     ├── FontInstaller.cs        ← baixa cada endereço de fonte uma vez
+    ├── ChatFontInstaller.cs    ← monta o addon que aumenta a fonte do chat, a partir do pacote do jogo
     └── Models/                 ← WorkshopAnswer, WorkshopResponse, WorkshopFile (a resposta da Steam)
 ```
 
@@ -146,7 +147,7 @@ Três coisas para reparar:
 - **A única ligação "por baixo" é a pasta de buffer.** `CaptureEncoder` e `DelayedPublisher` nunca se falam. Um escreve arquivos, o outro lê. O `SegmentDirectory` é o único objeto que os dois compartilham.
 - **As configurações não aparecem no diagrama** para não poluir, mas as classes que precisam recebem a sua (`HubSettings`, `GameSettings`...) no construtor. A tabela de quem usa cada uma está na [página 01](01-inicializacao-e-configuracao.md).
 - **O plano de transmissão também não aparece**, porque não é uma classe registrada: é um objeto (`BroadcastPlan`) que o diretor lê do site e **passa por parâmetro** ao detector, ao diário e ao serviço de transmissão ([página 02](02-hub-e-deteccao-de-partida.md)).
-- **O instalador de addons também não aparece** (2026-12-25). É um segundo ramo, pequeno, que sai do `Program.cs`: `AddonWorker` → `WorkshopInstaller` e `FontInstaller`. A única peça que ele divide com o resto é o `IGameClient`, para perguntar se o jogo está aberto. O diretor não sabe que ele existe ([página 13](13-addons-e-fontes.md)).
+- **O instalador de addons também não aparece** (2026-12-25). É um segundo ramo, pequeno, que sai do `Program.cs`: `AddonWorker` → `WorkshopInstaller`, `FontInstaller` e, desde 2026-12-27, `ChatFontInstaller`. A única peça que ele divide com o resto é o `IGameClient`, para perguntar se o jogo está aberto. O diretor não sabe que ele existe ([página 13](13-addons-e-fontes.md)).
 
 ### O que toca o mundo externo
 
@@ -160,6 +161,7 @@ Três coisas para reparar:
 | `SegmentDirectory` | A pasta de buffer | `Directory`, `File` | Não (só é usada pelas duas classes acima) |
 | `WorkshopInstaller` (2026-12-25) | A API pública da Steam, o endereço de cada arquivo e a pasta de addons do jogo | `HttpClient` (um `POST` de formulário e um `GET` por item), `File` | Não (só o `AddonWorker` a usa; os testes trocam o `HttpClient`) |
 | `FontInstaller` (idem) | O endereço de cada fonte e a pasta das fontes | `HttpClient`, `ZipArchive`, `File` | Não (idem) |
+| `ChatFontInstaller` (2026-12-27) | O pacote do jogo instalado e a pasta de addons | `File`, `BinaryReader`, `BinaryWriter` | Não (só o `AddonWorker` a usa; os testes montam um pacote numa pasta temporária) |
 | `MatchDetector`, `SegmentQueue`, `BroadcastWriter`, `BroadcastJournal`, `BroadcastAnnouncer`, `StreamDirector` | Nada (o diário, o anunciador e o diretor só por interfaces) | Lógica pura | Não precisam |
 
 A última linha é a que torna o projeto testável: as classes que **decidem** não tocam em nada. Elas recebem a hora como parâmetro ou por `TimeProvider`, e os testes as exercitam com um relógio de mentira e peças de mentira.
