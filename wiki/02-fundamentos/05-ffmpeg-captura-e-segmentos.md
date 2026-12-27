@@ -293,7 +293,7 @@ O programa inicia esse processo com a entrada padrão redirecionada. Para parar,
 A captura não fala com a rede. Quem envia é outro processo `ffmpeg`, iniciado pelo `DelayedPublisher`, com estes argumentos:
 
 ```bash
-ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -f flv <endereço de envio>
+ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -flvflags aac_seq_header_detect -f flv <endereço de envio>
 ```
 
 | Argumento | O que faz |
@@ -301,11 +301,23 @@ ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:
 | `-f mpegts -i pipe:0` | Lê MPEG-TS da **entrada padrão**. O programa escreve ali os bytes de cada segmento, quando chega a hora dele |
 | `-c copy` | **Não recomprime**: copia o H.264 e o AAC como estão. Este processo quase não usa CPU |
 | `-bsf:a aac_adtstoasc` | Um ajuste de embalagem do áudio: no MPEG-TS, cada pedaço de AAC leva um cabeçalho próprio; no FLV, essa informação vai uma vez só, no começo |
+| `-flvflags aac_seq_header_detect` | Faz essa informação ir **já no primeiro cabeçalho** do FLV. Sem ele, o primeiro cabeçalho do som saía vazio (desde 2026-12-27; a explicação está logo abaixo) |
 | `-f flv <endereço>` | Empacota em FLV e envia por RTMP ([RTMP, YouTube e OAuth](06-rtmp-youtube-e-oauth.md)) |
 
 O que este `ffmpeg` escreve na saída de erro não vai mais direto para o log do contêiner. Quando ele não consegue abrir o destino, a mensagem traz o endereço inteiro, **com a chave de stream** do YouTube. Desde 2026-12-24 o programa lê essas linhas, troca o endereço e a chave por `<hidden>` e só então as registra (`The stream said: ...`).
 
 **Dois avisos que são esperados.** Quando o envio da primeira live de verdade foi fechado, em 2026-12-25, este `ffmpeg` deixou dois avisos, e foram os únicos da live: `Failed to update header with correct duration` e `Failed to update header with correct filesize`. Ao fechar um FLV, o empacotador tenta **voltar ao começo** para escrever no cabeçalho a duração e o tamanho finais. Num arquivo em disco isso funciona. Numa saída ao vivo por RTMP não há como voltar: o começo já foi enviado. O aviso só diz isso, e o vídeo que foi ao ar não muda.
+
+**A descrição do som tem de ir no primeiro cabeçalho.** No MPEG-TS, cada pedaço de AAC diz sozinho o que é: perfil, frequência e canais. No FLV, isso vai uma vez, num cabeçalho próprio do som (o *AAC sequence header*), antes dos dados. Como este `ffmpeg` só copia, ele escreve o começo do FLV **antes** de ler o primeiro pedaço de som, e o `aac_adtstoasc` só monta a descrição quando esse pedaço chega. Até 2026-12-27 o resultado eram **dois** cabeçalhos de som: um **vazio**, no instante zero, e o certo, alguns milissegundos depois.
+
+| Cabeçalho do som | Sem o `aac_seq_header_detect` | Com ele |
+|---|---|---|
+| O primeiro, no instante zero | Vazio | `11 90`: AAC-LC, 48 kHz, estéreo |
+| O segundo, com o primeiro pedaço de som | `11 90` | `11 90`, igual ao primeiro |
+
+O YouTube ficava com o vazio e lia o som de 48 kHz como se fosse de 44,1 kHz: toda live saía cerca de 8 % mais grave e áspera, como um chiado em tudo. Com o `-flvflags aac_seq_header_detect`, o empacotador escreve a descrição já no primeiro cabeçalho, com o que ele sabe da entrada. As medidas, a prova numa live de verdade e o jeito de repetir o teste estão no [ponto de atenção 49](../06-pontos-de-atencao.md#49-a-voz-dos-jogadores-sai-picotada-na-transmissão).
+
+**Um terceiro aviso esperado, ao abrir (desde 2026-12-27).** `AAC sequence header: 11 90.` É o empacotador dizendo qual descrição escreveu no primeiro cabeçalho; no log do programa a linha aparece uma vez a cada abertura do envio, como `The stream said: [flv @ ...] AAC sequence header: 11 90.` Os dois bytes dizem AAC-LC, 48 kHz, estéreo. Se forem outros, a captura mudou de frequência ou de canais. Se a linha faltar, o envio está sem o argumento.
 
 A lógica de **quando** cada segmento é escrito no *pipe* (a fila, o atraso) está em [Atraso e publicação](../03-codigo/05-atraso-e-publicacao.md).
 

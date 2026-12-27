@@ -18,6 +18,8 @@ No fim da tarde de 2026-12-25 houve **duas revisões de código** independentes 
 
 Na noite de 2026-12-25 o programa passou a **dizer ao site qual vídeo do YouTube está no ar**, para o site mostrá-lo na página ao vivo do servidor. Os dois lados foram **publicados nessa mesma noite** (pull request #11, e o site em produção), e o teste de produção viu a cadeia inteira com transmissões públicas de verdade ([o registro](05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). Entraram os itens 44 e 45. O mesmo teste mostrou uma transmissão que saiu preta e um limite da regra que separa um jogo carregando de um jogo jogando: são os itens 46 e 47. Os dois foram registrados como abertos e **fechados mais tarde na mesma noite**: a causa foi provada, três correções no programa não seguraram, e a que segurou está no plugin da câmera `1.5.2` ([a história](04-operacao/04-runbook.md#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)). A investigação achou mais um defeito, também corrigido nessa noite: um contêiner parado e iniciado de novo reiniciava sem parar (item 48).
 
+Em 2026-12-27 foi achada **a causa do som áspero das lives** (item 49). Ela estava no envio ao YouTube, não no jogo nem na captura, e as três investigações da véspera tinham olhado para outros lugares. O item conta as quatro, com o que cada uma concluiu e onde errou, a prova da correção numa live de verdade e o jeito de repetir o teste.
+
 > 📌 **A revisão de organização.** Mais tarde em 2026-12-24 o código passou por uma revisão de organização, que mexeu em alguns pontos desta página (itens 3, 7, 8, 17, 19, 22 e 25, e os riscos A, F e I). Ela foi **publicada na noite de 2026-12-24**: o pull request #6 deste repositório foi mesclado na `main`, a imagem foi reconstruída pelo **Build and publish** e levada à máquina pelo **Deploy to the homelab**, o workflow de deploy que este repositório teve até 2026-12-25 (item 22). Até então ela estava só na branch `feature/organization-review`, e a imagem publicada e a máquina eram de antes dela. Onde esta página diz "a revisão de organização", é disso que fala. As redes novas do Compose e o `game.sh` novo foram usados na máquina pela primeira vez por esse deploy. A partida de 20:16 a 20:49 rodou com a imagem anterior. Depois do deploy (21:58), o jogo de verdade foi iniciado à mão pelo script novo, num mapa local e sem servidor: o `hl2_linux` nasceu por baixo do VirtualGL, com os mesmos argumentos, desenhou em 1920x1080 com a placa (24 % de uso) e foi fechado. Conferido na máquina depois do deploy: o contêiner está na rede `l4d2-match-stream_servidor-1`, a rede antiga `l4d2-match-stream_default` foi removida, a rede da casa não responde de dentro dele (o roteador e outro computador deram tempo esgotado) e a internet responde. A primeira partida de verdade transmitida com o script novo e com as redes novas foi a live de 2026-12-25: a máquina rodava a imagem desse deploy.
 >
 > Depois dela veio uma **segunda revisão**, que mudou três coisas no código que hoje está na `main`: a regra do endereço `https` passou a olhar só o endereço, e a liberação para testes (`Stream:Hub:AllowHttp`) é lida pelo `Program.cs` ([a regra](03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)); o teste da regra trocou uma linha por `ftp://localhost`; e o serviço do YouTube ganhou um teste (`ARequestCancelledByTheProgramStaysACancellation`), o que levou os testes unitários de 139 para 140 (depois vieram dois em 2026-12-25, com as correções da primeira live, e um, no mesmo dia, com a revisão de código da tarde, que fez 143; com os 24 da branch do fim desse dia, ainda não publicada, são 167; com os 19 do aviso do vídeo no ar, da noite, 186; com os 10 do pedido de incorporação, 196; e, com os 8 da regra que espera o jogo desenhar a partida, 204). Ela não achou nada que quebrasse em produção. Deixou os testes do diretor como estão: os que parecem repetir os de outra classe provam a ligação entre as peças, não a peça. E anotou um ponto que ficou como está, no item 8: o limite do tamanho do vídeo.
@@ -125,7 +127,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 46 | A transmissão de uma partida nova saía preta | Comportamento (**corrigido** na noite de 2026-12-25: causa provada; plugin da câmera `1.5.2` e a regra nova do programa; visto corrigido em produção, em duas partidas novas) | Era alto: a transmissão inteira saía preta até alguém enviar `retry` ao console do jogo. Hoje, baixo: falta ver uma partida inteira |
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
-| 49 | A voz dos jogadores sai picotada na transmissão | Som (**aberto**: investigado três vezes em 2026-12-26. O chiado na voz tinha causa, corrigida no mesmo dia; os picotes não) | Médio: nas medições o som do jogo sai limpo, a voz não. Um segundo relato, de cortes e estalos sem ninguém falando, não foi reproduzido |
+| 49 | A voz dos jogadores sai picotada na transmissão | Som (**corrigido** em 2026-12-27: o começo do envio ao YouTube ia sem a descrição do som, e o YouTube o lia na frequência errada; provado com um tom de teste numa live de verdade, sem e com a correção. A voz cortada pelo `voice_scale` foi corrigida em 2026-12-26) | Era alto: toda live saía com o som cerca de 8 % mais grave e áspero. Hoje, baixo: falta ouvir uma partida de verdade com a correção, e sobraram ajustes de 0,33 ms vistos no tom de teste, não investigados |
 
 ---
 
@@ -802,6 +804,10 @@ flowchart LR
 
 ### 49. A voz dos jogadores sai picotada na transmissão
 
+> 📌 **Como está (2026-12-27).** O som áspero das lives tinha **uma causa, no envio**, achada e corrigida nesse dia: o começo do que era enviado ao YouTube levava a descrição do som **vazia**, e o YouTube lia o som de 48 kHz como se fosse de 44,1 kHz. Tudo saía cerca de 8 % mais grave e picotado dezenas de vezes por segundo. É o que foi ouvido como voz picotada, estalos e chiado. A correção é um argumento a mais no `ffmpeg` do envio, provada numa live de verdade (mais abaixo, em **O quarto relato e a causa**).
+>
+> Os três relatos de 2026-12-26 ficam como foram escritos, com uma nota onde a conclusão do dia estava errada. O título do item também ficou, para os links que apontam para ele. **Falta:** alguém ouvir uma partida de verdade com a correção.
+
 - **O que foi relatado:** nas transmissões de partidas de verdade, o áudio "pipocava". Num teste com um jogador, sem ninguém falando, o som saiu normal.
 - **O que foi medido em 2026-12-26**, em produção, com um jogador:
 
@@ -812,6 +818,7 @@ flowchart LR
   | A **voz** de um jogador | Um jogo de fora transmitiu uma fala sintetizada como se fosse o microfone (`voice_inputfromfile`), com `voice_loopback` ligado para o próprio jogo, no Windows, também decodificá-la. A fala enviada foi comparada com a decodificada no Windows e com a que o jogo do contêiner tocou | No Windows faltaram cerca de 50 ms de fala em 10 a 13 s falados. No contêiner faltaram de 320 a 620 ms, em dezenas de pedaços de 5 a 70 ms |
 
 - **O que isso diz:** o defeito não está na captura, na codificação nem no envio ao YouTube. Está em como o jogo do contêiner (Linux) toca a voz que recebe. A medida é por comparação de envelopes, não por ouvido: falta alguém ouvir uma partida com gente falando para confirmar que é esse o som relatado.
+- **Corrigido em 2026-12-27:** a frase acima estava errada quanto ao envio. A captura e a codificação estavam mesmo limpas, mas o envio tinha o defeito que explica o que se ouvia nas lives (o quarto relato, abaixo); o envio não tinha sido medido, só os segmentos antes dele. As falhas medidas na voz dentro do contêiner continuam medidas, e ninguém as confirmou de ouvido.
 - **O que foi tentado, sem resolver:** `snd_mixahead` em 0.2 e 0.4 (melhora parcial e irregular), `fps_max` em 60 e em 120 (sem melhora). Os valores voltaram ao padrão no fim do teste.
 - **Dois fatos vistos de passagem**, que não explicam o defeito: o jogo do contêiner abre a saída de som com 6 canais, e o servidor de som a mistura para 2; e o som do jogo chega baixo à gravação (pico perto de um décimo do máximo), enquanto a voz chega bem mais alta.
 - **O que fazer:** gravar o som bruto durante uma partida de verdade, com jogadores falando, e ouvir. Se a voz for mesmo o problema e não houver ajuste que a limpe, a saída é decidir entre transmitir com a voz como está ou sem ela (`voice_enable 0` nos comandos de abertura do jogo).
@@ -829,8 +836,9 @@ flowchart LR
 | O envio | Os contadores de TCP dos dois contêineres, 20 s | 11 retransmissões em 30 mil pacotes num, 1 em 13 mil no outro |
 
 - **O que isso diz:** nenhum defeito foi reproduzido, do jogo até o que o YouTube entrega. O que foi ouvido não foi localizado.
+- **Corrigido em 2026-12-27:** o defeito estava no que o YouTube entregava, e a medida deste dia não tinha como vê-lo. Ela procurava silêncios e quedas de nível, e o defeito não cria nenhum dos dois: o nível fica igual, o que muda é o tom e a forma da onda.
 - **O limite das medidas:** silêncios e quedas de nível são achados com segurança. Emendas no som (amostras perdidas ou repetidas, que soam como estalo) são mais difíceis de achar em som de jogo: o detector usado acha de 30 a 60 % das emendas postas de propósito numa gravação limpa, com 0 a 1 alarme falso em 30 s. Ele apontou 0 e 1 suspeitas nas duas lives do teste e 22, fracas, nos 4 minutos da partida de verdade, que tem muito mais tiros. Não dá para dizer que são defeitos.
-- **Um fato visto de passagem:** a saída de som do contêiner trabalha a 44,1 kHz e a captura pede 48 kHz, então é o servidor de som que converte, com o conversor mais rápido dele (`speex-float-1`). Não foi mostrado que isso cause o que foi ouvido. Trocar quem faz a conversão é uma mudança possível, não testada.
+- **Um fato visto de passagem:** a saída de som do contêiner trabalha a 44,1 kHz e a captura pede 48 kHz, então é o servidor de som que converte, com o conversor mais rápido dele (`speex-float-1`). Não foi mostrado que isso cause o que foi ouvido. Trocar quem faz a conversão é uma mudança possível, não testada. Na noite do mesmo dia a conversão foi medida e é limpa (a tabela da noite, abaixo).
 - **O que fazer:** quem ouvir um corte anota o minuto da gravação. Com o minuto, o trecho é medido direto, em vez de amostras ao acaso.
 
 **O terceiro relato, no fim da tarde de 2026-12-26: a voz com chiado.** Em partidas de verdade, quem ouviu disse que a voz dos jogadores saía com **chiado**, como um microfone ruim, e que dentro do jogo a mesma voz se ouvia bem. A causa foi achada: **o `voice_scale` acima de 1 corta a voz no teto**.
@@ -842,9 +850,87 @@ flowchart LR
 | A voz, do envio até o que o contêiner toca | À tarde, no segundo contêiner, num servidor vazio: uma fala sintetizada limpa enviada como microfone (`voice_inputfromfile`) e ouvida de volta (`voice_loopback`), com o arquivo que o jogo decodifica (`voice_recordtofile`) | Voltou limpa. A voz decodificada já vem perto do máximo (aumentada de 1,7 a 4,4 vezes pelo ganho automático, com 0,3 % das amostras no teto): não sobra espaço para multiplicá-la |
 
 - **Por que demorou a aparecer:** a voz ouvida de volta pelo próprio jogo não passa pelo `voice_scale`, então o teste da tarde não mostrava o corte. E um som do jogo em rajadas, com tons fixos perto de 3,5, 5,5, 6,3 e 7,9 kHz, foi tomado por voz chiando: ele continua com a voz desligada (`voice_enable 0`).
-- **A correção:** o jogo é aberto com `+voice_scale 1` ([os argumentos](03-codigo/03-cliente-do-jogo.md)). O `+volume 0.7` ficou porque o som do jogo foi aprovado de ouvido com ele. Para a voz se destacar mais, o caminho é abaixar o resto do som, não multiplicar a voz; o abafador do próprio jogo (`snd_ducktovolume`, que abaixa os outros sons enquanto alguém fala) é uma ideia não testada.
+- **A correção:** o jogo é aberto com `+voice_scale 1` ([os argumentos](03-codigo/03-cliente-do-jogo.md)). O `+volume 0.7` ficou porque o som do jogo foi aprovado de ouvido com ele. Para a voz se destacar mais, o caminho é abaixar o resto do som, não multiplicar a voz; o abafador do próprio jogo (`snd_ducktovolume`, que abaixa os outros sons enquanto alguém fala) foi testado na noite do mesmo dia e recusado de ouvido (abaixo).
 - **O limite da medida:** os 90 s com `1` não provam que a mesma pessoa falou neles. Alternando 1, 2, 3 e 5 a cada 6 s por dois minutos e meio, na mesma partida, ninguém falou alto o bastante para prender o som no teto em nenhum dos valores. Que 2 também corta vem da conta (a voz já chega perto do máximo), não de uma gravação.
 - **Para repetir o teste da voz:** o jogo aberto à mão precisa de `XDG_RUNTIME_DIR` para ter som; a fonte de som padrão do contêiner é o próprio som da transmissão, então um microfone aberto ali (`+voicerecord`) sem `voice_inputfromfile` mandaria o som do jogo para o servidor; `voice_recordtofile` só escreve os arquivos no `-voicerecord`; e `voice_writevoices` não existe neste jogo.
+
+**A noite de 2026-12-26: o som bruto e o codificado, ouvidos.** Com o `voice_scale` corrigido, o relato mudou: o chiado continuava, e parecia estar em tudo, não só na voz. Mais duas medidas e uma escuta:
+
+| O que | Como foi medido | Resultado |
+|---|---|---|
+| A conversão de 44,1 para 48 kHz feita pelo servidor de som | O som gravado na frequência da saída, comparado com o mesmo som já convertido | Limpa: o ruído que ela soma fica 64 dB abaixo do som |
+| A codificação em AAC a 160 kbit/s | O som decodificado dos segmentos, comparado com o bruto | O ruído somado fica cerca de 18 dB abaixo do som (de 9 a 13 dB entre 3 e 14 kHz). É o normal de uma compressão: Opus a 160 kbit/s dá 20 dB na mesma medida |
+| De ouvido | Dois trechos de 25 s entregues a quem relatou o chiado: o som bruto e o som dos segmentos codificados | **Nenhum dos dois tinha chiado** |
+
+- **O que isso disse:** o som sai limpo do jogo e do codificador. O defeito nascia depois: no envio, na conversão do YouTube ou em quem toca.
+- **O abafador do jogo** (`snd_ducktovolume` em `0.35`) foi posto nessa noite no jogo do primeiro contêiner, numa partida, e recusado de ouvido: quem ouviu disse que ficou pior. Não ficou no ar.
+
+**O quarto relato e a causa, em 2026-12-27.** O relato passou a ser: o chiado está no som **inteiro**. O teste foi em produção, das 08:53 às 09:37, no segundo servidor, com um jogador de verdade e **Jogadores necessários** em 1 só para o teste. Três coisas da mesma live foram comparadas trecho a trecho: o som bruto gravado no contêiner, os segmentos codificados e o som que o YouTube toca.
+
+| O que | Como foi medido | Resultado |
+|---|---|---|
+| O que é enviado, contra o bruto | Tiros e uma fala do personagem, alinhados amostra a amostra | Igual à véspera: de 17 a 28 dB entre o som e o ruído somado, sem nenhum deslize no tempo |
+| O que o YouTube toca, contra o bruto | O som do player gravado sem perda no navegador, alinhado do mesmo jeito | **Não bate:** de -3 a 0 dB. Os níveis em cada faixa de frequência são os mesmos (até 0,5 dB de diferença abaixo de 10 kHz), mas a forma da onda é outra |
+| O mesmo trecho do YouTube, tocado duas vezes | As duas gravações comparadas entre si | Iguais (52 dB): a gravação é fiel, e a diferença está no que o YouTube entrega |
+| Um tom de teste na live | 1 kHz por 15 s, cinco tons juntos (440 Hz e 1, 3, 7 e 11 kHz) por 15 s e 3 kHz por 10 s, tocados no servidor de som do contêiner. O tom vai só para a transmissão: os jogadores não o ouvem | Bruto e enviado: 1000 Hz exatos e firmes (o tempo do tom oscila 1 milionésimo de segundo). YouTube: a linha mais forte em **922 Hz**, com linhas a mais em 875 e 969 Hz, 23 dB abaixo; o tom de 3 kHz saiu em 2766 Hz, com uma linha em 2734 Hz só 9,5 dB abaixo |
+| O arquivo de som que o YouTube entrega | Os pedaços de AAC que o player recebe, guardados e decodificados com o `ffmpeg`, fora do navegador | AAC-LC a 44,1 kHz, com o mesmo defeito, linha por linha: não é o player nem a gravação |
+| O começo do que é enviado | O FLV remontado no contêiner a partir dos segmentos, com os argumentos do envio, e lido byte a byte | Dois cabeçalhos de som: o primeiro, no instante zero, **vazio**; o segundo, 9 ms depois, com a descrição certa (`11 90`: AAC-LC, 48 kHz, estéreo) |
+
+- **A causa.** No MPEG-TS dos segmentos, cada pedaço de AAC diz sozinho o que é. No FLV que vai ao YouTube, isso vai num cabeçalho do som, antes dos dados. O `ffmpeg` do envio só copia (`-c copy`): ele escreve o começo do FLV antes de ler o primeiro pedaço de som, e o `aac_adtstoasc` só monta a descrição quando esse pedaço chega. Daí os dois cabeçalhos, o primeiro vazio ([a explicação](02-fundamentos/05-ffmpeg-captura-e-segmentos.md#o-segundo-ffmpeg-o-envio)).
+- **Por que 44,1 kHz.** Sem a descrição, quem lê o FLV só tem a marca que cada pedaço de som carrega, e para AAC o formato manda essa marca dizer sempre 44 kHz: a frequência de verdade vai na descrição. As medidas mostram exatamente essa leitura. 1000 Hz × 44,1 ÷ 48 dá 919 Hz. E como os pedaços de som continuam chegando no ritmo de 48 kHz (um a cada 21,3 ms), cada um sobra: cerca de 8 % do som é jogado fora. As linhas a mais ficam a cada 15,6 Hz, o inverso de 64 ms, que são três pedaços de som (21 + 21 + 22 ms nos tempos do FLV, que só contam milissegundos); por isso o tom aparece em 922 Hz, a linha mais perto de 919. Que o YouTube fica com o cabeçalho vazio é a leitura que explica as medidas: ele não documenta isso.
+- **Por que soa como chiado.** O corte pesa mais nos agudos: no tom de 1 kHz as linhas a mais ficam 23 dB abaixo do tom; no de 3 kHz, só 9,5 dB. Voz e tiros têm muito agudo.
+- **Desde quando.** Desde a primeira live: o comando do envio nunca tinha mudado.
+- **Por que demorou a aparecer.** Os trechos medidos e ouvidos como "o que é enviado" vinham dos segmentos, que estão certos: o defeito nasce um passo depois, quando o FLV é montado. O `ffprobe` do FLV responde 48000, porque lê o segundo cabeçalho. E as medidas feitas no som do YouTube em 2026-12-26 procuravam silêncios e quedas de nível, que este defeito não cria.
+- **A correção:** `-flvflags aac_seq_header_detect` no `ffmpeg` do envio (`PublishOutputArguments`). Com ele, o empacotador escreve a descrição já no primeiro cabeçalho, com o que sabe da entrada. No FLV remontado com o argumento, o primeiro cabeçalho traz `11 90`, e o segundo continua vindo, igual. O `ffmpeg` passa a avisar `AAC sequence header: 11 90.` a cada abertura do envio: é esperado.
+
+**A prova, numa live de verdade.** No mesmo dia, das 09:42 às 09:50, no primeiro servidor, com o mesmo jogador: o argumento foi posto à mão no contêiner só para o teste (e tirado no fim), e o mesmo tom foi tocado, com alguns tiros depois. O que o YouTube entrega, antes e depois:
+
+| O que | Sem o argumento | Com o argumento |
+|---|---|---|
+| O tom de 1 kHz | 922 Hz, com linhas a mais ao lado | 1000 Hz, sem linhas a mais |
+| Os cinco tons juntos | 409, 922, 2766, 6437 e 10094 Hz, de 0,4 a 6,6 dB mais fracos que o tocado | 440, 1000, 3000, 7000 e 11000 Hz, no nível tocado; acima de 1 kHz, o resto do som fica de 44 a 64 dB abaixo dos tons |
+| Os sons do jogo, contra o bruto | De -3 a 0 dB | 13 dB (12,8 e 13,5 em dois trechos), sem deslize no tempo |
+
+- **O que os 13 dB dizem:** é o preço normal de uma segunda compressão. Uma passada de AAC a 128 kbit/s pelo `ffmpeg`, neste tipo de som, dá 14 dB. Enviar o som com mais qualidade (AAC a 320 kbit/s), ideia da véspera, não é necessário.
+- **O que sobrou:** no trecho de 1 kHz da live corrigida, o tempo do tom deu sete saltos de 0,33 ms em 11 s (um para trás, cinco para a frente, um para trás), e nenhum nos 25 s seguintes. Eles não existem no som bruto. 0,33 ms é o que falta para um pedaço de som de 21,33 ms caber num tempo inteiro em milissegundos, então a hipótese é o YouTube acompanhando os tempos do FLV. Não foi investigado, e não se sabe se dá para ouvir.
+- **O limite da prova:** um jogador, alguns minutos, um tom e alguns tiros de pistola, ninguém falando. Quem relatou o chiado recebeu os dois trechos do tom (sem e com o argumento), mas uma partida de verdade com a correção ainda não foi ouvida. E as falhas medidas na voz dentro do contêiner (o primeiro relato) continuam sem confirmação de ouvido.
+
+**Para repetir o teste do som.** Com uma transmissão no ar e `<contêiner>` no lugar do nome do contêiner do servidor:
+
+1. **Gravar o som bruto**, na frequência em que o jogo o entrega. Os dois argumentos antes do `-i` importam: sem eles, a gravação já vem convertida para 48 kHz.
+
+   ```bash
+   docker exec -u stream -e XDG_RUNTIME_DIR=/tmp/runtime-stream <contêiner> \
+     ffmpeg -f pulse -sample_rate 44100 -channels 2 -i stream.monitor -t 60 -c:a pcm_s16le /tmp/bruto.wav
+   ```
+
+2. **Tocar um tom na transmissão.** Um WAV de 44,1 kHz, copiado antes para o contêiner. Ele entra no som capturado e não passa pelo jogo: quem está no servidor não ouve. Um tom puro mostra em segundos o que som de jogo esconde: se ele chegar ao YouTube mais grave ou com linhas ao lado, o defeito voltou.
+
+   ```bash
+   docker exec -u stream -e XDG_RUNTIME_DIR=/tmp/runtime-stream <contêiner> paplay --device=stream /tmp/tom.wav
+   ```
+
+3. **Ler o começo do que é enviado.** Dentro do contêiner, remontar o FLV com os segmentos que estão esperando, menos o mais novo, que ainda está sendo escrito (copiá-lo deixa um buraco no som):
+
+   ```bash
+   cd /var/lib/match-stream/buffer
+   cat $(ls | sort | head -n -1 | head -4) | ffmpeg -hide_banner -loglevel warning -nostats \
+     -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -flvflags aac_seq_header_detect -f flv /tmp/saida.flv
+   ```
+
+   E procurar o primeiro cabeçalho do som nos primeiros bytes (rodado numa cópia do arquivo, fora do contêiner):
+
+   ```bash
+   head -c 3000 saida.flv | xxd -p | tr -d '\n' | grep -o '0800000[0-9a-f]00000000000000af00[0-9a-f]\{0,4\}'
+   ```
+
+   | Resposta | O que é |
+   |---|---|
+   | `0800000400000000000000af001190` | Certo: o cabeçalho tem 4 bytes e termina na descrição, `11 90` |
+   | `0800000200000000000000af000000` | O defeito: o cabeçalho tem 2 bytes e nenhuma descrição (foi a resposta sem o `-flvflags aac_seq_header_detect`) |
+
+4. **Guardar o que o YouTube entrega.** O `yt-dlp` não baixou as lives neste projeto: o YouTube respondeu com a verificação de robô, que não foi contornada. O som foi tirado no navegador, na página da live, de dois jeitos. Para comparar com o bruto, a gravação do som do player sem perda (`captureStream` do vídeo num `MediaRecorder` com `audio/webm;codecs=pcm`, com o player no mudo). Para ter o arquivo como o YouTube o entrega, a troca do `appendBuffer` do `SourceBuffer` de áudio por uma função que copia os bytes antes de repassá-los; recarregando o vídeo no player, os pedaços guardados, juntos na ordem, são um MP4 que o `ffmpeg` decodifica. Um jeito que **não** serve: gravar pelo `ScriptProcessor` do navegador, que pula amostras cerca de uma vez por segundo.
+5. **Comparar.** Trazer os arquivos para outra máquina, pôr todos na mesma frequência e alinhar pelo som (correlação). Para o tom, basta olhar a linha mais forte do espectro em cada segundo.
 
 ## Riscos vistos na leitura do código (não testados)
 
@@ -945,6 +1031,7 @@ Este não saiu da leitura do código: apareceu no log, **uma vez**, na primeira 
 | Duas lives para a mesma partida | O canal | O site ficou fora mais que o tempo de terminar (item 8), o contêiner reiniciou (item 14) ou a ligação com a chave falhou (item 15) |
 | O título da live sem placar, ou com o placar atrasado | O canal; `The title of the broadcast became ...` no log | Normal até o site publicar um mapa e o atraso passar (item 20). Se nunca muda: `The site answered ... for api/v1/matches...` ou `The title and the description of the broadcast could not be changed` |
 | `A part of what was captured could not be sent and was left out.` | Log do programa, com a exceção | Um segmento não pôde ser lido ou enviado por um erro que não é de rede. Uma vez, são 2 s a menos na live; repetido, é disco ou `ffmpeg` |
+| A live com o som mais grave e áspero, como um chiado em tudo | O canal; a linha `AAC sequence header: 11 90.` na abertura do envio, no log do programa | O defeito do item 49 voltou: a imagem é anterior a 2026-12-27, ou o envio perdeu o `-flvflags aac_seq_header_detect` (a linha falta no log), ou a captura mudou de frequência ou de canais (os bytes da linha são outros). Um tom tocado no servidor de som mostra na hora: no YouTube ele sai mais grave ([como repetir o teste](#49-a-voz-dos-jogadores-sai-picotada-na-transmissão)) |
 | Ouve-se a voz dos jogadores na live | O canal | O chat de voz chega ao espectador e é capturado (item 16) |
 | A live sem a HUD de casting, ou sem as texturas e o céu novos | O canal; a pasta `addons` do jogo, no volume | Com o instalador (desde 2026-12-25): a lista de addons não chegou ao contêiner, ou o download ainda não terminou num volume novo (itens 29 e 41). Sem as quatro linhas dos comandos, a HUD carrega mas o placar não fica aberto |
 | `The Workshop item ... was not installed: Steam gave no file of the game for it.` ou `Steam answered ... about the Workshop items.`, a cada dez minutos | Log do programa | A Steam não entrega o arquivo de um item, ou não responde (item 40). Os addons já instalados ficam |
