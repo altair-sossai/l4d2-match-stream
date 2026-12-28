@@ -1227,6 +1227,7 @@ Quatro addons da Workshop foram experimentados no contêiner do segundo servidor
 | HD Smoother Loading Icon (`2888955831`) | A tela de carregamento de um mapa, com e sem o addon | O ícone é outro e mais nítido. A animação não foi vista: só imagens paradas |
 | HD RNG Stuffed Animals (`793890031`) | No `c2m2_fairgrounds`, nas prateleiras das pelúcias, com e sem o addon | Funciona, com uma condição: o addon só sorteia a estampa quando a pelúcia é vista de longe (cerca de 600 unidades). Chegando de longe, apareceram tigres e polvos no lugar dos elefantes e jacarés. Com a câmera posta direto ao lado delas, ficaram **invisíveis** |
 | Alien Shooter HD crosshair (`3005536744`) | Em primeira pessoa, com `cl_crosshair_alpha` em 255 e em 0, como o autor pede | **Não funcionou, e ficou de fora.** Com 255 aparece só a mira do jogo; com 0, nenhuma. A página dele avisa que precisa de uma HUD com suporte a mira própria, e a The Neutral Casting HUD não tem |
+| Os três primeiros, instalados pelo programa | Em produção, às 09:02, nos dois contêineres, depois de os números entrarem na lista da máquina e de os contêineres serem recriados | As linhas `was installed.` dos três e `The addon workshop_2687750861.vpk left the list and was removed.` (o Manlet Nick) no log dos dois, e os três arquivos iguais byte a byte aos do teste |
 
 ## Os infectados em terceira pessoa (2026-12-27)
 
