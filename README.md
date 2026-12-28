@@ -443,7 +443,6 @@ This project uses the work of other people. None of it is mine: each item belong
 | Highway Gothic, the font of that HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. The program downloads it onto the machine that broadcasts |
 | Left 4 Dead 2 HD REMASTERED 2.0, the textures and models of the maps in higher definition | Published on the Steam Workshop by ClipoDEL | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075) | No. The program downloads it onto the machine that broadcasts |
 | Informal Skyboxes v2 [Quality4Dead] w/o Color Correction, the skies of the maps | Published on the Steam Workshop by Szalik | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095) | No. The program downloads it onto the machine that broadcasts |
-| Manlet Nick, the survivor Nick as a much smaller man | Published on the Steam Workshop by Nickolox | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2687750861) | No. The program downloads it onto the machine that broadcasts |
 | `caster_system.inc` | CanadaRox, Forgetest | [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins), distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), GPL-3.0 | Yes, in `plugins/left4dead2/addons/sourcemod/scripting/include`, copied as it is, only so that the camera plugin compiles |
 | `readyup.inc` | CanadaRox, Target | The same | Yes, in the same folder, copied as it is, for the same reason |
 

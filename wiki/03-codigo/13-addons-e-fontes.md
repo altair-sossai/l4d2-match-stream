@@ -462,14 +462,13 @@ Nenhum deles está neste repositório nem na imagem. São trabalho dos seus auto
 | [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), a HUD da transmissão | `545743473` | Feita por Zeon; publicada por Xbye | — |
 | [Left 4 Dead 2 HD REMASTERED 2.0](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075), texturas e modelos dos mapas em definição maior | `312294075` | Publicado por ClipoDEL | 603 MB |
 | [Informal Skyboxes v2 [Quality4Dead] w/o Color Correction](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095), os céus dos mapas | `1992392095` | Publicado por Szalik | 47 MB |
-| [Manlet Nick](https://steamcommunity.com/sharedfiles/filedetails/?id=2687750861), o sobrevivente Nick bem menor (desde 2026-12-27) | `2687750861` | Publicado por Nickolox | 2 MB |
 | [Highway Gothic](https://www.dafont.com/highway-gothic.font), a fonte da HUD | — (dafont) | Ash Pikachu | — |
 
 "Publicado por" é o que a Workshop mostra: quem publicou um item não é necessariamente quem o fez ([ponto de atenção 43](../06-pontos-de-atencao.md#43-quem-publicou-um-addon-não-é-necessariamente-o-autor)).
 
 Um quarto item foi comparado e **não** escolhido: o Informal Skyboxes v4 [Quality4Dead] (`1985052342`, do mesmo publicador), que além dos céus muda as cores dos mapas. A comparação, com 64 imagens e a memória de vídeo de cada conjunto, está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#a-comparação-dos-addons-visuais).
 
-O modelo do repositório só traz a HUD e a fonte. As texturas, os céus e o Nick pequeno são uma escolha de quem opera a máquina: são mais três linhas `Stream__Addons__Workshop__N` no segundo arquivo.
+O modelo do repositório só traz a HUD e a fonte. As texturas e os céus são uma escolha de quem opera a máquina: são mais duas linhas `Stream__Addons__Workshop__N` no segundo arquivo.
 
 O jogo liga sozinho todo `.vpk` que encontra na pasta. Isso foi **visto**: depois que o programa trouxe os arquivos, o `addonlist.txt` do jogo ganhou os nomes novos com `"1"`.
 
