@@ -936,7 +936,7 @@ flowchart LR
 
 ### 50. A posição dos clipes e das partidas no vídeo ainda não foi medida numa live
 
-> 📌 **Estado em 2026-12-29:** escrito na branch `feature/clips`, com testes unitários. Não publicado.
+> 📌 **Estado em 2026-12-29:** publicado na revisão `d017291`, com testes unitários. Ainda não visto numa live de verdade.
 
 - **O que é:** o programa diz ao site em que segundo do vídeo está o que foi capturado num certo horário ([a conta](03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)), e o site abre o vídeo no momento em que o jogador escreveu `!clip` ou, no botão do YouTube das partidas, no começo da partida.
 - **O que pode estar errado:** uma diferença constante, que o ajuste da posição em **Administração > Configurações > Transmissões** do site corrige; e o buraco de uma queda do envio, que o YouTube pode tirar do vídeo gravado, o que deixaria adiantados os momentos de depois da queda.

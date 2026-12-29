@@ -68,7 +68,7 @@ Projeto: [`tests/L4D2MatchStream.Tests`](../../tests/L4D2MatchStream.Tests/), co
 
 A conta: 13 + 59 + 6 + 1 + 21 + 3 + 3 + 12 + 8 + 8 + 24 + 1 + 8 + 15 + 8 + 14 = **204**.
 
-> 📌 **2026-12-29, branch `feature/clips` (ainda não publicada).** Cinco testes novos dizem em que segundo do vídeo está cada momento da partida ([a conta](../03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)): três em `BroadcastAnnouncerTests` (`TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch`, `WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain`, `TheStartOfTheVideoIsAskedAgainForTheNextBroadcast`), um em `YouTubeBroadcastServiceTests` (`YouTubeSaysWhenTheVideoStarted`) e um em `DelayedPublisherTests` (`ThePublisherSaysWhenWhatItSendsWasCaptured`). O projeto inteiro, com os que entraram depois da conta acima, mostrou `Passed: 224`. **Não testado:** uma live de verdade.
+> 📌 **2026-12-29, publicado na revisão `d017291`.** Cinco testes novos dizem em que segundo do vídeo está cada momento da partida ([a conta](../03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)): três em `BroadcastAnnouncerTests` (`TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch`, `WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain`, `TheStartOfTheVideoIsAskedAgainForTheNextBroadcast`), um em `YouTubeBroadcastServiceTests` (`YouTubeSaysWhenTheVideoStarted`) e um em `DelayedPublisherTests` (`ThePublisherSaysWhenWhatItSendsWasCaptured`). O projeto inteiro, com os que entraram depois da conta acima, mostrou `Passed: 224`. **Não testado:** uma live de verdade.
 
 Os dois testes de 2026-12-25, de perto:
 
