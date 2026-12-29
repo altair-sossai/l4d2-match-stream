@@ -536,7 +536,7 @@ O `ffmpeg` publicador só é iniciado quando o **primeiro segmento vence**: cerc
 
 ### Quanto vídeo foi enviado
 
-> 📌 **Estado em 2026-12-29:** ainda não publicado. Tem teste unitário e foi provado com o `ffmpeg` de verdade e um destino RTMP local.
+> 📌 **Estado em 2026-12-29:** publicado na revisão `f380979`, em uso nos dois servidores desde esse dia. Tem teste unitário e foi provado com o `ffmpeg` de verdade e um destino RTMP local.
 
 O YouTube emenda o vídeo quando o envio para e volta: o tempo parado some da gravação. Para saber onde o vídeo está depois de uma queda, o relógio não serve; é preciso saber quanto vídeo saiu. O `ffmpeg` diz isso nas linhas `out_time_us=` do `-progress`:
 
