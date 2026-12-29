@@ -1233,6 +1233,10 @@ Quatro addons da Workshop foram experimentados no contêiner do segundo servidor
 | Alien Shooter HD crosshair (`3005536744`) | Em primeira pessoa, com `cl_crosshair_alpha` em 255 e em 0, como o autor pede | **Não funcionou, e ficou de fora.** Com 255 aparece só a mira do jogo; com 0, nenhuma. A página dele avisa que precisa de uma HUD com suporte a mira própria, e a The Neutral Casting HUD não tem |
 | Os três primeiros, instalados pelo programa | Em produção, às 09:02, nos dois contêineres, depois de os números entrarem na lista da máquina e de os contêineres serem recriados | As linhas `was installed.` dos três e `The addon workshop_2687750861.vpk left the list and was removed.` (o Manlet Nick) no log dos dois, e os três arquivos iguais byte a byte aos do teste |
 
+## O que 2026-12-29 acrescentou aos addons
+
+O addon Ellis The Insane Rat (`3000749287`), do mesmo autor do Bill The Insane Rat, foi experimentado do mesmo jeito que os de 2026-12-28: no contêiner do segundo servidor, copiado à mão, com o jogo aberto à mão no `c2m1_highway`, com bots, ao lado dos addons já em uso. O jogo o ligou sozinho, e nenhum arquivo dele repete o de outro addon em uso. O Ellis é um rato preto de boné em terceira pessoa, e em primeira pessoa aparecem as patas dele com a arma. Não foi visto numa transmissão de verdade.
+
 ## Os infectados em terceira pessoa (2026-12-27)
 
 A versão `1.6.0` do plugin da câmera mostra um infectado sempre em terceira pessoa ([`Direct` e `Show`](../03-codigo/09-plugin-stream-camera.md#direct-e-show-linhas-386-a-437)). O pedido veio de quem assistiu às lives: a investida de um Charger vista pelos olhos dele mostrava pouco mais que o braço. O teste foi montado como o do [diretor da câmera](#o-diretor-da-câmera-2026-12-25), **sem o jogo aberto**:
