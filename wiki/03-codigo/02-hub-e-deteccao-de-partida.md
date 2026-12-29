@@ -562,7 +562,7 @@ Content-Type: application/json; charset=utf-8
 {"videoId":"<id da transmissão no YouTube>","capturedAt":"2026-12-23T20:00:00+00:00","positionInSeconds":-12.5}
 ```
 
-Os dois últimos campos são de 2026-12-29 (branch `feature/clips`, ainda não publicada) e dizem em que segundo do vídeo está o que foi capturado naquele horário ([a conta](06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)). Vão os dois ou nenhum. Um site anterior a eles os ignora, e um site novo aceita um programa que não os manda: a ordem da publicação não importa.
+Os dois últimos campos são de 2026-12-29 (publicados nesse dia, na revisão `d017291`) e dizem em que segundo do vídeo está o que foi capturado naquele horário ([a conta](06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)). Vão os dois ou nenhum. Um site anterior a eles os ignora, e um site novo aceita um programa que não os manda: a ordem da publicação não importa.
 
 ```http
 DELETE /api/broadcast/on-air HTTP/1.1
