@@ -401,13 +401,8 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     // MatchesAsync(server) e MatchAsync(id): veja a página 12
 
-    public async Task OnAirAsync(string video, CancellationToken cancellationToken)             // (D)
+    public async Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken)       // (D)
     {
-        var report = new OnAirReport
-        {
-            VideoId = video
-        };
-
         using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
         request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
         request.Content = JsonContent.Create(report, options: Options);
@@ -493,7 +488,7 @@ A listagem é a do código publicado na noite de 2026-12-25. Antes dele não exi
 | 1 | `new(JsonSerializerDefaults.Web)` | Opções "web" do `System.Text.Json` | Nomes em camelCase e sem diferenciar maiúsculas: `server.name` casa com `Server.Name` |
 | 2 | `JsonStringEnumConverter` | Lê enum a partir de **texto** | `"state": "Online"` vira `ServerState.Online`, e `"privacy": "Unlisted"` vira `BroadcastPrivacy.Unlisted`. Um texto que não é nome do enum faz a leitura falhar |
 | A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `SendWithKeyAsync<T>`, e só `PlanAsync` e `YouTubeTokenAsync` o chamam. Até 2026-12-24 cada um dos dois montava a requisição e punha o cabeçalho por conta própria; agora quem lê a classe vê num lugar só quais chamadas levam a chave. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está. Desde a noite de 2026-12-25 o cabeçalho aparece em mais dois lugares, as linhas D e E: os dois avisos não leem resposta e por isso não passam por `SendWithKeyAsync<T>` |
-| D | `OnAirAsync`: `PUT api/broadcast/on-air`, com a chave e o corpo `{"videoId":"..."}` | Diz ao site qual vídeo do YouTube está no ar | Noite de 2026-12-25. O corpo é um `OnAirReport`, escrito com as mesmas `Options` da leitura (daí o nome `videoId`, em camelCase). Não devolve nada: uma falha vira um aviso no log, dentro de `TextAsync`, e quem chamou não fica sabendo. Veja [abaixo](#as-duas-chamadas-do-vídeo-no-ar-onairasync-e-offairasync) |
+| D | `OnAirAsync`: `PUT api/broadcast/on-air`, com a chave e o corpo `{"videoId":"...","capturedAt":"...","positionInSeconds":...}` | Diz ao site qual vídeo do YouTube está no ar | Noite de 2026-12-25. O corpo é um `OnAirReport`, escrito com as mesmas `Options` da leitura (daí o nome `videoId`, em camelCase). Não devolve nada: uma falha vira um aviso no log, dentro de `TextAsync`, e quem chamou não fica sabendo. Veja [abaixo](#as-duas-chamadas-do-vídeo-no-ar-onairasync-e-offairasync) |
 | E | `OffAirAsync`: `DELETE api/broadcast/on-air`, com a chave e sem corpo | Diz ao site que a transmissão saiu do ar | Idem |
 | F | `TextAsync(request, ...)` | Envia a requisição e devolve o **texto** da resposta, ou `null` se algo falhou | Noite de 2026-12-25. `SendAsync<T>` ficou só com a leitura do JSON (linhas 5 e 8); o envio e os outros avisos (linhas 3, 4, 6, 7 e 9) passaram para `TextAsync`, que também serve aos dois avisos, que não têm JSON para ler |
 | C | `Uri.EscapeDataString(server)` | Escapa o identificador do servidor antes de colá-lo no caminho | De 2026-12-24. O identificador vem do plano, ou seja, do site. Um valor com `/`, `?` ou `#` mudaria o endereço pedido (`../outra-rota`, por exemplo); escapado, ele é sempre **um** pedaço do caminho. `MatchesAsync` já escapava o dele. Não há teste unitário com um identificador desses: os testes usam `competitive-1`, que sai igual |
@@ -551,6 +546,10 @@ São as únicas chamadas do `HubClient` que **dizem** algo ao site em vez de per
 public class OnAirReport
 {
     public required string VideoId { get; init; }
+
+    public DateTimeOffset? CapturedAt { get; init; }
+
+    public double? PositionInSeconds { get; init; }
 }
 ```
 
@@ -560,8 +559,10 @@ Host: <endereço do site>
 Authorization: <id público do servidor>:<segredo>
 Content-Type: application/json; charset=utf-8
 
-{"videoId":"<id da transmissão no YouTube>"}
+{"videoId":"<id da transmissão no YouTube>","capturedAt":"2026-12-23T20:00:00+00:00","positionInSeconds":-12.5}
 ```
+
+Os dois últimos campos são de 2026-12-29 (branch `feature/clips`, ainda não publicada) e dizem em que segundo do vídeo está o que foi capturado naquele horário ([a conta](06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)). Vão os dois ou nenhum. Um site anterior a eles os ignora, e um site novo aceita um programa que não os manda: a ordem da publicação não importa.
 
 ```http
 DELETE /api/broadcast/on-air HTTP/1.1
@@ -572,7 +573,7 @@ Authorization: <id público do servidor>:<segredo>
 | Pergunta | Resposta |
 |---|---|
 | O que o site responde? | `204`, sem corpo, às duas. O programa não lê nada da resposta: só olha se o código é de sucesso |
-| Como o site sabe de qual servidor é o vídeo? | Pela chave de transmissão, como no plano. O corpo só leva o identificador do vídeo |
+| Como o site sabe de qual servidor é o vídeo? | Pela chave de transmissão, como no plano. O corpo só leva o identificador do vídeo e a posição |
 | Com que frequência o `PUT` é enviado? | Enquanto a transmissão está no ar, a cada anúncio do `BroadcastAnnouncer`: 30 s durante a partida e 20 s na drenagem. O site esquece um vídeo de que não ouve falar há 90 s, então o `PUT` repetido é um sinal de vida |
 | E o `DELETE`? | Uma vez, quando a transmissão termina, e só se ela chegou a entrar no ar |
 | O que acontece numa falha? | O mesmo aviso das outras chamadas (`The site answered ...`, `The site could not be reached: ...`, `The site took too long to answer.`), e mais nada: os métodos não devolvem valor nem lançam. O anúncio seguinte tenta de novo por si |
@@ -855,7 +856,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Hub/HubClientTests.cs`](../../tests/L4D2M
 | `ASiteThatCannotBeReachedHasNoMatches` | Sem conexão → `null` para a lista e para o detalhe, sem exceção |
 | `ASiteThatCannotBeReachedIsNoServer` | Sem conexão (fila vazia) → `null`, sem exceção |
 | `AnAnswerThatIsNotTheLiveServerIsNoServer` | 200 com `<html></html>` → `null` |
-| `TheVideoOnTheAirIsToldWithTheKey` | O vídeo no ar é dito com `PUT` em `https://stats.example.com/api/broadcast/on-air`, com a chave inteira no cabeçalho `Authorization` e o corpo exatamente `{"videoId":"video-1"}`; a resposta de mentira é um `204` sem corpo. Teste novo da noite de 2026-12-25 |
+| `TheVideoOnTheAirIsToldWithTheKey` | O vídeo no ar é dito com `PUT` em `https://stats.example.com/api/broadcast/on-air`, com a chave inteira no cabeçalho `Authorization` e o corpo exatamente `{"videoId":"video-1","capturedAt":"2026-12-23T20:00:00+00:00","positionInSeconds":-12.5}`; a resposta de mentira é um `204` sem corpo. Teste novo da noite de 2026-12-25 |
 | `TheEndOfTheBroadcastIsToldWithTheKey` | O fim é dito com `DELETE` no mesmo endereço, com a chave no cabeçalho. Idem |
 | `ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` | Sem conexão, `OnAirAsync` e `OffAirAsync` voltam **sem exceção**; as duas requisições foram tentadas. Idem |
 

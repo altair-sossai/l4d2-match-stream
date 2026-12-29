@@ -1,5 +1,6 @@
 using L4D2MatchStream.Broadcasts;
 using L4D2MatchStream.Broadcasts.Models;
+using L4D2MatchStream.Publishing;
 using L4D2MatchStream.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -25,6 +26,7 @@ public class BroadcastAnnouncerTests
     private readonly FakeTimeProvider time = new(Clock.Start);
     private readonly FakeHubClient hub = new();
     private readonly FakeBroadcastService broadcasts = new();
+    private readonly FakeStreamPublisher publisher = new();
 
     [TestMethod]
     public async Task TheSiteIsNotToldWhileYouTubeDoesNotPlayTheBroadcast()
@@ -47,7 +49,7 @@ public class BroadcastAnnouncerTests
 
         await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval);
 
-        Assert.AreEqual("broadcast-1", hub.OnAir.Single());
+        Assert.AreEqual("broadcast-1", hub.OnAir.Single().VideoId);
     }
 
     [TestMethod]
@@ -76,7 +78,7 @@ public class BroadcastAnnouncerTests
 
         await FollowAsync(announcer, Broadcast, Second);
 
-        Assert.AreEqual("broadcast-1", hub.OnAir.Single());
+        Assert.AreEqual("broadcast-1", hub.OnAir.Single().VideoId);
     }
 
     [TestMethod]
@@ -220,9 +222,81 @@ public class BroadcastAnnouncerTests
         Assert.HasCount(1, hub.OnAir);
     }
 
+    [TestMethod]
+    public async Task TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start + Second * 72;
+        publisher.Opening = Opening(Clock.Start, 60);
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        publisher.Opening = Opening(Clock.Start + Second * 600, 65);
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval);
+
+        Assert.HasCount(2, hub.OnAir);
+        Assert.AreEqual(Clock.Start, hub.OnAir[0].CapturedAt);
+        Assert.AreEqual(-12, hub.OnAir[0].PositionInSeconds);
+        Assert.AreEqual(Clock.Start + Second * 600, hub.OnAir[1].CapturedAt);
+        Assert.AreEqual(593, hub.OnAir[1].PositionInSeconds);
+        Assert.AreEqual(1, broadcasts.StatusReads);
+    }
+
+    [TestMethod]
+    public async Task WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        publisher.Opening = Opening(Clock.Start, 60);
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        broadcasts.StartedAt = Clock.Start + Second * 50;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval);
+
+        Assert.HasCount(2, hub.OnAir);
+        Assert.IsNull(hub.OnAir[0].CapturedAt);
+        Assert.IsNull(hub.OnAir[0].PositionInSeconds);
+        Assert.AreEqual(10, hub.OnAir[1].PositionInSeconds);
+    }
+
+    [TestMethod]
+    public async Task TheStartOfTheVideoIsAskedAgainForTheNextBroadcast()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start;
+        publisher.Opening = Opening(Clock.Start, 60);
+
+        await FollowAsync(announcer, Broadcast, Second);
+        await announcer.CloseAsync(CancellationToken.None);
+
+        broadcasts.StartedAt = Clock.Start + Second * 40;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        Assert.AreEqual(60, hub.OnAir[0].PositionInSeconds);
+        Assert.AreEqual(20, hub.OnAir[1].PositionInSeconds);
+    }
+
+    private static StreamOpening Opening(DateTimeOffset capturedAt, int secondsLater)
+    {
+        return new StreamOpening
+        {
+            CapturedAt = capturedAt,
+            SentAt = capturedAt + Second * secondsLater
+        };
+    }
+
     private BroadcastAnnouncer Announcer()
     {
-        return new BroadcastAnnouncer(hub, broadcasts, time, NullLogger<BroadcastAnnouncer>.Instance);
+        return new BroadcastAnnouncer(hub, broadcasts, publisher, time, NullLogger<BroadcastAnnouncer>.Instance);
     }
 
     private async Task FollowAsync(BroadcastAnnouncer announcer, Broadcast broadcast, TimeSpan duration)

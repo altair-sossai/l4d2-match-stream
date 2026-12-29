@@ -19,7 +19,7 @@ public interface IBroadcastService
 {
     Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken);
     Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken);
-    Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken);
+    Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationToken cancellationToken);
     Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken);
     Task EndAsync(Broadcast broadcast, CancellationToken cancellationToken);
 }
@@ -29,7 +29,7 @@ public interface IBroadcastService
 |---|---|---|
 | `StartAsync` | O diretor, quando o jogo está no servidor com o mapa carregado (`GoLiveAsync`). Recebe o **plano de transmissão** ([página 02](02-hub-e-deteccao-de-partida.md)), de onde saem a privacidade e o nome da chave de stream | Um `Broadcast`: o endereço para onde enviar e, se houver, o identificador da live |
 | `UpdateAsync` | O `BroadcastJournal`, quando o título ou a descrição mudou e o atraso já passou ([página 12](12-titulo-e-descricao-da-transmissao.md)) | Troca o título e a descrição da live que está no ar |
-| `IsLiveAsync` (noite de 2026-12-25) | O `BroadcastAnnouncer`, a cada 20 s, enquanto ainda não sabe que a transmissão entrou no ar ([a seção dele](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)) | `true` quando o YouTube já está tocando a transmissão. Não muda nada no YouTube |
+| `LiveStatusAsync` (noite de 2026-12-25) | O `BroadcastAnnouncer`, a cada 20 s, enquanto ainda não sabe que a transmissão entrou no ar ([a seção dele](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)) | Um `LiveStatus`: se o YouTube já está tocando a transmissão (`IsLive`) e a que horas o vídeo começou (`StartedAt`). Não muda nada no YouTube |
 | `AllowOnOtherSitesAsync` (noite de 2026-12-25) | O `BroadcastAnnouncer`, a partir da primeira resposta de que a transmissão está no ar, a cada anúncio, até dar certo (no máximo cinco vezes) ([a seção dele](#allowonothersitesasync-três-requisições)) | Pede ao YouTube que o vídeo possa tocar em outros sites. Lança `HttpRequestException` se o YouTube recusar ou responder sem atender |
 | `EndAsync` | O diretor, quando a fila esvaziou (`DrainingAsync`) ou o programa está parando | Encerra a live |
 
@@ -118,9 +118,9 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
         return Task.CompletedTask;
     }
 
-    public Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    public Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
-        return Task.FromResult(false);
+        return Task.FromResult(new LiveStatus());
     }
 
     public Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
@@ -135,7 +135,7 @@ public class RtmpBroadcastService(BroadcastSettings settings) : IBroadcastServic
 }
 ```
 
-Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o plano, o título e a descrição. `UpdateAsync` e `EndAsync` não fazem nada: um servidor RTMP comum não tem título para mudar, e a transmissão termina quando o envio para. `IsLiveAsync` (da noite de 2026-12-25) responde sempre `false`: o modo de teste não tem vídeo no YouTube, e por isso o site nunca é avisado de vídeo nenhum. `AllowOnOtherSitesAsync`, da mesma noite, também não faz nada.
+Não faz nenhuma chamada de rede. Devolve `Stream:Broadcast:RtmpUrl` e ignora o plano, o título e a descrição. `UpdateAsync` e `EndAsync` não fazem nada: um servidor RTMP comum não tem título para mudar, e a transmissão termina quando o envio para. `LiveStatusAsync` responde sempre um `LiveStatus` vazio (fora do ar): o modo de teste não tem vídeo no YouTube, e por isso o site nunca é avisado de vídeo nenhum. `AllowOnOtherSitesAsync`, da mesma noite, também não faz nada.
 
 > ⚠️ **Atenção.** Com `Kind = Rtmp`, o título e a descrição continuam sendo **calculados**: o `BroadcastJournal` chama `UpdateAsync`, que não faz nada, e registra no log `The title of the broadcast became "..."`. É assim que dá para ver o título funcionando sem YouTube: só o log o mostra.
 
@@ -534,54 +534,61 @@ Authorization: Bearer <access token>
 
 `transition` com `broadcastStatus=complete` é o pedido "encerre esta live". A chave **não** é apagada nem desligada: fica no canal para a próxima partida.
 
-## `IsLiveAsync`: duas requisições
+## `LiveStatusAsync`: duas requisições
 
-Esta é uma chamada da noite de 2026-12-25, publicada nessa mesma noite. Ela não muda nada no YouTube: só pergunta "esta transmissão já está no ar?". Quem pergunta é o [`BroadcastAnnouncer`](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar), antes de dizer ao site qual vídeo mostrar.
+Esta é uma chamada da noite de 2026-12-25, publicada nessa mesma noite com o nome `IsLiveAsync`. Em 2026-12-29 ela passou a responder também **a que horas o vídeo começou**, para os clipes do site ([abaixo](#onde-o-vídeo-está-num-momento-da-partida)). Ela não muda nada no YouTube: só pergunta "esta transmissão já está no ar, e desde quando?". Quem pergunta é o [`BroadcastAnnouncer`](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar), antes de dizer ao site qual vídeo mostrar.
 
 A pergunta existe por causa do atraso. A transmissão é **criada** quando o jogo entra no servidor, mas o primeiro segmento só é enviado um atraso depois, e é a chegada do vídeo que a põe no ar (`enableAutoStart`). Nesse meio-tempo o identificador já existe, e o vídeo ainda não toca.
 
 ```csharp
-public async Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+public async Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationToken cancellationToken)
 {
     if (broadcast.Id is null)                                       // (1)
-        return false;
+        return new LiveStatus();
 
     var token = await TokenAsync(cancellationToken);                // (2)
     var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, broadcast.Id);
     var answer = await SendAsync(HttpMethod.Get, statusUrl, token, null, cancellationToken);   // (3)
     var items = answer["items"]?.AsArray() ?? [];                   // (4)
 
-    return items
-        .OfType<JsonNode>()
-        .Select(item => item["status"]?["lifeCycleStatus"]?.GetValue<string>())
-        .Any(status => status == AppConsts.YouTubeLiveStatus);      // (5)
+    var item = items.OfType<JsonNode>().FirstOrDefault();
+    var status = item?["status"]?["lifeCycleStatus"]?.GetValue<string>();
+    var startTime = item?["snippet"]?["actualStartTime"]?.GetValue<string>();
+    var hasStartTime = DateTimeOffset.TryParse(startTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var startedAt);
+
+    return new LiveStatus
+    {
+        IsLive = status == AppConsts.YouTubeLiveStatus,             // (5)
+        StartedAt = hasStartTime ? startedAt : null                 // (6)
+    };
 }
 ```
 
 ```http
 POST https://<endereço do site>/api/broadcast/youtube-token   (um token novo, como no passo 1)
 
-GET https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,status&id=<id da transmissão>
+GET https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status&id=<id da transmissão>
 Authorization: Bearer <access token>
 ```
 
 A resposta, na forma que o teste usa:
 
 ```json
-{ "items": [ { "id": "<id da transmissão>", "status": { "lifeCycleStatus": "live" } } ] }
+{ "items": [ { "id": "<id da transmissão>", "snippet": { "actualStartTime": "2026-12-23T20:01:12Z" }, "status": { "lifeCycleStatus": "live" } } ] }
 ```
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| 1 | `if (broadcast.Id is null) return false` | Uma transmissão que não é do YouTube não está no ar em lugar nenhum | É o teste `ABroadcastThatIsNotOfYouTubeIsNotAskedAbout`: nenhuma requisição chega ao YouTube |
+| 1 | `if (broadcast.Id is null) return new LiveStatus()` | Uma transmissão que não é do YouTube não está no ar em lugar nenhum | É o teste `ABroadcastThatIsNotOfYouTubeIsNotAskedAbout`: nenhuma requisição chega ao YouTube |
 | 2 | `TokenAsync` | Um token de acesso novo, pedido ao site | Como em todo método deste serviço. O site entrega o acesso que guardou enquanto ele vale (desde a v0.10.94) |
-| 3 | `GET ...liveBroadcasts?part=id,status&id=<id>` (`AppConsts.YouTubeStatusUrl`) | Lê **só** a parte `status` de **uma** transmissão, a deste contêiner | É uma leitura: nada no canal muda. Passa pelo mesmo `SendAsync` das outras chamadas, e falha do mesmo jeito (`HttpRequestException`) |
+| 3 | `GET ...liveBroadcasts?part=id,snippet,status&id=<id>` (`AppConsts.YouTubeStatusUrl`) | Lê as partes `status` e `snippet` de **uma** transmissão, a deste contêiner | É uma leitura: nada no canal muda. Passa pelo mesmo `SendAsync` das outras chamadas, e falha do mesmo jeito (`HttpRequestException`) |
 | 4 | `answer["items"]?.AsArray() ?? []` | Uma resposta sem a transmissão vale como "não está no ar" | É o teste `ABroadcastYouTubeDoesNotKnowIsNotLive`, com a resposta `{ "items": [] }` |
 | 5 | `status == AppConsts.YouTubeLiveStatus` | Só o estado `live` conta | A comparação é com `live` e mais nada: qualquer outro valor dá `false` |
+| 6 | `actualStartTime` | A hora em que o YouTube pôs o vídeo no ar, ou seja, o segundo zero do vídeo | Sem ela `StartedAt` fica `null`: o vídeo é anunciado do mesmo jeito, só sem a posição (2026-12-29) |
 
 Os quatro estados que o teste `ABroadcastIsLiveOnlyWhenYouTubePlaysIt` confere, um por linha de dados:
 
-| `lifeCycleStatus` | O que quer dizer, pela documentação da API | `IsLiveAsync` |
+| `lifeCycleStatus` | O que quer dizer, pela documentação da API | `IsLive` |
 |---|---|---|
 | `ready` | Criada e pronta, à espera do vídeo | `false` |
 | `liveStarting` | Em passagem para o ar | `false` |
@@ -591,10 +598,10 @@ Os quatro estados que o teste `ABroadcastIsLiveOnlyWhenYouTubePlaysIt` confere, 
 | Pergunta | Resposta |
 |---|---|
 | Quanto custa em cota? | É o método `liveBroadcasts.list`. Pela tabela oficial de custos consultada em 2026-12-24, todos os métodos de `liveBroadcasts` custam **1 unidade**, leitura ou escrita. Veja [RTMP, YouTube e OAuth](../02-fundamentos/06-rtmp-youtube-e-oauth.md#cotas-da-api) |
-| Com que frequência é chamada? | No máximo uma vez a cada **20 segundos** (`AppConsts.OnAirReportInterval`), e só **até a primeira resposta `live`**: daí em diante o `BroadcastAnnouncer` não pergunta mais nesta transmissão. Em `Live` o diretor só chama o anunciador nas verificações do jogo (15 s por padrão), então as perguntas saem a cada 30 s. Quantas perguntas uma transmissão de verdade gasta **não foi medido** |
+| Com que frequência é chamada? | No máximo uma vez a cada **20 segundos** (`AppConsts.OnAirReportInterval`), e só **até a primeira resposta `live` com a hora do começo**: daí em diante o `BroadcastAnnouncer` não pergunta mais nesta transmissão. Em `Live` o diretor só chama o anunciador nas verificações do jogo (15 s por padrão), então as perguntas saem a cada 30 s. Quantas perguntas uma transmissão de verdade gasta **não foi medido** |
 | O que acontece se o YouTube recusar, demorar demais ou responder algo ilegível? | `SendAsync` lança `HttpRequestException`. Quem pega é o `BroadcastAnnouncer`: vira um aviso no log, e a pergunta é feita de novo no anúncio seguinte. A live e o envio do vídeo não são afetados |
 | E se o **site** não der o token? | A mesma coisa: `TokenAsync` lança `HttpRequestException("The site gave no access to YouTube.")`, e o anunciador registra o mesmo aviso, com essa mensagem |
-| E com `Kind = Rtmp`? | `RtmpBroadcastService.IsLiveAsync` devolve `false` sem rede nenhuma. Na prática nem é chamado: o anunciador desiste antes, porque a transmissão não tem `Id` |
+| E com `Kind = Rtmp`? | `RtmpBroadcastService.LiveStatusAsync` devolve um `LiveStatus` vazio sem rede nenhuma. Na prática nem é chamado: o anunciador desiste antes, porque a transmissão não tem `Id` |
 | Foi testado contra o YouTube? | **Sim**, na noite de 2026-12-25, em produção: o programa perguntou, o YouTube respondeu `live`, e o site foi avisado. Quantas perguntas saíram antes disso não foi contado ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)) |
 
 ## `AllowOnOtherSitesAsync`: três requisições
@@ -715,10 +722,12 @@ O site tem uma página ao vivo para cada servidor de jogo. Com esta classe, o pr
 public class BroadcastAnnouncer(
     IHubClient hub,
     IBroadcastService broadcasts,
+    IStreamPublisher publisher,
     TimeProvider time,
     ILogger<BroadcastAnnouncer> logger)
 {
     private DateTimeOffset nextReport;
+    private DateTimeOffset? startedAt;
     private bool onAir;
     private int embedTries = AppConsts.EmbedTries;
 
@@ -732,18 +741,23 @@ public class BroadcastAnnouncer(
         nextReport = now + AppConsts.OnAirReportInterval;            // (2)
 
         // The video reaches YouTube only after the delay, and the site shows it to its visitors: it is told once YouTube plays it.
-        if (!onAir)                                                  // (3)
+        if (!onAir || startedAt is null)                             // (3)
         {
+            var wasOnAir = onAir;
+
             try
             {
-                onAir = await broadcasts.IsLiveAsync(broadcast, cancellationToken);
+                var status = await broadcasts.LiveStatusAsync(broadcast, cancellationToken);
+
+                onAir = onAir || status.IsLive;
+                startedAt = status.StartedAt;
             }
             catch (HttpRequestException exception)                   // (4)
             {
                 logger.LogWarning("YouTube did not say whether the broadcast is on the air: {Message}", exception.Message);
             }
 
-            if (onAir)                                               // (5)
+            if (onAir && !wasOnAir)                                  // (5)
                 logger.LogInformation("The broadcast is on the air. The site is told while it lasts.");
         }
 
@@ -765,14 +779,28 @@ public class BroadcastAnnouncer(
         }
 
         // The site forgets a broadcast it stops hearing about, so it is told again at every report.
-        if (onAir)                                                   // (6)
-            await hub.OnAirAsync(broadcast.Id, cancellationToken);
+        if (!onAir)                                                  // (6)
+            return;
+
+        var opening = publisher.Opening;                             // (6b)
+        var position = opening?.SentAt - startedAt;
+
+        // Where the video is at a moment of the match is what lets the site cut a stretch of it: the video starts when YouTube puts it on the air, and what was captured is only sent after the delay.
+        var report = new OnAirReport
+        {
+            VideoId = broadcast.Id,
+            CapturedAt = position is null ? null : opening?.CapturedAt,
+            PositionInSeconds = position?.TotalSeconds
+        };
+
+        await hub.OnAirAsync(report, cancellationToken);
     }
 
     public async Task CloseAsync(CancellationToken cancellationToken)
     {
         nextReport = default;                                        // (7)
         embedTries = AppConsts.EmbedTries;
+        startedAt = null;
 
         if (!onAir)                                                  // (8)
             return;
@@ -788,24 +816,44 @@ public class BroadcastAnnouncer(
 |---|---|---|---|
 | 1 | `broadcast.Id is null \|\| now < nextReport` | Sem um vídeo do YouTube não há o que anunciar; e nada acontece antes da hora do anúncio seguinte | O modo `Rtmp` para aqui, sempre. É o teste `ABroadcastWithoutAVideoOfYouTubeIsNotTold` |
 | 2 | `nextReport = now + AppConsts.OnAirReportInterval` | Marca o anúncio seguinte para **20 s** adiante | É armado **antes** das chamadas: uma pergunta ou um anúncio que falha não se repete a cada passo do diretor, só no anúncio seguinte |
-| 3 | `if (!onAir)` + `IsLiveAsync` | Enquanto não sabe que a transmissão está no ar, pergunta ao YouTube | Depois da primeira resposta `live`, **não pergunta mais**: um YouTube que para de responder não tira do ar uma transmissão que já estava (teste `ABroadcastOnTheAirStaysOnTheAirWhenYouTubeStopsAnswering`) |
+| 3 | `if (!onAir \|\| startedAt is null)` + `LiveStatusAsync` | Enquanto não sabe que a transmissão está no ar, ou desde quando, pergunta ao YouTube | Depois da primeira resposta `live` com a hora do começo, **não pergunta mais**, e um `onAir` que já é `true` nunca volta a `false` aqui: um YouTube que para de responder não tira do ar uma transmissão que já estava (teste `ABroadcastOnTheAirStaysOnTheAirWhenYouTubeStopsAnswering`) |
 | 4 | `catch (HttpRequestException)` | O YouTube (ou o site, no pedido do token) não respondeu à pergunta | Vira aviso, `onAir` continua `false` e o site não é avisado. A pergunta volta no anúncio seguinte (teste `ABroadcastYouTubeSaysNothingAboutIsNotOnTheAir`) |
 | 5 | `LogInformation(...)` | Registra a entrada no ar | Uma vez por transmissão: só na passagem de `false` para `true` |
 | 5b | `if (onAir && embedTries > 0)` + `AllowOnOtherSitesAsync` | Com a transmissão no ar, pede ao YouTube que o vídeo possa tocar em outros sites | Só **depois** de o YouTube responder `live`: pedido antes, ele foi recusado ou ignorado ([acima](#por-que-o-pedido-é-feito-com-a-transmissão-no-ar)). O anúncio que descobre a entrada no ar já faz o primeiro pedido. Cada tentativa gasta uma das cinco (`AppConsts.EmbedTries`), dê certo ou não (teste `YouTubeIsAskedOnceToAllowTheBroadcastOnOtherSitesWhenItGoesOnTheAir`) |
 | 5c | `embedTries = 0` | O YouTube aceitou: não pede mais nesta transmissão | Sem isto, o pedido sairia de novo a cada anúncio |
 | 5d | `catch (HttpRequestException)` | O YouTube recusou, demorou ou respondeu sem atender | Vira aviso, e o pedido volta no anúncio seguinte, enquanto houver tentativas (testes `YouTubeIsAskedAgainAtTheNextReportAfterARefusalUntilItAccepts` e `YouTubeIsNotAskedForeverWhenItKeepsRefusing`). O site é avisado do vídeo do mesmo jeito, na linha 6 (teste `TheSiteIsToldTheVideoEvenWhenYouTubeDoesNotAllowItOnOtherSites`) |
-| 6 | `hub.OnAirAsync(broadcast.Id, ...)` | Diz ao site qual vídeo está no ar | A **cada** anúncio, e não só no primeiro: o site esquece um vídeo de que para de ouvir falar (depois de 90 s), então o anúncio funciona como um sinal de vida. O anúncio que descobre a entrada no ar já avisa, na mesma chamada (testes `TheSiteIsToldTheVideoOnceYouTubePlaysTheBroadcast` e `TheSiteIsToldAgainAtEveryReportWhileTheBroadcastLasts`) |
+| 6b | `publisher.Opening` e `startedAt` | Calcula em que segundo do vídeo está o que foi capturado num certo horário | [Abaixo](#onde-o-vídeo-está-num-momento-da-partida). Sem uma das duas horas, o aviso vai só com o vídeo (teste `WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain`) |
+| 6 | `hub.OnAirAsync(report, ...)` | Diz ao site qual vídeo está no ar | A **cada** anúncio, e não só no primeiro: o site esquece um vídeo de que para de ouvir falar (depois de 90 s), então o anúncio funciona como um sinal de vida. O anúncio que descobre a entrada no ar já avisa, na mesma chamada (testes `TheSiteIsToldTheVideoOnceYouTubePlaysTheBroadcast` e `TheSiteIsToldAgainAtEveryReportWhileTheBroadcastLasts`) |
 | 7 | `nextReport = default` e `embedTries = AppConsts.EmbedTries` | Zera o relógio do anúncio e devolve as cinco tentativas | A transmissão seguinte é perguntada já na primeira chamada, sem esperar o resto dos 20 s (teste `TheNextBroadcastIsAskedAboutAgain`), e ganha o pedido de incorporação dela (teste `TheNextBroadcastIsToldAndAllowedOnOtherSitesAgain`) |
 | 8 | `if (!onAir) return` | Uma transmissão que nunca entrou no ar não tem o que desfazer | Nenhuma chamada ao site (teste `ClosingABroadcastThatNeverWentOnTheAirTellsNothing`) |
 | 9 | `onAir = false` + `hub.OffAirAsync` | Diz ao site, **uma vez**, que a transmissão saiu do ar | O site não precisa esperar os 90 s para tirar o vídeo da página (teste `ClosingTellsTheSiteTheBroadcastLeftTheAir`) |
 
-O estado são três campos:
+O estado são quatro campos:
 
 | Campo | Guarda | Muda em |
 |---|---|---|
 | `nextReport` | A partir de quando o anúncio seguinte pode sair | `FollowAsync` (agora + 20 s); `CloseAsync` (volta ao zero) |
 | `onAir` | "O YouTube já respondeu que esta transmissão está no ar?" | `FollowAsync` (de `false` para `true`, uma vez); `CloseAsync` (de volta a `false`) |
+| `startedAt` | A que horas o YouTube pôs o vídeo no ar (2026-12-29) | `FollowAsync` (com a resposta do YouTube); `CloseAsync` (volta a `null`) |
 | `embedTries` | Quantas vezes ainda pode pedir a incorporação nesta transmissão. Começa em 5 | `FollowAsync` (menos uma a cada pedido; vai a zero quando o YouTube aceita); `CloseAsync` (de volta a 5) |
+
+### Onde o vídeo está num momento da partida
+
+> 📌 **Estado em 2026-12-29: escrito e com testes unitários, na branch `feature/clips`; ainda não publicado nem medido numa live de verdade.** Serve a duas coisas do site: aos clipes (`!clip`), em que o jogador marca um momento, e ao botão do YouTube das partidas, que abre a live no começo da partida. Nos dois, o site precisa saber em que segundo do vídeo o momento está. Nenhum vídeo é guardado.
+
+Dois relógios separam a partida do vídeo: o **atraso** (o que é capturado agora só é enviado depois) e o **começo do vídeo** (o segundo zero é a hora em que o YouTube pôs a transmissão no ar, e não a hora em que o jogo entrou no servidor). O programa conhece os dois:
+
+- o `DelayedPublisher` guarda, cada vez que abre o envio, um `StreamOpening`: quando a primeira imagem daquele envio foi capturada (`CapturedAt`) e quando ela foi enviada (`SentAt`);
+- o YouTube diz a que horas o vídeo começou (`actualStartTime`).
+
+A conta é uma só: `posição = SentAt - StartedAt`. O programa manda ao site a dupla **(`capturedAt`, `positionInSeconds`)**: "o que foi capturado a esta hora está neste segundo do vídeo". A posição pode ser negativa, porque a primeira imagem costuma ser enviada um pouco antes de o YouTube pôr a transmissão no ar.
+
+Dali em diante os dois relógios andam juntos, então uma dupla basta para qualquer momento: `segundo do vídeo = positionInSeconds + (momento - capturedAt)`. Se o envio cai e é aberto de novo, a distância muda, o `Opening` é outro e o site recebe uma dupla nova, que vale do horário dela em diante.
+
+| O que não foi medido | O que se faz se acontecer |
+|---|---|
+| Uma diferença constante entre a conta e o vídeo de verdade (o YouTube leva um tempo para processar) | O ajuste da posição, em **Administração > Configurações > Transmissões** do site, desloca todos de uma vez |
+| O que o YouTube faz com o buraco de uma queda do envio: se tira o buraco do vídeo gravado, os clipes de depois da queda ficam adiantados | Ainda sem correção automática. É para olhar numa live com queda |
 
 ### As duas chamadas ao site
 
@@ -968,7 +1016,7 @@ stateDiagram-v2
     end note
 ```
 
-Os estados `Criada` e `Ligada` são efeito das chamadas do programa. `NoAr` e a segunda seta para `Encerrada` acontecem **dentro do YouTube**: o programa não os provoca nem os observa. Desde a noite de 2026-12-25, ele passa a **observar** um deles, a entrada no ar: [`IsLiveAsync`](#isliveasync-duas-requisições) pergunta pelo estado da transmissão até o YouTube responder `live`.
+Os estados `Criada` e `Ligada` são efeito das chamadas do programa. `NoAr` e a segunda seta para `Encerrada` acontecem **dentro do YouTube**: o programa não os provoca nem os observa. Desde a noite de 2026-12-25, ele passa a **observar** um deles, a entrada no ar: [`LiveStatusAsync`](#livestatusasync-duas-requisições) pergunta pelo estado da transmissão até o YouTube responder `live`.
 
 Na linha do tempo de uma sessão:
 
@@ -982,7 +1030,7 @@ Na linha do tempo de uma sessão:
 
 A primeira live de verdade (2026-12-25) percorreu esta tabela inteira contra o YouTube real: a transmissão foi criada cerca de 1 min depois de o jogo ser aberto, o fluxo abriu cerca de 1 min depois disso, o título ganhou o nome da campanha alguns minutos mais tarde, uma troca de mapa não derrubou a live, e no fim o programa registrou `The match ended...` às 10:53:00 e `The broadcast ended.` às 10:54:07. A gravação ficou no canal. O que **não** foi registrado nessa live: o placar no título depois de um mapa terminar e o conteúdo da descrição.
 
-Desde a noite de 2026-12-25 (publicado e visto em produção nessa noite), a tabela ganha quatro coisas, descritas na [seção do `BroadcastAnnouncer`](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar): depois de criar a transmissão, o programa pergunta ao YouTube se ela já está no ar (`IsLiveAsync`: 2 requisições, uma ao site e uma ao YouTube, a cada 30 s); na primeira resposta `live`, pede ao YouTube que o vídeo possa tocar em outros sites (`AllowOnOtherSitesAsync`: 3 requisições, uma ao site e duas ao YouTube; repetido a cada anúncio se falhar, no máximo cinco vezes); da primeira resposta `live` até a fila esvaziar, diz ao site qual vídeo está no ar; e, no fim, entre a última escrita do título e o `EndAsync`, diz ao site que a transmissão saiu do ar.
+Desde a noite de 2026-12-25 (publicado e visto em produção nessa noite), a tabela ganha quatro coisas, descritas na [seção do `BroadcastAnnouncer`](#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar): depois de criar a transmissão, o programa pergunta ao YouTube se ela já está no ar (`LiveStatusAsync`: 2 requisições, uma ao site e uma ao YouTube, a cada 30 s); na primeira resposta `live`, pede ao YouTube que o vídeo possa tocar em outros sites (`AllowOnOtherSitesAsync`: 3 requisições, uma ao site e duas ao YouTube; repetido a cada anúncio se falhar, no máximo cinco vezes); da primeira resposta `live` até a fila esvaziar, diz ao site qual vídeo está no ar; e, no fim, entre a última escrita do título e o `EndAsync`, diz ao site que a transmissão saiu do ar.
 
 Até 2026-12-23 o programa não falava com a API do YouTube durante a partida. Agora fala, mas pouco, e uma falha da API no meio da live continua **sem afetar o envio do vídeo**: a mudança de título que falha vira um aviso e é tentada de novo. O mesmo vale para o site: se ele ficar fora do ar no meio da live, o vídeo segue (o envio usa só o endereço de ingestão, recebido no começo); o que para são as mudanças de título e, no fim, o pedido de encerramento.
 
@@ -1050,7 +1098,7 @@ Duas lives simultâneas no mesmo canal foram testadas em 2026-12-26, uma de cada
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 21 métodos de teste, que o executor conta como **24** casos (um deles roda com quatro linhas de dados), contados no código-fonte da `main` na noite de 2026-12-25 (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só, 12 antes do teste do cancelamento, da segunda revisão de 2026-12-24, 13 antes dos três de `IsLiveAsync` e 19 casos antes dos cinco do pedido de incorporação). Os do anunciador rodam com `dotnet test --filter "FullyQualifiedName~BroadcastAnnouncerTests"`: são 14.
+São 21 métodos de teste, que o executor conta como **24** casos (um deles roda com quatro linhas de dados), contados no código-fonte da `main` na noite de 2026-12-25 (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só, 12 antes do teste do cancelamento, da segunda revisão de 2026-12-24, 13 antes dos três de `LiveStatusAsync` e 19 casos antes dos cinco do pedido de incorporação). Os do anunciador rodam com `dotnet test --filter "FullyQualifiedName~BroadcastAnnouncerTests"`: são 17 desde 2026-12-29 (eram 14).
 
 **2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan`, e só ele. Desfaça a mudança.
 
@@ -1115,7 +1163,7 @@ Quase todas as respostas sobre o `YouTubeBroadcastService` são leitura do códi
 
 ## Testes do módulo
 
-### `YouTubeBroadcastServiceTests` — 21 testes, 24 casos
+### `YouTubeBroadcastServiceTests` — 22 testes, 25 casos
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs). O serviço é criado com um `HttpClient` sobre o `FakeHttpHandler` (que faz o papel do YouTube), um `FakeHubClient` que entrega o token `token-1` (o papel do site) e um relógio parado em 2026-12-23 20:00 UTC (`Clock.Start`). O plano é `Plans.Of(Plans.Title, BroadcastPrivacy.Unlisted, 60)`: servidor `competitive-1`, privacidade `Unlisted`. A descrição usada tem o título `Dark Carnival 812 x 640 | Competitive 1` e um texto de duas linhas. As respostas enfileiradas são **só as do YouTube**: o token não passa pelo `FakeHttpHandler`.
 
@@ -1134,9 +1182,10 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.c
 | `AnAnswerThatTakesTooLongFailsAsARefusedOne` | nenhuma; o `FakeHttpHandler` com `TimesOut` ligado | `StartAsync` lança **exatamente** `HttpRequestException` (`Assert.ThrowsExactlyAsync`), com `too long` na mensagem: o cancelamento do tempo limite não sai do serviço. Teste novo de 2026-12-24 |
 | `ARequestCancelledByTheProgramStaysACancellation` | nenhuma; o `FakeHttpHandler` com `TimesOut` ligado, e um `CancellationTokenSource` **já cancelado** passado a `StartAsync` | `StartAsync` lança `OperationCanceledException` (`Assert.ThrowsAsync`, que aceita também um tipo derivado): só a resposta que demora vira uma recusa; quando é o programa que cancela, ao ser desligado, o cancelamento continua sendo um cancelamento. Teste novo da segunda revisão de 2026-12-24: até então nada provava que parar o programa não era lido como "o YouTube demorou" |
 | `AnAnswerThatCannotBeReadFailsAsARefusedOne` | 200 com o corpo `<html>` | `StartAsync` lança exatamente `HttpRequestException`, com `could not be read` na mensagem. Teste novo de 2026-12-24 |
-| `ABroadcastIsLiveOnlyWhenYouTubePlaysIt` (4 casos) | a transmissão `broadcast-1` com o `lifeCycleStatus` da linha de dados: `live`, `liveStarting`, `ready` ou `complete` | `IsLiveAsync` devolve `true` só para `live`. A requisição é um `GET` com `Bearer token-1`, e a URL tem `liveBroadcasts?part=id,status` e `id=broadcast-1`. Teste novo da noite de 2026-12-25 |
-| `ABroadcastYouTubeDoesNotKnowIsNotLive` | `{ "items": [] }` | Uma resposta sem a transmissão dá `false`. Idem |
-| `ABroadcastThatIsNotOfYouTubeIsNotAskedAbout` | nenhuma | `IsLiveAsync` numa transmissão sem `Id` devolve `false` e não faz requisição. Idem |
+| `ABroadcastIsLiveOnlyWhenYouTubePlaysIt` (4 casos) | a transmissão `broadcast-1` com o `lifeCycleStatus` da linha de dados: `live`, `liveStarting`, `ready` ou `complete` | `OnAir` do `LiveStatus` é verdadeiro só para `live`. A requisição é um `GET` com `Bearer token-1`, e a URL tem `liveBroadcasts?part=id,snippet,status` e `id=broadcast-1`. Teste novo da noite de 2026-12-25 |
+| `YouTubeSaysWhenTheVideoStarted` | a transmissão `broadcast-1` no ar, com `actualStartTime` | `StartedAt` é a hora que o YouTube respondeu. Teste novo de 2026-12-29 |
+| `ABroadcastYouTubeDoesNotKnowIsNotLive` | `{ "items": [] }` | Uma resposta sem a transmissão dá um `LiveStatus` fora do ar. Idem |
+| `ABroadcastThatIsNotOfYouTubeIsNotAskedAbout` | nenhuma | `LiveStatusAsync` numa transmissão sem `Id` devolve um `LiveStatus` fora do ar e não faz requisição. Idem |
 | `TheVideoOfTheBroadcastIsAllowedOnOtherSitesWithWhatTheChannelChoseForIt` | o vídeo `broadcast-1` com `privacyStatus` = `unlisted`, `license` = `creativeCommon`, `embeddable` e `publicStatsViewable` falsos; a resposta da mudança, com `embeddable` verdadeiro | `AllowOnOtherSitesAsync` faz um `GET` em `videos?part=id,status&id=broadcast-1` e um `PUT` em `videos?part=id,status`. O corpo do `PUT` leva o `id`, `embeddable` verdadeiro, a privacidade, a licença e as estatísticas públicas como foram lidas, `selfDeclaredMadeForKids` falso, e só esses cinco campos no `status`. Teste da noite de 2026-12-25 |
 | `AnAnswerThatLeavesTheVideoOffOtherSitesIsARefusal` | o vídeo público com `embeddable` falso; a resposta da mudança **também** com `embeddable` falso | `AllowOnOtherSitesAsync` lança exatamente `HttpRequestException`, com `without allowing` na mensagem: um 200 que não atende o pedido vale como recusa. Idem |
 | `AVideoWithoutItsPrivacyIsNotChanged` | o vídeo sem a parte `status` | Lança exatamente `HttpRequestException`, com `without its privacy` na mensagem, e só **uma** requisição sai: o `PUT` não é enviado. Idem |
@@ -1147,9 +1196,9 @@ O que esses testes garantem: **o programa envia o que o código diz que envia**.
 
 O pedido do token em si (método, endereço, cabeçalho com a chave, respostas 401, 409 e 502) é testado em `HubClientTests` ([página 02](02-hub-e-deteccao-de-partida.md)).
 
-### `BroadcastAnnouncerTests` — 14 testes
+### `BroadcastAnnouncerTests` — 17 testes
 
-Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs), da noite de 2026-12-25. Um anunciador de verdade, com `FakeHubClient` (que guarda em `OnAir` cada vídeo anunciado e conta em `OffAir` os avisos de fim), `FakeBroadcastService` (com os interruptores `IsLive`, `FailsToSayWhetherItIsLive` e `FailsToAllowOnOtherSites`; os dois últimos fazem `IsLiveAsync` e `AllowOnOtherSitesAsync` lançar `HttpRequestException`; a lista `AllowedOnOtherSites` guarda cada pedido de incorporação aceito, e `AllowOnOtherSitesTries` conta as tentativas) e o relógio de mentira. O apoio `FollowAsync(anunciador, transmissão, duração)` faz o papel do diretor: chama `FollowAsync` uma vez por segundo e adianta o relógio 1 s. A transmissão dos testes tem o identificador `broadcast-1`; a "sem vídeo" não tem `Id`.
+Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs), da noite de 2026-12-25. Um anunciador de verdade, com `FakeHubClient` (que guarda em `OnAir` cada vídeo anunciado e conta em `OffAir` os avisos de fim), `FakeBroadcastService` (com os interruptores `IsLive`, `FailsToSayWhetherItIsLive` e `FailsToAllowOnOtherSites`; os dois últimos fazem `LiveStatusAsync` e `AllowOnOtherSitesAsync` lançar `HttpRequestException`; a lista `AllowedOnOtherSites` guarda cada pedido de incorporação aceito, e `AllowOnOtherSitesTries` conta as tentativas) e o relógio de mentira. O apoio `FollowAsync(anunciador, transmissão, duração)` faz o papel do diretor: chama `FollowAsync` uma vez por segundo e adianta o relógio 1 s. A transmissão dos testes tem o identificador `broadcast-1`; a "sem vídeo" não tem `Id`.
 
 | Teste | Cenário | O que prova |
 |---|---|---|
@@ -1167,6 +1216,9 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs`](.
 | `ClosingTellsTheSiteTheBroadcastLeftTheAir` | No ar; 1 s; `CloseAsync` | Um aviso de fim |
 | `ClosingABroadcastThatNeverWentOnTheAirTellsNothing` | Fora do ar; 1 s; `CloseAsync` | Nenhum aviso de fim |
 | `TheNextBroadcastIsAskedAboutAgain` | No ar; 1 s; `CloseAsync`; o YouTube volta a responder "não está no ar"; 1 s | Continua com **um** anúncio só: a transmissão seguinte não herda o "no ar" da anterior, e é perguntada de novo |
+| `TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch` | No ar, com o vídeo começado 72 s depois da captura e 60 s de atraso no envio; mais tarde o envio abre outra vez, com 65 s de atraso | O primeiro anúncio leva a posição −12 e o segundo a 593, cada um com o horário da captura; o YouTube é perguntado uma vez só. Os três últimos são de 2026-12-29 |
+| `WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain` | No ar, mas o YouTube ainda não diz quando o vídeo começou; ele passa a dizer no anúncio seguinte | O primeiro anúncio vai sem a posição, e o segundo com ela |
+| `TheStartOfTheVideoIsAskedAgainForTheNextBroadcast` | No ar; 1 s; `CloseAsync`; outra transmissão, começada 40 s depois | A segunda transmissão usa a hora em que ela começou, e não a da anterior |
 
 O que esses testes **não** provam: que o YouTube responda `live` no momento em que o vídeo começa a tocar para o público, que ele atenda o pedido de incorporação, que o site aceite as duas chamadas, e que a página do servidor mostre o vídeo. Isso só os serviços reais dizem, e o teste de produção da noite de 2026-12-25 disse para o caminho sem falhas: o YouTube respondeu `live`, o site foi avisado, a página mostrou o vídeo e, com o pedido feito na entrada no ar, o vídeo tocou dentro dela ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)).
 
@@ -1174,7 +1226,7 @@ O que esses testes **não** provam: que o YouTube responda `live` no momento em 
 
 | O quê | Como é exercitado |
 |---|---|
-| `RtmpBroadcastService` | Sem teste unitário (são 38 linhas sem lógica, com o `IsLiveAsync` e o `AllowOnOtherSitesAsync` da noite de 2026-12-25). Usado no teste do contêiner e no teste ponta a ponta |
+| `RtmpBroadcastService` | Sem teste unitário (são 38 linhas sem lógica, com o `LiveStatusAsync` e o `AllowOnOtherSitesAsync` da noite de 2026-12-25). Usado no teste do contêiner e no teste ponta a ponta |
 | As duas chamadas ao site do vídeo no ar | `HubClientTests.TheVideoOnTheAirIsToldWithTheKey`, `TheEndOfTheBroadcastIsToldWithTheKey` e `ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 | O anúncio ligado ao diretor | `StreamDirectorTests.TheSiteIsToldTheBroadcastIsOnTheAirUntilEverythingCapturedWasSent` ([página 07](07-diretor-da-sessao.md)) |
 | A privacidade e o nome da chave saindo do plano | `StreamDirectorTests.TheBroadcastIsCreatedWithThePrivacyAndTheServerOfThePlan` ([página 07](07-diretor-da-sessao.md)) |
@@ -1198,7 +1250,7 @@ O que esses testes **não** provam: que o YouTube responda `live` no momento em 
 6. O YouTube responde 403 ao pedido de encerramento. O programa fica preso?
    <details><summary>Resposta</summary>Não. O <code>StreamDirector</code> captura a <code>HttpRequestException</code>, registra um aviso e volta para <code>Idle</code>, pronto para a próxima partida.</details>
 7. O que, nesta página, foi verificado contra o YouTube de verdade?
-   <details><summary>Resposta</summary>O caminho sem falhas, uma vez. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. Do serviço real viram-se duas coisas. Na noite de 2026-12-24, o site entregou um token (o pedido respondeu <code>200</code>) e o YouTube <strong>recusou</strong> a criação da transmissão 31 vezes, com as lives do canal ainda bloqueadas. Na manhã de 2026-12-25, a primeira live de verdade: a criação aceita, a ligação com a chave de stream, a entrada no ar, a mudança de título (a campanha entrou no título) e o encerramento funcionaram, e a gravação ficou no canal. Continuam não testados: duas lives ao mesmo tempo, o YouTube recusando ou não respondendo no meio de uma live, uma queda de conexão durante uma live de verdade, o placar no título depois de um mapa terminar e o conteúdo da descrição (não registrados nessa live). Na noite de 2026-12-25, com transmissões públicas de verdade: a pergunta "está no ar?" (<code>IsLiveAsync</code>) respondida com <code>live</code>, o anúncio do vídeo ao site e o pedido de incorporação feito com a transmissão no ar (<code>AllowOnOtherSitesAsync</code>, na forma do pull request #14), depois do qual o vídeo tocou dentro do site. A forma de hoje desse pedido (pull request #15) foi aceita pelo YouTube em mais duas transmissões de produção nessa noite; a repetição depois de uma recusa só tem testes unitários, e uma transmissão privada ou não listada com ele não foi testada.</details>
+   <details><summary>Resposta</summary>O caminho sem falhas, uma vez. As requisições foram verificadas por testes unitários contra um servidor HTTP de mentira. Do serviço real viram-se duas coisas. Na noite de 2026-12-24, o site entregou um token (o pedido respondeu <code>200</code>) e o YouTube <strong>recusou</strong> a criação da transmissão 31 vezes, com as lives do canal ainda bloqueadas. Na manhã de 2026-12-25, a primeira live de verdade: a criação aceita, a ligação com a chave de stream, a entrada no ar, a mudança de título (a campanha entrou no título) e o encerramento funcionaram, e a gravação ficou no canal. Continuam não testados: duas lives ao mesmo tempo, o YouTube recusando ou não respondendo no meio de uma live, uma queda de conexão durante uma live de verdade, o placar no título depois de um mapa terminar e o conteúdo da descrição (não registrados nessa live). Na noite de 2026-12-25, com transmissões públicas de verdade: a pergunta "está no ar?" (<code>LiveStatusAsync</code>) respondida com <code>live</code>, o anúncio do vídeo ao site e o pedido de incorporação feito com a transmissão no ar (<code>AllowOnOtherSitesAsync</code>, na forma do pull request #14), depois do qual o vídeo tocou dentro do site. A forma de hoje desse pedido (pull request #15) foi aceita pelo YouTube em mais duas transmissões de produção nessa noite; a repetição depois de uma recusa só tem testes unitários, e uma transmissão privada ou não listada com ele não foi testada.</details>
 8. Por que o `Broadcast` guarda `ScheduledAt`?
    <details><summary>Resposta</summary>Porque a atualização de uma transmissão (<code>liveBroadcasts.update</code> com <code>part=id,snippet</code>) exige o <code>scheduledStartTime</code> de novo. O programa envia de volta o mesmo horário usado na criação, sem precisar ler a transmissão antes.</details>
 9. Com `Kind = Rtmp`, o que acontece com o título e a descrição?

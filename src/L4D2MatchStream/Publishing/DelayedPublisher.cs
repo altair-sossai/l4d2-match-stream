@@ -19,8 +19,11 @@ public class DelayedPublisher(
     private string ingestUrl = string.Empty;
     private volatile bool finished;
     private volatile bool drained;
+    private volatile StreamOpening? opening;
 
     public bool IsDrained => drained;
+
+    public StreamOpening? Opening => opening;
 
     public void Start(string url, TimeSpan delay)
     {
@@ -29,6 +32,7 @@ public class DelayedPublisher(
         ingestUrl = url;
         finished = false;
         drained = false;
+        opening = null;
         queue = new SegmentQueue(delay);
         stopping = new CancellationTokenSource();
 
@@ -122,7 +126,7 @@ public class DelayedPublisher(
     {
         try
         {
-            var output = await OutputAsync(segment.Run(), cancellationToken);
+            var output = await OutputAsync(segment, cancellationToken);
             var size = (bytes.Length + AppConsts.PublishSlices - 1) / AppConsts.PublishSlices;
             var pause = TimeSpan.FromSeconds(capture.SegmentSeconds) / AppConsts.PublishSlices;
 
@@ -149,8 +153,10 @@ public class DelayedPublisher(
         }
     }
 
-    private async Task<Stream> OutputAsync(string segmentRun, CancellationToken cancellationToken)
+    private async Task<Stream> OutputAsync(Segment segment, CancellationToken cancellationToken)
     {
+        var segmentRun = segment.Run();
+
         if (process is { HasExited: false } && run == segmentRun)
             return process.StandardInput.BaseStream;
 
@@ -175,6 +181,13 @@ public class DelayedPublisher(
         process.ErrorDataReceived += LogWithoutIngest;
         process.BeginErrorReadLine();
         run = segmentRun;
+
+        // A part is known only when it is complete, so its first image is as old as the part is long.
+        opening = new StreamOpening
+        {
+            CapturedAt = segment.CompletedAt - TimeSpan.FromSeconds(capture.SegmentSeconds),
+            SentAt = time.GetUtcNow()
+        };
 
         logger.LogInformation("The stream was opened.");
 

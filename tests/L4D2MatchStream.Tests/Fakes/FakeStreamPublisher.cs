@@ -6,6 +6,8 @@ public class FakeStreamPublisher : IStreamPublisher
 {
     public bool IsDrained { get; set; }
 
+    public StreamOpening? Opening { get; set; }
+
     public string? IngestUrl { get; private set; }
 
     public TimeSpan Delay { get; private set; }

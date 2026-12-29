@@ -24,6 +24,10 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool IsLive { get; set; }
 
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public int StatusReads { get; private set; }
+
     public bool FailsToSayWhetherItIsLive { get; set; }
 
     public List<string?> AllowedOnOtherSites { get; } = [];
@@ -59,12 +63,20 @@ public class FakeBroadcastService : IBroadcastService
         return Task.CompletedTask;
     }
 
-    public Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken)
+    public Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
+        StatusReads++;
+
         if (FailsToSayWhetherItIsLive)
             throw new HttpRequestException("YouTube answered 403.");
 
-        return Task.FromResult(IsLive);
+        var status = new LiveStatus
+        {
+            IsLive = IsLive,
+            StartedAt = StartedAt
+        };
+
+        return Task.FromResult(status);
     }
 
     public Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
