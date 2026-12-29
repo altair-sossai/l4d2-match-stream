@@ -839,7 +839,7 @@ O estado são quatro campos:
 
 ### Onde o vídeo está num momento da partida
 
-> 📌 **Estado em 2026-12-29: publicado na revisão `d017291`, com testes unitários.** O desconto das quedas do envio veio depois, no mesmo dia, e ainda não foi publicado. Serve a duas coisas do site: aos clipes (`!clip`), em que o jogador marca um momento, e ao botão do YouTube das partidas, que abre a live no começo da partida. Nos dois, o site precisa saber em que segundo do vídeo o momento está. Nenhum vídeo é guardado.
+> 📌 **Estado em 2026-12-29: publicado na revisão `d017291`, com testes unitários.** O desconto das quedas do envio veio depois, no mesmo dia, na revisão `f380979`. Serve a duas coisas do site: aos clipes (`!clip`), em que o jogador marca um momento, e ao botão do YouTube das partidas, que abre a live no começo da partida. Nos dois, o site precisa saber em que segundo do vídeo o momento está. Nenhum vídeo é guardado.
 
 Dois relógios separam a partida do vídeo: o **atraso** (o que é capturado agora só é enviado depois) e o **começo do vídeo** (o segundo zero é a hora em que o YouTube pôs a transmissão no ar, e não a hora em que o jogo entrou no servidor). O programa conhece os dois:
 
