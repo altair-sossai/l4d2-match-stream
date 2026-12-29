@@ -269,7 +269,7 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 | `Capture/VideoFormatTests.cs` | 3 | A troca dos marcadores de vídeo nos argumentos; a folga de dois segundos; um argumento sem marcador fica como está | [04](04-captura.md) |
 | `Game/GameClientTests.cs` | 12 | Os três estados do jogo, contra um console de mentira numa porta TCP de verdade. Eram 4; os 8 da noite de 2026-12-25 são da regra que espera o jogo desenhar a partida | [03](03-cliente-do-jogo.md) |
 | `Publishing/SegmentQueueTests.cs` | 6 | O atraso | [05](05-atraso-e-publicacao.md) |
-| `Publishing/DelayedPublisherTests.cs` | 1 | O publicador sobrevive a um segmento que não pôde ser enviado | [05](05-atraso-e-publicacao.md) |
+| `Publishing/DelayedPublisherTests.cs` | 3 | O publicador sobrevive a um segmento que não pôde ser enviado, e diz quanto vídeo já saiu quando o envio é aberto de novo | [05](05-atraso-e-publicacao.md) |
 | `Broadcasts/YouTubeBroadcastServiceTests.cs` | 24 (21 métodos; um deles com quatro linhas de dados) | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site; uma resposta que demora ou que não pode ser lida falha como uma recusada; um pedido cancelado pelo próprio programa continua sendo um cancelamento; desde a noite de 2026-12-25, a pergunta "esta transmissão já está no ar?" e o pedido para o vídeo tocar em outros sites | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `Broadcasts/BroadcastWriterTests.cs` | 8 | O título (com o molde do plano), a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `Broadcasts/BroadcastJournalTests.cs` | 8 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |

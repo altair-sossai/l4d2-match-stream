@@ -783,9 +783,9 @@ public class BroadcastAnnouncer(
             return;
 
         var opening = publisher.Opening;                             // (6b)
-        var position = opening?.SentAt - startedAt;
+        var position = opening?.StreamStartedAt + opening?.SentBefore - startedAt;
 
-        // Where the video is at a moment of the match is what lets the site cut a stretch of it: the video starts when YouTube puts it on the air, and what was captured is only sent after the delay.
+        // Where the video is at a moment of the match is what lets the site cut a stretch of it: the video starts when YouTube puts it on the air, what was captured is only sent after the delay, and the time the stream was stopped is not in it.
         var report = new OnAirReport
         {
             VideoId = broadcast.Id,
@@ -839,21 +839,23 @@ O estado são quatro campos:
 
 ### Onde o vídeo está num momento da partida
 
-> 📌 **Estado em 2026-12-29: publicado na revisão `d017291`, com testes unitários; ainda não medido numa live de verdade.** Serve a duas coisas do site: aos clipes (`!clip`), em que o jogador marca um momento, e ao botão do YouTube das partidas, que abre a live no começo da partida. Nos dois, o site precisa saber em que segundo do vídeo o momento está. Nenhum vídeo é guardado.
+> 📌 **Estado em 2026-12-29: publicado na revisão `d017291`, com testes unitários.** O desconto das quedas do envio veio depois, no mesmo dia, e ainda não foi publicado. Serve a duas coisas do site: aos clipes (`!clip`), em que o jogador marca um momento, e ao botão do YouTube das partidas, que abre a live no começo da partida. Nos dois, o site precisa saber em que segundo do vídeo o momento está. Nenhum vídeo é guardado.
 
 Dois relógios separam a partida do vídeo: o **atraso** (o que é capturado agora só é enviado depois) e o **começo do vídeo** (o segundo zero é a hora em que o YouTube pôs a transmissão no ar, e não a hora em que o jogo entrou no servidor). O programa conhece os dois:
 
-- o `DelayedPublisher` guarda, cada vez que abre o envio, um `StreamOpening`: quando a primeira imagem daquele envio foi capturada (`CapturedAt`) e quando ela foi enviada (`SentAt`);
+- o `DelayedPublisher` guarda, cada vez que abre o envio, um `StreamOpening`: quando a primeira imagem daquele envio foi capturada (`CapturedAt`), quando o envio foi aberto pela **primeira** vez nesta transmissão (`StreamStartedAt`) e quanto vídeo já tinha sido enviado até ali (`SentBefore`, zero na primeira vez);
 - o YouTube diz a que horas o vídeo começou (`actualStartTime`).
 
-A conta é uma só: `posição = SentAt - StartedAt`. O programa manda ao site a dupla **(`capturedAt`, `positionInSeconds`)**: "o que foi capturado a esta hora está neste segundo do vídeo". A posição pode ser negativa, porque a primeira imagem costuma ser enviada um pouco antes de o YouTube pôr a transmissão no ar.
+A conta é uma só: `posição = StreamStartedAt + SentBefore - startedAt`. O programa manda ao site a dupla **(`capturedAt`, `positionInSeconds`)**: "o que foi capturado a esta hora está neste segundo do vídeo". A posição pode ser negativa, porque a primeira imagem costuma ser enviada um pouco antes de o YouTube pôr a transmissão no ar.
 
 Dali em diante os dois relógios andam juntos, então uma dupla basta para qualquer momento: `segundo do vídeo = positionInSeconds + (momento - capturedAt)`. Se o envio cai e é aberto de novo, a distância muda, o `Opening` é outro e o site recebe uma dupla nova, que vale do horário dela em diante.
 
-| O que não foi medido | O que se faz se acontecer |
+**Por que o tempo enviado, e não o relógio.** Quando o envio para por alguns segundos, o YouTube emenda o que vem depois no que veio antes: o tempo parado não existe no vídeo gravado. Contada pelo relógio, a posição de depois da queda ficava adiantada exatamente esse tempo, e o botão e os clipes abriam tarde demais. Por isso o programa pergunta ao `ffmpeg` quanto vídeo ele enviou ([como](05-atraso-e-publicacao.md#quanto-vídeo-foi-enviado)) e continua a conta dali.
+
+| O que se sabe | O que se faz |
 |---|---|
-| Uma diferença constante entre a conta e o vídeo de verdade (o YouTube leva um tempo para processar) | O ajuste da posição, em **Administração > Configurações > Transmissões** do site, desloca todos de uma vez |
-| O que o YouTube faz com o buraco de uma queda do envio: se tira o buraco do vídeo gravado, os clipes de depois da queda ficam adiantados | Ainda sem correção automática. É para olhar numa live com queda |
+| Há uma diferença constante de cerca de **15 s** entre a conta e o vídeo de verdade. Medida em 2026-12-29 nas gravações de 7 lives de 26 a 28 de dezembro, pelo "Round is live!" na tela: de 74 a 79,5 s entre a captura e o vídeo, dos quais 60 s são o atraso | O ajuste da posição, em **Administração > Configurações > Transmissões** do site, desloca todos de uma vez. Está em 15 desde 2026-12-29 |
+| O YouTube tira do vídeo gravado o buraco de uma queda do envio. Visto em 2 dessas 7 lives: depois da queda, a diferença caiu para 56 e 62 s | O programa conta o que foi enviado. Falta ver a correção numa live de verdade com queda |
 
 ### As duas chamadas ao site
 
@@ -1216,7 +1218,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Broadcasts/BroadcastAnnouncerTests.cs`](.
 | `ClosingTellsTheSiteTheBroadcastLeftTheAir` | No ar; 1 s; `CloseAsync` | Um aviso de fim |
 | `ClosingABroadcastThatNeverWentOnTheAirTellsNothing` | Fora do ar; 1 s; `CloseAsync` | Nenhum aviso de fim |
 | `TheNextBroadcastIsAskedAboutAgain` | No ar; 1 s; `CloseAsync`; o YouTube volta a responder "não está no ar"; 1 s | Continua com **um** anúncio só: a transmissão seguinte não herda o "no ar" da anterior, e é perguntada de novo |
-| `TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch` | No ar, com o vídeo começado 72 s depois da captura e 60 s de atraso no envio; mais tarde o envio abre outra vez, com 65 s de atraso | O primeiro anúncio leva a posição −12 e o segundo a 593, cada um com o horário da captura; o YouTube é perguntado uma vez só. Os três últimos são de 2026-12-29 |
+| `TheSiteIsToldWhereTheVideoIsAtAMomentOfTheMatch` | No ar, com o vídeo começado 72 s depois da captura e 60 s de atraso no envio; mais tarde o envio abre outra vez, com 585 s de vídeo já enviados | O primeiro anúncio leva a posição −12 e o segundo a 573, cada um com o horário da captura; o YouTube é perguntado uma vez só. Os três últimos são de 2026-12-29 |
 | `WithoutTheStartOfTheVideoTheSiteIsStillToldAndYouTubeIsAskedAgain` | No ar, mas o YouTube ainda não diz quando o vídeo começou; ele passa a dizer no anúncio seguinte | O primeiro anúncio vai sem a posição, e o segundo com ela |
 | `TheStartOfTheVideoIsAskedAgainForTheNextBroadcast` | No ar; 1 s; `CloseAsync`; outra transmissão, começada 40 s depois | A segunda transmissão usa a hora em que ela começou, e não a da anterior |
 

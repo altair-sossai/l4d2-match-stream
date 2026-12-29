@@ -293,11 +293,12 @@ O programa inicia esse processo com a entrada padrão redirecionada. Para parar,
 A captura não fala com a rede. Quem envia é outro processo `ffmpeg`, iniciado pelo `DelayedPublisher`, com estes argumentos:
 
 ```bash
-ffmpeg -hide_banner -loglevel warning -nostats -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -flvflags aac_seq_header_detect -f flv <endereço de envio>
+ffmpeg -hide_banner -loglevel warning -nostats -progress pipe:1 -f mpegts -i pipe:0 -c copy -bsf:a aac_adtstoasc -flvflags aac_seq_header_detect -f flv <endereço de envio>
 ```
 
 | Argumento | O que faz |
 |---|---|
+| `-progress pipe:1` | Diz na saída padrão quanto vídeo já enviou; o programa usa isso para saber onde o vídeo está depois de uma queda (2026-12-29) |
 | `-f mpegts -i pipe:0` | Lê MPEG-TS da **entrada padrão**. O programa escreve ali os bytes de cada segmento, quando chega a hora dele |
 | `-c copy` | **Não recomprime**: copia o H.264 e o AAC como estão. Este processo quase não usa CPU |
 | `-bsf:a aac_adtstoasc` | Um ajuste de embalagem do áudio: no MPEG-TS, cada pedaço de AAC leva um cabeçalho próprio; no FLV, essa informação vai uma vez só, no começo |

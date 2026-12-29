@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Settings;
@@ -20,6 +21,9 @@ public class DelayedPublisher(
     private volatile bool finished;
     private volatile bool drained;
     private volatile StreamOpening? opening;
+    private DateTimeOffset streamStartedAt;
+    private TimeSpan sentBefore;
+    private long sentInMicroseconds;
 
     public bool IsDrained => drained;
 
@@ -33,6 +37,8 @@ public class DelayedPublisher(
         finished = false;
         drained = false;
         opening = null;
+        sentBefore = TimeSpan.Zero;
+        sentInMicroseconds = 0;
         queue = new SegmentQueue(delay);
         stopping = new CancellationTokenSource();
 
@@ -162,9 +168,12 @@ public class DelayedPublisher(
 
         await CloseAsync(cancellationToken);
 
+        sentBefore += TimeSpan.FromMicroseconds(Interlocked.Exchange(ref sentInMicroseconds, 0));
+
         string[] arguments =
         [
             .. AppConsts.FfmpegQuietArguments,
+            .. AppConsts.PublishProgressArguments,
             .. AppConsts.PublishInputArguments,
             .. AppConsts.PublishOutputArguments,
             ingestUrl
@@ -174,24 +183,41 @@ public class DelayedPublisher(
         {
             UseShellExecute = false,
             RedirectStandardInput = true,
+            RedirectStandardOutput = true,
             RedirectStandardError = true
         };
 
         process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
         process.ErrorDataReceived += LogWithoutIngest;
+        process.OutputDataReceived += FollowSent;
         process.BeginErrorReadLine();
+        process.BeginOutputReadLine();
         run = segmentRun;
+
+        // A stream that was refused sent nothing: the video starts with the first one that is taken.
+        if (sentBefore == TimeSpan.Zero)
+            streamStartedAt = time.GetUtcNow();
 
         // A part is known only when it is complete, so its first image is as old as the part is long.
         opening = new StreamOpening
         {
             CapturedAt = segment.CompletedAt - TimeSpan.FromSeconds(capture.SegmentSeconds),
-            SentAt = time.GetUtcNow()
+            StreamStartedAt = streamStartedAt,
+            SentBefore = sentBefore
         };
 
         logger.LogInformation("The stream was opened.");
 
         return process.StandardInput.BaseStream;
+    }
+
+    private void FollowSent(object sender, DataReceivedEventArgs line)
+    {
+        if (line.Data is null || !line.Data.StartsWith(AppConsts.PublishProgressPrefix, StringComparison.Ordinal))
+            return;
+
+        if (long.TryParse(line.Data.AsSpan(AppConsts.PublishProgressPrefix.Length), CultureInfo.InvariantCulture, out var microseconds))
+            Interlocked.Exchange(ref sentInMicroseconds, microseconds);
     }
 
     private void LogWithoutIngest(object sender, DataReceivedEventArgs line)
@@ -221,9 +247,10 @@ public class DelayedPublisher(
             catch (IOException)
             {
             }
-
-            await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);
         }
+
+        // Even a program that already closed is waited for, so the last it said about what was sent is read.
+        await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);
 
         process.Dispose();
         process = null;

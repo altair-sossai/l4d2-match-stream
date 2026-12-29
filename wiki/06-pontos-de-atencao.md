@@ -936,10 +936,10 @@ flowchart LR
 
 ### 50. A posição dos clipes e das partidas no vídeo ainda não foi medida numa live
 
-> 📌 **Estado em 2026-12-29:** publicado na revisão `d017291`, com testes unitários. Ainda não visto numa live de verdade.
+> 📌 **Estado em 2026-12-29:** publicado na revisão `d017291`, com testes unitários. A diferença constante foi medida em gravações de lives anteriores e o ajuste está em 15 s. O desconto das quedas do envio está pronto e ainda não publicado. Falta ver uma live feita com o programa novo.
 
 - **O que é:** o programa diz ao site em que segundo do vídeo está o que foi capturado num certo horário ([a conta](03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)), e o site abre o vídeo no momento em que o jogador escreveu `!clip` ou, no botão do YouTube das partidas, no começo da partida.
-- **O que pode estar errado:** uma diferença constante, que o ajuste da posição em **Administração > Configurações > Transmissões** do site corrige; e o buraco de uma queda do envio, que o YouTube pode tirar do vídeo gravado, o que deixaria adiantados os momentos de depois da queda.
+- **O que as gravações mostraram:** uma diferença constante de cerca de 15 s, que o ajuste da posição em **Administração > Configurações > Transmissões** do site corrige; e que o YouTube tira do vídeo gravado o buraco de uma queda do envio (12 a 19 s em 2 de 7 lives), o que deixava adiantados os momentos de depois da queda. O programa passou a contar o vídeo enviado, e não o relógio.
 - **Durante a live:** o YouTube ignora o segundo pedido no endereço (`&t=`) enquanto a transmissão está no ar e abre no ponto ao vivo, visto em lives públicas em 2026-12-29. Na gravação, abre no segundo certo.
 - **O que fazer:** numa live de verdade, marcar um momento fácil de reconhecer, comparar com o vídeo durante a live e outra vez depois que o YouTube processar a gravação.
 

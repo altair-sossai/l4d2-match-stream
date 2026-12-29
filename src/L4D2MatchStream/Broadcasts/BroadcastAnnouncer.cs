@@ -69,9 +69,9 @@ public class BroadcastAnnouncer(
             return;
 
         var opening = publisher.Opening;
-        var position = opening?.SentAt - startedAt;
+        var position = opening?.StreamStartedAt + opening?.SentBefore - startedAt;
 
-        // Where the video is at a moment of the match is what lets the site cut a stretch of it: the video starts when YouTube puts it on the air, and what was captured is only sent after the delay.
+        // Where the video is at a moment of the match is what lets the site cut a stretch of it: the video starts when YouTube puts it on the air, what was captured is only sent after the delay, and the time the stream was stopped is not in it.
         var report = new OnAirReport
         {
             VideoId = broadcast.Id,
