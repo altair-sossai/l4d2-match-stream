@@ -202,8 +202,14 @@ private string run = string.Empty;
 private string ingestUrl = string.Empty;
 private volatile bool finished;
 private volatile bool drained;
+private volatile StreamOpening? opening;
+private DateTimeOffset streamStartedAt;
+private TimeSpan sentBefore;
+private long sentInMicroseconds;
 
 public bool IsDrained => drained;
+
+public StreamOpening? Opening => opening;
 ```
 
 | Campo | Guarda |
@@ -214,6 +220,9 @@ public bool IsDrained => drained;
 | `ingestUrl` | Para onde enviar (veio do `IBroadcastService`) |
 | `finished` | "A captura terminou" (ligado por `Complete()`) |
 | `drained` | "Tudo foi enviado" (ligado pela tarefa) |
+| `opening` | A última abertura do envio, para o anunciador dizer ao site onde o vídeo está |
+| `streamStartedAt` + `sentBefore` | Quando o envio foi aberto pela primeira vez, e quanto vídeo os envios anteriores desta transmissão mandaram |
+| `sentInMicroseconds` | Quanto vídeo o `ffmpeg` publicador de agora diz que já mandou |
 
 `finished` e `drained` são `volatile` porque são escritos por um lado e lidos pelo outro: o diretor escreve `finished` e lê `drained`; a tarefa de publicação faz o contrário.
 
@@ -380,7 +389,7 @@ private async Task<bool> TryWriteAsync(Segment segment, byte[] bytes, Cancellati
 {
     try
     {
-        var output = await OutputAsync(segment.Run(), cancellationToken);          // (4)
+        var output = await OutputAsync(segment, cancellationToken);                // (4)
         var size = (bytes.Length + AppConsts.PublishSlices - 1) / AppConsts.PublishSlices;   // (5)
         var pause = TimeSpan.FromSeconds(capture.SegmentSeconds) / AppConsts.PublishSlices;
 
@@ -413,7 +422,7 @@ private async Task<bool> TryWriteAsync(Segment segment, byte[] bytes, Cancellati
 | 1 | `ReadAllBytesAsync` | Carrega o segmento inteiro na memória | Um segmento por vez (cerca de 1,5 MB a 6000 kbit/s; cerca de 3 MB a 12000, o padrão do site). É o único vídeo que o programa segura em memória |
 | 2 | `while (!await TryWriteAsync(...))` | Tenta até conseguir, esperando 2 s entre as tentativas | `PublisherRetryInterval`. Não há limite de tentativas |
 | 3 | `File.Delete` | Apaga o arquivo | **Só depois** de o segmento inteiro ter sido entregue ao `ffmpeg` publicador |
-| 4 | `OutputAsync(segment.Run())` | Obtém a entrada padrão do `ffmpeg` publicador | Abre um, se não houver, ou se a execução da captura mudou |
+| 4 | `OutputAsync(segment)` | Obtém a entrada padrão do `ffmpeg` publicador | Abre um, se não houver, ou se a execução da captura mudou |
 | 5 | `size` e `pause` | Divide o segmento em **8 fatias** (`PublishSlices`) e calcula a pausa: 2 s ÷ 8 = 250 ms | A conta `(n + 7) / 8` é a divisão arredondada para cima |
 | 6 | `if (!queue.HasDue(...)) await Task.Delay(pause)` | Pausa entre fatias, **a não ser que** já haja outro segmento vencido esperando | É o regulador de ritmo |
 | 7 | `catch (IOException)` | O `ffmpeg` publicador não aceita mais dados | Fecha, avisa e devolve `false`: quem chamou tenta de novo |
@@ -432,16 +441,21 @@ Isso se regula sozinho. Enviar um segmento leva um pouquinho mais de 2 s (as 8 p
 ### O `ffmpeg` publicador
 
 ```csharp
-private async Task<Stream> OutputAsync(string segmentRun, CancellationToken cancellationToken)
+private async Task<Stream> OutputAsync(Segment segment, CancellationToken cancellationToken)
 {
+    var segmentRun = segment.Run();
+
     if (process is { HasExited: false } && run == segmentRun)       // (1)
         return process.StandardInput.BaseStream;
 
     await CloseAsync(cancellationToken);                            // (2)
 
+    sentBefore += TimeSpan.FromMicroseconds(Interlocked.Exchange(ref sentInMicroseconds, 0));   // (6)
+
     string[] arguments =
     [
         .. AppConsts.FfmpegQuietArguments,
+        .. AppConsts.PublishProgressArguments,
         .. AppConsts.PublishInputArguments,
         .. AppConsts.PublishOutputArguments,
         ingestUrl
@@ -451,13 +465,28 @@ private async Task<Stream> OutputAsync(string segmentRun, CancellationToken canc
     {
         UseShellExecute = false,
         RedirectStandardInput = true,                               // (3)
+        RedirectStandardOutput = true,                              // (6)
         RedirectStandardError = true                                // (4)
     };
 
     process = Process.Start(start) ?? throw new IOException("The stream could not be opened.");
     process.ErrorDataReceived += LogWithoutIngest;                  // (5)
+    process.OutputDataReceived += FollowSent;                       // (6)
     process.BeginErrorReadLine();
+    process.BeginOutputReadLine();
     run = segmentRun;
+
+    // A stream that was refused sent nothing: the video starts with the first one that is taken.
+    if (sentBefore == TimeSpan.Zero)
+        streamStartedAt = time.GetUtcNow();
+
+    // A part is known only when it is complete, so its first image is as old as the part is long.
+    opening = new StreamOpening                                     // (7)
+    {
+        CapturedAt = segment.CompletedAt - TimeSpan.FromSeconds(capture.SegmentSeconds),
+        StreamStartedAt = streamStartedAt,
+        SentBefore = sentBefore
+    };
 
     logger.LogInformation("The stream was opened.");
 
@@ -472,6 +501,7 @@ A linha de comando, inteira em constantes (nada aqui é configurável, fora o en
 ```text
 ffmpeg
   -hide_banner -loglevel warning -nostats        FfmpegQuietArguments (as mesmas da captura)
+  -progress pipe:1                               PublishProgressArguments
   -f mpegts -i pipe:0                            PublishInputArguments
   -c copy -bsf:a aac_adtstoasc                   PublishOutputArguments
   -flvflags aac_seq_header_detect -f flv         (a mesma constante)
@@ -480,6 +510,7 @@ ffmpeg
 
 | Argumento | Efeito |
 |---|---|
+| `-progress pipe:1` | O `ffmpeg` escreve na saída padrão, a cada meio segundo, quanto vídeo já enviou. O programa lê e nada disso vai para o log (2026-12-29) |
 | `-f mpegts -i pipe:0` | A entrada é um fluxo MPEG-TS lido da **entrada padrão** (`pipe:0`) |
 | `-c copy` | **Não recodifica.** O vídeo e o som saem como a captura os produziu. Este `ffmpeg` quase não usa CPU |
 | `-bsf:a aac_adtstoasc` | Ajusta o empacotamento do som AAC: o formato usado dentro do MPEG-TS é diferente do que o FLV exige. É uma troca de embalagem, não de conteúdo |
@@ -494,12 +525,42 @@ ffmpeg
 | 3 | `RedirectStandardInput = true` | O programa fica com a ponta de escrita |
 | 4 | `RedirectStandardError = true` | O que o `ffmpeg` escreveria direto no log do contêiner passa a ser entregue ao programa |
 | 5 | `ErrorDataReceived += LogWithoutIngest` e `BeginErrorReadLine()` | Cada linha de mensagem do `ffmpeg` é lida, **limpa** e só então registrada |
+| 6 | `sentBefore`, `RedirectStandardOutput` e `FollowSent` | Quanto vídeo cada envio mandou ([abaixo](#quanto-vídeo-foi-enviado)) |
+| 7 | `opening` | O que o anunciador usa para dizer ao site [onde o vídeo está](06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida) |
 
 Do ponto de vista desse `ffmpeg`, ele está lendo **um único fluxo MPEG-TS contínuo**. Ele não sabe que existem arquivos, nem atraso. Os segmentos são colados byte a byte pela escrita do programa. É a propriedade do MPEG-TS vista na [página anterior](04-captura.md) que torna isso possível.
 
 O `ffmpeg` publicador só é iniciado quando o **primeiro segmento vence**: cerca de um minuto depois de a captura começar. No teste ponta a ponta: captura iniciada às 23:12:08, linha `The stream was opened.` às 23:13:11, **63 s** depois.
 
 > ⚠️ **Atenção.** O endereço de ingestão contém a **chave de stream** e é passado como argumento de processo. Quem listar os processos dentro do contêiner o vê. Nunca cole a linha de comando do publicador em documentação, print ou pedido de ajuda.
+
+### Quanto vídeo foi enviado
+
+> 📌 **Estado em 2026-12-29:** ainda não publicado. Tem teste unitário e foi provado com o `ffmpeg` de verdade e um destino RTMP local.
+
+O YouTube emenda o vídeo quando o envio para e volta: o tempo parado some da gravação. Para saber onde o vídeo está depois de uma queda, o relógio não serve; é preciso saber quanto vídeo saiu. O `ffmpeg` diz isso nas linhas `out_time_us=` do `-progress`:
+
+```csharp
+private void FollowSent(object sender, DataReceivedEventArgs line)
+{
+    if (line.Data is null || !line.Data.StartsWith(AppConsts.PublishProgressPrefix, StringComparison.Ordinal))
+        return;
+
+    if (long.TryParse(line.Data.AsSpan(AppConsts.PublishProgressPrefix.Length), CultureInfo.InvariantCulture, out var microseconds))
+        Interlocked.Exchange(ref sentInMicroseconds, microseconds);
+}
+```
+
+Cada linha traz o total daquele `ffmpeg`, então vale sempre a última. Na abertura seguinte, o total vai para `sentBefore` e a contagem recomeça do zero. Um destino que recusa a conexão não recebe vídeo: o `ffmpeg` não escreve `out_time_us` (ou escreve `N/A`), e a tentativa não conta.
+
+O teste com o destino local, em 2026-12-29:
+
+| Queda provocada | Posição pelo relógio (como era) | `SentBefore` | O que o destino recebeu |
+|---|---|---|---|
+| A captura parou por 8 s e recomeçou | 21,5 s | 13,89 s | 13,96 s |
+| O destino sumiu por 8 s, com uma tentativa recusada no meio | 40,0 s | 21,15 s | 20,97 s |
+
+O que ainda pode errar é pouco: o que o `ffmpeg` já tinha entregue ao sistema quando a conexão caiu conta como enviado, mesmo que não tenha chegado.
 
 ### A chave de stream não vai para o log
 
@@ -567,9 +628,10 @@ private async Task CloseAsync(CancellationToken cancellationToken)
         catch (IOException)                                // (1b)
         {
         }
-
-        await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);   // (2) e (3)
     }
+
+    // Even a program that already closed is waited for, so the last it said about what was sent is read.
+    await process.WaitForExitOrKillAsync(AppConsts.FfmpegExitTimeout, cancellationToken);   // (2) e (3)
 
     process.Dispose();
     process = null;
@@ -768,15 +830,17 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/SegmentQueueTests.cs`](../../t
 | `AFileIsAcceptedOnlyOnce` | A mesma lista duas vezes; depois `[Second, Third]` (o `First` já foi apagado) | Só dois segmentos saem. Reapresentar um arquivo não o duplica, e a lista pode encolher pelo começo |
 | `TheRunOfASegmentIsTheStartOfItsName` | `0007-000012.ts` | `Segment.Run()` devolve `0007` |
 
-### `DelayedPublisherTests` — 1 teste
+### `DelayedPublisherTests` — 3 testes
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../../tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs).
 
 | Teste | Cenário | O que prova |
 |---|---|---|
 | `ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` | Um `DelayedPublisher` de verdade, numa pasta temporária, com atraso zero e um `ffmpeg` que não existe; um segmento de 1 byte; `Complete()`; `Clock.AdvanceUntilAsync` adianta o relógio falso até a fila esvaziar | `IsDrained` chega a `true`: o erro de iniciar o `ffmpeg` não matou a tarefa, e o segmento foi deixado de fora |
+| `ThePublisherSaysWhenWhatItSendsWasCaptured` | Um programa que abre e fecha, no lugar do `ffmpeg`, com 60 s de atraso | O `Opening` só existe depois do primeiro envio, e a distância entre a captura e o envio é pelo menos o atraso mais o segmento |
+| `AStreamOpenedAgainGoesOnFromWhatWasSentAndNotFromTheClock` | Um programa que lê a entrada e responde `out_time_us=4000000`, como o `ffmpeg`; um segmento de outra execução da captura abre o envio outra vez | O segundo `Opening` tem o mesmo começo do primeiro e 4 s já enviados, por mais que o relógio tenha andado |
 
-É o único teste unitário da classe. O resto dela é processo, cano e arquivos, e é exercitado assim:
+O resto da classe é processo, cano e arquivos, e é exercitado assim:
 
 | Onde | O quê |
 |---|---|

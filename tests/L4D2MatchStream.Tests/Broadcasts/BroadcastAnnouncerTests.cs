@@ -233,7 +233,12 @@ public class BroadcastAnnouncerTests
 
         await FollowAsync(announcer, Broadcast, Second);
 
-        publisher.Opening = Opening(Clock.Start + Second * 600, 65);
+        publisher.Opening = new StreamOpening
+        {
+            CapturedAt = Clock.Start + Second * 600,
+            StreamStartedAt = Clock.Start + Second * 60,
+            SentBefore = Second * 585
+        };
 
         await FollowAsync(announcer, Broadcast, AppConsts.OnAirReportInterval);
 
@@ -241,7 +246,7 @@ public class BroadcastAnnouncerTests
         Assert.AreEqual(Clock.Start, hub.OnAir[0].CapturedAt);
         Assert.AreEqual(-12, hub.OnAir[0].PositionInSeconds);
         Assert.AreEqual(Clock.Start + Second * 600, hub.OnAir[1].CapturedAt);
-        Assert.AreEqual(593, hub.OnAir[1].PositionInSeconds);
+        Assert.AreEqual(573, hub.OnAir[1].PositionInSeconds);
         Assert.AreEqual(1, broadcasts.StatusReads);
     }
 
@@ -290,7 +295,8 @@ public class BroadcastAnnouncerTests
         return new StreamOpening
         {
             CapturedAt = capturedAt,
-            SentAt = capturedAt + Second * secondsLater
+            StreamStartedAt = capturedAt + Second * secondsLater,
+            SentBefore = TimeSpan.Zero
         };
     }
 
