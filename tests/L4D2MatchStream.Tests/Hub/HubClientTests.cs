@@ -2,6 +2,7 @@ using System.Net;
 using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Enums;
+using L4D2MatchStream.Hub.Models;
 using L4D2MatchStream.Settings;
 using L4D2MatchStream.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,13 @@ namespace L4D2MatchStream.Tests.Hub;
 public class HubClientTests
 {
     private const string Key = "competitive-1:secret-1";
+
+    private static readonly OnAirReport OnAir = new()
+    {
+        VideoId = "video-1",
+        CapturedAt = Clock.Start,
+        PositionInSeconds = -12.5
+    };
 
     private const string Plan = """
         { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Unlisted", "minimumPlayers": 4, "startAfterSeconds": 45, "stopAfterSeconds": 240, "delayInSeconds": 120 }
@@ -277,14 +285,14 @@ public class HubClientTests
     {
         handler.Answer(HttpStatusCode.NoContent, string.Empty);
 
-        await Client().OnAirAsync("video-1", CancellationToken.None);
+        await Client().OnAirAsync(OnAir, CancellationToken.None);
 
         var request = handler.Requests.Single();
 
         Assert.AreEqual(HttpMethod.Put, request.Method);
         Assert.AreEqual("https://stats.example.com/api/broadcast/on-air", request.Url);
         Assert.AreEqual(Key, request.Authorization);
-        Assert.AreEqual("""{"videoId":"video-1"}""", request.Body);
+        Assert.AreEqual("""{"videoId":"video-1","capturedAt":"2026-12-23T20:00:00+00:00","positionInSeconds":-12.5}""", request.Body);
     }
 
     [TestMethod]
@@ -304,7 +312,7 @@ public class HubClientTests
     [TestMethod]
     public async Task ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast()
     {
-        await Client().OnAirAsync("video-1", CancellationToken.None);
+        await Client().OnAirAsync(OnAir, CancellationToken.None);
         await Client().OffAirAsync(CancellationToken.None);
 
         Assert.HasCount(2, handler.Requests);

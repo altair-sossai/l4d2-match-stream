@@ -409,9 +409,9 @@ Os passos marcados "desde 2026-12-25" são da noite desse dia: a pergunta ao You
 | Vincular | `POST .../youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id=<transmissão>&streamId=<fluxo>` | |
 | Mudar o título e a descrição | `PUT .../youtube/v3/liveBroadcasts?part=id,snippet` | `id`, `snippet` (título, descrição e o mesmo `scheduledStartTime` da criação) |
 | Encerrar | `POST .../youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id=<transmissão>` | |
-| Perguntar se a transmissão já está no ar (desde a noite de 2026-12-25) | `GET .../youtube/v3/liveBroadcasts?part=id,status&id=<transmissão>` | |
+| Perguntar se a transmissão já está no ar (desde a noite de 2026-12-25) | `GET .../youtube/v3/liveBroadcasts?part=id,snippet,status&id=<transmissão>` | |
 | Pedir que o vídeo possa tocar em outros sites (idem; da entrada no ar em diante, até o YouTube aceitar, no máximo cinco vezes) | `GET .../youtube/v3/videos?part=id,status&id=<transmissão>` e, em seguida, `PUT .../youtube/v3/videos?part=id,status` | No `PUT`: `id` e `status` (`privacyStatus`, `license` e `publicStatsViewable` como vieram no `GET`; `selfDeclaredMadeForKids` também, ou `false` se o vídeo não o trouxer; e `embeddable: true`). A resposta é lida: sem `embeddable: true` nela, vale como recusa |
-| Dizer ao site qual vídeo está no ar (idem) | `PUT <site>/api/broadcast/on-air`, com a chave de transmissão no cabeçalho `Authorization` | `{"videoId":"<transmissão>"}` |
+| Dizer ao site qual vídeo está no ar (idem) | `PUT <site>/api/broadcast/on-air`, com a chave de transmissão no cabeçalho `Authorization` | `{"videoId":"<transmissão>"}`, e desde 2026-12-29 também `capturedAt` e `positionInSeconds` ([para os clipes](../03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)) |
 | Dizer ao site que a transmissão acabou (idem) | `DELETE <site>/api/broadcast/on-air`, com o mesmo cabeçalho | |
 
 Qualquer resposta do YouTube que não seja de sucesso vira uma exceção com o código e o texto que ele mandou (`YouTube answered 403: ...`), que aparece no log do contêiner. Uma recusa do **site** no pedido do token aparece de outro jeito: `The site answered <estado> for .../api/broadcast/youtube-token.`, seguida de `The site gave no access to YouTube.`

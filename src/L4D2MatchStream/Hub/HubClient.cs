@@ -49,13 +49,8 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
         return await GetAsync<MatchDetails>(AppConsts.MatchesPath + AppConsts.UrlSeparator + number, cancellationToken);
     }
 
-    public async Task OnAirAsync(string video, CancellationToken cancellationToken)
+    public async Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken)
     {
-        var report = new OnAirReport
-        {
-            VideoId = video
-        };
-
         using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
         request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
         request.Content = JsonContent.Create(report, options: Options);

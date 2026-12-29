@@ -25,7 +25,7 @@ public class FakeHubClient : IHubClient
 
     public int MatchReads { get; private set; }
 
-    public List<string> OnAir { get; } = [];
+    public List<OnAirReport> OnAir { get; } = [];
 
     public int OffAir { get; private set; }
 
@@ -75,9 +75,9 @@ public class FakeHubClient : IHubClient
         return Task.FromResult(match);
     }
 
-    public Task OnAirAsync(string video, CancellationToken cancellationToken)
+    public Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken)
     {
-        OnAir.Add(video);
+        OnAir.Add(report);
 
         return Task.CompletedTask;
     }

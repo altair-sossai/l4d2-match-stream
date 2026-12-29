@@ -14,7 +14,7 @@ public interface IHubClient
 
     Task<MatchDetails?> MatchAsync(int id, CancellationToken cancellationToken);
 
-    Task OnAirAsync(string video, CancellationToken cancellationToken);
+    Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken);
 
     Task OffAirAsync(CancellationToken cancellationToken);
 }

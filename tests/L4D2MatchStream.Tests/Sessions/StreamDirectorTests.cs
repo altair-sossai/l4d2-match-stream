@@ -696,7 +696,7 @@ public class StreamDirectorTests
 
         Assert.IsGreaterThan(0, whilePlaying);
         Assert.IsGreaterThan(whilePlaying, whileDraining);
-        Assert.AreEqual("broadcast-1", scenario.Hub.OnAir.Distinct().Single());
+        Assert.AreEqual("broadcast-1", scenario.Hub.OnAir.DistinctBy(report => report.VideoId).Single().VideoId);
         Assert.AreEqual(1, scenario.Hub.OffAir);
     }
 

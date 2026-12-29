@@ -128,6 +128,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 47 | O jogo aparece como ativo no servidor antes de desenhar a partida | Comportamento do jogo (medido na noite de 2026-12-25; o programa passou a esperar a posição mudar) | Baixo: 15 s a mais em todo começo de transmissão. Não testado numa troca de mapa nem numa partida sem ninguém para assistir |
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
 | 49 | A voz dos jogadores sai picotada na transmissão | Som (**corrigido** em 2026-12-27: o começo do envio ao YouTube ia sem a descrição do som, e o YouTube o lia na frequência errada; provado com um tom de teste numa live de verdade, sem e com a correção. A voz cortada pelo `voice_scale` foi corrigida em 2026-12-26) | Era alto: toda live saía com o som cerca de 8 % mais grave e áspero. Hoje, baixo: quem relatou o chiado ouviu uma live de teste com a correção publicada e achou o som mais limpo; falta ouvir uma partida cheia, com várias pessoas falando, e sobraram ajustes de 0,33 ms vistos no tom de teste, não investigados |
+| 50 | A posição dos clipes no vídeo ainda não foi medida numa live | Clipes do site (`!clip`), em 2026-12-29 |
 
 ---
 
@@ -932,6 +933,15 @@ flowchart LR
 
 4. **Guardar o que o YouTube entrega.** O `yt-dlp` não baixou as lives neste projeto: o YouTube respondeu com a verificação de robô, que não foi contornada. O som foi tirado no navegador, na página da live, de dois jeitos. Para comparar com o bruto, a gravação do som do player sem perda (`captureStream` do vídeo num `MediaRecorder` com `audio/webm;codecs=pcm`, com o player no mudo). Para ter o arquivo como o YouTube o entrega, a troca do `appendBuffer` do `SourceBuffer` de áudio por uma função que copia os bytes antes de repassá-los; recarregando o vídeo no player, os pedaços guardados, juntos na ordem, são um MP4 que o `ffmpeg` decodifica. Um jeito que **não** serve: gravar pelo `ScriptProcessor` do navegador, que pula amostras cerca de uma vez por segundo.
 5. **Comparar.** Trazer os arquivos para outra máquina, pôr todos na mesma frequência e alinhar pelo som (correlação). Para o tom, basta olhar a linha mais forte do espectro em cada segundo.
+
+### 50. A posição dos clipes e das partidas no vídeo ainda não foi medida numa live
+
+> 📌 **Estado em 2026-12-29:** escrito na branch `feature/clips`, com testes unitários. Não publicado.
+
+- **O que é:** o programa diz ao site em que segundo do vídeo está o que foi capturado num certo horário ([a conta](03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)), e o site abre o vídeo no momento em que o jogador escreveu `!clip` ou, no botão do YouTube das partidas, no começo da partida.
+- **O que pode estar errado:** uma diferença constante, que o ajuste da posição em **Administração > Configurações > Transmissões** do site corrige; e o buraco de uma queda do envio, que o YouTube pode tirar do vídeo gravado, o que deixaria adiantados os momentos de depois da queda.
+- **Durante a live:** o YouTube ignora o segundo pedido no endereço (`&t=`) enquanto a transmissão está no ar e abre no ponto ao vivo, visto em lives públicas em 2026-12-29. Na gravação, abre no segundo certo.
+- **O que fazer:** numa live de verdade, marcar um momento fácil de reconhecer, comparar com o vídeo durante a live e outra vez depois que o YouTube processar a gravação.
 
 ## Riscos vistos na leitura do código (não testados)
 

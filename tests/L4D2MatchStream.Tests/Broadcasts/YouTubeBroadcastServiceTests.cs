@@ -284,14 +284,25 @@ public class YouTubeBroadcastServiceTests
     {
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "{{status}}" } } ] }""");
 
-        var isLive = await Service().IsLiveAsync(OnYouTube, CancellationToken.None);
+        var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
         var request = handler.Requests.Single();
 
-        Assert.AreEqual(expected, isLive);
+        Assert.AreEqual(expected, live.IsLive);
         Assert.AreEqual(HttpMethod.Get, request.Method);
         Assert.AreEqual("Bearer token-1", request.Authorization);
-        Assert.Contains("liveBroadcasts?part=id,status", request.Url);
+        Assert.Contains("liveBroadcasts?part=id,snippet,status", request.Url);
         Assert.Contains("id=broadcast-1", request.Url);
+    }
+
+    [TestMethod]
+    public async Task YouTubeSaysWhenTheVideoStarted()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "snippet": { "actualStartTime": "2026-12-23T20:01:12Z" }, "status": { "lifeCycleStatus": "live" } } ] }""");
+
+        var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
+
+        Assert.IsTrue(live.IsLive);
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 23, 20, 1, 12, TimeSpan.Zero), live.StartedAt);
     }
 
     [TestMethod]
@@ -299,9 +310,10 @@ public class YouTubeBroadcastServiceTests
     {
         handler.Answer(HttpStatusCode.OK, NoStreams);
 
-        var isLive = await Service().IsLiveAsync(OnYouTube, CancellationToken.None);
+        var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
 
-        Assert.IsFalse(isLive);
+        Assert.IsFalse(live.IsLive);
+        Assert.IsNull(live.StartedAt);
     }
 
     [TestMethod]
@@ -312,9 +324,10 @@ public class YouTubeBroadcastServiceTests
             IngestUrl = "rtmp://ingest.example/live/key"
         };
 
-        var isLive = await Service().IsLiveAsync(broadcast, CancellationToken.None);
+        var live = await Service().LiveStatusAsync(broadcast, CancellationToken.None);
 
-        Assert.IsFalse(isLive);
+        Assert.IsFalse(live.IsLive);
+        Assert.IsNull(live.StartedAt);
         Assert.IsEmpty(handler.Requests);
     }
 

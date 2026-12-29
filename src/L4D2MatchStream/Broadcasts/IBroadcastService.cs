@@ -9,7 +9,7 @@ public interface IBroadcastService
 
     Task UpdateAsync(Broadcast broadcast, BroadcastDescription description, CancellationToken cancellationToken);
 
-    Task<bool> IsLiveAsync(Broadcast broadcast, CancellationToken cancellationToken);
+    Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationToken cancellationToken);
 
     Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken);
 
