@@ -60,22 +60,23 @@ flowchart LR
 
 1. **O plugin** escreve, a cada 0,5 s e só para a conta de transmissão, um conjunto de linhas que começam com `L4D2HUD:`. Nenhum outro jogador recebe.
 2. **O jogo**, aberto com `-condebug`, grava o console em `left4dead2/console.log`. O `stream-game` apaga o arquivo antes de abrir o jogo.
-3. **O programa** lê só o que chegou de novo, cinco vezes por segundo, e só aceita um conjunto inteiro, do `start` ao `end`.
-4. **O desenho** só é refeito quando algo mudou. A imagem tem as duas faixas, uma embaixo da outra, e a troca do arquivo é atômica: o `ffmpeg` nunca encontra meia imagem.
-5. **O `ffmpeg`** relê a imagem 10 vezes por segundo e a põe sobre o vídeo, depois do ajuste de brilho do jogo.
+3. **O programa** lê só o que chegou de novo, dez vezes por segundo, o mesmo ritmo do `ffmpeg`, e só aceita um conjunto inteiro, do `start` ao `end`.
+4. **Os tempos** (renascer e recarga) são contados pelo programa (`HudClock`): a primeira leitura diz quando cada um acaba, e as seguintes só corrigem uma diferença de mais de 1 s. Numa pausa, ele não conta.
+5. **O desenho** só é refeito quando algo mudou. A imagem tem as duas faixas, uma embaixo da outra, e a troca do arquivo é atômica: o `ffmpeg` nunca encontra meia imagem.
+6. **O `ffmpeg`** relê a imagem 10 vezes por segundo e a põe sobre o vídeo, depois do ajuste de brilho do jogo.
 
 ```text
 L4D2HUD:start
 L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3
 L4D2HUD:next|name=Kaiju
 L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
-L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|recharge=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|waitms=0|ability=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
 L4D2HUD:end
 ```
 
 O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
 
-Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. O `recharge` da `1.2.0`, a parte da recarga que falta, de 100 a 0, tomou o lugar do `ability`, que era em segundos; a `1.2.1` ainda manda `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece.
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. A `1.3.0` manda os tempos em milissegundos: `waitms`, `rechargems` e `fullrechargems`, a recarga inteira. Ela ainda manda o `wait`, em segundos, e `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
@@ -141,6 +142,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
 | A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
 | A recarga da habilidade numa barra, sem número | Pedido de 2026-12-30, no lugar de "ABILITY 13": quanto falta se vê sem ler. É a barra do controle do Tank, com outra cor, e as duas nunca aparecem juntas |
+| Os tempos contados no programa | Pedido de 2026-12-30: o número de renascer dava pulos. As leituras chegavam a cada 0,5 s certos, mas o desenho tinha outro ritmo, e no vídeo cada segundo durava de 0,8 a 1,1 s. O controle do Tank fica de fora: ele não cai com o tempo, e sim conforme o que o jogador faz |
 | A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação
