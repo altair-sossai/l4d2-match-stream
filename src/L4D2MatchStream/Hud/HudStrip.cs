@@ -6,10 +6,11 @@ namespace L4D2MatchStream.Hud;
 // The band behind everything at the top: lower under each team, and rounded towards the match in the middle.
 public class HudStrip(HudCanvas canvas, float width)
 {
+    public const float TeamWidth = 444;
+    public const float RightTeamWidth = 414;
+
     private const float MiddleHeight = 155;
     private const float TeamHeight = 257;
-    private const float TeamWidth = 444;
-    private const float RightTeamWidth = 414;
     private const float Curve = TeamHeight - MiddleHeight;
 
     public void Draw(HudState state)

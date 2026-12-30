@@ -8,6 +8,8 @@ public static class HudColors
     public static readonly SKColor Shadow = new(0, 0, 0, 140);
     public static readonly SKColor Text = SKColors.White;
     public static readonly SKColor SoftText = new(0xDF, 0xE2, 0xE2);
+    public static readonly SKColor Label = new(0xA9, 0xB0, 0xB2);
+    public static readonly SKColor Line = new(255, 255, 255, 46);
     public static readonly SKColor DeadText = new(0xB9, 0xBD, 0xBD);
     public static readonly SKColor Highlight = new(0xA3, 0xE6, 0x35);
     public static readonly SKColor Warning = new(0xFF, 0xB9, 0x38);
