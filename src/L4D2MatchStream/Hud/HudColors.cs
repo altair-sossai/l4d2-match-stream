@@ -25,6 +25,7 @@ public static class HudColors
     public static readonly SKColor Ping = new(0x5B, 0xB5, 0x5F);
     public static readonly SKColor Track = new(255, 255, 255, 56);
     public static readonly SKColor Progress = new(0x56, 0xB4, 0xFF);
+    public static readonly SKColor Recharge = new(0x56, 0xB4, 0xFF);
     public static readonly SKColor Boss = new(0xFF, 0x5B, 0x4D);
     public static readonly SKColor PastBoss = new(0x59, 0x61, 0x5C);
 }

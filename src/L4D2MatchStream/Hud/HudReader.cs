@@ -159,7 +159,7 @@ public class HudReader
             Health = line.Number("health"),
             FullHealth = line.Number("fullhealth"),
             SpawnWait = line.Number("wait"),
-            AbilityWait = line.Number("ability"),
+            AbilityRecharge = line.NumberOr("recharge", 0),
             Control = line.Number("control"),
             Damage = line.NumberOr("damage", 0),
             Ping = line.NumberOr("ping", AppConsts.HudUnknownPing)

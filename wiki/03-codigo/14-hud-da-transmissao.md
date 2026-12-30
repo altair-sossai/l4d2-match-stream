@@ -19,11 +19,11 @@ O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfil
 | Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens |
 | Alto, ao lado deles | Os pontos dos sobreviventes, os pontos de distância sobre o máximo do mapa, e a barra do caminho, com o Tank e a Witch |
 | Alto, no meio | O mapa e o tempo, o bônus, quanto falta para passar o outro time (ou de quanto já passou) e o Tank: quem será o próximo ou, com ele vivo, em que controle está |
-| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, tempo da habilidade ou para renascer |
+| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, a recarga da habilidade ou o tempo para renascer |
 | Embaixo, no meio | O jogador que a câmera mostra: a foto e o nome maiores, a vida, a conexão em milissegundos e, à direita, todos os itens do sobrevivente, ou o dano e o estado do infectado |
 | Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
 
-O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. As listas continuam no *ready-up* e na pausa. O painel de baixo segue as mesmas cores das linhas (vermelho para quem caiu, preto e branco na última vida) e some quando a câmera não está em ninguém vivo. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
+O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. A recarga da habilidade de um infectado é a mesma barra fina, em azul: começa cheia, vai diminuindo e some quando ele pode usar a habilidade de novo. As listas continuam no *ready-up* e na pausa. O painel de baixo segue as mesmas cores das linhas (vermelho para quem caiu, preto e branco na última vida) e some quando a câmera não está em ninguém vivo. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
 
 O **dano** é a vida que o infectado tirou dos sobreviventes desde o começo da rodada, pelo `dmg_health` do evento `player_hurt`. O golpe que derruba não entra, como no `l4d2_playstats`.
 
@@ -69,13 +69,13 @@ L4D2HUD:start
 L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3
 L4D2HUD:next|name=Kaiju
 L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
-L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|recharge=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
 L4D2HUD:end
 ```
 
 O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
 
-Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem.
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. O `recharge` da `1.2.0`, a parte da recarga que falta, de 100 a 0, tomou o lugar do `ability`, que era em segundos: enquanto só um dos dois foi atualizado, a recarga não aparece.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
@@ -140,6 +140,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
 | O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
 | A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
+| A recarga da habilidade numa barra, sem número | Pedido de 2026-12-30, no lugar de "ABILITY 13": quanto falta se vê sem ler. É a barra do controle do Tank, com outra cor, e as duas nunca aparecem juntas |
 | A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação

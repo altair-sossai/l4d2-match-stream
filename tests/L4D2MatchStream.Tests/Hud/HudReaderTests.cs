@@ -22,7 +22,7 @@ public class HudReaderTests
         CollectionAssert.AreEqual(new[] { "katana", "pipe_bomb" }, state.Survivors[1].Kit.ToArray());
         Assert.IsTrue(state.Survivors[2].IsOnLastLife);
         Assert.AreEqual(InfectedClass.Charger, state.Infected[1].Class);
-        Assert.AreEqual(6, state.Infected[1].AbilityWait);
+        Assert.AreEqual(45, state.Infected[1].AbilityRecharge);
         Assert.AreEqual(142, state.Infected[1].Damage);
         Assert.AreEqual(140, state.Infected[2].Ping);
         Assert.AreEqual(42, state.Survivors[1].Ping);
@@ -45,13 +45,27 @@ public class HudReaderTests
     {
         var match = HudScene.LiveMatch.Replace("|distance=152|fulldistance=400", string.Empty).Replace("|tankcontrol=0", string.Empty);
         var survivor = HudScene.Survivors[1].Replace("|dual=0", string.Empty).Replace("|ping=42", string.Empty);
-        var infected = HudScene.Infected[0].Replace("|damage=118|ping=31", string.Empty);
+        var infected = HudScene.Infected[0].Replace("|damage=118|ping=31", string.Empty).Replace("recharge=0", "ability=6");
         var state = HudScene.Read(match, survivor, infected);
 
         Assert.IsNotNull(state);
         Assert.AreEqual(0, state.Match.FullDistance);
         Assert.AreEqual(AppConsts.HudUnknownPing, state.Survivors[0].Ping);
         Assert.AreEqual(0, state.Infected[0].Damage);
+        Assert.IsFalse(state.Infected[0].IsRecharging);
+    }
+
+    [TestMethod]
+    public void Recharges_the_ability_of_whoever_is_on_the_map_and_drives_no_tank()
+    {
+        var charger = HudScene.Infected[1];
+        var ready = charger.Replace("recharge=45", "recharge=0");
+        var ghost = charger.Replace("state=up", "state=ghost");
+        var tank = HudScene.LivingTank.Replace("recharge=0", "recharge=45");
+        var state = HudScene.Read(HudScene.LiveMatch, charger, ready, ghost, tank);
+
+        Assert.IsNotNull(state);
+        CollectionAssert.AreEqual(new[] { false, true, false, false }, state.Infected.Select(infected => infected.IsRecharging).ToArray());
     }
 
     [TestMethod]
