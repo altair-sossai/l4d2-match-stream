@@ -158,8 +158,9 @@ public class HudReader
             State = line.Choice<InfectedState>("state"),
             Health = line.Number("health"),
             FullHealth = line.Number("fullhealth"),
-            SpawnWait = line.Number("wait"),
-            AbilityRecharge = line.NumberOr("recharge", 0),
+            SpawnWait = TimeSpan.FromMilliseconds(line.NumberOr("waitms", line.Number("wait") * 1000)),
+            RechargeWait = TimeSpan.FromMilliseconds(line.NumberOr("rechargems", 0)),
+            FullRechargeWait = TimeSpan.FromMilliseconds(line.NumberOr("fullrechargems", 0)),
             Control = line.Number("control"),
             Damage = line.NumberOr("damage", 0),
             Ping = line.NumberOr("ping", AppConsts.HudUnknownPing)

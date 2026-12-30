@@ -40,7 +40,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream HUD",
     author      = "Altair Sossai",
     description = "Writes the state of the match on the console of the accounts that broadcast it, for the HUD of the video",
-    version     = "1.2.1",
+    version     = "1.3.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -307,11 +307,14 @@ void SendInfected(int client, int infected)
 
     if (!IsPlayerAlive(infected))
     {
-        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|ability=0|recharge=0|control=%d|fire=0|damage=%d|ping=%d|bot=%d|name=%N",
+        float spawnTime = L4D_GetPlayerSpawnTime(infected);
+
+        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|waitms=%d|ability=0|rechargems=0|fullrechargems=0|control=%d|fire=0|damage=%d|ping=%d|bot=%d|name=%N",
             MARKER,
             infected,
             zombieClass,
-            RoundToFloor(L4D_GetPlayerSpawnTime(infected)),
+            RoundToFloor(spawnTime),
+            RoundToFloor(spawnTime * MILLISECONDS),
             NONE,
             g_iDamage[infected],
             Ping(infected),
@@ -328,15 +331,18 @@ void SendInfected(int client, int infected)
 
     int health = isFalling ? 0 : GetClientHealth(infected);
     int fullHealth = GetEntProp(infected, Prop_Send, "m_iMaxHealth");
+    float fullRecharge = 0.0;
+    float recharge = isGhost ? 0.0 : AbilityRecharge(infected, fullRecharge);
 
-    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|ability=0|recharge=%d|control=%d|fire=%d|damage=%d|ping=%d|bot=%d|name=%N",
+    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|waitms=0|ability=0|rechargems=%d|fullrechargems=%d|control=%d|fire=%d|damage=%d|ping=%d|bot=%d|name=%N",
         MARKER,
         infected,
         zombieClass,
         isGhost ? "ghost" : isFalling ? "dead" : "up",
         health,
         fullHealth,
-        isGhost ? 0 : AbilityRecharge(infected),
+        RoundToCeil(recharge * MILLISECONDS),
+        RoundToCeil(fullRecharge * MILLISECONDS),
         isDrivenTank ? RoundToNearest(FULL) - GetEntProp(infected, Prop_Send, "m_frustration") : NONE,
         zombieClass == ZOMBIE_CLASS_TANK ? BurningTime(infected, health, fullHealth) : 0,
         g_iDamage[infected],
@@ -482,22 +488,22 @@ int ZombieClass(int infected)
     return GetEntProp(infected, Prop_Send, "m_zombieClass");
 }
 
-// How much of the time to use the ability again is left, from 100 to 0.
-int AbilityRecharge(int infected)
+// The seconds left to use the ability again, and how many they were at first.
+float AbilityRecharge(int infected, float &duration)
 {
     int ability = GetEntPropEnt(infected, Prop_Send, "m_customAbility");
 
     if (ability <= 0 || !HasEntProp(ability, Prop_Send, "m_nextActivationTimer") || IsHoldingSomeone(infected))
-        return 0;
+        return 0.0;
 
-    float duration = GetEntPropFloat(ability, Prop_Send, "m_nextActivationTimer", TIMER_DURATION);
+    duration = GetEntPropFloat(ability, Prop_Send, "m_nextActivationTimer", TIMER_DURATION);
     float timestamp = GetEntPropFloat(ability, Prop_Send, "m_nextActivationTimer", TIMER_TIMESTAMP);
     float wait = timestamp - GetGameTime();
 
     if (wait <= 0.0 || duration <= 1.0 || duration == ABILITY_IN_USE)
-        return 0;
+        return 0.0;
 
-    return wait < duration ? RoundToCeil(FULL * wait / duration) : RoundToNearest(FULL);
+    return wait;
 }
 
 bool IsHoldingSomeone(int infected)

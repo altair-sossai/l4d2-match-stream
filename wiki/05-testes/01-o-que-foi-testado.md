@@ -1283,9 +1283,11 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 | O painel do jogador que a câmera mostra | **Defeito achado e corrigido:** o painel e a marca ficavam por cima da fila de infectados do próprio jogo. Os testes com bots não a mostraram, porque ela só lista jogadores |
 | `hud_zombieteam 0` | No jogo de verdade, num mapa local, com a conta no time infectado: a fila some, continua fora depois de trocar de time e volta com `1` |
 
-**A recarga da habilidade em barra** (plugin `1.2.1`, no mesmo dia): testes unitários e as imagens deles.
+**A recarga da habilidade em barra** (no mesmo dia): testes unitários e as imagens deles.
 
-**Não testado:** a passagem do Tank de um jogador para outro, e a barra da recarga no jogo de verdade.
+**Os tempos contados no programa** (plugin `1.3.0`, no mesmo dia): testes unitários, e o programa lendo por 25 s um arquivo escrito como o do jogo, com cada segundo medido na imagem.
+
+**Não testado:** a passagem do Tank de um jogador para outro, e a barra da recarga e os tempos do programa no jogo de verdade.
 
 ## Os infectados em terceira pessoa (2026-12-27)
 

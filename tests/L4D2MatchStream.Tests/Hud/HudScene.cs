@@ -9,7 +9,7 @@ public class HudScene
     public const string LiveMatch = "match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3";
     public const string TankMatch = "match|phase=live|half=2|chapter=3|chapters=5|survivors=1963|infected=2105|distance=228|fulldistance=400|bonus=418|fullbonus=905|progress=57|tank=flow|tankat=57|witchat=24|tankcontrol=2|watching=2";
     public const string NextTank = "next|name=Kaiju";
-    public const string LivingTank = "infected|id=6|class=8|state=up|health=4320|fullhealth=6000|wait=0|recharge=0|control=64|fire=54|damage=318|ping=31|bot=0|name=Kaiju";
+    public const string LivingTank = "infected|id=6|class=8|state=up|health=4320|fullhealth=6000|wait=0|rechargems=0|fullrechargems=0|control=64|fire=54|damage=318|ping=31|bot=0|name=Kaiju";
 
     public static readonly string[] Survivors =
     [
@@ -21,10 +21,10 @@ public class HudScene
 
     public static readonly string[] Infected =
     [
-        "infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|recharge=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju",
-        "infected|id=7|class=6|state=up|health=418|fullhealth=600|wait=0|recharge=45|control=-1|fire=0|damage=142|ping=27|bot=0|name=Brisa",
-        "infected|id=8|class=1|state=ghost|health=250|fullhealth=250|wait=0|recharge=0|control=-1|fire=0|damage=96|ping=140|bot=0|name=Lobo",
-        "infected|id=9|class=5|state=dead|health=0|fullhealth=0|wait=12|recharge=0|control=-1|fire=0|damage=57|ping=52|bot=0|name=Toco"
+        "infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju",
+        "infected|id=7|class=6|state=up|health=418|fullhealth=600|wait=0|rechargems=5400|fullrechargems=12000|control=-1|fire=0|damage=142|ping=27|bot=0|name=Brisa",
+        "infected|id=8|class=1|state=ghost|health=250|fullhealth=250|wait=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=96|ping=140|bot=0|name=Lobo",
+        "infected|id=9|class=5|state=dead|health=0|fullhealth=0|wait=12|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=57|ping=52|bot=0|name=Toco"
     ];
 
     public static readonly string[] SurvivorsInTrouble =
@@ -38,9 +38,9 @@ public class HudScene
     public static readonly string[] InfectedWithTank =
     [
         LivingTank,
-        "infected|id=7|class=5|state=up|health=325|fullhealth=325|wait=0|recharge=0|control=-1|fire=0|damage=142|ping=27|bot=0|name=Brisa",
-        "infected|id=8|class=4|state=ghost|health=100|fullhealth=100|wait=0|recharge=0|control=-1|fire=0|damage=96|ping=140|bot=0|name=Lobo",
-        "infected|id=9|class=2|state=dead|health=0|fullhealth=0|wait=4|recharge=0|control=-1|fire=0|damage=57|ping=52|bot=0|name=Toco"
+        "infected|id=7|class=5|state=up|health=325|fullhealth=325|wait=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=142|ping=27|bot=0|name=Brisa",
+        "infected|id=8|class=4|state=ghost|health=100|fullhealth=100|wait=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=96|ping=140|bot=0|name=Lobo",
+        "infected|id=9|class=2|state=dead|health=0|fullhealth=0|wait=4|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=57|ping=52|bot=0|name=Toco"
     ];
 
     public static HudState? Read(params string[] lines)

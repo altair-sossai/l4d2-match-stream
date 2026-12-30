@@ -33,6 +33,7 @@ public static partial class AppConsts
     public const string HudUnknownFace = "none";
     public const string HudEllipsis = "…";
 
-    public static readonly TimeSpan HudRefreshInterval = TimeSpan.FromMilliseconds(200);
+    public static readonly TimeSpan HudRefreshInterval = TimeSpan.FromMilliseconds(100);
+    public static readonly TimeSpan HudClockTolerance = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan HudStateLifetime = TimeSpan.FromSeconds(5);
 }
