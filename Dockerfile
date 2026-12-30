@@ -1,9 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /source
 COPY src/L4D2MatchStream/L4D2MatchStream.csproj src/L4D2MatchStream/
-RUN dotnet restore src/L4D2MatchStream/L4D2MatchStream.csproj
+RUN dotnet restore src/L4D2MatchStream/L4D2MatchStream.csproj --runtime linux-x64
 COPY src/ src/
-RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --output /app -p:UseAppHost=false
+RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --runtime linux-x64 --no-self-contained --output /app -p:UseAppHost=false
 
 FROM ubuntu:24.04
 ARG VIRTUALGL_VERSION=3.1.5
@@ -15,7 +15,7 @@ RUN dpkg --add-architecture i386 \
     && echo steam steam/question select "I AGREE" | debconf-set-selections \
     && echo steam steam/license note "" | debconf-set-selections \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates curl dbus-x11 ffmpeg fonts-dejavu-core libicu74 locales mesa-utils novnc pulseaudio \
+        ca-certificates curl dbus-x11 ffmpeg fonts-dejavu-core fonts-noto-cjk fonts-noto-core libfontconfig1 libicu74 locales mesa-utils novnc pulseaudio \
         steam-installer tini tzdata websockify x11-xserver-utils x11vnc xvfb xz-utils zenity \
         libegl1 libegl1:i386 libgl1 libgl1:i386 libgl1-mesa-dri libgl1-mesa-dri:i386 libglx-mesa0 libglx-mesa0:i386 \
         libglu1-mesa libglu1-mesa:i386 libxtst6 libxtst6:i386 libxv1 libxv1:i386 \

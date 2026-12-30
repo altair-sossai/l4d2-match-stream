@@ -555,6 +555,8 @@ flowchart LR
 
 ### 29. A HUD de casting depende de arquivos de terceiros no volume e até 2026-12-24 só tinha sido testada com bots
 
+> ✅ **Resolvido em 2026-12-30:** a transmissão tem uma HUD própria, desenhada sobre o vídeo, sem arquivo de terceiros no volume ([A HUD da transmissão](03-codigo/14-hud-da-transmissao.md)). Os itens abaixo ficam como registro.
+
 - **Onde:** `Stream:Game:StartCommands` e `Stream:Game:ConnectedCommands` ([Diretor da sessão](03-codigo/07-diretor-da-sessao.md)), e duas pastas do volume: `left4dead2/addons` do jogo e `/home/stream/.fonts`.
 - **O que é:** a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), feita por Zeon e publicada na Workshop da Steam por Xbye, com a fonte [Highway Gothic](https://www.dafont.com/highway-gothic.font) de Ash Pikachu. Nenhum dos dois arquivos está neste repositório nem na imagem: são trabalho dos autores e ficam só no volume da máquina. Até 2026-12-25 eles eram **copiados à mão** para o volume, e um volume novo não os tinha.
 - **Desde 2026-12-25, o programa os baixa:** as configurações ganharam duas listas (`Stream:Addons:Workshop` e `Stream:Addons:Fonts`), e o programa baixa a HUD da Workshop e a fonte do endereço dela, com o jogo fechado ([Addons e fontes](03-codigo/13-addons-e-fontes.md)). Um volume novo passa a receber os dois sozinho. O programa novo rodou uma vez no contêiner de verdade: a HUD baixada era byte a byte o arquivo copiado à mão em 2026-12-24, e a fonte Narrow veio com o mesmo md5. O arquivo da HUD copiado à mão foi então apagado do volume. O instalador dentro da imagem publicada **não foi testado**: só existe depois do merge ([o registro](05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)).
@@ -714,6 +716,8 @@ flowchart LR
 - **O que fazer:** depois de criar um volume novo, esperar as linhas `The addon ... was installed.` no log antes de contar com a transmissão.
 
 ### 42. O índice do comando da HUD supõe que a imagem tem quatro comandos
+
+> ✅ **Resolvido em 2026-12-30:** a HUD nova não usa `+score`, e a linha de índice 4 saiu do modelo ([A HUD da transmissão](03-codigo/14-hud-da-transmissao.md)).
 
 - **Onde:** [`deploy/server.settings.env.example`](../deploy/server.settings.env.example), linha `Stream__Game__ConnectedCommands__4`, e a lista `ConnectedCommands` de [`deploy/docker/appsettings.json`](../deploy/docker/appsettings.json).
 - **Realidade:** a imagem traz quatro `ConnectedCommands` (índices 0 a 3). A variável de índice 4 **acrescenta** o quinto, `+score`, que mantém aberta a HUD de casting. A configuração do .NET junta listas **por índice**: ela não sabe que a linha queria "mais um no fim".

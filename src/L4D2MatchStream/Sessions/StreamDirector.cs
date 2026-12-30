@@ -5,6 +5,7 @@ using L4D2MatchStream.Game;
 using L4D2MatchStream.Game.Enums;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Models;
+using L4D2MatchStream.Hud;
 using L4D2MatchStream.Matches;
 using L4D2MatchStream.Publishing;
 using L4D2MatchStream.Sessions.Enums;
@@ -17,6 +18,7 @@ public class StreamDirector(
     MatchDetector detector,
     IGameClient game,
     ICaptureEncoder encoder,
+    IBroadcastHud hud,
     IStreamPublisher publisher,
     IBroadcastService broadcasts,
     BroadcastJournal journal,
@@ -61,6 +63,7 @@ public class StreamDirector(
         {
             serverLive = plan is null ? null : await hub.LiveAsync(plan.Server, cancellationToken);
             detector.Observe(plan, serverLive, now);
+            hud.SetCampaign(serverLive?.Server.Campaign);
             nextPoll = now + hubSettings.PollInterval;
         }
 

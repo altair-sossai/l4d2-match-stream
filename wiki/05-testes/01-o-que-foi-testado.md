@@ -1237,6 +1237,19 @@ Quatro addons da Workshop foram experimentados no contêiner do segundo servidor
 
 O addon Ellis The Insane Rat (`3000749287`), do mesmo autor do Bill The Insane Rat, foi experimentado do mesmo jeito que os de 2026-12-28: no contêiner do segundo servidor, copiado à mão, com o jogo aberto à mão no `c2m1_highway`, com bots, ao lado dos addons já em uso. O jogo o ligou sozinho, e nenhum arquivo dele repete o de outro addon em uso. O Ellis é um rato preto de boné em terceira pessoa, e em primeira pessoa aparecem as patas dele com a arma. Não foi visto numa transmissão de verdade.
 
+## A HUD da transmissão (2026-12-30)
+
+O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num servidor de teste em ZoneMod com bots, um site e um destino RTMP de mentira ([A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md)).
+
+| O que | Resultado |
+|---|---|
+| Os dados chegam pelo `console.log` | Um conjunto a cada 0,5 s, inteiro |
+| A HUD no vídeo já codificado | Certa nos dois tempos do mapa, com um Tank, um sobrevivente caído, um na última vida e um morto |
+| Um Tank de bot com o time dos infectados cheio | **Defeito achado e corrigido:** ele era o quinto do time e ficava sem o cartão. Tem teste unitário |
+| Fim da partida | A captura parou, o jogo fechou e a fila foi enviada até o fim |
+| Quadros | 1200 em 20 s de vídeo, 1169 deles diferentes do anterior |
+| Processador | Sem diferença mensurável no `ffmpeg` e no servidor de jogo; o programa usa de 5% a 9% de um núcleo ([a tabela](../03-codigo/14-hud-da-transmissao.md#o-que-custa)) |
+
 ## Os infectados em terceira pessoa (2026-12-27)
 
 A versão `1.6.0` do plugin da câmera mostra um infectado sempre em terceira pessoa ([`Direct` e `Show`](../03-codigo/09-plugin-stream-camera.md#direct-e-show-linhas-386-a-437)). O pedido veio de quem assistiu às lives: a investida de um Charger vista pelos olhos dele mostrava pouco mais que o braço. O teste foi montado como o do [diretor da câmera](#o-diretor-da-câmera-2026-12-25), **sem o jogo aberto**:

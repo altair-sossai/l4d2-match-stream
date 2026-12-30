@@ -1,0 +1,137 @@
+using L4D2MatchStream.Hud;
+using L4D2MatchStream.Hud.Enums;
+
+namespace L4D2MatchStream.Tests.Hud;
+
+[TestClass]
+public class HudReaderTests
+{
+    [TestMethod]
+    public void Reads_a_whole_set_of_lines()
+    {
+        var state = HudScene.Read([HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(HudPhase.Live, state.Match.Phase);
+        Assert.AreEqual(1842, state.Match.SurvivorScore);
+        Assert.AreEqual(TankPlan.Flow, state.Match.Tank);
+        Assert.AreEqual("Kaiju", state.NextTank);
+        Assert.HasCount(4, state.Survivors);
+        Assert.HasCount(4, state.Infected);
+        Assert.AreEqual("Falcão", state.Survivors[0].Name);
+        CollectionAssert.AreEqual(new[] { "katana", "pipe_bomb" }, state.Survivors[1].Kit.ToArray());
+        Assert.IsTrue(state.Survivors[2].IsOnLastLife);
+        Assert.AreEqual(InfectedClass.Charger, state.Infected[1].Class);
+        Assert.AreEqual(6, state.Infected[1].AbilityWait);
+    }
+
+    [TestMethod]
+    public void Takes_the_name_as_it_is()
+    {
+        var survivor = HudScene.Survivors[0].Replace("Falcão", "a|state=dead|name=b");
+        var state = HudScene.Read(HudScene.LiveMatch, survivor);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual("a|state=dead|name=b", state.Survivors[0].Name);
+        Assert.AreEqual(SurvivorState.Up, state.Survivors[0].State);
+    }
+
+    [TestMethod]
+    [DataRow("Falcão : L4D2HUD:end")]
+    [DataRow("*DEAD* Falcão : L4D2HUD:end")]
+    [DataRow(" L4D2HUD:end")]
+    [DataRow("L4D2HUD:end : hello")]
+    [DataRow("")]
+    public void Ignores_what_players_write(string line)
+    {
+        var reader = new HudReader();
+
+        reader.Read(AppConsts.HudMarker + AppConsts.HudStart);
+        reader.Read(AppConsts.HudMarker + HudScene.LiveMatch);
+
+        Assert.IsNull(reader.Read(line));
+        Assert.IsNotNull(reader.Read(AppConsts.HudMarker + AppConsts.HudEnd));
+    }
+
+    [TestMethod]
+    [DataRow("survivor|id=2|name=Falcão")]
+    [DataRow("survivor|id=many|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Falcão")]
+    [DataRow("survivor|id=2|character=coach|state=flying|health=92|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Falcão")]
+    [DataRow("survivor|id=2|character=coach|state=up|health=99999999999|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Falcão")]
+    public void Leaves_out_a_line_it_does_not_understand(string line)
+    {
+        var state = HudScene.Read(HudScene.LiveMatch, line, HudScene.Survivors[1]);
+
+        Assert.IsNotNull(state);
+        Assert.HasCount(1, state.Survivors);
+        Assert.AreEqual("Nina", state.Survivors[0].Name);
+    }
+
+    [TestMethod]
+    public void Gives_nothing_without_the_line_of_the_match()
+    {
+        var state = HudScene.Read(HudScene.Survivors);
+
+        Assert.IsNull(state);
+    }
+
+    [TestMethod]
+    public void Starts_again_when_a_set_was_cut_in_the_middle()
+    {
+        var reader = new HudReader();
+
+        reader.Read(AppConsts.HudMarker + AppConsts.HudStart);
+        reader.Read(AppConsts.HudMarker + HudScene.LiveMatch);
+        reader.Read(AppConsts.HudMarker + HudScene.Survivors[0]);
+        reader.Read(AppConsts.HudMarker + AppConsts.HudStart);
+        reader.Read(AppConsts.HudMarker + HudScene.LiveMatch);
+
+        var state = reader.Read(AppConsts.HudMarker + AppConsts.HudEnd);
+
+        Assert.IsNotNull(state);
+        Assert.HasCount(0, state.Survivors);
+    }
+
+    [TestMethod]
+    public void Shows_players_before_bots_and_no_dead_bot()
+    {
+        var bot = HudScene.Infected[0].Replace("id=6", "id=1").Replace("bot=0", "bot=1");
+        var deadBot = HudScene.Infected[3].Replace("bot=0", "bot=1");
+        var state = HudScene.Read(HudScene.LiveMatch, bot, deadBot, HudScene.Infected[1], HudScene.Infected[2]);
+
+        Assert.IsNotNull(state);
+        CollectionAssert.AreEqual(new[] { 7, 8, 1 }, state.Infected.Select(infected => infected.Id).ToArray());
+    }
+
+    [TestMethod]
+    public void Follows_the_tank_the_camera_shows()
+    {
+        var other = HudScene.LivingTank.Replace("id=6", "id=2");
+        var watched = HudScene.Read(HudScene.TankMatch.Replace("watching=2", "watching=6"), other, HudScene.LivingTank);
+        var notWatched = HudScene.Read(HudScene.TankMatch.Replace("watching=2", "watching=9"), other, HudScene.LivingTank);
+
+        Assert.AreEqual(6, watched?.Tank?.Id);
+        Assert.AreEqual(2, notWatched?.Tank?.Id);
+    }
+
+    [TestMethod]
+    public void Finds_the_tank_of_a_bot_besides_a_whole_team()
+    {
+        var tank = HudScene.LivingTank.Replace("id=6", "id=10").Replace("bot=0", "bot=1");
+        var state = HudScene.Read([HudScene.TankMatch, .. HudScene.Infected, tank]);
+
+        Assert.IsNotNull(state);
+        Assert.HasCount(4, state.Infected);
+        Assert.AreEqual(10, state.Tank?.Id);
+    }
+
+    [TestMethod]
+    public void Has_no_tank_when_it_is_dead()
+    {
+        var tank = HudScene.LivingTank.Replace("state=up", "state=dead");
+        var state = HudScene.Read(HudScene.TankMatch, tank);
+
+        Assert.IsNotNull(state);
+        Assert.IsNull(state.Tank);
+    }
+}

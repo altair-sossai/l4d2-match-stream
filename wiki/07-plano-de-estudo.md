@@ -271,6 +271,7 @@ flowchart LR
 - [ ] [Diretor da sessão](03-codigo/07-diretor-da-sessao.md) ⭐
 - [ ] [Título e descrição da transmissão](03-codigo/12-titulo-e-descricao-da-transmissao.md)
 - [ ] [Addons e fontes](03-codigo/13-addons-e-fontes.md) (uma peça à parte: o segundo serviço em segundo plano)
+- [ ] [A HUD da transmissão](03-codigo/14-hud-da-transmissao.md) (do servidor de jogo ao vídeo, com imagens)
 - [ ] [A jornada de uma transmissão](01-visao-geral/03-jornada-de-uma-transmissao.md), agora devagar, com [`StreamDirector.cs`](../src/L4D2MatchStream/Sessions/StreamDirector.cs) aberto ao lado
 
 **Prática**

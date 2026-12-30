@@ -53,7 +53,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | `src/L4D2MatchStream` | The program (.NET 11 worker). |
 | `tests/L4D2MatchStream.Tests` | Unit tests. |
 | `tests/container` | Manual test of the container image with a stand-in in place of the game. |
-| `plugins` | The SourceMod plugin `l4d2_stream_camera` and sample settings. |
+| `plugins` | The SourceMod plugins `l4d2_stream_camera` and `l4d2_stream_hud`, and sample settings. |
 | `deploy` | Container entry point, settings of the image, the Docker Compose file and examples of the two settings files of a server. |
 | `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
 | `branding` | The images and texts in use on the YouTube channel and on the Steam profile of the broadcast accounts. |
@@ -285,10 +285,16 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |
 | `Stream:Capture:InputArguments` | | `ffmpeg` arguments of the screen and sound inputs. |
+| `Stream:Capture:VideoArguments` | | `ffmpeg` arguments of the filters of the picture, used when the broadcast goes without the HUD. |
+| `Stream:Capture:HudInputArguments`, `HudVideoArguments` | | `ffmpeg` arguments of a broadcast with the HUD: its image as one more input, and the filters that put it over the game in the place of `VideoArguments`. `{hudImage}` and `{hudHeight}` are replaced. |
 | `Stream:Capture:EncoderArguments` | | `ffmpeg` arguments of the encoders. The interval between key frames must be `SegmentSeconds`. In both lists `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` (kbps) and `{videoBuffer}` (two seconds of the bitrate, in kbps) are replaced by what the site chose. |
 | `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | The video used when the site does not choose it, as a hub older than these settings. |
 | `Stream:Capture:SegmentSeconds` | `2` | Length of each piece. |
 | `Stream:Capture:Directory` | | Folder of the pieces that wait for the delay. |
+| `Stream:Hud:Enabled` | `false` | Draws the HUD over the video (see [A HUD for the viewers](#a-hud-for-the-viewers)). The image turns it on. |
+| `Stream:Hud:GameLog` | | File the game writes its console to (`-condebug`), where the program reads the state of the match. The image sets it. |
+| `Stream:Hud:Image` | | File the program draws the HUD on and `ffmpeg` reads it from. The image sets it, in the memory of the machine. |
+| `Stream:Hud:Brand` | | Text beside "L4D2" at the top left of the video, such as the address of a site. Empty, nothing is written there. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` creates the broadcast through the API, with the stream key of the channel that has the public identifier of the game server as its name, which the program finds or creates. `Rtmp` sends to `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Where the video is sent when `Kind` is `Rtmp`. |
 | `Stream:Addons:Directory` | | Addons folder of the game. The image sets it. Empty, no addon is installed or removed. |
@@ -311,26 +317,30 @@ The program checks the lists when it starts and every six hours, never while the
 The lists are not a secret, so they go in `servidor-1.settings.env` (`deploy/server.settings.env.example` has the ones below):
 
 ```ini
-Stream__Addons__Workshop__0=545743473
-Stream__Addons__Fonts__0=https://dl.dafont.com/dl/?f=highway_gothic
+Stream__Addons__Workshop__0=312294075
 ```
 
 An addon is the work of its author, and none of them is part of this repository or of the image. Before one is used here it is listed in [Credits](#credits), with its authors and its address.
 
 ### A HUD for the viewers
 
-A casting HUD shows both teams and the score at the top of the picture. The one used here is [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), made by Zeon and published on the Steam Workshop by Xbye, with the font [Highway Gothic](https://www.dafont.com/highway-gothic.font) by Ash Pikachu. Neither is part of this repository or of the image: they are their authors' work, and the program downloads them onto the machine, into the volume of the container.
+The program draws a HUD of its own over the video: the score, the bonus, how far the survivors are, where the Tank and the Witch come, and a card for each player with the health, the weapons and the class. It is not an addon: nothing is installed in the game, and nobody who plays sees it or downloads anything.
 
-With the two lines above, which install the HUD and its font, add to `servidor-1.settings.env`:
+![The HUD over the real game, with bots, on a test server](wiki/imagens/hud/00-game.jpg)
+
+| The Tank is alive | A survivor on the last life |
+| --- | --- |
+| ![Tank](wiki/imagens/hud/04-tank.png) | ![Last life](wiki/imagens/hud/05-last-life.png) |
+
+The plugin `l4d2_stream_hud`, on the game server, writes the state of the match twice a second on the console of the broadcast account, and of nobody else. The game writes its console to a file, the program reads it from there and draws, and `ffmpeg` puts the drawing over the picture. The pictures are always the ones of the characters and of the classes, never the photo of a player.
+
+The image has it turned on. Only the text beside "L4D2", at the top left, is a choice of each server, in `servidor-1.settings.env`:
 
 ```ini
-Stream__Game__StartCommands__0=-score
-Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 0
-Stream__Game__StartCommands__2=mat_setvideomode {width} {height} 1
-Stream__Game__ConnectedCommands__4=+score
+Stream__Hud__Brand=example.com
 ```
 
-This HUD is the scoreboard of the game redrawn, so it only shows while the scoreboard is open (`+score`, sent again at every check), and its fonts are only right after the video mode is set again with the scoreboard closed, which the three start commands do, once for each time the game is opened. Tested with the real game in the container, in 1920x1080, on a ZoneMod server with the account as a caster: the HUD showed, the font was right after the video mode was set again, and it stayed open and right through a change of camera, a change of map and joining again. A match mode only lets the addons of a caster load after the account joins again, which the camera plugin does by itself.
+A server without the plugin only shows that text. If the HUD cannot be drawn, the broadcast goes on without it. `Stream__Hud__Enabled=false` turns it off. More examples, and how it works, are in the [wiki](wiki/03-codigo/14-hud-da-transmissao.md), in Portuguese.
 
 ### A bigger chat
 
@@ -338,11 +348,13 @@ The chat of the game is small for who watches a broadcast, above all on a phone.
 
 ```ini
 Stream__Addons__ChatFontPercent=160
+Stream__Game__StartCommands__0=mat_setvideomode {width} {height} 0
+Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 1
 ```
 
 The game only takes the font of its chat from a file of its own, so the program builds a small addon, `stream_chat_font.vpk`, in the addons folder: the chat scheme of the installed game (`resource/chatscheme.res`, read from the package of the game) with every size of the font `ChatFont` multiplied. No file of the game is kept in this repository or in the image, and an update of the game is followed at the next check. `100`, the default, removes the addon. The values go from `50` to `300`.
 
-The game reads its fonts before it loads the addons, so the new size only shows after the video mode is set again, which the start commands of [A HUD for the viewers](#a-hud-for-the-viewers) already do. The box of the chat keeps its size: with a bigger font, fewer lines fit in it.
+The game reads its fonts before it loads the addons, so the new size only shows after the video mode is set again, which the two start commands do, once for each time the game is opened. The box of the chat keeps its size: with a bigger font, fewer lines fit in it.
 
 Tested with the real game in the container, in 1920x1080: with the file the program builds and the two video mode commands sent at the menu, the font of the chat went from 22 to 35, seen on a local map. That same evening the first real broadcast with it showed the chat at the new size. The size is for a caster in a match mode, as every addon: on a server where the account is not a caster, setting the video mode again gives the chat the size of the game back, which was seen on the empty production server.
 
@@ -376,6 +388,8 @@ With nothing happening, the camera takes turns between the players. When somethi
 
 A bot counts half of a person. The camera of a player is still the only one: there is no free camera.
 
+`l4d2_stream_hud` writes the state of the match on the console of the same account, for the [HUD of the video](#a-hud-for-the-viewers). `stream_hud_enabled` (`1`) set to `0` stops it. It asks the plugins of the match mode for the bonus and for the place of the Tank and of the Witch, and leaves out what the mode does not have.
+
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
 Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler. The `include` folder has the contracts of two plugins of other authors, copied as they are so that this one compiles: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0.
@@ -398,12 +412,18 @@ docker compose up --build
 
 The picture has the time it was captured written on it, to compare with the clock.
 
+The tests of the HUD write a picture of each situation in `artifacts/hud`. They check that the picture was made, not how it looks: that is for a person to compare.
+
+```bash
+dotnet test --filter "FullyQualifiedName~Tests.Hud"
+```
+
 ### Pipelines
 
 | Workflow | When | What it does |
 | --- | --- | --- |
 | **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation or the plugin | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
-| **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugin with SourceMod 1.12.0.7260 and fails when the committed `.smx` is not the result of the committed source. |
+| **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugins with SourceMod 1.12.0.7260 and fails when a committed `.smx` is not the result of the committed source. |
 
 The image always goes to the GitHub Container Registry, with the token of the workflow. It also goes to Docker Hub, as `<user>/l4d2-match-stream`, when the repository has the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (an access token of that account with permission to write).
 
@@ -416,6 +436,7 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | Plugin: spectator, camera switching | Tested on a local game server with bots. |
 | Plugin: caster registration and reconnect in ZoneMod | Tested on a local game server in ZoneMod, with a real broadcast account that joined from the container. The addons of the account loading afterwards was seen on a production server (the row below). |
 | Addons and fonts installed by the program | Unit tests. On 2026-12-25 the new program ran in the real container, beside the published one: it downloaded the HUD from the Workshop (byte for byte the file that had been copied by hand), left alone two addons that were up to date, removed one that left the list and downloaded it again when it came back, refused a number that is no item, and installed the font. The game turned the new files on by itself. With the HUD, the HD textures and the skies installed this way, the account joined a production server in ZoneMod, the addons loaded, and the game drew 53 to 57 pictures per second in 1920x1080, with about 120 MiB more of video memory. Published on the night of 2026-12-25: the addons installed by the published image (the HUD, the HD textures and the sky) were loaded by the game connected to the real server with the match mode, as caster. **Not tested:** a whole match of 8 players with the addons. |
+| The HUD over the video | Unit tests, which also write a picture of each situation. On 2026-12-30, with the real game in the container and a test server in ZoneMod with bots: the numbers followed the match through both halves of a map, with a Tank, a survivor down, one on the last life and one dead; the video kept 60 pictures per second in 1920x1080, and neither the encoder nor the game server used measurably more processor. |
 | A bigger font in the chat | Unit tests. On 2026-12-27, in the real container, the file built by the program from the package of the real game made the font of the chat go from 22 to 35, with the video mode set again at the menu. That same evening it was seen on a real broadcast, with 12 players: the chat lines had the new size. |
 | Video on the air told to the hub | Unit tests, and seen in production on the night of 2026-12-25, with a real match, real public broadcasts and the real hub: the program asked YouTube, YouTube said `live`, the program told the hub, and the live page of the server showed the video; the page of a server without a broadcast showed none. When the broadcast ended, the video left the page by itself. |
 | The video playing inside the hub (embedding) | Seen in production on the night of 2026-12-25, at the third attempt of the program to ask for it. A broadcast created without a word about embedding was born with it off: the player answered error 150, the hub showed the picture of the broadcast with the way to YouTube, and ticking "Allow embedding" by hand in YouTube Studio, on the broadcast already on the air, made it play at once. Asked for when the broadcast is created (`contentDetails.enableEmbed`), YouTube refused the whole broadcast (`400 invalidEmbedSetting`). Asked for on the video right after the broadcast was created (`videos.update`, `status.embeddable`), YouTube answered 200 and ignored it. Asked for when the broadcast first goes on the air, it worked: the next broadcast played inside the hub by itself. During the same night the advanced features of the channel went from eligible to activated, and nobody recorded when, so the test does not tell which of the two changes was decisive, or whether both are needed. Later that night, with the request repeated up to five times, YouTube accepted it on two more production broadcasts; the repetition after a refusal has unit tests only. The hub, checked in a browser: the video plays on the page, hiding and showing it is remembered, and a private broadcast is not shown. **Not tested:** a private or unlisted broadcast from end to end, and asking at creation on a channel whose advanced features are already activated. |
@@ -439,8 +460,9 @@ This project uses the work of other people. None of it is mine: each item belong
 
 | What | Authors | Where it comes from | Is it in this repository? |
 | --- | --- | --- | --- |
-| The Neutral Casting HUD, the HUD of the broadcast | Zeon; published on the Steam Workshop by Xbye | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | No. The program downloads it onto the machine that broadcasts |
-| Highway Gothic, the font of that HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | No. The program downloads it onto the machine that broadcasts |
+| Pictures of the survivors, of the infected and of the weapons in the HUD | Valve, from Left 4 Dead 2 | The game | Yes, in `src/L4D2MatchStream/Hud/Assets` |
+| Barlow, the font of the HUD | The Barlow Project Authors | [github.com/jpt/barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1 | Yes, in `src/L4D2MatchStream/Hud/Assets/fonts`, with its license |
+| Noto, the font of the names Barlow has no letters for | Google and Adobe | The packages `fonts-noto-core` and `fonts-noto-cjk` of Ubuntu, SIL Open Font License 1.1 | No. It is in the container image |
 | Left 4 Dead 2 HD REMASTERED 2.0, the textures and models of the maps in higher definition | Published on the Steam Workshop by ClipoDEL | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075) | No. The program downloads it onto the machine that broadcasts |
 | Informal Skyboxes v2 [Quality4Dead] w/o Color Correction, the skies of the maps | Published on the Steam Workshop by Szalik | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095) | No. The program downloads it onto the machine that broadcasts |
 | Bill The Insane Rat, the survivor Bill as a rat | Published on the Steam Workshop by Dastan | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2988139377) | No. The program downloads it onto the machine that broadcasts |

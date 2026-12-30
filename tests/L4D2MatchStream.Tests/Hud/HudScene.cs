@@ -1,0 +1,57 @@
+using L4D2MatchStream.Hud;
+using L4D2MatchStream.Hud.Models;
+
+namespace L4D2MatchStream.Tests.Hud;
+
+// The lines are the ones the plugin of the game writes, so each scene goes the whole way from the console to the image.
+public class HudScene
+{
+    public const string LiveMatch = "match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|watching=3";
+    public const string TankMatch = "match|phase=live|half=2|chapter=3|chapters=5|survivors=1963|infected=2105|bonus=418|fullbonus=905|progress=57|tank=flow|tankat=57|witchat=24|watching=2";
+    public const string NextTank = "next|name=Kaiju";
+    public const string LivingTank = "infected|id=6|class=8|state=up|health=4320|fullhealth=6000|wait=0|ability=0|control=64|fire=54|bot=0|name=Kaiju";
+
+    public static readonly string[] Survivors =
+    [
+        "survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|throwable=|kit=|pills=pain_pills|name=Falcão",
+        "survivor|id=3|character=producer|state=up|health=48|buffer=23|falls=1|lastlife=0|primary=smg_silenced|secondary=katana|throwable=pipe_bomb|kit=|pills=|name=Nina",
+        "survivor|id=4|character=mechanic|state=up|health=1|buffer=27|falls=2|lastlife=1|primary=smg|secondary=pistol_magnum|throwable=molotov|kit=|pills=pain_pills|name=Zeca",
+        "survivor|id=5|character=gambler|state=up|health=100|buffer=0|falls=0|lastlife=0|primary=pumpshotgun|secondary=machete|throwable=|kit=|pills=adrenaline|name=Mara"
+    ];
+
+    public static readonly string[] Infected =
+    [
+        "infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|bot=0|name=Kaiju",
+        "infected|id=7|class=6|state=up|health=418|fullhealth=600|wait=0|ability=6|control=-1|fire=0|bot=0|name=Brisa",
+        "infected|id=8|class=1|state=ghost|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|bot=0|name=Lobo",
+        "infected|id=9|class=5|state=dead|health=0|fullhealth=0|wait=12|ability=0|control=-1|fire=0|bot=0|name=Toco"
+    ];
+
+    public static readonly string[] SurvivorsInTrouble =
+    [
+        "survivor|id=2|character=namvet|state=up|health=41|buffer=23|falls=1|lastlife=0|primary=shotgun_chrome|secondary=pistol|throwable=|kit=|pills=pain_pills|name=Falcão",
+        "survivor|id=3|character=teenangst|state=down|health=212|buffer=0|falls=0|lastlife=0|primary=smg_silenced|secondary=pistol|throwable=|kit=|pills=|name=Nina",
+        "survivor|id=4|character=manager|state=dead|health=0|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Zeca",
+        "survivor|id=5|character=biker|state=up|health=1|buffer=23|falls=2|lastlife=1|primary=pumpshotgun|secondary=machete|throwable=|kit=|pills=|name=Mara"
+    ];
+
+    public static readonly string[] InfectedWithTank =
+    [
+        LivingTank,
+        "infected|id=7|class=5|state=up|health=325|fullhealth=325|wait=0|ability=0|control=-1|fire=0|bot=0|name=Brisa",
+        "infected|id=8|class=4|state=ghost|health=100|fullhealth=100|wait=0|ability=0|control=-1|fire=0|bot=0|name=Lobo",
+        "infected|id=9|class=2|state=dead|health=0|fullhealth=0|wait=4|ability=0|control=-1|fire=0|bot=0|name=Toco"
+    ];
+
+    public static HudState? Read(params string[] lines)
+    {
+        var reader = new HudReader();
+
+        reader.Read(AppConsts.HudMarker + AppConsts.HudStart);
+
+        foreach (var line in lines)
+            reader.Read(AppConsts.HudMarker + line);
+
+        return reader.Read(AppConsts.HudMarker + AppConsts.HudEnd);
+    }
+}
