@@ -53,7 +53,7 @@ Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois co
 | `src/L4D2MatchStream` | O programa (worker .NET 11). |
 | `tests/L4D2MatchStream.Tests` | Testes unitários. |
 | `tests/container` | Teste manual da imagem do contêiner com um substituto no lugar do jogo. |
-| `plugins` | O plugin SourceMod `l4d2_stream_camera` e configurações de exemplo. |
+| `plugins` | Os plugins SourceMod `l4d2_stream_camera` e `l4d2_stream_hud`, e configurações de exemplo. |
 | `deploy` | Ponto de entrada do contêiner, configurações da imagem, o arquivo do Docker Compose e exemplos dos dois arquivos de configuração de um servidor. |
 | `.github/workflows` | As pipelines: build e testes, a imagem do contêiner e a verificação do plugin compilado. |
 | `branding` | As imagens e os textos em uso no canal do YouTube e no perfil da Steam das contas de transmissão. |
@@ -285,10 +285,16 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Game:CheckInterval` | `00:00:15` | Tempo entre duas verificações do jogo e da captura. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Tempo entre duas tentativas de entrar de novo durante uma transmissão. |
 | `Stream:Capture:InputArguments` | | Argumentos do `ffmpeg` das entradas de tela e de som. |
+| `Stream:Capture:VideoArguments` | | Argumentos do `ffmpeg` dos filtros da imagem, usados quando a transmissão vai sem a HUD. |
+| `Stream:Capture:HudInputArguments`, `HudVideoArguments` | | Argumentos do `ffmpeg` de uma transmissão com a HUD: a imagem dela como mais uma entrada, e os filtros que a põem sobre o jogo no lugar de `VideoArguments`. `{hudImage}` e `{hudHeight}` são substituídos. |
 | `Stream:Capture:EncoderArguments` | | Argumentos do `ffmpeg` dos codificadores. O intervalo entre quadros-chave precisa ser `SegmentSeconds`. Nas duas listas, `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` (kbps) e `{videoBuffer}` (dois segundos da taxa de bits, em kbps) são substituídos pelo que o site escolheu. |
 | `Stream:Capture:Video:Width`, `Height`, `FramesPerSecond`, `BitrateInKbps` | `1280`, `720`, `60`, `6000` | O vídeo usado quando o site não o escolhe, como um hub anterior a estas configurações. |
 | `Stream:Capture:SegmentSeconds` | `2` | Duração de cada pedaço. |
 | `Stream:Capture:Directory` | | Pasta dos pedaços que esperam o atraso. |
+| `Stream:Hud:Enabled` | `false` | Desenha a HUD sobre o vídeo (veja [Uma HUD para quem assiste](#uma-hud-para-quem-assiste)). A imagem a liga. |
+| `Stream:Hud:GameLog` | | Arquivo onde o jogo grava o console (`-condebug`), de onde o programa lê o estado da partida. A imagem o define. |
+| `Stream:Hud:Image` | | Arquivo onde o programa desenha a HUD e de onde o `ffmpeg` a lê. A imagem o define, na memória da máquina. |
+| `Stream:Hud:Brand` | | Texto ao lado de "L4D2" no alto à esquerda do vídeo, como o endereço de um site. Vazio, nada é escrito ali. |
 | `Stream:Broadcast:Kind` | `Rtmp` | `YouTube` cria a transmissão pela API, com a chave de stream do canal que tem como nome o identificador público do servidor de jogo, que o programa encontra ou cria. `Rtmp` envia para `RtmpUrl`. |
 | `Stream:Broadcast:RtmpUrl` | | Para onde o vídeo é enviado quando `Kind` é `Rtmp`. |
 | `Stream:Addons:Directory` | | Pasta de addons do jogo. A imagem a define. Vazia, nenhum addon é instalado nem removido. |
@@ -311,26 +317,30 @@ O programa confere as listas ao iniciar e a cada seis horas, nunca com o jogo ab
 As listas não são segredo, então vão no `servidor-1.settings.env` (o `deploy/server.settings.env.example` tem as de baixo):
 
 ```ini
-Stream__Addons__Workshop__0=545743473
-Stream__Addons__Fonts__0=https://dl.dafont.com/dl/?f=highway_gothic
+Stream__Addons__Workshop__0=312294075
 ```
 
 Um addon é trabalho do seu autor, e nenhum deles faz parte deste repositório nem da imagem. Antes de ser usado aqui, ele é listado em [Créditos](#créditos), com os autores e o endereço.
 
 ### Uma HUD para quem assiste
 
-Uma HUD de casting mostra os dois times e o placar no topo da imagem. A usada aqui é a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), feita por Zeon e publicada na Workshop da Steam por Xbye, com a fonte [Highway Gothic](https://www.dafont.com/highway-gothic.font) de Ash Pikachu. Nenhuma das duas faz parte deste repositório nem da imagem: são trabalho dos seus autores, e o programa as baixa para a máquina, no volume do contêiner.
+O programa desenha uma HUD própria sobre o vídeo: o placar, o bônus, até onde os sobreviventes foram, onde vêm o Tank e a Witch, e um cartão para cada jogador com a vida, as armas e a classe. Não é um addon: nada é instalado no jogo, e quem joga não a vê nem baixa nada. Os textos dela são em inglês.
 
-Com as duas linhas acima, que instalam a HUD e a fonte dela, acrescente ao `servidor-1.settings.env`:
+![A HUD sobre o jogo de verdade, com bots, num servidor de teste](wiki/imagens/hud/00-game.jpg)
+
+| O Tank está vivo | Um sobrevivente na última vida |
+| --- | --- |
+| ![Tank](wiki/imagens/hud/04-tank.png) | ![Última vida](wiki/imagens/hud/05-last-life.png) |
+
+O plugin `l4d2_stream_hud`, no servidor de jogo, escreve o estado da partida duas vezes por segundo no console da conta de transmissão, e de mais ninguém. O jogo grava o console num arquivo, o programa o lê dali e desenha, e o `ffmpeg` põe o desenho sobre a imagem. As imagens são sempre as dos personagens e das classes, nunca a foto de um jogador.
+
+A imagem do contêiner já a traz ligada. Só o texto ao lado de "L4D2", no alto à esquerda, é uma escolha de cada servidor, no `servidor-1.settings.env`:
 
 ```ini
-Stream__Game__StartCommands__0=-score
-Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 0
-Stream__Game__StartCommands__2=mat_setvideomode {width} {height} 1
-Stream__Game__ConnectedCommands__4=+score
+Stream__Hud__Brand=example.com
 ```
 
-Esta HUD é o placar do jogo redesenhado, então só aparece com o placar aberto (`+score`, reenviado a cada verificação), e as fontes dela só ficam certas depois que o modo de vídeo é definido de novo com o placar fechado, que é o que os três comandos de abertura fazem, uma vez a cada vez que o jogo é aberto. Testado com o jogo real no contêiner, em 1920x1080, num servidor ZoneMod com a conta como caster: a HUD apareceu, a fonte ficou certa depois de o modo de vídeo ser definido de novo, e ela continuou aberta e certa numa troca de câmera, numa troca de mapa e ao entrar de novo. Um modo de partida só deixa os addons de um caster carregarem depois que a conta entra de novo, o que o plugin da câmera faz sozinho.
+Um servidor sem o plugin mostra só esse texto. Se a HUD não puder ser desenhada, a transmissão segue sem ela. `Stream__Hud__Enabled=false` a desliga. Mais exemplos, e como ela funciona, estão na [wiki](wiki/03-codigo/14-hud-da-transmissao.md).
 
 ### Um chat maior
 
@@ -338,11 +348,13 @@ O chat do jogo é pequeno para quem assiste a uma transmissão, principalmente n
 
 ```ini
 Stream__Addons__ChatFontPercent=160
+Stream__Game__StartCommands__0=mat_setvideomode {width} {height} 0
+Stream__Game__StartCommands__1=mat_setvideomode {width} {height} 1
 ```
 
 O jogo só pega a fonte do chat de um arquivo dele, então o programa monta um addon pequeno, `stream_chat_font.vpk`, na pasta de addons: o esquema do chat do jogo instalado (`resource/chatscheme.res`, lido do pacote do jogo) com todos os tamanhos da fonte `ChatFont` multiplicados. Nenhum arquivo do jogo fica neste repositório nem na imagem, e uma atualização do jogo é acompanhada na conferência seguinte. `100`, o padrão, remove o addon. Os valores vão de `50` a `300`.
 
-O jogo lê as fontes antes de carregar os addons, então o tamanho novo só aparece depois que o modo de vídeo é definido de novo, o que os comandos de abertura de [Uma HUD para quem assiste](#uma-hud-para-quem-assiste) já fazem. A caixa do chat continua do mesmo tamanho: com a fonte maior, cabem menos linhas nela.
+O jogo lê as fontes antes de carregar os addons, então o tamanho novo só aparece depois que o modo de vídeo é definido de novo, o que os dois comandos de abertura fazem, uma vez a cada vez que o jogo é aberto. A caixa do chat continua do mesmo tamanho: com a fonte maior, cabem menos linhas nela.
 
 Testado com o jogo real no contêiner, em 1920x1080: com o arquivo que o programa monta e os dois comandos de modo de vídeo enviados no menu, a fonte do chat foi de 22 para 35, vista num mapa local. Na mesma noite, a primeira transmissão de verdade com ele mostrou o chat no tamanho novo. O tamanho vale para um caster num modo de partida, como todo addon: num servidor em que a conta não é caster, definir o modo de vídeo de novo devolve ao chat o tamanho do jogo, o que foi visto no servidor de produção vazio.
 
@@ -376,6 +388,8 @@ Enquanto nada acontece, a câmera reveza entre os jogadores. Quando algo acontec
 
 Um bot conta a metade de uma pessoa. A câmera continua sendo sempre a de um jogador: não há câmera livre.
 
+O `l4d2_stream_hud` escreve o estado da partida no console da mesma conta, para a [HUD do vídeo](#uma-hud-para-quem-assiste). `stream_hud_enabled` (`1`) em `0` o para. Ele pergunta aos plugins do modo de partida o bônus e o lugar do Tank e da Witch, e deixa de fora o que o modo não tem.
+
 Os addons da transmissão ficam na pasta `left4dead2/addons` do jogo, dentro do volume do contêiner. O servidor só os deixa carregar para casters, e só enquanto um modo de partida está carregado.
 
 Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que este compile: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0.
@@ -398,12 +412,18 @@ docker compose up --build
 
 O vídeo tem escrita nele a hora em que foi capturado, para comparar com o relógio.
 
+Os testes da HUD gravam uma imagem de cada situação em `artifacts/hud`. Eles conferem que a imagem foi gerada, não como ela ficou: isso é uma pessoa que compara.
+
+```bash
+dotnet test --filter "FullyQualifiedName~Tests.Hud"
+```
+
 ### Pipelines
 
 | Workflow | Quando | O que faz |
 | --- | --- | --- |
 | **Build and publish** (`build.yml`) | Pull requests, commits na `main` e tags `v*`, exceto mudanças só na documentação ou no plugin | Compila o programa e roda os testes unitários, depois constrói a imagem do contêiner. Na `main` e nas tags também publica a imagem. |
-| **Plugins** (`plugins.yml`) | Mudanças em `plugins` | Compila o plugin com o SourceMod 1.12.0.7260 e falha quando o `.smx` que está no repositório não é o resultado do fonte que está no repositório. |
+| **Plugins** (`plugins.yml`) | Mudanças em `plugins` | Compila os plugins com o SourceMod 1.12.0.7260 e falha quando um `.smx` que está no repositório não é o resultado do fonte que está no repositório. |
 
 A imagem sempre vai para o GitHub Container Registry, com o token do workflow. Ela também vai para o Docker Hub, como `<user>/l4d2-match-stream`, quando o repositório tem a variável `DOCKERHUB_USERNAME` e o segredo `DOCKERHUB_TOKEN` (um token de acesso dessa conta com permissão de escrita).
 
@@ -416,6 +436,7 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | Plugin: espectador, troca de câmera | Testado em um servidor de jogo local com bots. |
 | Plugin: registro como caster e reconexão no ZoneMod | Testado em um servidor de jogo local no ZoneMod, com uma conta de transmissão real que entrou a partir do contêiner. O carregamento dos addons da conta depois disso foi visto num servidor de produção (a linha de baixo). |
 | Addons e fontes instalados pelo programa | Testes unitários. Em 2026-12-25 o programa novo rodou no contêiner de verdade, ao lado do publicado: baixou a HUD da Workshop (byte a byte o arquivo que tinha sido copiado à mão), não tocou em dois addons que estavam atualizados, removeu um que saiu da lista e o baixou de novo quando voltou, recusou um número que não é item e instalou a fonte. O jogo ligou sozinho os arquivos novos. Com a HUD, as texturas HD e os céus instalados assim, a conta entrou num servidor de produção em ZoneMod, os addons carregaram, e o jogo desenhou de 53 a 57 quadros por segundo em 1920x1080, com cerca de 120 MiB a mais de memória de vídeo. Publicado na noite de 2026-12-25: os addons instalados pela imagem publicada (a HUD, as texturas HD e o céu) foram carregados pelo jogo, ligado ao servidor de verdade com o modo de partida, como caster. **Não testado:** uma partida inteira de 8 jogadores com os addons. |
+| A HUD sobre o vídeo | Testes unitários, que também gravam uma imagem de cada situação. Em 2026-12-30, com o jogo real no contêiner e um servidor de teste em ZoneMod com bots: os números seguiram a partida nos dois tempos de um mapa, com um Tank, um sobrevivente caído, um na última vida e um morto; o vídeo manteve 60 quadros por segundo em 1920x1080, e nem o codificador nem o servidor de jogo usaram mais processador de forma mensurável. |
 | Fonte maior no chat | Testes unitários. Em 2026-12-27, no contêiner de verdade, o arquivo montado pelo programa a partir do pacote do jogo real levou a fonte do chat de 22 para 35, com o modo de vídeo definido de novo no menu. Na mesma noite foi visto numa transmissão de verdade, com 12 jogadores: as linhas do chat estavam no tamanho novo. |
 | Vídeo no ar informado ao hub | Testes unitários, e visto em produção na noite de 2026-12-25, com uma partida de verdade, transmissões públicas de verdade e o hub de verdade: o programa perguntou ao YouTube, o YouTube respondeu `live`, o programa avisou o hub, e a página ao vivo do servidor mostrou o vídeo; a página de um servidor sem transmissão não mostrou nada. Quando a transmissão acabou, o vídeo saiu da página sozinho. |
 | O vídeo tocando dentro do hub (incorporação) | Visto em produção na noite de 2026-12-25, na terceira tentativa de o programa pedi-la. Uma transmissão criada sem dizer nada sobre incorporação nasceu com ela desligada: o player respondeu erro 150, o hub mostrou a imagem da transmissão com o caminho para o YouTube, e marcar "Permitir incorporação" à mão no YouTube Studio, na transmissão já no ar, fez o vídeo tocar na hora. Pedida na criação da transmissão (`contentDetails.enableEmbed`), o YouTube recusou a transmissão inteira (`400 invalidEmbedSetting`). Pedida no vídeo logo depois de a transmissão ser criada (`videos.update`, `status.embeddable`), o YouTube respondeu 200 e ignorou. Pedida quando a transmissão entra no ar, funcionou: a transmissão seguinte tocou dentro do hub sozinha. Na mesma noite os recursos avançados do canal passaram de qualificados a ativados, e ninguém registrou quando; por isso o teste não diz qual das duas mudanças decidiu, nem se as duas são necessárias. Mais tarde nessa noite, com o pedido repetido até cinco vezes, o YouTube o aceitou em mais duas transmissões de produção; a repetição depois de uma recusa só tem testes unitários. O hub, conferido num navegador: o vídeo toca na página, esconder e mostrar é lembrado, e uma transmissão privada não aparece. **Não testado:** uma transmissão privada ou não listada de ponta a ponta, e o pedido na criação num canal com os recursos avançados já ativados. |
@@ -439,8 +460,9 @@ Este projeto usa o trabalho de outras pessoas. Nada disso é meu: cada item pert
 
 | O que | Autores | De onde vem | Está neste repositório? |
 | --- | --- | --- | --- |
-| The Neutral Casting HUD, a HUD da transmissão | Zeon; publicada na Workshop da Steam por Xbye | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473) | Não. O programa a baixa para a máquina que transmite |
-| Highway Gothic, a fonte dessa HUD | Ash Pikachu | [dafont.com](https://www.dafont.com/highway-gothic.font) | Não. O programa a baixa para a máquina que transmite |
+| As imagens dos sobreviventes, dos infectados e das armas na HUD | Valve, do Left 4 Dead 2 | O jogo | Sim, em `src/L4D2MatchStream/Hud/Assets` |
+| Barlow, a fonte da HUD | The Barlow Project Authors | [github.com/jpt/barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1 | Sim, em `src/L4D2MatchStream/Hud/Assets/fonts`, com a licença dela |
+| Noto, a fonte dos nomes para os quais a Barlow não tem letras | Google e Adobe | Os pacotes `fonts-noto-core` e `fonts-noto-cjk` do Ubuntu, SIL Open Font License 1.1 | Não. Está na imagem do contêiner |
 | Left 4 Dead 2 HD REMASTERED 2.0, as texturas e os modelos dos mapas em definição maior | Publicado na Workshop da Steam por ClipoDEL | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=312294075) | Não. O programa o baixa para a máquina que transmite |
 | Informal Skyboxes v2 [Quality4Dead] w/o Color Correction, os céus dos mapas | Publicado na Workshop da Steam por Szalik | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=1992392095) | Não. O programa o baixa para a máquina que transmite |
 | Bill The Insane Rat, o sobrevivente Bill como um rato | Publicado na Workshop da Steam por Dastan | [Workshop da Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=2988139377) | Não. O programa o baixa para a máquina que transmite |

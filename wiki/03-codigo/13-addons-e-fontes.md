@@ -1,6 +1,6 @@
 # Addons e fontes
 
-[← Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [Preparar a máquina →](../04-operacao/01-preparar-a-maquina.md)
+[← Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md) · [Início](../README.md) · Próximo: [A HUD da transmissão →](14-hud-da-transmissao.md)
 
 Arquivos: [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/WorkshopInstaller.cs) · [`Addons/FontInstaller.cs`](../../src/L4D2MatchStream/Addons/FontInstaller.cs) · [`Addons/AddonWorker.cs`](../../src/L4D2MatchStream/Addons/AddonWorker.cs) · [`Addons/Models/`](../../src/L4D2MatchStream/Addons/Models/) · [`Settings/AddonSettings.cs`](../../src/L4D2MatchStream/Settings/AddonSettings.cs) · [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs) · [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example)
 
@@ -9,6 +9,8 @@ Arquivos: [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/Works
 > **Em uma frase:** o programa instala sozinho os addons e as fontes do jogo a partir de duas listas nas configurações: pergunta à Steam onde está o arquivo de cada item da Workshop, baixa o que falta ou mudou, remove o que saiu da lista, nunca mexe com o jogo aberto, e uma máquina reinstalada recebe tudo de volta sem nenhum passo manual.
 
 > 📌 **Estado: publicado na noite de 2026-12-25.** O pull request #11 levou à `main` tudo o que esta página descreve, e a imagem publicada tem o instalador. O que foi visto: os testes unitários (23 dos 204 são desta página); antes da publicação, o programa novo rodando **uma vez** dentro do contêiner de verdade, ao lado do publicado, e um teste em produção com um jogador e os addons que ele deixou na pasta; e, na noite da publicação, os addons instalados pela imagem publicada (o HUD, as texturas em alta definição e o céu) carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida. **Não testado:** uma partida inteira com 8 jogadores e os addons, e outros modos de partida. O registro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25).
+
+> 📌 **Desde 2026-12-30 a HUD da transmissão não é mais um addon:** o programa a desenha sobre o vídeo ([A HUD da transmissão](14-hud-da-transmissao.md)). A The Neutral Casting HUD, a fonte Highway Gothic e os comandos `-score` e `+score` desta página saíram do modelo de configuração. O que ela conta sobre eles fica como registro de como era; o instalador continua o mesmo, com os outros addons.
 
 ## Para que serve
 
@@ -333,7 +335,7 @@ O valor é uma **porcentagem**, e não um tamanho, porque a fonte tem um tamanho
 
 Quatro coisas para reparar:
 
-- **O addon sozinho não muda nada.** O jogo lê as fontes antes de carregar os addons. O tamanho novo só vale depois que o modo de vídeo é definido de novo, o que os comandos de abertura da HUD de casting já fazem (`mat_setvideomode`, duas vezes, em `Stream:Game:StartCommands`). Sem esses comandos no segundo arquivo, o chat fica do tamanho de sempre.
+- **O addon sozinho não muda nada.** O jogo lê as fontes antes de carregar os addons. O tamanho novo só vale depois que o modo de vídeo é definido de novo, o que os comandos de abertura da HUD de casting já fazem (`mat_setvideomode`, duas vezes, em `Stream:Game:StartCommands`). Sem esses comandos no segundo arquivo, o chat fica do tamanho de sempre: eles continuam necessários mesmo sem a HUD de casting.
 - **Só vale para um caster num modo de partida**, como todo addon. Num servidor em que a conta não é caster, o jogo não lê os arquivos dos addons: definir o modo de vídeo de novo lá dentro devolve ao chat o tamanho do jogo (visto no servidor de produção vazio, em 2026-12-27). Numa transmissão a conta é caster, e o chat fica maior (visto na primeira transmissão de verdade, na mesma noite).
 - **A caixa do chat continua do mesmo tamanho.** Com a fonte maior, cabem menos linhas nela e as mensagens compridas quebram em mais linhas.
 - **O formato do pacote é o da versão 1**, a do Left 4 Dead 2: três números no começo, a lista de arquivos em três níveis (extensão, pasta, nome) e o conteúdo. O `chatscheme.res` do jogo vem inteiro dentro do arquivo da lista. O programa também lê o conteúdo que está num arquivo numerado ao lado (`pak01_000.vpk`), que é como a maioria dos arquivos do jogo é guardada.

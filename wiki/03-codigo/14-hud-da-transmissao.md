@@ -1,0 +1,141 @@
+# A HUD da transmissão
+
+[← Addons e fontes](13-addons-e-fontes.md) · [Início](../README.md) · Próximo: [Preparar a máquina →](../04-operacao/01-preparar-a-maquina.md)
+
+Arquivos: [`Hud/`](../../src/L4D2MatchStream/Hud/) · [`Settings/HudSettings.cs`](../../src/L4D2MatchStream/Settings/HudSettings.cs) · [`AppConsts.Hud.cs`](../../src/L4D2MatchStream/AppConsts.Hud.cs) · [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`l4d2_stream_hud.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_hud.sp) · [`Hud/HudImageTests.cs`](../../tests/L4D2MatchStream.Tests/Hud/HudImageTests.cs)
+
+> Conferida contra o código em 2026-12-30.
+
+> **Em uma frase:** um plugin do servidor de jogo escreve o estado da partida no console da conta de transmissão, o programa lê esse texto no arquivo do console e desenha, em C#, duas faixas que o `ffmpeg` põe sobre o vídeo. Não há addon, e quem joga não vê nem baixa nada.
+
+![A HUD sobre o jogo de verdade, com bots, num servidor de teste](../imagens/hud/00-game.jpg)
+
+## O que ela mostra
+
+Tudo em inglês, porque quem assiste vem de vários países. O chat continua visível: o canto dele fica livre.
+
+| Onde | O que |
+|---|---|
+| Alto, à esquerda | A marca (`Stream:Hud:Brand`) |
+| Alto, no meio | Os pontos dos dois times, a campanha, o mapa e o tempo, o bônus, quanto falta para vencer, o caminho andado, onde estão o Tank e a Witch e quem será o próximo Tank |
+| Alto, à direita do placar | O Tank, só enquanto está vivo: quem joga, a vida, o controle e o fogo |
+| Embaixo, à esquerda | Os quatro sobreviventes: personagem, vida, armas e itens |
+| Embaixo, à direita | Os quatro infectados: classe, vida, fantasma, tempo da habilidade ou para renascer |
+
+O cartão de quem a câmera mostra tem uma borda verde. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
+
+### Exemplos
+
+As imagens abaixo saem dos testes unitários, com nomes inventados.
+
+| Situação | Imagem |
+|---|---|
+| Partida normal | ![Partida normal](../imagens/hud/01-normal.png) |
+| O time dos sobreviventes já passou o outro | ![Na frente](../imagens/hud/03-ahead.png) |
+| Tank vivo, ao lado do placar | ![Tank](../imagens/hud/04-tank.png) |
+| Última vida: o cartão fica preto e branco, como a tela do jogador | ![Última vida](../imagens/hud/05-last-life.png) |
+| Caído ou pendurado: o cartão fica vermelho | ![Caído](../imagens/hud/06-down.png) |
+| Final da campanha | ![Final](../imagens/hud/07-finale.png) |
+| Antes de a rodada começar | ![Ready-up](../imagens/hud/08-ready-up.png) |
+| Nomes longos e de outros alfabetos: o nome é cortado com reticências | ![Nomes longos](../imagens/hud/11-long-names.png) |
+
+## O caminho dos dados
+
+```mermaid
+flowchart LR
+    P["l4d2_stream_hud<br/>servidor de jogo"] -- "PrintToConsole, 2 vezes por segundo" --> J["Left 4 Dead 2<br/>conta de transmissão"]
+    J -- "-condebug" --> L["console.log"]
+    L --> R["GameLog + HudReader"]
+    R --> D["HudPainter<br/>SkiaSharp"]
+    D -- "/dev/shm/hud.raw" --> F["ffmpeg"]
+    J -- "tela" --> F
+    F --> V["segmentos do vídeo"]
+```
+
+1. **O plugin** escreve, a cada 0,5 s e só para a conta de transmissão, um conjunto de linhas que começam com `L4D2HUD:`. Nenhum outro jogador recebe.
+2. **O jogo**, aberto com `-condebug`, grava o console em `left4dead2/console.log`. O `stream-game` apaga o arquivo antes de abrir o jogo.
+3. **O programa** lê só o que chegou de novo, cinco vezes por segundo, e só aceita um conjunto inteiro, do `start` ao `end`.
+4. **O desenho** só é refeito quando algo mudou. A imagem tem as duas faixas, uma embaixo da outra, e a troca do arquivo é atômica: o `ffmpeg` nunca encontra meia imagem.
+5. **O `ffmpeg`** relê a imagem 10 vezes por segundo e a põe sobre o vídeo, depois do ajuste de brilho do jogo.
+
+```text
+L4D2HUD:start
+L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|bonus=742|fullbonus=900|progress=38|tank=flow|tankat=57|witchat=24|watching=2
+L4D2HUD:next|name=Kaiju
+L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|throwable=|kit=|pills=pain_pills|name=Falcão
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|bot=0|name=Kaiju
+L4D2HUD:end
+```
+
+O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
+
+> ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
+
+## Quando algo falha
+
+A regra é que a HUD nunca pode derrubar a transmissão.
+
+| O que acontece | O que o vídeo mostra |
+|---|---|
+| O servidor não tem o plugin, ou o mapa está carregando | Depois de 5 s sem dados, só a marca |
+| O desenho falha no meio da partida | A última imagem, e uma linha no log |
+| O desenho falha logo no começo | A transmissão sem HUD |
+| O `ffmpeg` não grava nada com a HUD | A captura seguinte vai sem ela, até o contêiner ser reiniciado |
+| `Stream:Hud:Enabled` em `false` | O vídeo de antes, com `VideoArguments` no lugar de `HudVideoArguments` |
+
+## As configurações
+
+A imagem já traz tudo, menos a marca, que é de cada servidor: `Stream__Hud__Brand=...` no `servidor-N.settings.env`.
+
+| Configuração | O que é |
+|---|---|
+| `Stream:Hud:Enabled` | Liga a HUD |
+| `Stream:Hud:GameLog` | O `console.log` do jogo |
+| `Stream:Hud:Image` | O arquivo da imagem, na memória da máquina |
+| `Stream:Hud:Brand` | O texto ao lado de "L4D2", no alto à esquerda; vazio, a marca não aparece |
+| `Stream:Capture:HudInputArguments`, `HudVideoArguments` | A imagem como mais uma entrada do `ffmpeg`, e os filtros que a põem sobre o jogo |
+
+No servidor de jogo, `stream_hud_enabled 0` para o plugin sem descarregá-lo. O `spechud` do ZoneMod, desde a 3.12.0, não desenha o painel dele para a conta quando o `l4d2_stream_hud` está carregado.
+
+## As letras e as imagens
+
+A fonte é a Barlow, dentro do programa. O que ela não tem (chinês, russo, árabe) é desenhado com as fontes Noto, instaladas na imagem; um caractere que nenhuma tem é deixado de fora. As imagens dos personagens, das classes e das armas são do próprio jogo. Os autores estão nos **Créditos** do [`README.pt.md`](../../README.pt.md#créditos).
+
+## Ver a HUD sem transmitir nada
+
+```bash
+dotnet test --filter "FullyQualifiedName~Tests.Hud"
+```
+
+Os testes gravam uma imagem de cada situação em `artifacts/hud`, uma pasta fora do git. Eles conferem que a imagem foi gerada, não se ficou bonita: **isso se confere olhando**. Ao mudar o desenho, rode os testes, olhe as imagens e copie para `wiki/imagens/hud` as que aparecem nesta página.
+
+## O que custa
+
+Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por segundo:
+
+| O que | Com a HUD |
+|---|---|
+| `ffmpeg`, em 30 s de captura | 47 a 49 s de processador; sem a HUD, 50 s. A diferença é ruído |
+| O programa, com o desenho | 5% a 9% de um núcleo |
+| Os quadros do vídeo | 60 por segundo |
+| O servidor de jogo, com uma conta, 8 bots e 12 s por medida | 24% e 25% de um núcleo com o plugin; 27% e 24% sem ele. A diferença é ruído |
+
+## Por que foi feito assim
+
+| Decisão | Por quê |
+|---|---|
+| Sobre o vídeo, e não um addon | Um addon só mostra o que o cliente do jogo sabe, depende de o jogo desenhar o placar e muda com a resolução. Sobre o vídeo, o desenho é nosso |
+| Pelo console da conta, e não por uma porta ou por HTTP | Nenhuma porta nova, nenhum segredo novo, e o dado chega junto com a imagem que o `ffmpeg` captura |
+| Pelo arquivo, e não pela porta `27999` | Aquela porta é dos comandos; ler o jogo inteiro por ela atrapalharia as respostas |
+| Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
+
+## ✅ Autoavaliação
+
+1. Quem recebe as linhas `L4D2HUD:`?
+   <details><summary>Resposta</summary>Só a conta de transmissão do servidor, confirmada pelo <code>l4d2_broadcast_accounts</code>. Nenhum jogador as vê.</details>
+2. O plugin parou no meio da partida. O que quem assiste vê?
+   <details><summary>Resposta</summary>Por 5 segundos, os últimos números; depois, só a marca. O jogo continua no vídeo.</details>
+3. Por que a imagem é gravada com outro nome e depois trocada?
+   <details><summary>Resposta</summary>Porque o <code>ffmpeg</code> relê o arquivo 10 vezes por segundo. Com a troca atômica ele encontra sempre uma imagem inteira.</details>
+4. Os testes passaram. A HUD está bonita?
+   <details><summary>Resposta</summary>Eles não dizem. Provam que a imagem de cada situação foi gerada; quem julga é quem olha a pasta <code>artifacts/hud</code>.</details>

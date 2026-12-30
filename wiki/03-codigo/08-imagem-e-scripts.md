@@ -645,6 +645,8 @@ Enviados pela porta de console na primeira verificação em que o jogo aparece *
 | `cl_showpos 0` | Desliga o texto de posição no canto |
 
 > ⚠️ **Atenção: são quatro, e isso é contado fora daqui.** Quem liga a HUD de casting acrescenta um quinto comando com a variável `Stream__Game__ConnectedCommands__4`, no arquivo do servidor. O índice `4` supõe que esta lista tem quatro itens: um quinto comando aqui seria trocado por aquela linha, em silêncio ([ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos)).
+>
+> Desde 2026-12-30 a transmissão tem uma HUD própria, e essa linha saiu do modelo. Com ela a imagem ganhou o `-condebug` nos argumentos do jogo, a seção `Hud`, os argumentos do `ffmpeg` da HUD e as fontes Noto ([A HUD da transmissão](14-hud-da-transmissao.md)).
 
 ### `Capture:InputArguments`
 
@@ -837,7 +839,7 @@ Uma sexta variável só aparece em testes: `Stream__Hub__AllowHttp=true`, que ac
 
 Para quem vem do .NET, nada de novo: `__` em variável de ambiente é o `:` da configuração. `Stream__Hub__Url` é `Stream:Hub:Url`, a mesma árvore do `appsettings.json`, e a variável vence o arquivo. `TZ` e `VNC_PASSWORD` não são do programa: a primeira é do sistema, a segunda é do `entrypoint.sh`, que a apaga do ambiente do que inicia depois de usar (o `tini`, que veio antes, fica com ela).
 
-**O segundo arquivo (2026-12-25).** Ao lado do `servidor-1.env` pode haver um `servidor-1.settings.env`, sem segredo nenhum. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example):
+**O segundo arquivo (2026-12-25).** Ao lado do `servidor-1.env` pode haver um `servidor-1.settings.env`, sem segredo nenhum. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example), que até 2026-12-30 trazia a HUD de casting:
 
 ```text
 Stream__Addons__Workshop__0=545743473

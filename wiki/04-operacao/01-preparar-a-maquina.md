@@ -1,6 +1,6 @@
 # Preparar a máquina
 
-[← Addons e fontes](../03-codigo/13-addons-e-fontes.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
+[← A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md) · [Início](../README.md) · Próximo: [Primeira configuração →](02-primeira-configuracao.md)
 
 > Conferida contra o código em 2026-12-25.
 
