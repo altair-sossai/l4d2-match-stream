@@ -578,7 +578,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
       "Executable": "stream-game",
       "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+volume", "0.7", "+voice_scale", "1", "+clientport", "{clientPort}", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
-      "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
+      "ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0", "hud_zombieteam 0" ]
     },
     "Addons": {
       "Directory": "/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/addons",
@@ -643,6 +643,7 @@ Enviados pela porta de console na primeira verificação em que o jogo aparece *
 | `gameui_hide` | Esconde o console e os menus |
 | `net_graph 0` | Desliga o gráfico de rede |
 | `cl_showpos 0` | Desliga o texto de posição no canto |
+| `hud_zombieteam 0` | Desliga a fila de infectados do jogo, embaixo, que a HUD da transmissão já mostra no alto |
 
 > ⚠️ **Atenção: são quatro, e isso é contado fora daqui.** Quem liga a HUD de casting acrescenta um quinto comando com a variável `Stream__Game__ConnectedCommands__4`, no arquivo do servidor. O índice `4` supõe que esta lista tem quatro itens: um quinto comando aqui seria trocado por aquela linha, em silêncio ([ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos)).
 >

@@ -406,7 +406,7 @@ Com as configurações padrão do cliente, o lerp é de **100 ms**. Servidores c
 Entrar no servidor não deixa a tela pronta para filmar. Quando o programa percebe que o jogo **terminou de carregar o mapa**, ele manda pela porta de console os comandos de `Stream:Game:ConnectedCommands` e só depois cria a transmissão e inicia a captura. Se o jogo passar por outra tela de carregamento (troca de mapa) ou cair e voltar, os comandos são mandados de novo:
 
 ```json
-"ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0" ]
+"ConnectedCommands": [ "hidepanel info", "gameui_hide", "net_graph 0", "cl_showpos 0", "hud_zombieteam 0" ]
 ```
 
 | Comando | O que faz | Por quê |
@@ -415,6 +415,7 @@ Entrar no servidor não deixa a tela pronta para filmar. Quando o programa perce
 | `gameui_hide` | Esconde o console e os menus | O console aberto por `-console` ficaria na frente. Mandado **durante** o carregamento do mapa, deixava a visão preta: por isso o programa espera o mapa carregar (ver abaixo) |
 | `net_graph 0` | Desliga o gráfico de rede | Limpa a tela |
 | `cl_showpos 0` | Desliga o mostrador de posição | Limpa a tela |
+| `hud_zombieteam 0` | Desliga a fila de infectados do jogo, embaixo | A HUD da transmissão já mostra os infectados, e o painel de baixo dela ficava por cima da fila (visto numa partida em 2026-12-30) |
 
 E como o programa sabe em que ponto o jogo está? Mandando `status`, `getpos` e `name` (o terceiro, desde a noite de 2026-12-25) pela mesma porta, numa conexão só, e lendo a resposta:
 
@@ -441,7 +442,7 @@ Do programa até o processo do jogo, com um endereço **fictício** (`203.0.113.
 | 3. No fim da fila | O processo `hl2_linux`, de 32 bits, com o VirtualGL carregado, as bibliotecas do runtime 1.0 e `SteamAppId=550` no ambiente |
 | 4. O jogo | Pergunta a conta à Steam, abre a janela de 1920x1080 no canto da tela `:0`, abre a porta `27999` e conecta ao servidor |
 | 5. O programa, a cada 15 s | Manda `status`, `getpos` e `name` para `127.0.0.1:27999` e procura `hostname:`, a própria conta `active` na lista de jogadores e um `setpos` que mudou desde a primeira vez |
-| 6. Ao encontrar os dois | Manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, cria a transmissão e inicia a captura |
+| 6. Ao encontrar os dois | Manda `hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, `hud_zombieteam 0`, cria a transmissão e inicia a captura |
 
 No teste ponta a ponta de 2026-12-23, com o programa daquele dia (que só olhava o `hostname:`), o jogo foi iniciado às 23:11:51 e a captura começou às 23:12:08, 17 segundos depois: a primeira conferência acontece 15 s depois de abrir o jogo, e nela o jogo já estava no servidor. Com o programa de hoje, a captura espera o mapa: no teste de 2026-12-24, o primeiro quadro capturado já era do jogo.
 

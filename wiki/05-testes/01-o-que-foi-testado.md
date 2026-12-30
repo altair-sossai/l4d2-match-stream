@@ -1273,9 +1273,17 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 | 23 situações no vídeo | Transmissão não listada no YouTube, com o jogo num mapa local com bots e um arquivo de dados inventados no lugar do `console.log` | Todas certas |
 | Quadros e processador | Na mesma transmissão | 480 em 8 s; `ffmpeg` com 116% de um núcleo, o programa com 1,2% |
 | A faixa do alto 15% menor | Depois da transmissão: testes unitários e um quadro montado pelo filtro do `ffmpeg` da imagem | Certa. Não foi vista numa transmissão |
-| O painel do jogador que a câmera mostra | O mesmo, com o painel de baixo: 25 cenas e quadros montados pelo filtro do `ffmpeg` sobre telas do jogo. O filtro com a faixa de baixo de 152 px, e não 70, levou o mesmo tempo em 300 quadros (5,6 s contra 5,5 s, num computador comum) | Certo. Não foi visto numa transmissão |
+| O painel do jogador que a câmera mostra | O mesmo, com o painel de baixo: 25 cenas e quadros montados pelo filtro do `ffmpeg` sobre telas do jogo. O filtro com a faixa de baixo de 152 px, e não 70, levou o mesmo tempo em 300 quadros (5,6 s contra 5,5 s, num computador comum) | Certo |
 
-**Não testado:** a HUD numa partida com jogadores de verdade nos dois times, e a passagem do Tank de um jogador para outro.
+**Numa partida de verdade, na mesma tarde,** com jogadores nos dois times, em quadros da tela do contêiner com a HUD por cima:
+
+| O que | Resultado |
+|---|---|
+| As listas, o placar, o bônus, o progresso, as armas e a conexão | Certos |
+| O painel do jogador que a câmera mostra | **Defeito achado e corrigido:** o painel e a marca ficavam por cima da fila de infectados do próprio jogo. Os testes com bots não a mostraram, porque ela só lista jogadores |
+| `hud_zombieteam 0` | No jogo de verdade, num mapa local, com a conta no time infectado: a fila some, continua fora depois de trocar de time e volta com `1` |
+
+**Não testado:** a passagem do Tank de um jogador para outro.
 
 ## Os infectados em terceira pessoa (2026-12-27)
 
