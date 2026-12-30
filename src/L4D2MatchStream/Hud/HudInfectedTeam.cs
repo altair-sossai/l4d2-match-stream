@@ -36,7 +36,7 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
     {
         var area = row.Area;
 
-        using var filter = infected.IsDead ? HudFilters.Gray(0.45f) : infected.IsGhost ? HudFilters.Gray(0.85f) : null;
+        using var filter = infected.IsDead ? HudFilters.Gray(0.45f) : infected.IsGhost ? HudFilters.Ghost() : null;
 
         row.Face(AppConsts.HudInfectedAsset, infected.IsDead ? AppConsts.HudUnknownFace : infected.Asset, HudRow.Center, filter);
 

@@ -6,10 +6,17 @@ public static class HudFilters
 {
     public static SKColorFilter Gray(float brightness)
     {
-        var red = 0.2126f * brightness;
-        var green = 0.7152f * brightness;
-        var blue = 0.0722f * brightness;
+        return Gray(0.2126f * brightness, 0.7152f * brightness, 0.0722f * brightness);
+    }
 
+    // The pictures of the infected have a red background, almost black in a common gray: with more of the red it is light, and who is in front of it can be told.
+    public static SKColorFilter Ghost()
+    {
+        return Gray(0.84f, 0.42f, 0.14f);
+    }
+
+    private static SKColorFilter Gray(float red, float green, float blue)
+    {
         return SKColorFilter.CreateColorMatrix(
         [
             red, green, blue, 0, 0,

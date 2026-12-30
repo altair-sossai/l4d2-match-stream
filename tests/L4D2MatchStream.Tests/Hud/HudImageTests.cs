@@ -172,6 +172,18 @@ public class HudImageTests
     }
 
     [TestMethod]
+    public void Draws_the_picture_of_every_ghost()
+    {
+        var ghost = HudScene.Infected[2];
+        string[] first = [ghost, ghost.Replace("id=8|class=1", "id=9|class=2"), ghost.Replace("id=8|class=1", "id=10|class=3"), ghost.Replace("id=8|class=1", "id=11|class=4")];
+        string[] second = [ghost.Replace("class=1", "class=5"), ghost.Replace("id=8|class=1", "id=9|class=6")];
+        var match = HudScene.LiveMatch.Replace("watching=3", "watching=8");
+
+        Draw("27-ghosts", [match, .. HudScene.Survivors, .. first]);
+        Draw("28-more-ghosts", [match, .. HudScene.Survivors, .. second]);
+    }
+
+    [TestMethod]
     public void Draws_no_player_at_the_bottom_when_the_camera_follows_nobody_alive()
     {
         var nobody = HudScene.LiveMatch.Replace("watching=3", "watching=0");

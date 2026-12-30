@@ -108,7 +108,7 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
         var bar = new HudHealthBar(canvas, Bar, NumberSize);
         var damage = infected.Damage.ToString("N0", CultureInfo.InvariantCulture);
 
-        using var filter = infected.IsGhost ? HudFilters.Gray(0.85f) : null;
+        using var filter = infected.IsGhost ? HudFilters.Ghost() : null;
 
         canvas.Shape(Strip(), HudColors.Panel);
 
