@@ -26,19 +26,21 @@
 #define ITEM_LENGTH 32
 #define WEAPON_PREFIX "weapon_"
 #define MELEE_CLASS "weapon_melee"
+#define PISTOL_CLASS "weapon_pistol"
 #define SURVIVOR_MODEL "survivor_"
 #define TIMER_DURATION 0
 #define TIMER_TIMESTAMP 1
 // The game fills the timer of an ability in use with this time.
 #define ABILITY_IN_USE 3600.0
 #define FULL 100.0
+#define MILLISECONDS 1000.0
 
 public Plugin myinfo =
 {
     name        = "L4D2 - Stream HUD",
     author      = "Altair Sossai",
     description = "Writes the state of the match on the console of the accounts that broadcast it, for the HUD of the video",
-    version     = "1.0.0",
+    version     = "1.1.0",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -48,12 +50,17 @@ ConVar
     g_hEnabled,
     g_hBossBuffer,
     g_hPillsDecay,
-    g_hTankBurn;
+    g_hTankBurn,
+    g_hSurvivorLimit;
 
 bool g_bIsLive = false;
 bool g_bHasFlowTank = false;
 bool g_bHasFlowWitch = false;
 bool g_bTankIsGone = false;
+
+int g_iDistance = 0;
+int g_iFullDistance = 0;
+int g_iDamage[MAXPLAYERS + 1];
 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int errorLength)
 {
@@ -73,10 +80,12 @@ public void OnPluginStart()
     g_hBossBuffer = FindConVar("versus_boss_buffer");
     g_hPillsDecay = FindConVar("pain_pills_decay_rate");
     g_hTankBurn = FindConVar("tank_burn_duration");
+    g_hSurvivorLimit = FindConVar("survivor_limit");
 
-    HookEvent("round_start", RoundChanged_Event, EventHookMode_PostNoCopy);
-    HookEvent("round_end", RoundChanged_Event, EventHookMode_PostNoCopy);
+    HookEvent("round_start", RoundStart_Event, EventHookMode_PostNoCopy);
+    HookEvent("round_end", RoundEnd_Event, EventHookMode_PostNoCopy);
     HookEvent("player_death", PlayerDeath_Event);
+    HookEvent("player_hurt", PlayerHurt_Event);
 
     CreateTimer(SEND_INTERVAL, Send_Timer, _, TIMER_REPEAT);
 }
@@ -85,6 +94,14 @@ public void OnMapStart()
 {
     g_bIsLive = false;
     g_bTankIsGone = false;
+    g_iFullDistance = 0;
+
+    ForgetRound();
+}
+
+public void OnClientDisconnect(int client)
+{
+    g_iDamage[client] = 0;
 }
 
 public void OnRoundIsLive()
@@ -93,7 +110,14 @@ public void OnRoundIsLive()
     g_bTankIsGone = false;
 }
 
-void RoundChanged_Event(Event event, const char[] name, bool dontBroadcast)
+void RoundStart_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    g_bIsLive = false;
+
+    ForgetRound();
+}
+
+void RoundEnd_Event(Event event, const char[] name, bool dontBroadcast)
 {
     g_bIsLive = false;
 }
@@ -104,6 +128,28 @@ void PlayerDeath_Event(Event event, const char[] name, bool dontBroadcast)
 
     if (client > 0 && IsClientInGame(client) && GetClientTeam(client) == TEAM_INFECTED && ZombieClass(client) == ZOMBIE_CLASS_TANK)
         g_bTankIsGone = true;
+}
+
+void PlayerHurt_Event(Event event, const char[] name, bool dontBroadcast)
+{
+    if (!g_bIsLive)
+        return;
+
+    int attacker = GetClientOfUserId(event.GetInt("attacker"));
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+
+    if (attacker <= 0 || victim <= 0 || GetClientTeam(attacker) != TEAM_INFECTED || GetClientTeam(victim) != TEAM_SURVIVOR)
+        return;
+
+    g_iDamage[attacker] += event.GetInt("dmg_health");
+}
+
+void ForgetRound()
+{
+    g_iDistance = 0;
+
+    for (int client = 1; client <= MaxClients; client++)
+        g_iDamage[client] = 0;
 }
 
 // Somebody who writes the marker, in the chat or in the name, could pass for this plugin on the screen of the broadcast.
@@ -156,7 +202,16 @@ void SendMatch(int client)
 
     int survivorScore = L4D2Direct_GetVSCampaignScore(survivors);
     if (g_bIsLive)
-        survivorScore += DistanceOf(survivors);
+    {
+        // The game adds it to the score when the round ends, and it stays on the screen until the next one.
+        g_iDistance = DistanceOf(survivors);
+        survivorScore += g_iDistance;
+    }
+
+    // The match modes make it zero while a Tank is alive, so that nobody scores by running from it.
+    int fullDistance = L4D_GetVersusMaxCompletionScore() / SURVIVOR_SLOTS * g_hSurvivorLimit.IntValue;
+    if (fullDistance > 0)
+        g_iFullDistance = fullDistance;
 
     int bonus = 0;
     int fullBonus = 0;
@@ -176,7 +231,7 @@ void SendMatch(int client)
     bool hasBosses = HasNative("GetStoredTankPercent");
     bool hasFlowWitch = hasBosses && HasFlowWitch(half);
 
-    PrintToConsole(client, "%smatch|phase=%s|half=%d|chapter=%d|chapters=%d|survivors=%d|infected=%d|bonus=%d|fullbonus=%d|progress=%d|tank=%s|tankat=%d|witchat=%d|watching=%d",
+    PrintToConsole(client, "%smatch|phase=%s|half=%d|chapter=%d|chapters=%d|survivors=%d|infected=%d|distance=%d|fulldistance=%d|bonus=%d|fullbonus=%d|progress=%d|tank=%s|tankat=%d|witchat=%d|tankcontrol=%d|watching=%d",
         MARKER,
         phase,
         half + 1,
@@ -184,12 +239,15 @@ void SendMatch(int client)
         L4D_GetMaxChapters(),
         survivorScore,
         L4D2Direct_GetVSCampaignScore(infected),
+        g_iDistance,
+        g_iFullDistance,
         bonus,
         fullBonus,
         Progress(),
         tank,
         hasBosses ? GetStoredTankPercent() : NONE,
         hasFlowWitch ? GetStoredWitchPercent() : NONE,
+        L4D2Direct_GetTankPassedCount(),
         GetEntPropEnt(client, Prop_Send, "m_hObserverTarget"));
 }
 
@@ -211,7 +269,7 @@ void SendSurvivor(int client, int survivor)
 
     if (!IsPlayerAlive(survivor))
     {
-        PrintToConsole(client, "%ssurvivor|id=%d|character=%s|state=dead|health=0|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=%N", MARKER, survivor, character, survivor);
+        PrintToConsole(client, "%ssurvivor|id=%d|character=%s|state=dead|health=0|buffer=0|falls=0|lastlife=0|primary=|secondary=|dual=0|throwable=|kit=|pills=|ping=%d|name=%N", MARKER, survivor, character, Ping(survivor), survivor);
 
         return;
     }
@@ -223,7 +281,7 @@ void SendSurvivor(int client, int survivor)
     for (int slot = SLOT_PRIMARY; slot <= SLOT_PILLS; slot++)
         ItemOf(survivor, slot, items[slot], sizeof(items[]));
 
-    PrintToConsole(client, "%ssurvivor|id=%d|character=%s|state=%s|health=%d|buffer=%d|falls=%d|lastlife=%d|primary=%s|secondary=%s|throwable=%s|kit=%s|pills=%s|name=%N",
+    PrintToConsole(client, "%ssurvivor|id=%d|character=%s|state=%s|health=%d|buffer=%d|falls=%d|lastlife=%d|primary=%s|secondary=%s|dual=%d|throwable=%s|kit=%s|pills=%s|ping=%d|name=%N",
         MARKER,
         survivor,
         character,
@@ -234,9 +292,11 @@ void SendSurvivor(int client, int survivor)
         GetEntProp(survivor, Prop_Send, "m_bIsOnThirdStrike", 1),
         items[SLOT_PRIMARY],
         items[SLOT_SECONDARY],
+        HasTwoPistols(survivor),
         items[SLOT_THROWABLE],
         items[SLOT_KIT],
         items[SLOT_PILLS],
+        Ping(survivor),
         survivor);
 }
 
@@ -246,12 +306,14 @@ void SendInfected(int client, int infected)
 
     if (!IsPlayerAlive(infected))
     {
-        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|ability=0|control=%d|fire=0|bot=%d|name=%N",
+        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|ability=0|control=%d|fire=0|damage=%d|ping=%d|bot=%d|name=%N",
             MARKER,
             infected,
             zombieClass,
             RoundToFloor(L4D_GetPlayerSpawnTime(infected)),
             NONE,
+            g_iDamage[infected],
+            Ping(infected),
             IsFakeClient(infected),
             infected);
 
@@ -266,7 +328,7 @@ void SendInfected(int client, int infected)
     int health = isFalling ? 0 : GetClientHealth(infected);
     int fullHealth = GetEntProp(infected, Prop_Send, "m_iMaxHealth");
 
-    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|ability=%d|control=%d|fire=%d|bot=%d|name=%N",
+    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|ability=%d|control=%d|fire=%d|damage=%d|ping=%d|bot=%d|name=%N",
         MARKER,
         infected,
         zombieClass,
@@ -276,6 +338,8 @@ void SendInfected(int client, int infected)
         isGhost ? 0 : AbilityWait(infected),
         isDrivenTank ? RoundToNearest(FULL) - GetEntProp(infected, Prop_Send, "m_frustration") : NONE,
         zombieClass == ZOMBIE_CLASS_TANK ? BurningTime(infected, health, fullHealth) : 0,
+        g_iDamage[infected],
+        Ping(infected),
         IsFakeClient(infected),
         infected);
 }
@@ -384,6 +448,23 @@ void ItemOf(int survivor, int slot, char[] item, int length)
         GetEntPropString(weapon, Prop_Data, "m_strMapSetScriptName", item, length);
     else
         strcopy(item, length, classname[strlen(WEAPON_PREFIX)]);
+}
+
+bool HasTwoPistols(int survivor)
+{
+    int weapon = GetPlayerWeaponSlot(survivor, SLOT_SECONDARY);
+    if (weapon <= 0)
+        return false;
+
+    char classname[ITEM_LENGTH];
+    GetEntityClassname(weapon, classname, sizeof(classname));
+
+    return StrEqual(classname, PISTOL_CLASS) && GetEntProp(weapon, Prop_Send, "m_isDualWielding", 1) == 1;
+}
+
+int Ping(int client)
+{
+    return IsFakeClient(client) ? NONE : RoundToNearest(GetClientAvgLatency(client, NetFlow_Both) * MILLISECONDS);
 }
 
 int HealthBuffer(int survivor)
