@@ -10,16 +10,25 @@ public class HudFrame(VideoFormat video)
 
     public float Scale { get; } = Math.Min(video.Width / AppConsts.HudDesignWidth, video.Height / AppConsts.HudDesignHeight);
 
-    // The colours of the video are kept for each two lines, so both bands start at an even one.
-    public int BandHeight => (int)Math.Ceiling(AppConsts.HudDesignBand * Scale / AppConsts.HudBands) * AppConsts.HudBands;
+    public int TopHeight => EvenHeight(AppConsts.HudDesignTop);
 
-    public int Height => BandHeight * AppConsts.HudBands;
+    public int BottomHeight => EvenHeight(AppConsts.HudDesignBottom);
+
+    public int Height => TopHeight + BottomHeight;
 
     public string Fill(string argument, string image)
     {
         var height = Height.ToString(CultureInfo.InvariantCulture);
+        var topHeight = TopHeight.ToString(CultureInfo.InvariantCulture);
         var withHeight = argument.Replace(AppConsts.HudHeightPlaceholder, height);
+        var withTopHeight = withHeight.Replace(AppConsts.HudTopHeightPlaceholder, topHeight);
 
-        return withHeight.Replace(AppConsts.HudImagePlaceholder, image);
+        return withTopHeight.Replace(AppConsts.HudImagePlaceholder, image);
+    }
+
+    // The colours of the video are kept for each two lines, so both bands start at an even one.
+    private int EvenHeight(float designHeight)
+    {
+        return (int)Math.Ceiling(designHeight * Scale / 2) * 2;
     }
 }

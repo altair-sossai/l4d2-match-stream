@@ -5,13 +5,6 @@ namespace L4D2MatchStream.Tests.Fakes;
 
 public class FakeBroadcastHud : IBroadcastHud
 {
-    public string? Campaign { get; private set; }
-
-    public void SetCampaign(string? campaign)
-    {
-        Campaign = campaign;
-    }
-
     public bool Start(VideoFormat video)
     {
         return true;

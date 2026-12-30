@@ -112,19 +112,24 @@ public class HudReader
             Chapters = line.Number("chapters"),
             SurvivorScore = line.Number("survivors"),
             InfectedScore = line.Number("infected"),
+            Distance = line.NumberOr("distance", 0),
+            FullDistance = line.NumberOr("fulldistance", 0),
             Bonus = line.Number("bonus"),
             FullBonus = line.Number("fullbonus"),
             Progress = Math.Clamp(line.Number("progress"), 0, 100),
             Tank = line.Choice<TankPlan>("tank"),
             TankAt = line.Number("tankat"),
             WitchAt = line.Number("witchat"),
+            TankControl = line.NumberOr("tankcontrol", 0),
             WatchedPlayer = line.Number("watching")
         };
     }
 
     private static HudSurvivor ReadSurvivor(HudLine line)
     {
-        string[] kit = [line.Text("secondary"), line.Text("throwable"), line.Text("kit"), line.Text("pills")];
+        var secondary = line.Text("secondary");
+        var second = line.NumberOr("dual", 0) == 1 ? secondary : string.Empty;
+        string[] kit = [secondary, second, line.Text("throwable"), line.Text("kit"), line.Text("pills")];
 
         return new HudSurvivor
         {
@@ -136,6 +141,7 @@ public class HudReader
             HealthBuffer = line.Number("buffer"),
             Falls = line.Number("falls"),
             IsOnLastLife = line.Number("lastlife") == 1,
+            Ping = line.NumberOr("ping", AppConsts.HudUnknownPing),
             Primary = line.Text("primary"),
             Kit = [.. kit.Where(item => item.Length > 0)]
         };
@@ -155,7 +161,8 @@ public class HudReader
             SpawnWait = line.Number("wait"),
             AbilityWait = line.Number("ability"),
             Control = line.Number("control"),
-            Fire = line.Number("fire")
+            Damage = line.NumberOr("damage", 0),
+            Ping = line.NumberOr("ping", AppConsts.HudUnknownPing)
         };
     }
 }

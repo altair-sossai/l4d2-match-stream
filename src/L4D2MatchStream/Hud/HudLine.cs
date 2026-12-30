@@ -41,6 +41,12 @@ public class HudLine
         return int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
     }
 
+    // The plugin of a game server may be older than this program.
+    public int NumberOr(string field, int missing)
+    {
+        return fields.ContainsKey(field) ? Number(field) : missing;
+    }
+
     public T Choice<T>(string field) where T : struct, Enum
     {
         var text = Text(field);

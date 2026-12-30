@@ -1,47 +1,28 @@
 using System.Globalization;
 using System.Reflection;
-using L4D2MatchStream.Hud.Enums;
 using SkiaSharp;
 
 namespace L4D2MatchStream.Hud;
 
 public class HudAssets
 {
-    private static readonly Dictionary<HudTypeface, string> TypefaceNames = new()
-    {
-        [HudTypeface.Medium] = "BarlowSemiCondensed-Medium",
-        [HudTypeface.SemiBold] = "BarlowSemiCondensed-SemiBold",
-        [HudTypeface.Bold] = "BarlowSemiCondensed-Bold",
-        [HudTypeface.Condensed] = "BarlowCondensed-Bold"
-    };
+    private const float Weight = 500;
 
-    private readonly Dictionary<HudTypeface, SKTypeface> typefaces = [];
+    private static readonly SKFourByteTag WeightAxis = SKFourByteTag.Parse("wght");
+
+    private readonly SKTypeface typeface = Load();
     private readonly Dictionary<string, SKImage?> images = [];
     private readonly Dictionary<int, SKTypeface?> fallbacks = [];
 
-    public SKTypeface Typeface(HudTypeface typeface)
+    public SKTypeface? TypefaceWith(int character)
     {
-        if (typefaces.TryGetValue(typeface, out var loaded))
-            return loaded;
-
-        var asset = string.Format(CultureInfo.InvariantCulture, AppConsts.HudFontAsset, TypefaceNames[typeface]);
-
-        using var data = Read(asset) ?? throw new FileNotFoundException(asset);
-
-        return typefaces[typeface] = SKTypeface.FromData(data);
-    }
-
-    public SKTypeface? TypefaceWith(HudTypeface typeface, int character)
-    {
-        var preferred = Typeface(typeface);
-
-        using var font = new SKFont(preferred);
+        using var font = new SKFont(typeface);
 
         if (font.ContainsGlyph(character))
-            return preferred;
+            return typeface;
 
         if (!fallbacks.TryGetValue(character, out var fallback))
-            fallbacks[character] = fallback = SKFontManager.Default.MatchCharacter(null, SKFontStyle.Bold, null, character);
+            fallbacks[character] = fallback = SKFontManager.Default.MatchCharacter(null, SKFontStyle.Normal, null, character);
 
         return fallback;
     }
@@ -56,6 +37,23 @@ public class HudAssets
         using var data = Read(asset);
 
         return images[asset] = data is null ? null : SKImage.FromEncodedData(data);
+    }
+
+    private static SKTypeface Load()
+    {
+        using var data = Read(AppConsts.HudFontAsset) ?? throw new FileNotFoundException(AppConsts.HudFontAsset);
+        using var font = SKTypeface.FromData(data);
+
+        SKFontVariationPositionCoordinate[] position =
+        [
+            new()
+            {
+                Axis = WeightAxis,
+                Value = Weight
+            }
+        ];
+
+        return font.Clone(position);
     }
 
     private static SKData? Read(string asset)

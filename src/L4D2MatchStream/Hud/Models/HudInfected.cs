@@ -24,5 +24,7 @@ public class HudInfected
 
     public int Control { get; init; }
 
-    public int Fire { get; init; }
+    public int Damage { get; init; }
+
+    public int Ping { get; init; }
 }
