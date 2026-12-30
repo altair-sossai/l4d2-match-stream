@@ -1250,6 +1250,18 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 | Quadros | 1200 em 20 s de vídeo, 1169 deles diferentes do anterior |
 | Processador | Sem diferença mensurável no `ffmpeg` e no servidor de jogo; o programa usa de 5% a 9% de um núcleo ([a tabela](../03-codigo/14-hud-da-transmissao.md#o-que-custa)) |
 
+**No mesmo dia, em produção:** uma transmissão não listada no YouTube, pelo caminho inteiro (o site, o servidor da comunidade em ZoneMod, a máquina e o canal), com uma conta jogando ao lado de 3 bots.
+
+| O que | Resultado |
+|---|---|
+| Começo | O programa viu a partida sozinho às 09:57:04 e pôs a transmissão no ar às 09:58:41 |
+| A HUD no YouTube | Certa em 1920x1080, no ready-up (sem os cartões) e com a rodada ao vivo |
+| Quadros | 1200 em 20 s de vídeo; com a câmera girando, o jogo desenhou 60 imagens novas por segundo |
+| O servidor de jogo, 10 s por medida | 21% e 26% de um núcleo com o plugin; 26% e 23% sem ele. A diferença é ruído |
+| Fim | O jogo fechou às 10:08:20, depois dos 5 minutos sem jogadores, e a transmissão terminou às 10:09:25, com a fila vazia |
+
+**Não testado:** a HUD numa partida com jogadores de verdade nos dois times. Os infectados, o Tank e os estados dos sobreviventes foram vistos com bots, no servidor de teste.
+
 ## Os infectados em terceira pessoa (2026-12-27)
 
 A versão `1.6.0` do plugin da câmera mostra um infectado sempre em terceira pessoa ([`Direct` e `Show`](../03-codigo/09-plugin-stream-camera.md#direct-e-show-linhas-386-a-437)). O pedido veio de quem assistiu às lives: a investida de um Charger vista pelos olhos dele mostrava pouco mais que o braço. O teste foi montado como o do [diretor da câmera](#o-diretor-da-câmera-2026-12-25), **sem o jogo aberto**:
