@@ -5,6 +5,7 @@ using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Game;
 using L4D2MatchStream.Hub;
+using L4D2MatchStream.Hud;
 using L4D2MatchStream.Matches;
 using L4D2MatchStream.Publishing;
 using L4D2MatchStream.Sessions;
@@ -34,6 +35,7 @@ builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
 builder.Services.AddSingleton(settings.Addons);
+builder.Services.AddSingleton(settings.Hud);
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
@@ -51,6 +53,8 @@ else
 builder.Services.AddSingleton<MatchDetector>();
 builder.Services.AddSingleton<SegmentDirectory>();
 builder.Services.AddSingleton<IGameClient, GameClient>();
+builder.Services.AddSingleton<HudPainter>();
+builder.Services.AddSingleton<IBroadcastHud, BroadcastHud>();
 builder.Services.AddSingleton<ICaptureEncoder, CaptureEncoder>();
 builder.Services.AddSingleton<IStreamPublisher, DelayedPublisher>();
 builder.Services.AddSingleton<BroadcastWriter>();
@@ -58,6 +62,7 @@ builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<BroadcastAnnouncer>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
+builder.Services.AddHostedService<HudWorker>();
 
 builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);
 builder.Services.AddHttpClient<FontInstaller>(client =>

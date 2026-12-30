@@ -34,6 +34,9 @@ if [ -f "$video" ]; then
     done
 fi
 
+# The HUD reads what the game writes here, and the game would go on adding to the file of the last match.
+rm -f "$game/left4dead2/console.log"
+
 set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
 
 if [ "$STREAM_GPU" = "1" ]; then

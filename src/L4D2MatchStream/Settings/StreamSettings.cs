@@ -11,4 +11,6 @@ public class StreamSettings
     public BroadcastSettings Broadcast { get; init; } = new();
 
     public AddonSettings Addons { get; init; } = new();
+
+    public HudSettings Hud { get; init; } = new();
 }
