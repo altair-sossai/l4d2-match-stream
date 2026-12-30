@@ -27,18 +27,18 @@ public class HudHealthBar(HudCanvas canvas, SKRect area, float numberSize)
 
     public void DrawControl(HudInfected infected, float top, float height)
     {
-        DrawThin(infected.Control, top, height, HudColors.Warning);
+        DrawThin(infected.Control / 100f, top, height, HudColors.Warning);
     }
 
     public void DrawRecharge(HudInfected infected, float top, float height)
     {
-        DrawThin(infected.AbilityRecharge, top, height, HudColors.Recharge);
+        DrawThin(infected.RechargeShare, top, height, HudColors.Recharge);
     }
 
-    private void DrawThin(int percent, float top, float height, SKColor color)
+    private void DrawThin(float share, float top, float height, SKColor color)
     {
         canvas.Rectangle(SKRect.Create(area.Left, top, area.Width, height), HudColors.Bar);
-        canvas.Rectangle(SKRect.Create(area.Left, top, area.Width * Math.Clamp(percent / 100f, 0, 1), height), color);
+        canvas.Rectangle(SKRect.Create(area.Left, top, area.Width * Math.Clamp(share, 0, 1), height), color);
     }
 
     private void Draw(int health, float share, float bufferShare, SKColor color)

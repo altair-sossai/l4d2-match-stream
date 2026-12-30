@@ -3,7 +3,7 @@ using L4D2MatchStream.Hud.Enums;
 
 namespace L4D2MatchStream.Hud.Models;
 
-public class HudInfected
+public record HudInfected
 {
     public int Id { get; init; }
 
@@ -19,9 +19,11 @@ public class HudInfected
 
     public int FullHealth { get; init; }
 
-    public int SpawnWait { get; init; }
+    public TimeSpan SpawnWait { get; init; }
 
-    public int AbilityRecharge { get; init; }
+    public TimeSpan RechargeWait { get; init; }
+
+    public TimeSpan FullRechargeWait { get; init; }
 
     public int Control { get; init; }
 
@@ -39,14 +41,18 @@ public class HudInfected
 
     public bool HasControl => Class == InfectedClass.Tank && State == InfectedState.Up && !IsBot && Control >= 0;
 
-    public bool IsRecharging => State == InfectedState.Up && !HasControl && AbilityRecharge > 0;
+    public bool IsRecharging => State == InfectedState.Up && !HasControl && RechargeShare > 0;
+
+    public float RechargeShare => FullRechargeWait > TimeSpan.Zero ? (float)Math.Clamp(RechargeWait / FullRechargeWait, 0, 1) : 0;
+
+    private int SpawnSeconds => (int)SpawnWait.TotalSeconds;
 
     public string Status
     {
         get
         {
             if (IsDead)
-                return SpawnWait > 0 ? string.Create(CultureInfo.InvariantCulture, $"SPAWNING {SpawnWait}") : "SPAWNING";
+                return SpawnSeconds > 0 ? string.Create(CultureInfo.InvariantCulture, $"SPAWNING {SpawnSeconds}") : "SPAWNING";
 
             if (IsGhost)
                 return "GHOST";

@@ -128,6 +128,23 @@ public class BroadcastHudTests
     }
 
     [TestMethod]
+    public void Moves_the_recharge_between_two_readings()
+    {
+        var hud = Create(true);
+
+        hud.Start(Video);
+        Write(HudScene.LiveMatch, HudScene.Infected[1]);
+        hud.Refresh();
+
+        var read = File.ReadAllBytes(Image);
+
+        time.Advance(Clock.Second);
+        hud.Refresh();
+
+        CollectionAssert.AreNotEqual(read, File.ReadAllBytes(Image));
+    }
+
+    [TestMethod]
     public void Takes_old_numbers_off_the_screen()
     {
         var hud = Create(true);

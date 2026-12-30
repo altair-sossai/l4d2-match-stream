@@ -1,3 +1,4 @@
+using System.Globalization;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Hud.Models;
 using L4D2MatchStream.Settings;
@@ -9,6 +10,7 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
     private readonly Lock access = new();
     private readonly GameLog log = new(settings);
     private readonly HudReader reader = new();
+    private readonly HudClock clock = new();
 
     private HudFrame? frame;
     private HudState? state;
@@ -89,6 +91,8 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
 
             state = read;
             stateReadAt = now;
+
+            clock.Follow(read, now);
         }
 
         // A map that loads, or a server without the plugin: old numbers would pass for the ones of now.
@@ -98,12 +102,14 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
 
     private void Draw(HudFrame current)
     {
-        var content = $"{current.Width}x{current.Height}{AppConsts.LineEnd}{state?.Source}";
+        var shown = state is null ? null : clock.Advance(state, time.GetUtcNow());
+        var times = shown?.InfectedRows.Select(infected => string.Create(CultureInfo.InvariantCulture, $"{infected.Status} {infected.RechargeShare}")) ?? [];
+        var content = $"{current.Width}x{current.Height}{AppConsts.LineEnd}{state?.Source}{string.Join(AppConsts.LineEnd, times)}";
 
         if (content == drawn && File.Exists(settings.Image))
             return;
 
-        var image = painter.Paint(state, current);
+        var image = painter.Paint(shown, current);
         var partial = settings.Image + AppConsts.PartialExtension;
 
         // The capture reads the file many times a second and must always find a whole one.

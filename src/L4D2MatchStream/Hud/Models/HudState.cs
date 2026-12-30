@@ -1,6 +1,6 @@
 namespace L4D2MatchStream.Hud.Models;
 
-public class HudState
+public record HudState
 {
     // The lines this state was read from: two states with the same lines are drawn the same.
     public required string Source { get; init; }
