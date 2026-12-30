@@ -63,7 +63,7 @@ public class HudImageTests
     public void Draws_the_finale_with_the_tank_of_the_event_played_by_a_bot()
     {
         var match = HudScene.LiveMatch.Replace("chapter=3", "chapter=5").Replace("tank=flow", "tank=event").Replace("progress=38", "progress=91").Replace("witchat=24", "witchat=-1");
-        var tank = "infected|id=10|class=8|state=up|health=2150|fullhealth=6000|wait=0|ability=0|control=-1|fire=27|damage=44|ping=-1|bot=1|name=Tank";
+        var tank = "infected|id=10|class=8|state=up|health=2150|fullhealth=6000|wait=0|recharge=0|control=-1|fire=27|damage=44|ping=-1|bot=1|name=Tank";
 
         Draw("07-finale", [match, .. HudScene.Survivors, .. HudScene.Infected, tank]);
     }

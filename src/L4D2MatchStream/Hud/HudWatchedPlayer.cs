@@ -23,8 +23,8 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
     private const float StatusGap = 12;
     private const float BarTop = StripTop + 58;
     private const float BarHeight = 30;
-    private const float ControlTop = BarTop + BarHeight;
-    private const float ControlHeight = 7;
+    private const float ThinTop = BarTop + BarHeight;
+    private const float ThinHeight = 7;
     private const float NumberSize = 24;
     private const float FirstLineMiddle = StripTop + 31;
     private const float SecondLineMiddle = StripTop + 75;
@@ -119,7 +119,10 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
         bar.Draw(infected);
 
         if (infected.HasControl)
-            bar.DrawControl(infected, ControlTop, ControlHeight);
+            bar.DrawControl(infected, ThinTop, ThinHeight);
+
+        if (infected.IsRecharging)
+            bar.DrawRecharge(infected, ThinTop, ThinHeight);
 
         canvas.Text(FactsLeft, FirstLineMiddle, new HudText("DMG " + damage, FactSize, HudColors.Damage));
         canvas.Text(FactsLeft, SecondLineMiddle, new HudText(infected.Status, FactSize, infected.HasControl ? HudColors.Warning : HudColors.Text));

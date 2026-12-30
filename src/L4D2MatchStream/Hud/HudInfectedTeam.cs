@@ -14,8 +14,8 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
     private const float BarLeft = 160;
     private const float BarWidth = 174;
     private const float BarRight = BarLeft + BarWidth;
-    private const float ControlTop = 46;
-    private const float ControlHeight = 4;
+    private const float ThinTop = 46;
+    private const float ThinHeight = 4;
     private const float SpawnSize = 24;
 
     public void Draw(HudState state)
@@ -58,6 +58,9 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
         bar.Draw(infected);
 
         if (infected.HasControl)
-            bar.DrawControl(infected, area.Top + ControlTop, ControlHeight);
+            bar.DrawControl(infected, area.Top + ThinTop, ThinHeight);
+
+        if (infected.IsRecharging)
+            bar.DrawRecharge(infected, area.Top + ThinTop, ThinHeight);
     }
 }

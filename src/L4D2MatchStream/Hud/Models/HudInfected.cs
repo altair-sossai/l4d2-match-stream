@@ -21,7 +21,7 @@ public class HudInfected
 
     public int SpawnWait { get; init; }
 
-    public int AbilityWait { get; init; }
+    public int AbilityRecharge { get; init; }
 
     public int Control { get; init; }
 
@@ -39,6 +39,8 @@ public class HudInfected
 
     public bool HasControl => Class == InfectedClass.Tank && State == InfectedState.Up && !IsBot && Control >= 0;
 
+    public bool IsRecharging => State == InfectedState.Up && !HasControl && AbilityRecharge > 0;
+
     public string Status
     {
         get
@@ -49,10 +51,7 @@ public class HudInfected
             if (IsGhost)
                 return "GHOST";
 
-            if (HasControl)
-                return string.Create(CultureInfo.InvariantCulture, $"CONTROL {Control}%");
-
-            return AbilityWait > 0 ? string.Create(CultureInfo.InvariantCulture, $"ABILITY {AbilityWait}") : string.Empty;
+            return HasControl ? string.Create(CultureInfo.InvariantCulture, $"CONTROL {Control}%") : string.Empty;
         }
     }
 }
