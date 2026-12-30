@@ -5,143 +5,116 @@ using SkiaSharp;
 
 namespace L4D2MatchStream.Hud;
 
+// Three blocks between the two teams: the points of the round on the left, the score in the middle, and the way with the bosses on the right.
 public class HudScoreboard(HudCanvas canvas, float width)
 {
-    private const float SurvivorsLeft = 382;
-    private const float SurvivorsWidth = 332;
-    private const float SurvivorsRight = SurvivorsLeft + SurvivorsWidth;
-    private const float SurvivorsMiddle = 37;
-    private const float SurvivorsSize = 38;
-    private const float DistanceMiddle = 68;
-    private const float DistanceSize = 25;
-    private const float TrackHeight = 7;
-    private const float TrackMiddle = 105.5f;
-    private const float PinSize = 30;
+    private const float Margin = 26;
+    private const float ScoreHalf = 300;
+    private const float ScoreDistance = 135;
+    private const float RoundMiddle = 20;
+    private const float RoundSize = 24;
+    private const float RoundGap = 24;
+    private const float TeamMiddle = 51;
+    private const float TeamSize = 23;
+    private const float ScoreMiddle = 91;
+    private const float ScoreSize = 64;
+    private const float LineTop = 46;
+    private const float LineWidth = 2;
+    private const float LineHeight = 68;
+    private const float NeedMiddle = 136;
+    private const float NeedSize = 24;
+    private const float NeedNumberSize = 27;
+    private const float DistanceMiddle = 38;
+    private const float BonusMiddle = 101;
+    private const float PointsSize = 25;
+    private const float PointsNumberSize = 31;
+    private const float PointsBarTop = 18;
+    private const float TrackHeight = 8;
+    private const float TrackMiddle = 60;
+    private const float PinSize = 42;
     private const float PinBorder = 3;
-    private const float PositionSize = 18;
-    private const float PositionBorder = 5;
-    private const float InfectedFromTheRight = 657;
-    private const float InfectedTitleMiddle = 45;
-    private const float InfectedTitleSize = 45;
-    private const float InfectedMiddle = 110;
-    private const float InfectedSize = 82;
-    private const float FactsMiddle = 78;
-    private const float FactsWidth = 275;
-    private const float FactSize = 25;
-    private const float BonusSize = 40;
-    private const float LineHeight = 1.25f;
+    private const float PositionSize = 22;
+    private const float PositionBorder = 6;
+    private const float TankMiddle = 112;
+    private const float TankSize = 25;
+    private const float TankNameSize = 30;
+    private const float TextGap = 11;
+
+    private readonly float center = (HudStrip.TeamWidth + width - HudStrip.RightTeamWidth) / 2;
+
+    private float PointsLeft => HudStrip.TeamWidth + Margin;
+
+    private float PointsRight => center - ScoreHalf;
+
+    private float TrackLeft => center + ScoreHalf;
+
+    private float TrackRight => width - HudStrip.RightTeamWidth - Margin;
+
+    private float TrackWidth => TrackRight - TrackLeft;
 
     public void Draw(HudState state)
     {
-        var infected = width - InfectedFromTheRight;
-
-        canvas.Text(infected, InfectedTitleMiddle, new HudText("INFECTED:", InfectedTitleSize, HudColors.Text));
-        canvas.Text(infected, InfectedMiddle, new HudText(Number(state.Match.InfectedScore), InfectedSize, HudColors.Text));
-
-        DrawFacts(state);
-
-        canvas.Zoom(HudRow.Zoom, 0);
-
-        DrawSurvivors(state.Match);
+        DrawPoints("DISTANCE", DistanceMiddle, state.Match.Distance, state.Match.FullDistance, HudColors.Progress);
+        DrawPoints("BONUS", BonusMiddle, state.Match.Bonus, state.Match.FullBonus, HudColors.Highlight);
+        DrawScore(state.Match);
         DrawTrack(state.Match, state.Tank);
-
-        canvas.Restore();
+        DrawTank(state);
     }
 
-    private void DrawSurvivors(HudMatch match)
+    private void DrawPoints(string label, float middle, int points, int fullPoints, SKColor color)
     {
-        canvas.Text(SurvivorsLeft, SurvivorsMiddle, new HudText("SURVIVORS:", SurvivorsSize, HudColors.Text));
-        canvas.TextFromTheRight(SurvivorsRight, SurvivorsMiddle, new HudText(Number(match.SurvivorScore), SurvivorsSize, HudColors.Text));
-
-        if (match.FullDistance <= 0)
+        if (fullPoints <= 0)
             return;
 
-        canvas.Text(SurvivorsLeft, DistanceMiddle, new HudText("DISTANCE POINTS:", DistanceSize, HudColors.Text));
-        canvas.TextFromTheRight(SurvivorsRight, DistanceMiddle, new HudText($"{Number(match.Distance)} / {Number(match.FullDistance)}", DistanceSize, HudColors.Text));
+        var bar = SKRect.Create(PointsLeft, middle + PointsBarTop, PointsRight - PointsLeft, TrackHeight);
+        var share = Math.Clamp((float)points / fullPoints, 0, 1);
+
+        canvas.Text(PointsLeft, middle, new HudText(label, PointsSize, HudColors.SoftText));
+        canvas.TextFromTheRight(PointsRight, middle, new HudText(Number(points), PointsNumberSize, HudColors.Text), new HudText($" / {Number(fullPoints)}", PointsSize, HudColors.Label));
+        canvas.Rectangle(bar, HudColors.Track);
+        canvas.Rectangle(SKRect.Create(bar.Left, bar.Top, bar.Width * share, bar.Height), color);
     }
 
-    private void DrawFacts(HudState state)
+    private void DrawScore(HudMatch match)
     {
-        var match = state.Match;
+        var map = new HudText(string.Create(CultureInfo.InvariantCulture, $"MAP {match.Chapter} / {match.Chapters}"), RoundSize, HudColors.Text);
+        var round = new HudText(string.Create(CultureInfo.InvariantCulture, $"ROUND {match.Half}"), RoundSize, HudColors.Label);
+
+        DrawPair(center, RoundMiddle, map, round, RoundGap);
+        DrawTeam("SURVIVORS", match.SurvivorScore, center - ScoreDistance);
+        DrawTeam("INFECTED", match.InfectedScore, center + ScoreDistance);
+
+        canvas.Rectangle(SKRect.Create(center - LineWidth / 2, LineTop, LineWidth, LineHeight), HudColors.Line);
+
+        if (match.Half != 2)
+            return;
+
         var missing = match.InfectedScore - match.SurvivorScore;
-        var round = string.Create(CultureInfo.InvariantCulture, $"MAP {match.Chapter} / {match.Chapters} - ROUND {match.Half}");
+        var label = new HudText(missing >= 0 ? "SURVIVORS NEED" : "SURVIVORS LEAD BY", NeedSize, HudColors.SoftText);
+        var number = new HudText(Number(missing >= 0 ? missing + 1 : -missing), NeedNumberSize, HudColors.Highlight);
 
-        List<HudText[]> lines = [[new HudText(round, FactSize, HudColors.SoftText)]];
-
-        if (match.FullBonus > 0)
-            lines.Add([new HudText("BONUS: ", BonusSize, HudColors.Text), new HudText(Number(match.Bonus), BonusSize, HudColors.Highlight)]);
-
-        if (match.Half == 2 && missing >= 0)
-            lines.Add([new HudText("SURVIVORS NEED ", FactSize, HudColors.Text), new HudText(Number(missing + 1), FactSize, HudColors.Highlight)]);
-        else if (match.Half == 2)
-            lines.Add([new HudText("SURVIVORS LEAD BY ", FactSize, HudColors.Text), new HudText(Number(-missing), FactSize, HudColors.Highlight)]);
-
-        var tank = Tank(state);
-
-        if (tank.Length > 0)
-            lines.Add(tank);
-
-        var center = (SurvivorsRight * HudRow.Zoom + width - InfectedFromTheRight) / 2;
-        var top = FactsMiddle - lines.Sum(line => line[0].Size) * LineHeight / 2;
-
-        foreach (var line in lines)
-        {
-            var height = line[0].Size * LineHeight;
-
-            canvas.TextInTheMiddle(center, top + height / 2, line);
-
-            top += height;
-        }
+        DrawPair(center, NeedMiddle, label, number, TextGap);
     }
 
-    private HudText[] Tank(HudState state)
+    private void DrawTeam(string name, int score, float middle)
     {
-        if (state.Tank is not null)
-        {
-            var control = state.Tank.IsBot ? "TANK: BOT" : state.Match.TankControl == 1 ? "TANK: 1ST CONTROL" : state.Match.TankControl > 1 ? "TANK: 2ND CONTROL" : string.Empty;
-
-            return control.Length > 0 ? [new HudText(control, FactSize, HudColors.SoftText)] : [];
-        }
-
-        var plan = state.Match.Tank switch
-        {
-            TankPlan.Flow => "NEXT TANK",
-            TankPlan.Static => "STATIC TANK",
-            TankPlan.Event => "EVENT TANK",
-            _ => string.Empty
-        };
-
-        if (plan.Length == 0 || state.Match.Tank == TankPlan.Flow && state.NextTank.Length == 0)
-            return [];
-
-        if (state.NextTank.Length == 0)
-            return [new HudText(plan, FactSize, HudColors.SoftText)];
-
-        var label = new HudText(plan + ": ", FactSize, HudColors.SoftText);
-
-        return
-        [
-            label,
-            new HudText(state.NextTank, FactSize, HudColors.Text)
-            {
-                MaxWidth = FactsWidth - canvas.Width(label)
-            }
-        ];
+        canvas.TextInTheMiddle(middle, TeamMiddle, new HudText(name, TeamSize, HudColors.Label));
+        canvas.TextInTheMiddle(middle, ScoreMiddle, new HudText(Number(score), ScoreSize, HudColors.Text));
     }
 
     private void DrawTrack(HudMatch match, HudInfected? tank)
     {
-        var current = SurvivorsLeft + SurvivorsWidth * match.Progress / 100;
+        var current = TrackLeft + TrackWidth * match.Progress / 100;
         var hasTankPin = match.Tank is TankPlan.Flow or TankPlan.Gone && match.TankAt > 0;
 
-        canvas.Rectangle(SKRect.Create(SurvivorsLeft, TrackMiddle - TrackHeight / 2, SurvivorsWidth, TrackHeight), HudColors.Track);
-        canvas.Rectangle(SKRect.Create(SurvivorsLeft, TrackMiddle - TrackHeight / 2, current - SurvivorsLeft, TrackHeight), HudColors.Progress);
+        canvas.Rectangle(SKRect.Create(TrackLeft, TrackMiddle - TrackHeight / 2, TrackWidth, TrackHeight), HudColors.Track);
+        canvas.Rectangle(SKRect.Create(TrackLeft, TrackMiddle - TrackHeight / 2, current - TrackLeft, TrackHeight), HudColors.Progress);
 
         if (match.WitchAt > 0)
-            DrawPin(InfectedClass.Witch, SurvivorsLeft + SurvivorsWidth * match.WitchAt / 100, match.Progress > match.WitchAt);
+            DrawPin(InfectedClass.Witch, TrackLeft + TrackWidth * match.WitchAt / 100, match.Progress > match.WitchAt);
 
         if (hasTankPin)
-            DrawPin(InfectedClass.Tank, SurvivorsLeft + SurvivorsWidth * match.TankAt / 100, match.Progress > match.TankAt && tank is null);
+            DrawPin(InfectedClass.Tank, TrackLeft + TrackWidth * match.TankAt / 100, match.Progress > match.TankAt && tank is null);
 
         // The Tank that is being fought covers the place where it came from.
         if (tank is not null && hasTankPin && match.Progress == match.TankAt)
@@ -157,6 +130,63 @@ public class HudScoreboard(HudCanvas canvas, float width)
 
         canvas.Rectangle(Square(position, PinSize), isPast ? HudColors.PastBoss : HudColors.Boss);
         canvas.Face(AppConsts.HudInfectedAsset, kind.ToString().ToLowerInvariant(), Square(position, PinSize - PinBorder * 2), HudRow.Center, filter);
+    }
+
+    private void DrawTank(HudState state)
+    {
+        var plan = state.Match.Tank switch
+        {
+            _ when state.Tank is not null => "TANK",
+            TankPlan.Flow => "NEXT TANK",
+            TankPlan.Static => "STATIC TANK",
+            TankPlan.Event => "EVENT TANK",
+            _ => string.Empty
+        };
+
+        var name = state.Tank is null ? state.NextTank : Control(state.Tank, state.Match.TankControl);
+        var needsName = state.Tank is not null || state.Match.Tank == TankPlan.Flow;
+
+        if (plan.Length == 0 || needsName && name.Length == 0)
+            return;
+
+        var middle = (TrackLeft + TrackRight) / 2;
+        var label = new HudText(plan, TankSize, HudColors.Label);
+
+        if (name.Length == 0)
+        {
+            canvas.TextInTheMiddle(middle, TankMiddle, label);
+
+            return;
+        }
+
+        var text = new HudText(name, TankNameSize, HudColors.Text)
+        {
+            MaxWidth = TrackWidth - canvas.Width(label) - TextGap
+        };
+
+        DrawPair(middle, TankMiddle, label, text, TextGap);
+    }
+
+    private static string Control(HudInfected tank, int control)
+    {
+        if (tank.IsBot)
+            return "BOT";
+
+        return control switch
+        {
+            <= 0 => string.Empty,
+            1 => "1ST CONTROL",
+            _ => "2ND CONTROL"
+        };
+    }
+
+    private void DrawPair(float middle, float line, HudText first, HudText second, float gap)
+    {
+        var firstWidth = canvas.Width(first);
+        var left = middle - (firstWidth + gap + canvas.Width(second)) / 2;
+
+        canvas.Text(left, line, first);
+        canvas.Text(left + firstWidth + gap, line, second);
     }
 
     private static SKRect Square(float position, float size)
