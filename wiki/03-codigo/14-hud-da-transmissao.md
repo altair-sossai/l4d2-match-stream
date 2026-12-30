@@ -139,6 +139,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
 | O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
+| A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
 | A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação
