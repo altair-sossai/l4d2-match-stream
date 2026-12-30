@@ -1288,7 +1288,9 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 
 **Os tempos contados no programa** (plugin `1.3.0`, no mesmo dia): testes unitários, e o programa lendo por 25 s um arquivo escrito como o do jogo, com cada segundo medido na imagem.
 
-**Não testado:** a passagem do Tank de um jogador para outro, e a barra da recarga e os tempos do programa no jogo de verdade.
+**O meio da faixa do alto em três blocos** (no mesmo dia): testes unitários e as imagens deles, uma delas sobre uma tela do jogo.
+
+**Não testado:** a passagem do Tank de um jogador para outro, e a barra da recarga, os tempos do programa e o meio em três blocos no jogo de verdade.
 
 ## Os infectados em terceira pessoa (2026-12-27)
 

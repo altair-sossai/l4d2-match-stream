@@ -12,14 +12,15 @@ Arquivos: [`Hud/`](../../src/L4D2MatchStream/Hud/) · [`Settings/HudSettings.cs`
 
 ## O que ela mostra
 
-O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), o addon que as transmissões usavam antes, e acrescenta o que só o painel do `spechud` mostrava. Tudo em inglês, porque quem assiste vem de vários países. O chat continua visível: o canto dele fica livre.
+O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), o addon que as transmissões usavam antes, e acrescenta o que só o painel do `spechud` mostrava. A parte do meio, entre os dois times, é um arranjo nosso, em três blocos. Tudo em inglês, porque quem assiste vem de vários países. O chat continua visível: o canto dele fica livre.
 
 | Onde | O que |
 |---|---|
 | Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens |
-| Alto, ao lado deles | Os pontos dos sobreviventes, os pontos de distância sobre o máximo do mapa, e a barra do caminho, com o Tank e a Witch |
-| Alto, no meio | O mapa e o tempo, o bônus, quanto falta para passar o outro time (ou de quanto já passou) e o Tank: quem será o próximo ou, com ele vivo, em que controle está |
-| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, a recarga da habilidade ou o tempo para renascer |
+| Alto, primeiro bloco do meio | Os pontos de distância e o bônus, cada um sobre o máximo do mapa e com a sua barra |
+| Alto, no centro | O mapa e o tempo, os pontos dos dois times lado a lado e, no segundo tempo, quanto falta para os sobreviventes passarem o outro time (ou de quanto já passaram) |
+| Alto, terceiro bloco do meio | A barra do caminho, com o Tank e a Witch, e o Tank por escrito: quem será o próximo ou, com ele vivo, em que controle está |
+| Alto, à direita | Os quatro infectados: a classe pela imagem, nome, dano na rodada, vida, fantasma, a recarga da habilidade ou o tempo para renascer |
 | Embaixo, no meio | O jogador que a câmera mostra: a foto e o nome maiores, a vida, a conexão em milissegundos e, à direita, todos os itens do sobrevivente, ou o dano e o estado do infectado |
 | Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
 
@@ -137,6 +138,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | Pelo console da conta, e não por uma porta ou por HTTP | Nenhuma porta nova, nenhum segredo novo, e o dado chega junto com a imagem que o `ffmpeg` captura |
 | Pelo arquivo, e não pela porta `27999` | Aquela porta é dos comandos; ler o jogo inteiro por ela atrapalharia as respostas |
 | O desenho de um addon conhecido | Quem assiste já sabe onde olhar. Outros layouts foram desenhados e recusados em 2026-12-30 |
+| O meio em três blocos, diferente do addon | Pedido de 2026-12-30: no addon os pontos dos infectados eram bem maiores que os dos sobreviventes, e o resto se espalhava em quatro linhas. Agora os dois placares têm o mesmo tamanho, e cada bloco responde uma pergunta: quanto a rodada rendeu, quem está na frente, o que vem no caminho. Foi escolhido entre três desenhos |
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
 | O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
