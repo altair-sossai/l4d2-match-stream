@@ -56,14 +56,15 @@ public class HudHealthBar(HudCanvas canvas, SKRect area, float numberSize)
         });
     }
 
+    // As in the game, the health of the pills and of the adrenaline does not count for the color.
     private static SKColor Color(HudSurvivor survivor)
     {
         if (survivor.IsBlackAndWhite)
             return HudColors.LastLifeBar;
 
-        if (survivor.IsDown || survivor.TotalHealth < Hurt)
+        if (survivor.IsDown || survivor.Health < Hurt)
             return HudColors.Hurt;
 
-        return survivor.TotalHealth < Healthy ? HudColors.Warning : HudColors.Healthy;
+        return survivor.Health < Healthy ? HudColors.Warning : HudColors.Healthy;
     }
 }

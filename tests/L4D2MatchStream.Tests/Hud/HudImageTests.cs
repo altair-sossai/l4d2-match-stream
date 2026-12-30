@@ -163,6 +163,15 @@ public class HudImageTests
     }
 
     [TestMethod]
+    public void Draws_the_pills_without_changing_the_color_of_the_health()
+    {
+        var yellow = HudScene.Survivors[0].Replace("health=92|buffer=0", "health=30|buffer=50");
+        var red = HudScene.Survivors[1].Replace("health=48|buffer=23", "health=12|buffer=48");
+
+        Draw("26-pills", [HudScene.LiveMatch, HudScene.NextTank, yellow, red, .. HudScene.Survivors.Skip(2), .. HudScene.Infected]);
+    }
+
+    [TestMethod]
     public void Draws_no_player_at_the_bottom_when_the_camera_follows_nobody_alive()
     {
         var nobody = HudScene.LiveMatch.Replace("watching=3", "watching=0");

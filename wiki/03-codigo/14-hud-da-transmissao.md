@@ -143,6 +143,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
 | A recarga da habilidade numa barra, sem número | Pedido de 2026-12-30, no lugar de "ABILITY 13": quanto falta se vê sem ler. É a barra do controle do Tank, com outra cor, e as duas nunca aparecem juntas |
 | Os tempos contados no programa | Pedido de 2026-12-30: o número de renascer dava pulos. As leituras chegavam a cada 0,5 s certos, mas o desenho tinha outro ritmo, e no vídeo cada segundo durava de 0,8 a 1,1 s. O controle do Tank fica de fora: ele não cai com o tempo, e sim conforme o que o jogador faz |
+| A cor da vida sem a vida temporária | É a regra do jogo, lida no `client.so`: verde a partir de 40, amarela de 25 a 39 e vermelha abaixo de 25, só pela vida que não some. A dos comprimidos e da adrenalina aumenta o número e a barra, na mesma cor. O contorno dos personagens no jogo é diferente: ele soma a temporária (`cl_glow_survivor_health_include_buffer 1`) |
 | A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação
