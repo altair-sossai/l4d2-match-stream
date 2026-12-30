@@ -7,7 +7,7 @@ namespace L4D2MatchStream.Hud;
 
 public class HudScoreboard(HudCanvas canvas, float width)
 {
-    private const float SurvivorsLeft = 417;
+    private const float SurvivorsLeft = 382;
     private const float SurvivorsWidth = 332;
     private const float SurvivorsRight = SurvivorsLeft + SurvivorsWidth;
     private const float SurvivorsMiddle = 37;
@@ -20,7 +20,7 @@ public class HudScoreboard(HudCanvas canvas, float width)
     private const float PinBorder = 3;
     private const float PositionSize = 18;
     private const float PositionBorder = 5;
-    private const float InfectedFromTheRight = 729;
+    private const float InfectedFromTheRight = 657;
     private const float InfectedTitleMiddle = 45;
     private const float InfectedTitleSize = 45;
     private const float InfectedMiddle = 110;
@@ -30,8 +30,6 @@ public class HudScoreboard(HudCanvas canvas, float width)
     private const float FactSize = 25;
     private const float BonusSize = 40;
     private const float LineHeight = 1.25f;
-
-    private static readonly SKPoint Center = new(0.5f, 0.5f);
 
     public void Draw(HudState state)
     {
@@ -158,7 +156,7 @@ public class HudScoreboard(HudCanvas canvas, float width)
         using var filter = isPast ? HudFilters.Gray(0.65f) : null;
 
         canvas.Rectangle(Square(position, PinSize), isPast ? HudColors.PastBoss : HudColors.Boss);
-        canvas.Face(AppConsts.HudInfectedAsset, HudInfectedTeam.AssetOf(kind), Square(position, PinSize - PinBorder * 2), Center, filter);
+        canvas.Face(AppConsts.HudInfectedAsset, kind.ToString().ToLowerInvariant(), Square(position, PinSize - PinBorder * 2), HudRow.Center, filter);
     }
 
     private static SKRect Square(float position, float size)

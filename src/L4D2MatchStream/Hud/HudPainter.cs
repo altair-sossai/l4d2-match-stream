@@ -40,6 +40,9 @@ public class HudPainter(HudSettings settings)
 
         new HudBrand(hud).Draw(settings.Brand);
 
+        if (state is not null)
+            new HudWatchedPlayer(hud, frame.Width / frame.Scale).Draw(state);
+
         // The capture mixes the image with the video itself and expects colours that were not multiplied by the transparency.
         var output = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
         var image = new byte[output.BytesSize];

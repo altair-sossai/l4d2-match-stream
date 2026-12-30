@@ -22,7 +22,7 @@ public static partial class AppConsts
     public const float HudDesignHeight = 1080;
     public const float HudDesignTop = 272;
     public const float HudTopZoom = 0.85f;
-    public const float HudDesignBottom = 70;
+    public const float HudDesignBottom = 152;
     public const int HudTeamSize = 4;
     public const string HudAssetFormat = "L4D2MatchStream.Hud.Assets.{0}";
     public const string HudItemAsset = "items.{0}.png";

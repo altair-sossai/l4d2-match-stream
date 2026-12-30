@@ -142,6 +142,39 @@ public class HudImageTests
     }
 
     [TestMethod]
+    public void Draws_the_camera_on_an_infected_on_a_ghost_and_on_the_tank_of_a_bot()
+    {
+        var infected = HudScene.LiveMatch.Replace("watching=3", "watching=7");
+        var ghost = HudScene.LiveMatch.Replace("watching=3", "watching=8");
+        var bot = HudScene.TankMatch.Replace("watching=2", "watching=10");
+        var tank = HudScene.LivingTank.Replace("id=6", "id=10").Replace("control=64", "control=-1").Replace("ping=31|bot=0", "ping=-1|bot=1");
+
+        Draw("20-watched-infected", [infected, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("21-watched-ghost", [ghost, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("22-watched-bot-tank", [bot, .. HudScene.Survivors, .. HudScene.Infected, tank]);
+    }
+
+    [TestMethod]
+    public void Draws_the_camera_on_a_survivor_with_a_long_name_and_every_item()
+    {
+        var survivor = HudScene.Survivors[1].Replace("primary=smg_silenced|secondary=katana|dual=0", "primary=rifle_m60|secondary=pistol|dual=1").Replace("kit=|pills=", "kit=first_aid_kit|pills=adrenaline");
+
+        Draw("23-watched-full", [HudScene.LiveMatch, HudScene.NextTank, HudScene.Survivors[0], Rename(survivor, "O Exterminador de Zumbis do Norte"), .. HudScene.Survivors.Skip(2), .. HudScene.Infected]);
+    }
+
+    [TestMethod]
+    public void Draws_no_player_at_the_bottom_when_the_camera_follows_nobody_alive()
+    {
+        var nobody = HudScene.LiveMatch.Replace("watching=3", "watching=0");
+        var dead = HudScene.LiveMatch.Replace("watching=3", "watching=9");
+
+        Draw("24-watching-nobody", [nobody, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("25-watching-the-dead", [dead, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+
+        Assert.AreSequenceEqual(File.ReadAllBytes(Path.Combine(Folder(), "24-watching-nobody.png")), File.ReadAllBytes(Path.Combine(Folder(), "25-watching-the-dead.png")));
+    }
+
+    [TestMethod]
     public void Draws_the_next_tank_while_dead_and_a_score_of_five_digits()
     {
         var match = HudScene.LiveMatch.Replace("survivors=1842", "survivors=10842").Replace("infected=2105", "infected=12488");
