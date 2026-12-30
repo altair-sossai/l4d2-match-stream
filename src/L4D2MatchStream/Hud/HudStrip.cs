@@ -8,8 +8,8 @@ public class HudStrip(HudCanvas canvas, float width)
 {
     private const float MiddleHeight = 155;
     private const float TeamHeight = 257;
-    private const float TeamWidth = 488;
-    private const float RightTeamWidth = 486;
+    private const float TeamWidth = 444;
+    private const float RightTeamWidth = 414;
     private const float Curve = TeamHeight - MiddleHeight;
 
     public void Draw(HudState state)

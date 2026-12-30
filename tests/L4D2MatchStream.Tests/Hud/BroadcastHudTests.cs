@@ -36,7 +36,7 @@ public class BroadcastHudTests
         var hud = Create(true);
 
         Assert.IsTrue(hud.Start(Video));
-        Assert.AreEqual(1280 * 230 * 4, new FileInfo(Image).Length);
+        Assert.AreEqual(1280 * 284 * 4, new FileInfo(Image).Length);
     }
 
     [TestMethod]

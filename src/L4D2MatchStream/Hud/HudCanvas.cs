@@ -20,16 +20,6 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.DrawRect(area, paint);
     }
 
-    public void Outline(SKRect area, float thickness, SKColor color)
-    {
-        using var paint = Fill(color);
-
-        paint.Style = SKPaintStyle.Stroke;
-        paint.StrokeWidth = thickness;
-
-        canvas.DrawRect(area, paint);
-    }
-
     public void Rectangle(SKRect area, SKColor color)
     {
         using var paint = Fill(color);
@@ -41,6 +31,17 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
     {
         using var path = SKPath.ParseSvgPathData(outline);
         using var paint = Fill(color);
+
+        canvas.DrawPath(path, paint);
+    }
+
+    public void Shape(string outline, SKColor left, SKColor right)
+    {
+        using var path = SKPath.ParseSvgPathData(outline);
+        using var shader = SKShader.CreateLinearGradient(new SKPoint(path.Bounds.Left, 0), new SKPoint(path.Bounds.Right, 0), [left, right], SKShaderTileMode.Clamp);
+        using var paint = Fill(left);
+
+        paint.Shader = shader;
 
         canvas.DrawPath(path, paint);
     }
@@ -84,25 +85,31 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
     }
 
     // The icons are white and take the colour of where they are drawn.
-    public float IconFromTheRight(string name, float right, float middle, SKSize limit, SKColor color)
+    public float Icon(string name, float left, float middle, SKSize limit, SKColor color)
     {
         var image = assets.Image(AppConsts.HudItemAsset, name);
 
         if (image is null)
             return 0;
 
-        var scale = Math.Min(limit.Width / image.Width, limit.Height / image.Height);
-        var width = image.Width * scale;
-        var height = image.Height * scale;
+        var width = IconWidth(image, limit);
+        var height = image.Height * width / image.Width;
 
         using var filter = SKColorFilter.CreateBlendMode(color, SKBlendMode.SrcIn);
         using var paint = new SKPaint();
 
         paint.ColorFilter = filter;
 
-        canvas.DrawImage(image, SKRect.Create(right - width, middle - height / 2, width, height), Sampling, paint);
+        canvas.DrawImage(image, SKRect.Create(left, middle - height / 2, width, height), Sampling, paint);
 
         return width;
+    }
+
+    public float IconFromTheRight(string name, float right, float middle, SKSize limit, SKColor color)
+    {
+        var image = assets.Image(AppConsts.HudItemAsset, name);
+
+        return image is null ? 0 : Icon(name, right - IconWidth(image, limit), middle, limit, color);
     }
 
     public float Width(params HudText[] texts)
@@ -197,6 +204,11 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
             runs.Add(new HudRun(pending.ToString(), current, size));
 
         return runs;
+    }
+
+    private static float IconWidth(SKImage image, SKSize limit)
+    {
+        return image.Width * Math.Min(limit.Width / image.Width, limit.Height / image.Height);
     }
 
     private static SKPaint Fill(SKColor color)
