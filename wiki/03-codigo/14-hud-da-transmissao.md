@@ -16,13 +16,14 @@ O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfil
 
 | Onde | O que |
 |---|---|
-| Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens, conexão |
+| Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens |
 | Alto, ao lado deles | Os pontos dos sobreviventes, os pontos de distância sobre o máximo do mapa, e a barra do caminho, com o Tank e a Witch |
 | Alto, no meio | O mapa e o tempo, o bônus, quanto falta para passar o outro time (ou de quanto já passou) e o Tank: quem será o próximo ou, com ele vivo, em que controle está |
-| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, tempo da habilidade ou para renascer, conexão |
+| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, tempo da habilidade ou para renascer |
+| Embaixo, no meio | O jogador que a câmera mostra: a foto e o nome maiores, a vida, a conexão em milissegundos e, à direita, todos os itens do sobrevivente, ou o dano e o estado do infectado |
 | Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
 
-O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. As listas somem no *ready-up* e na pausa. A linha de quem a câmera mostra tem uma borda verde. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
+O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. As listas continuam no *ready-up* e na pausa. O painel de baixo segue as mesmas cores das linhas (vermelho para quem caiu, preto e branco na última vida) e some quando a câmera não está em ninguém vivo. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
 
 O **dano** é a vida que o infectado tirou dos sobreviventes desde o começo da rodada, pelo `dmg_health` do evento `player_hurt`. O golpe que derruba não entra, como no `l4d2_playstats`.
 
@@ -40,6 +41,9 @@ As imagens abaixo saem dos testes unitários, com nomes inventados.
 | Final da campanha, com o Tank de um bot | ![Final](../imagens/hud/07-finale.png) |
 | Antes de a rodada começar | ![Ready-up](../imagens/hud/08-ready-up.png) |
 | Nomes longos e de outros alfabetos: o nome é cortado com reticências | ![Nomes longos](../imagens/hud/11-long-names.png) |
+| A câmera num sobrevivente caído | ![Câmera num caído](../imagens/hud/16-watched-down.png) |
+| A câmera no Tank | ![Câmera no Tank](../imagens/hud/17-watched-tank.png) |
+| A câmera num infectado | ![Câmera num infectado](../imagens/hud/20-watched-infected.png) |
 
 ## O caminho dos dados
 
@@ -134,6 +138,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | O desenho de um addon conhecido | Quem assiste já sabe onde olhar. Outros layouts foram desenhados e recusados em 2026-12-30 |
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
+| O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
 | A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação
