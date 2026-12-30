@@ -1281,6 +1281,7 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 |---|---|
 | As listas, o placar, o bônus, o progresso, as armas e a conexão | Certos |
 | O painel do jogador que a câmera mostra | **Defeito achado e corrigido:** o painel e a marca ficavam por cima da fila de infectados do próprio jogo. Os testes com bots não a mostraram, porque ela só lista jogadores |
+| `hidepanel specgui` | No jogo de verdade, num mapa local, com a conta de espectador: as faixas cinzas somem e continuam fora ao trocar de jogador e de câmera; num mapa novo elas voltam, e o comando as tira de novo |
 | `hud_zombieteam 0` | No jogo de verdade, num mapa local, com a conta no time infectado: a fila some, continua fora depois de trocar de time e volta com `1` |
 
 **A recarga da habilidade em barra** (no mesmo dia): testes unitários e as imagens deles.

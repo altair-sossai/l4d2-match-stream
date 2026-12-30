@@ -582,6 +582,7 @@ Os `ConnectedCommands` da imagem:
 | `gameui_hide` | Esconde o console e os menus |
 | `net_graph 0` | Desliga o gráfico de rede |
 | `cl_showpos 0` | Desliga o mostrador de posição |
+| `hidepanel specgui` | Fecha o painel de espectador do jogo, com as faixas cinzas no alto e embaixo |
 | `hud_zombieteam 0` | Desliga a fila de infectados do jogo, que a HUD da transmissão substitui |
 
 Se a porta não responder, os comandos se perdem: sai um aviso no log e a vida segue. O `SendAsync` não tenta de novo.

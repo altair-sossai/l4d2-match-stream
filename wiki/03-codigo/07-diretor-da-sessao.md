@@ -606,7 +606,7 @@ No fim, `previousGameState = state`: a "memória" para a próxima verificação.
 >
 > | Pergunta | Resposta |
 > |---|---|
-> | Repetir os comandos faz mal? | São comandos de limpeza do cliente (`hidepanel info`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, `hud_zombieteam 0`): repetidos, deixam a tela como já estava |
+> | Repetir os comandos faz mal? | São comandos de limpeza do cliente (`hidepanel info`, `hidepanel specgui`, `gameui_hide`, `net_graph 0`, `cl_showpos 0`, `hud_zombieteam 0`): repetidos, deixam a tela como já estava |
 > | E durante um carregamento? | Nada é enviado: o estado é `Loading`, não `Playing`. É a mesma regra que impede o `gameui_hide` de esconder a tela de carregamento |
 > | Quanto tempo um painel pode ficar no ar? | Até a verificação seguinte, pela leitura do código |
 > | Foi reproduzido? | **Não.** O painel nunca foi pego abrindo e sendo fechado. A correção se apoia em uma execução ruim antes e uma limpa depois (contêiner novo, tela amostrada a cada 5 s por 150 s) |
