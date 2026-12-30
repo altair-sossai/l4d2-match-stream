@@ -40,7 +40,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream HUD",
     author      = "Altair Sossai",
     description = "Writes the state of the match on the console of the accounts that broadcast it, for the HUD of the video",
-    version     = "1.2.0",
+    version     = "1.2.1",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -300,13 +300,14 @@ void SendSurvivor(int client, int survivor)
         survivor);
 }
 
+// A broadcast program from before the recharge leaves out the whole line without "ability".
 void SendInfected(int client, int infected)
 {
     int zombieClass = ZombieClass(infected);
 
     if (!IsPlayerAlive(infected))
     {
-        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|recharge=0|control=%d|fire=0|damage=%d|ping=%d|bot=%d|name=%N",
+        PrintToConsole(client, "%sinfected|id=%d|class=%d|state=dead|health=0|fullhealth=0|wait=%d|ability=0|recharge=0|control=%d|fire=0|damage=%d|ping=%d|bot=%d|name=%N",
             MARKER,
             infected,
             zombieClass,
@@ -328,7 +329,7 @@ void SendInfected(int client, int infected)
     int health = isFalling ? 0 : GetClientHealth(infected);
     int fullHealth = GetEntProp(infected, Prop_Send, "m_iMaxHealth");
 
-    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|recharge=%d|control=%d|fire=%d|damage=%d|ping=%d|bot=%d|name=%N",
+    PrintToConsole(client, "%sinfected|id=%d|class=%d|state=%s|health=%d|fullhealth=%d|wait=0|ability=0|recharge=%d|control=%d|fire=%d|damage=%d|ping=%d|bot=%d|name=%N",
         MARKER,
         infected,
         zombieClass,

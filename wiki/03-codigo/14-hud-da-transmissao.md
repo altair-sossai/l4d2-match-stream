@@ -69,13 +69,13 @@ L4D2HUD:start
 L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3
 L4D2HUD:next|name=Kaiju
 L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
-L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|recharge=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|recharge=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
 L4D2HUD:end
 ```
 
 O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
 
-Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. O `recharge` da `1.2.0`, a parte da recarga que falta, de 100 a 0, tomou o lugar do `ability`, que era em segundos: enquanto só um dos dois foi atualizado, a recarga não aparece.
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. O `recharge` da `1.2.0`, a parte da recarga que falta, de 100 a 0, tomou o lugar do `ability`, que era em segundos; a `1.2.1` ainda manda `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
