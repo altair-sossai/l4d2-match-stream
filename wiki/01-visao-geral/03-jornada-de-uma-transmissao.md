@@ -79,7 +79,7 @@ sequenceDiagram
     G->>J: caster, espectador, jogador a observar
     P->>J: status + getpos + name (porta de console)
     J-->>P: hostname e uma posição real, o mapa carregou
-    P->>J: hidepanel info, gameui_hide, net_graph 0, cl_showpos 0, hud_zombieteam 0
+    P->>J: hidepanel info, hidepanel specgui, gameui_hide, net_graph 0, cl_showpos 0, hud_zombieteam 0
     P->>Y: cria a transmissão, com título e descrição
     Y-->>P: endereço de envio
     P->>C: inicia a captura (23:12:08)
@@ -516,6 +516,7 @@ State = SessionState.Live;
    | `gameui_hide` | O console e os menus |
    | `net_graph 0` | O gráfico de rede |
    | `cl_showpos 0` | As coordenadas do jogador |
+   | `hidepanel specgui` | O painel de espectador do jogo: as faixas cinzas no alto e embaixo, e o nome de quem a câmera segue |
    | `hud_zombieteam 0` | A fila de infectados do próprio jogo, embaixo, que a [HUD da transmissão](../03-codigo/14-hud-da-transmissao.md) já mostra no alto |
 
 2. **O atraso.** Vem do plano (`current` é o plano de transmissão; `DelayInSeconds` é o "Atraso da transmissão, em segundos" do site, 60 quando o campo está vazio). `BroadcastPlan.Delay()` ainda o limita a ficar entre 60 e 900 segundos (`Math.Clamp` com `MinimumDelaySeconds` e `MaximumDelaySeconds`; até 2026-12-24 essa conta estava escrita aqui, no diretor), e ele **fica fixo** até a transmissão terminar.
