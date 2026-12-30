@@ -13,15 +13,8 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
     private HudFrame? frame;
     private HudState? state;
     private DateTimeOffset stateReadAt;
-    private string campaign = string.Empty;
     private string drawn = string.Empty;
     private bool isFailing;
-
-    public void SetCampaign(string? name)
-    {
-        lock (access)
-            campaign = string.IsNullOrEmpty(name) ? campaign : name;
-    }
 
     public bool Start(VideoFormat video)
     {
@@ -105,12 +98,12 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
 
     private void Draw(HudFrame current)
     {
-        var content = $"{current.Width}x{current.Height}{AppConsts.LineEnd}{campaign}{AppConsts.LineEnd}{state?.Source}";
+        var content = $"{current.Width}x{current.Height}{AppConsts.LineEnd}{state?.Source}";
 
         if (content == drawn && File.Exists(settings.Image))
             return;
 
-        var image = painter.Paint(state, campaign, current);
+        var image = painter.Paint(state, current);
         var partial = settings.Image + AppConsts.PartialExtension;
 
         // The capture reads the file many times a second and must always find a whole one.

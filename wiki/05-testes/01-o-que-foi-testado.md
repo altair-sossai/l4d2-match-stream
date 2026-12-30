@@ -1260,7 +1260,21 @@ O jogo de verdade no contêiner, em 1920x1080 a 60 quadros por segundo, num serv
 | O servidor de jogo, 10 s por medida | 21% e 26% de um núcleo com o plugin; 26% e 23% sem ele. A diferença é ruído |
 | Fim | O jogo fechou às 10:08:20, depois dos 5 minutos sem jogadores, e a transmissão terminou às 10:09:25, com a fila vazia |
 
-**Não testado:** a HUD numa partida com jogadores de verdade nos dois times. Os infectados, o Tank e os estados dos sobreviventes foram vistos com bots, no servidor de teste.
+**O desenho de hoje, ainda no mesmo dia** (o da The Neutral Casting HUD, com o plugin `1.1.0`):
+
+| O que | Como | Resultado |
+|---|---|---|
+| O dano dos infectados | Servidor de teste em ZoneMod, com o jogo de verdade | Igual à vida perdida em cada golpe (10, 7, 15, 4, 25 e 24). O golpe que derruba não entra |
+| A conexão | O mesmo | 12 a 16 ms, contra 14 a 15 no `status` do servidor |
+| Os pontos de distância | O mesmo | **Defeito achado e corrigido:** com o Tank vivo o ZoneMod zera o máximo do mapa; o plugin guarda o último. Também guarda a distância depois do fim da rodada |
+| O controle do Tank | O mesmo | Um Tank que nasceu sozinho e foi para um jogador contou o primeiro controle. O segundo só foi visto com dados inventados |
+| O painel do `spechud` | O mesmo | Não aparece para a conta de transmissão |
+| O servidor de jogo, com e sem o plugin | Três pares de medidas | 37,8% e 40,8%; 29,8% e 31%; 22,2% e 25,5% de um núcleo. A diferença é ruído |
+| 23 situações no vídeo | Transmissão não listada no YouTube, com o jogo num mapa local com bots e um arquivo de dados inventados no lugar do `console.log` | Todas certas |
+| Quadros e processador | Na mesma transmissão | 480 em 8 s; `ffmpeg` com 116% de um núcleo, o programa com 1,2% |
+| A faixa do alto 15% menor | Depois da transmissão: testes unitários e um quadro montado pelo filtro do `ffmpeg` da imagem | Certa. Não foi vista numa transmissão |
+
+**Não testado:** a HUD numa partida com jogadores de verdade nos dois times, e a passagem do Tank de um jogador para outro.
 
 ## Os infectados em terceira pessoa (2026-12-27)
 

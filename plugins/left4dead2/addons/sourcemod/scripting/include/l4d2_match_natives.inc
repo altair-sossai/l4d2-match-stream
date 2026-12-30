@@ -10,10 +10,12 @@ native int L4D_GetCurrentChapter();
 native int L4D_GetMaxChapters();
 native int L4D_GetHighestFlowSurvivor();
 native float L4D_GetPlayerSpawnTime(int player);
+native int L4D_GetVersusMaxCompletionScore();
 native float L4D2_GetFurthestSurvivorFlow();
 native float L4D2Direct_GetFlowDistance(int client);
 native float L4D2Direct_GetMapMaxFlowDistance();
 native int L4D2Direct_GetVSCampaignScore(int teamNumber);
+native int L4D2Direct_GetTankPassedCount();
 native bool L4D2Direct_GetVSTankToSpawnThisRound(int roundNumber);
 native bool L4D2Direct_GetVSWitchToSpawnThisRound(int roundNumber);
 
@@ -45,10 +47,12 @@ stock void MarkMatchNativesAsOptional()
 	MarkNativeAsOptional("L4D_GetMaxChapters");
 	MarkNativeAsOptional("L4D_GetHighestFlowSurvivor");
 	MarkNativeAsOptional("L4D_GetPlayerSpawnTime");
+	MarkNativeAsOptional("L4D_GetVersusMaxCompletionScore");
 	MarkNativeAsOptional("L4D2_GetFurthestSurvivorFlow");
 	MarkNativeAsOptional("L4D2Direct_GetFlowDistance");
 	MarkNativeAsOptional("L4D2Direct_GetMapMaxFlowDistance");
 	MarkNativeAsOptional("L4D2Direct_GetVSCampaignScore");
+	MarkNativeAsOptional("L4D2Direct_GetTankPassedCount");
 	MarkNativeAsOptional("L4D2Direct_GetVSTankToSpawnThisRound");
 	MarkNativeAsOptional("L4D2Direct_GetVSWitchToSpawnThisRound");
 	MarkNativeAsOptional("GetStoredTankPercent");

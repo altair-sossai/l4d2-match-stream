@@ -8,21 +8,23 @@ Arquivos: [`Hud/`](../../src/L4D2MatchStream/Hud/) · [`Settings/HudSettings.cs`
 
 > **Em uma frase:** um plugin do servidor de jogo escreve o estado da partida no console da conta de transmissão, o programa lê esse texto no arquivo do console e desenha, em C#, duas faixas que o `ffmpeg` põe sobre o vídeo. Não há addon, e quem joga não vê nem baixa nada.
 
-![A HUD sobre o jogo de verdade, com bots, num servidor de teste](../imagens/hud/00-game.jpg)
+![A HUD, com nomes e números inventados, sobre uma imagem do jogo de verdade](../imagens/hud/00-game.jpg)
 
 ## O que ela mostra
 
-Tudo em inglês, porque quem assiste vem de vários países. O chat continua visível: o canto dele fica livre.
+O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfiles/filedetails/?id=545743473), o addon que as transmissões usavam antes, e acrescenta o que só o painel do `spechud` mostrava. Tudo em inglês, porque quem assiste vem de vários países. O chat continua visível: o canto dele fica livre.
 
 | Onde | O que |
 |---|---|
-| Alto, à esquerda | A marca (`Stream:Hud:Brand`) |
-| Alto, no meio | Os pontos dos dois times, a campanha, o mapa e o tempo, o bônus, quanto falta para vencer, o caminho andado, onde estão o Tank e a Witch e quem será o próximo Tank |
-| Alto, à direita do placar | O Tank, só enquanto está vivo: quem joga, a vida, o controle e o fogo |
-| Embaixo, à esquerda | Os quatro sobreviventes: personagem, vida, armas e itens |
-| Embaixo, à direita | Os quatro infectados: classe, vida, fantasma, tempo da habilidade ou para renascer |
+| Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens, conexão |
+| Alto, ao lado deles | Os pontos dos sobreviventes, os pontos de distância sobre o máximo do mapa, e a barra do caminho, com o Tank e a Witch |
+| Alto, no meio | O mapa e o tempo, o bônus, quanto falta para passar o outro time (ou de quanto já passou) e o Tank: quem será o próximo ou, com ele vivo, em que controle está |
+| Alto, à direita | Os pontos dos infectados e os quatro jogadores: a classe pela imagem, nome, dano na rodada, vida, fantasma, tempo da habilidade ou para renascer, conexão |
+| Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
 
-O cartão de quem a câmera mostra tem uma borda verde. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
+O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. As listas somem no *ready-up* e na pausa. A linha de quem a câmera mostra tem uma borda verde. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
+
+O **dano** é a vida que o infectado tirou dos sobreviventes desde o começo da rodada, pelo `dmg_health` do evento `player_hurt`. O golpe que derruba não entra, como no `l4d2_playstats`.
 
 ### Exemplos
 
@@ -32,10 +34,10 @@ As imagens abaixo saem dos testes unitários, com nomes inventados.
 |---|---|
 | Partida normal | ![Partida normal](../imagens/hud/01-normal.png) |
 | O time dos sobreviventes já passou o outro | ![Na frente](../imagens/hud/03-ahead.png) |
-| Tank vivo, ao lado do placar | ![Tank](../imagens/hud/04-tank.png) |
-| Última vida: o cartão fica preto e branco, como a tela do jogador | ![Última vida](../imagens/hud/05-last-life.png) |
-| Caído ou pendurado: o cartão fica vermelho | ![Caído](../imagens/hud/06-down.png) |
-| Final da campanha | ![Final](../imagens/hud/07-finale.png) |
+| Tank vivo, no segundo controle | ![Tank](../imagens/hud/04-tank.png) |
+| Última vida: a linha fica preta e branca, como a tela do jogador | ![Última vida](../imagens/hud/05-last-life.png) |
+| Caído ou pendurado: a linha fica vermelha | ![Caído](../imagens/hud/06-down.png) |
+| Final da campanha, com o Tank de um bot | ![Final](../imagens/hud/07-finale.png) |
 | Antes de a rodada começar | ![Ready-up](../imagens/hud/08-ready-up.png) |
 | Nomes longos e de outros alfabetos: o nome é cortado com reticências | ![Nomes longos](../imagens/hud/11-long-names.png) |
 
@@ -60,14 +62,16 @@ flowchart LR
 
 ```text
 L4D2HUD:start
-L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|bonus=742|fullbonus=900|progress=38|tank=flow|tankat=57|witchat=24|watching=2
+L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3
 L4D2HUD:next|name=Kaiju
-L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|throwable=|kit=|pills=pain_pills|name=Falcão
-L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|bot=0|name=Kaiju
+L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|ability=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
 L4D2HUD:end
 ```
 
 O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
+
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
@@ -92,14 +96,14 @@ A imagem já traz tudo, menos a marca, que é de cada servidor: `Stream__Hud__Br
 | `Stream:Hud:Enabled` | Liga a HUD |
 | `Stream:Hud:GameLog` | O `console.log` do jogo |
 | `Stream:Hud:Image` | O arquivo da imagem, na memória da máquina |
-| `Stream:Hud:Brand` | O texto ao lado de "L4D2", no alto à esquerda; vazio, a marca não aparece |
-| `Stream:Capture:HudInputArguments`, `HudVideoArguments` | A imagem como mais uma entrada do `ffmpeg`, e os filtros que a põem sobre o jogo |
+| `Stream:Hud:Brand` | O texto ao lado de "L4D2", embaixo à esquerda; vazio, a marca não aparece |
+| `Stream:Capture:HudInputArguments`, `HudVideoArguments` | A imagem como mais uma entrada do `ffmpeg`, e os filtros que a põem sobre o jogo. `{hudTopHeight}` é a altura da faixa do alto: o resto da imagem é a de baixo |
 
 No servidor de jogo, `stream_hud_enabled 0` para o plugin sem descarregá-lo. O `spechud` do ZoneMod, desde a 3.12.0, não desenha o painel dele para a conta quando o `l4d2_stream_hud` está carregado.
 
 ## As letras e as imagens
 
-A fonte é a Barlow, dentro do programa. O que ela não tem (chinês, russo, árabe) é desenhado com as fontes Noto, instaladas na imagem; um caractere que nenhuma tem é deixado de fora. As imagens dos personagens, das classes e das armas são do próprio jogo. Os autores estão nos **Créditos** do [`README.pt.md`](../../README.pt.md#créditos).
+A fonte é a Roboto Condensed, dentro do programa, num arquivo só com todos os pesos; a HUD usa um, o 500. O que ela não tem (chinês, russo, árabe) é desenhado com as fontes Noto, instaladas na imagem; um caractere que nenhuma tem é deixado de fora. As imagens dos personagens, das classes e das armas são do próprio jogo. Os autores estão nos **Créditos** do [`README.pt.md`](../../README.pt.md#créditos).
 
 ## Ver a HUD sem transmitir nada
 
@@ -127,7 +131,10 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | Sobre o vídeo, e não um addon | Um addon só mostra o que o cliente do jogo sabe, depende de o jogo desenhar o placar e muda com a resolução. Sobre o vídeo, o desenho é nosso |
 | Pelo console da conta, e não por uma porta ou por HTTP | Nenhuma porta nova, nenhum segredo novo, e o dado chega junto com a imagem que o `ffmpeg` captura |
 | Pelo arquivo, e não pela porta `27999` | Aquela porta é dos comandos; ler o jogo inteiro por ela atrapalharia as respostas |
+| O desenho de um addon conhecido | Quem assiste já sabe onde olhar. Outros layouts foram desenhados e recusados em 2026-12-30 |
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
+| A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
+| A vida escrita dentro da barra | Sobra lugar para o nome e as armas, e a barra já diz o que importa quando o número não se lê, como num celular em pé |
 
 ## ✅ Autoavaliação
 

@@ -16,6 +16,10 @@ public class HudMatch
 
     public int InfectedScore { get; init; }
 
+    public int Distance { get; init; }
+
+    public int FullDistance { get; init; }
+
     public int Bonus { get; init; }
 
     public int FullBonus { get; init; }
@@ -27,6 +31,8 @@ public class HudMatch
     public int TankAt { get; init; }
 
     public int WitchAt { get; init; }
+
+    public int TankControl { get; init; }
 
     public int WatchedPlayer { get; init; }
 }

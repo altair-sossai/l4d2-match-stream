@@ -51,7 +51,7 @@ public class CaptureEncoder(CaptureSettings settings, HudSettings hudSettings, S
             .. AppConsts.FfmpegQuietArguments,
             .. settings.InputArguments.Select(video.Fill),
             .. hudInput.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),
-            .. videoArguments.Select(video.Fill),
+            .. videoArguments.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),
             .. settings.EncoderArguments.Select(video.Fill),
             "-force_key_frames",
             keyFrames,

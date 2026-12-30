@@ -113,7 +113,7 @@ A **visão geral** diz o que existe. Os **fundamentos** ensinam a tecnologia sem
 | [Plugins que ignoram a conta](03-codigo/11-plugins-que-ignoram-a-conta.md) | Fila, redirecionamento, AFK, confogl, troca de times e spechud: a conta "como se não existisse" |
 | [Título e descrição da transmissão](03-codigo/12-titulo-e-descricao-da-transmissao.md) | `BroadcastWriter` e `BroadcastJournal`: o título com a campanha e o placar, a descrição com as partidas da noite e o MVP, os limites do YouTube |
 | [Addons e fontes](03-codigo/13-addons-e-fontes.md) | `WorkshopInstaller`, `FontInstaller`, `ChatFontInstaller` e `AddonWorker`: os addons da Workshop e as fontes que o programa instala sozinho, o addon que ele monta para aumentar a fonte do chat (2026-12-27), e o segundo arquivo de configurações de cada servidor (2026-12-25) |
-| [A HUD da transmissão](03-codigo/14-hud-da-transmissao.md) | O placar e os cartões dos jogadores desenhados em C# sobre o vídeo, com exemplos de cada situação (2026-12-30) |
+| [A HUD da transmissão](03-codigo/14-hud-da-transmissao.md) | O placar e os jogadores desenhados em C# sobre o vídeo, com exemplos de cada situação (2026-12-30) |
 
 ### 4. Operação
 

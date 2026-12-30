@@ -11,14 +11,13 @@ namespace L4D2MatchStream.Tests.Hud;
 public class HudImageTests
 {
     private const string Solution = "L4D2MatchStream.slnx";
-    private const string Campaign = "Dark Carnival";
 
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
     public void Draws_a_normal_moment()
     {
-        Draw("01-normal", Campaign, [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("01-normal", [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
@@ -26,7 +25,7 @@ public class HudImageTests
     {
         var match = HudScene.LiveMatch.Replace("half=2", "half=1").Replace("infected=2105", "infected=1104");
 
-        Draw("02-first-half", Campaign, [match, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("02-first-half", [match, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
@@ -34,13 +33,13 @@ public class HudImageTests
     {
         var match = HudScene.LiveMatch.Replace("survivors=1842", "survivors=2410").Replace("tank=flow", "tank=gone").Replace("progress=38", "progress=84");
 
-        Draw("03-ahead", Campaign, [match, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("03-ahead", [match, .. HudScene.Survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
     public void Draws_a_tank_with_a_survivor_down_one_dead_and_one_on_the_last_life()
     {
-        Draw("04-tank", Campaign, [HudScene.TankMatch, HudScene.NextTank, .. HudScene.SurvivorsInTrouble, .. HudScene.InfectedWithTank]);
+        Draw("04-tank", [HudScene.TankMatch, HudScene.NextTank, .. HudScene.SurvivorsInTrouble, .. HudScene.InfectedWithTank]);
     }
 
     [TestMethod]
@@ -48,7 +47,7 @@ public class HudImageTests
     {
         var survivors = HudScene.Survivors.Select(line => line.Replace("lastlife=0", "lastlife=1"));
 
-        Draw("05-last-life", Campaign, [HudScene.LiveMatch, HudScene.NextTank, .. survivors, .. HudScene.Infected]);
+        Draw("05-last-life", [HudScene.LiveMatch, HudScene.NextTank, .. survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
@@ -57,38 +56,39 @@ public class HudImageTests
         var hanging = HudScene.Survivors[0].Replace("state=up|health=92", "state=hanging|health=264");
         var down = HudScene.Survivors[1].Replace("state=up|health=48|buffer=23", "state=down|health=87|buffer=0");
 
-        Draw("06-down", Campaign, [HudScene.LiveMatch, HudScene.NextTank, hanging, down, HudScene.Survivors[2], HudScene.Survivors[3], .. HudScene.Infected]);
+        Draw("06-down", [HudScene.LiveMatch, HudScene.NextTank, hanging, down, HudScene.Survivors[2], HudScene.Survivors[3], .. HudScene.Infected]);
     }
 
     [TestMethod]
     public void Draws_the_finale_with_the_tank_of_the_event_played_by_a_bot()
     {
         var match = HudScene.LiveMatch.Replace("chapter=3", "chapter=5").Replace("tank=flow", "tank=event").Replace("progress=38", "progress=91").Replace("witchat=24", "witchat=-1");
-        var tank = "infected|id=10|class=8|state=up|health=2150|fullhealth=6000|wait=0|ability=0|control=-1|fire=27|bot=1|name=Tank";
+        var tank = "infected|id=10|class=8|state=up|health=2150|fullhealth=6000|wait=0|ability=0|control=-1|fire=27|damage=44|ping=-1|bot=1|name=Tank";
 
-        Draw("07-finale", "The Parish", [match, .. HudScene.Survivors, .. HudScene.Infected, tank]);
+        Draw("07-finale", [match, .. HudScene.Survivors, .. HudScene.Infected, tank]);
     }
 
     [TestMethod]
-    public void Draws_only_the_top_while_the_teams_get_ready()
+    public void Draws_the_teams_while_they_get_ready()
     {
-        var match = HudScene.LiveMatch.Replace("phase=live", "phase=ready").Replace("progress=38", "progress=0");
+        var match = HudScene.LiveMatch.Replace("phase=live", "phase=ready").Replace("progress=38", "progress=0").Replace("distance=152", "distance=0");
+        var infected = HudScene.Infected.Select(line => HudScene.Infected[3].Replace("wait=12", "wait=0").Replace("damage=57", "damage=0")[..^"Toco".Length] + line.Split(AppConsts.HudNameField)[1]);
 
-        Draw("08-ready-up", Campaign, [match, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("08-ready-up", [match, HudScene.NextTank, .. HudScene.Survivors, .. infected]);
     }
 
     [TestMethod]
-    public void Draws_only_the_top_while_the_match_is_paused()
+    public void Draws_a_paused_match()
     {
         var match = HudScene.LiveMatch.Replace("phase=live", "phase=pause");
 
-        Draw("09-pause", Campaign, [match, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
+        Draw("09-pause", [match, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
     public void Draws_two_against_two()
     {
-        Draw("10-two-against-two", Campaign, [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors.Skip(1).Take(2), .. HudScene.Infected.Take(2)]);
+        Draw("10-two-against-two", [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors.Skip(1).Take(2), .. HudScene.Infected.Take(2)]);
     }
 
     [TestMethod]
@@ -100,14 +100,14 @@ public class HudImageTests
         var survivors = HudScene.Survivors.Select((line, index) => Rename(line, survivorNames[index]));
         var infected = HudScene.InfectedWithTank.Select((line, index) => Rename(line, infectedNames[index]));
 
-        Draw("11-long-names", "The Last Stand of the Longest Campaign Name", [HudScene.LiveMatch, .. survivors, .. infected]);
-        Draw("12-long-name-of-the-next-tank", Campaign, [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, .. HudScene.Infected]);
+        Draw("11-long-names", [HudScene.LiveMatch, .. survivors, .. infected]);
+        Draw("12-long-name-of-the-next-tank", [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, .. HudScene.Infected]);
     }
 
     [TestMethod]
     public void Draws_only_the_brand_without_a_match_to_show()
     {
-        Draw("13-no-match", Campaign, []);
+        Draw("13-no-match", []);
     }
 
     [TestMethod]
@@ -119,7 +119,45 @@ public class HudImageTests
             Height = 720
         };
 
-        Draw("14-normal-720p", Campaign, [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected], video);
+        Draw("14-normal-720p", [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected], video);
+    }
+
+    [TestMethod]
+    public void Draws_the_camera_on_a_survivor_on_the_last_life_and_on_one_who_is_down()
+    {
+        var lastLife = HudScene.TankMatch.Replace("watching=2", "watching=5");
+        var down = HudScene.TankMatch.Replace("watching=2", "watching=3");
+
+        Draw("15-watched-last-life", [lastLife, .. HudScene.SurvivorsInTrouble, .. HudScene.InfectedWithTank]);
+        Draw("16-watched-down", [down, .. HudScene.SurvivorsInTrouble, .. HudScene.InfectedWithTank]);
+    }
+
+    [TestMethod]
+    public void Draws_the_camera_on_a_weak_tank()
+    {
+        var match = HudScene.TankMatch.Replace("watching=2", "watching=6");
+        var tank = HudScene.LivingTank.Replace("health=4320", "health=840").Replace("control=64", "control=12");
+
+        Draw("17-watched-tank", [match, .. HudScene.SurvivorsInTrouble, tank, .. HudScene.InfectedWithTank.Skip(1)]);
+    }
+
+    [TestMethod]
+    public void Draws_the_next_tank_while_dead_and_a_score_of_five_digits()
+    {
+        var match = HudScene.LiveMatch.Replace("survivors=1842", "survivors=10842").Replace("infected=2105", "infected=12488");
+
+        Draw("18-high-score", [match, "next|name=Toco", .. HudScene.Survivors, .. HudScene.Infected]);
+    }
+
+    [TestMethod]
+    public void Draws_a_static_tank_and_the_lines_of_an_older_plugin()
+    {
+        string[] added = ["distance", "fulldistance", "tankcontrol", "dual", "damage", "ping"];
+        string[] lines = [HudScene.LiveMatch.Replace("tank=flow", "tank=static"), HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected];
+
+        var older = lines.Select(line => string.Join(AppConsts.HudFieldSeparator, line.Split(AppConsts.HudFieldSeparator).Where(field => !added.Contains(field.Split(AppConsts.HudValueSeparator)[0]))));
+
+        Draw("19-older-plugin", [.. older]);
     }
 
     private static string Rename(string line, string name)
@@ -129,7 +167,7 @@ public class HudImageTests
         return line[..start] + AppConsts.HudNameField + name;
     }
 
-    private void Draw(string file, string campaign, string[] lines)
+    private void Draw(string file, string[] lines)
     {
         var video = new VideoFormat
         {
@@ -137,10 +175,10 @@ public class HudImageTests
             Height = 1080
         };
 
-        Draw(file, campaign, lines, video);
+        Draw(file, lines, video);
     }
 
-    private void Draw(string file, string campaign, string[] lines, VideoFormat video)
+    private void Draw(string file, string[] lines, VideoFormat video)
     {
         var settings = new HudSettings
         {
@@ -150,7 +188,7 @@ public class HudImageTests
         var frame = new HudFrame(video);
         var painter = new HudPainter(settings);
         var state = HudScene.Read(lines);
-        var image = painter.Paint(state, campaign, frame);
+        var image = painter.Paint(state, frame);
         var path = Path.Combine(Folder(), file + ".png");
 
         Save(image, frame, video, path);
@@ -177,8 +215,8 @@ public class HudImageTests
     private static void Save(byte[] image, HudFrame frame, VideoFormat video, string path)
     {
         var information = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
-        var top = SKRect.Create(0, 0, video.Width, frame.BandHeight);
-        var bottom = SKRect.Create(0, frame.BandHeight, video.Width, frame.BandHeight);
+        var top = SKRect.Create(0, 0, video.Width, frame.TopHeight);
+        var bottom = SKRect.Create(0, frame.TopHeight, video.Width, frame.BottomHeight);
         var pinned = GCHandle.Alloc(image, GCHandleType.Pinned);
 
         using var hud = SKImage.FromPixelCopy(information, pinned.AddrOfPinnedObject(), information.RowBytes);
@@ -191,7 +229,7 @@ public class HudImageTests
 
         surface.Canvas.DrawPaint(background);
         surface.Canvas.DrawImage(hud, top, top, SKSamplingOptions.Default);
-        surface.Canvas.DrawImage(hud, bottom, SKRect.Create(0, video.Height - frame.BandHeight, video.Width, frame.BandHeight), SKSamplingOptions.Default);
+        surface.Canvas.DrawImage(hud, bottom, SKRect.Create(0, video.Height - frame.BottomHeight, video.Width, frame.BottomHeight), SKSamplingOptions.Default);
 
         using var picture = surface.Snapshot();
         using var encoded = picture.Encode(SKEncodedImageFormat.Png, 100);

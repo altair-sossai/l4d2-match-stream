@@ -9,7 +9,7 @@ public class HudPainter(HudSettings settings)
 {
     private readonly HudAssets assets = new();
 
-    public byte[] Paint(HudState? state, string campaign, HudFrame frame)
+    public byte[] Paint(HudState? state, HudFrame frame)
     {
         var drawing = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
 
@@ -17,22 +17,28 @@ public class HudPainter(HudSettings settings)
 
         var canvas = surface.Canvas;
         var hud = new HudCanvas(canvas, assets);
-        var width = frame.Width / frame.Scale;
+        var topScale = frame.Scale * AppConsts.HudTopZoom;
+        var width = frame.Width / topScale;
 
         canvas.Clear(SKColors.Transparent);
         canvas.Save();
-        canvas.ClipRect(SKRect.Create(frame.Width, frame.BandHeight));
-        canvas.Scale(frame.Scale);
+        canvas.ClipRect(SKRect.Create(frame.Width, frame.TopHeight));
+        canvas.Scale(topScale);
 
-        new HudScoreboard(hud, width).Draw(state, campaign, settings.Brand);
+        if (state is not null)
+        {
+            new HudStrip(hud, width).Draw(state);
+            new HudScoreboard(hud, width).Draw(state);
+            new HudSurvivorTeam(hud).Draw(state);
+            new HudInfectedTeam(hud, width).Draw(state);
+        }
 
         canvas.Restore();
-        canvas.ClipRect(SKRect.Create(0, frame.BandHeight, frame.Width, frame.BandHeight));
+        canvas.ClipRect(SKRect.Create(0, frame.TopHeight, frame.Width, frame.BottomHeight));
         canvas.Translate(0, frame.Height - AppConsts.HudDesignHeight * frame.Scale);
         canvas.Scale(frame.Scale);
 
-        if (state is not null)
-            new HudCards(hud, width).Draw(state);
+        new HudBrand(hud).Draw(settings.Brand);
 
         // The capture mixes the image with the video itself and expects colours that were not multiplied by the transparency.
         var output = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);

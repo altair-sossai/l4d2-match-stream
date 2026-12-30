@@ -23,6 +23,35 @@ public class HudReaderTests
         Assert.IsTrue(state.Survivors[2].IsOnLastLife);
         Assert.AreEqual(InfectedClass.Charger, state.Infected[1].Class);
         Assert.AreEqual(6, state.Infected[1].AbilityWait);
+        Assert.AreEqual(142, state.Infected[1].Damage);
+        Assert.AreEqual(140, state.Infected[2].Ping);
+        Assert.AreEqual(42, state.Survivors[1].Ping);
+        Assert.AreEqual(152, state.Match.Distance);
+        Assert.AreEqual(400, state.Match.FullDistance);
+    }
+
+    [TestMethod]
+    public void Shows_a_pair_of_pistols_twice()
+    {
+        var state = HudScene.Read(HudScene.LiveMatch, HudScene.Survivors[0], HudScene.Survivors[0].Replace("dual=1", "dual=0"));
+
+        Assert.IsNotNull(state);
+        CollectionAssert.AreEqual(new[] { "pistol", "pistol", "pain_pills" }, state.Survivors[0].Kit.ToArray());
+        CollectionAssert.AreEqual(new[] { "pistol", "pain_pills" }, state.Survivors[1].Kit.ToArray());
+    }
+
+    [TestMethod]
+    public void Reads_the_lines_of_an_older_plugin()
+    {
+        var match = HudScene.LiveMatch.Replace("|distance=152|fulldistance=400", string.Empty).Replace("|tankcontrol=0", string.Empty);
+        var survivor = HudScene.Survivors[1].Replace("|dual=0", string.Empty).Replace("|ping=42", string.Empty);
+        var infected = HudScene.Infected[0].Replace("|damage=118|ping=31", string.Empty);
+        var state = HudScene.Read(match, survivor, infected);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(0, state.Match.FullDistance);
+        Assert.AreEqual(AppConsts.HudUnknownPing, state.Survivors[0].Ping);
+        Assert.AreEqual(0, state.Infected[0].Damage);
     }
 
     [TestMethod]
@@ -123,6 +152,7 @@ public class HudReaderTests
         Assert.IsNotNull(state);
         Assert.HasCount(4, state.Infected);
         Assert.AreEqual(10, state.Tank?.Id);
+        Assert.HasCount(5, state.InfectedRows);
     }
 
     [TestMethod]

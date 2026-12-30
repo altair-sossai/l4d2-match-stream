@@ -20,6 +20,8 @@ public class HudSurvivor
 
     public bool IsOnLastLife { get; init; }
 
+    public int Ping { get; init; }
+
     public string Primary { get; init; } = string.Empty;
 
     public IReadOnlyList<string> Kit { get; init; } = [];

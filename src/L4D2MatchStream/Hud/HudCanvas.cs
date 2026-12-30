@@ -1,5 +1,4 @@
 using System.Text;
-using L4D2MatchStream.Hud.Enums;
 using SkiaSharp;
 
 namespace L4D2MatchStream.Hud;
@@ -11,13 +10,6 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
 
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
-    public void Panel(SKRect area, float radius, SKColor color)
-    {
-        using var paint = Fill(color);
-
-        canvas.DrawRoundRect(area, radius, radius, paint);
-    }
-
     public void Gradient(SKRect area, SKPoint from, SKPoint to, SKColor first, SKColor last)
     {
         using var shader = SKShader.CreateLinearGradient(from, to, [first, last], SKShaderTileMode.Clamp);
@@ -28,14 +20,14 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.DrawRect(area, paint);
     }
 
-    public void Outline(SKRect area, float radius, float thickness, SKColor color)
+    public void Outline(SKRect area, float thickness, SKColor color)
     {
         using var paint = Fill(color);
 
         paint.Style = SKPaintStyle.Stroke;
         paint.StrokeWidth = thickness;
 
-        canvas.DrawRoundRect(area, radius, radius, paint);
+        canvas.DrawRect(area, paint);
     }
 
     public void Rectangle(SKRect area, SKColor color)
@@ -45,19 +37,25 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.DrawRect(area, paint);
     }
 
-    public void Circle(SKPoint center, float radius, SKColor color)
+    public void Shape(string outline, SKColor color)
     {
+        using var path = SKPath.ParseSvgPathData(outline);
         using var paint = Fill(color);
 
-        canvas.DrawCircle(center, radius, paint);
+        canvas.DrawPath(path, paint);
     }
 
-    public void ClipTo(SKRect area, float radius)
+    // What is drawn until the next restore grows from the top of the given side of the video.
+    public void Zoom(float zoom, float side)
     {
-        using var shape = new SKRoundRect(area, radius);
-
         canvas.Save();
-        canvas.ClipRoundRect(shape, SKClipOperation.Intersect, true);
+        canvas.Scale(zoom, zoom, side, 0);
+    }
+
+    public void ClipTo(SKRect area)
+    {
+        canvas.Save();
+        canvas.ClipRect(area);
     }
 
     public void Restore()
@@ -65,14 +63,14 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.Restore();
     }
 
-    public void Face(string format, string name, SKRect area, SKPoint focus, float zoom, SKColorFilter? filter)
+    public void Face(string format, string name, SKRect area, SKPoint focus, SKColorFilter? filter)
     {
         var image = assets.Image(format, name) ?? assets.Image(AppConsts.HudInfectedAsset, AppConsts.HudUnknownFace);
 
         if (image is null)
             return;
 
-        var scale = Math.Max(area.Width / image.Width, area.Height / image.Height) * zoom;
+        var scale = Math.Max(area.Width / image.Width, area.Height / image.Height);
         var width = area.Width / scale;
         var height = area.Height / scale;
         var part = SKRect.Create((image.Width - width) * focus.X, (image.Height - height) * focus.Y, width, height);
@@ -86,7 +84,7 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
     }
 
     // The icons are white and take the colour of where they are drawn.
-    public float Icon(string name, float edge, float middle, SKSize limit, SKColor color, bool isFromTheRight)
+    public float IconFromTheRight(string name, float right, float middle, SKSize limit, SKColor color)
     {
         var image = assets.Image(AppConsts.HudItemAsset, name);
 
@@ -96,21 +94,20 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         var scale = Math.Min(limit.Width / image.Width, limit.Height / image.Height);
         var width = image.Width * scale;
         var height = image.Height * scale;
-        var left = isFromTheRight ? edge - width : edge;
 
         using var filter = SKColorFilter.CreateBlendMode(color, SKBlendMode.SrcIn);
         using var paint = new SKPaint();
 
         paint.ColorFilter = filter;
 
-        canvas.DrawImage(image, SKRect.Create(left, middle - height / 2, width, height), Sampling, paint);
+        canvas.DrawImage(image, SKRect.Create(right - width, middle - height / 2, width, height), Sampling, paint);
 
         return width;
     }
 
     public float Width(params HudText[] texts)
     {
-        return texts.Sum(text => text.Gap + Runs(text).Sum(run => run.Width));
+        return texts.Sum(text => Runs(text).Sum(run => run.Width));
     }
 
     public void Text(float left, float middle, params HudText[] texts)
@@ -121,9 +118,10 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
 
         foreach (var text in texts)
         {
-            position += text.Gap;
-
             using var paint = Fill(text.Color);
+            using var shadow = text.Shadow.Alpha > 0 ? SKImageFilter.CreateDropShadow(0, 1, 1, 1, text.Shadow) : null;
+
+            paint.ImageFilter = shadow;
 
             foreach (var run in Runs(text))
             {
@@ -148,7 +146,7 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
 
     private List<HudRun> Runs(HudText text)
     {
-        var runs = Split(text.Text, text.Typeface, text.Size);
+        var runs = Split(text.Text, text.Size);
 
         if (runs.Sum(run => run.Width) <= text.MaxWidth)
             return runs;
@@ -161,7 +159,7 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
 
             var shorter = string.Concat(runes).TrimEnd() + AppConsts.HudEllipsis;
 
-            runs = Split(shorter, text.Typeface, text.Size);
+            runs = Split(shorter, text.Size);
 
             if (runs.Sum(run => run.Width) <= text.MaxWidth)
                 break;
@@ -170,7 +168,7 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         return runs;
     }
 
-    private List<HudRun> Split(string text, HudTypeface typeface, float size)
+    private List<HudRun> Split(string text, float size)
     {
         var runs = new List<HudRun>();
         var pending = new StringBuilder();
@@ -179,7 +177,7 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
 
         foreach (var rune in text.EnumerateRunes())
         {
-            var next = Rune.IsControl(rune) ? null : assets.TypefaceWith(typeface, rune.Value);
+            var next = Rune.IsControl(rune) ? null : assets.TypefaceWith(rune.Value);
 
             // A character that no font of the machine has would be an empty box.
             if (next is null)
