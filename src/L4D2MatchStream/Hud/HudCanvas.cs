@@ -35,17 +35,6 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.DrawPath(path, paint);
     }
 
-    public void Shape(string outline, SKColor left, SKColor right)
-    {
-        using var path = SKPath.ParseSvgPathData(outline);
-        using var shader = SKShader.CreateLinearGradient(new SKPoint(path.Bounds.Left, 0), new SKPoint(path.Bounds.Right, 0), [left, right], SKShaderTileMode.Clamp);
-        using var paint = Fill(left);
-
-        paint.Shader = shader;
-
-        canvas.DrawPath(path, paint);
-    }
-
     // What is drawn until the next restore grows from the top of the given side of the video.
     public void Zoom(float zoom, float side)
     {

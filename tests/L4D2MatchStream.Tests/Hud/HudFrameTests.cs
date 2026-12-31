@@ -7,8 +7,8 @@ namespace L4D2MatchStream.Tests.Hud;
 public class HudFrameTests
 {
     [TestMethod]
-    [DataRow(1920, 1080, 272, 152)]
-    [DataRow(1280, 720, 182, 102)]
+    [DataRow(1920, 1080, 272, 100)]
+    [DataRow(1280, 720, 182, 68)]
     public void Has_a_band_at_the_top_and_a_smaller_one_at_the_bottom(int width, int height, int topHeight, int bottomHeight)
     {
         var frame = Create(width, height);
@@ -23,7 +23,7 @@ public class HudFrameTests
     {
         var frame = Create(1920, 1080);
 
-        Assert.AreEqual("crop=iw:272:0:0 424 hud.raw", frame.Fill("crop=iw:{hudTopHeight}:0:0 {hudHeight} {hudImage}", "hud.raw"));
+        Assert.AreEqual("crop=iw:272:0:0 372 hud.raw", frame.Fill("crop=iw:{hudTopHeight}:0:0 {hudHeight} {hudImage}", "hud.raw"));
     }
 
     private static HudFrame Create(int width, int height)
