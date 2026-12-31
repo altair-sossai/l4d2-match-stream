@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace L4D2MatchStream.Hud;
 
-// Three blocks between the two teams: the points of the round on the left, the score in the middle, and the way with the bosses on the right.
+// Three blocks between the two teams: the way with the bosses on the left, the score in the middle, and the bonus over the Tank on the right.
 public class HudScoreboard(HudCanvas canvas, float width)
 {
     private const float Margin = 26;
@@ -24,55 +24,58 @@ public class HudScoreboard(HudCanvas canvas, float width)
     private const float NeedMiddle = 136;
     private const float NeedSize = 24;
     private const float NeedNumberSize = 27;
-    private const float DistanceMiddle = 38;
-    private const float BonusMiddle = 101;
-    private const float PointsSize = 25;
-    private const float PointsNumberSize = 31;
-    private const float PointsBarTop = 18;
-    private const float TrackHeight = 8;
-    private const float TrackMiddle = 60;
+    private const float FirstLineMiddle = 40;
+    private const float SecondLineMiddle = 97;
+    private const float SplitTop = 67;
+    private const float FactSize = 25;
+    private const float NumberSize = 31;
+    private const float BonusSize = 40;
+    private const float TrackHeight = 9;
+    private const float TrackMiddle = 95;
     private const float PinSize = 42;
     private const float PinBorder = 3;
     private const float PositionSize = 22;
     private const float PositionBorder = 6;
-    private const float TankMiddle = 112;
-    private const float TankSize = 25;
-    private const float TankNameSize = 30;
+    private const float NameGap = 24;
     private const float TextGap = 11;
 
     private readonly float center = (HudStrip.TeamWidth + width - HudStrip.RightTeamWidth) / 2;
 
-    private float PointsLeft => HudStrip.TeamWidth + Margin;
+    private float TrackLeft => HudStrip.TeamWidth + Margin;
 
-    private float PointsRight => center - ScoreHalf;
-
-    private float TrackLeft => center + ScoreHalf;
-
-    private float TrackRight => width - HudStrip.RightTeamWidth - Margin;
+    private float TrackRight => center - ScoreHalf;
 
     private float TrackWidth => TrackRight - TrackLeft;
 
+    private float FactsLeft => center + ScoreHalf;
+
+    private float FactsRight => width - HudStrip.RightTeamWidth - Margin;
+
     public void Draw(HudState state)
     {
-        DrawPoints("DISTANCE", DistanceMiddle, state.Match.Distance, state.Match.FullDistance, HudColors.Progress);
-        DrawPoints("BONUS", BonusMiddle, state.Match.Bonus, state.Match.FullBonus, HudColors.Highlight);
-        DrawScore(state.Match);
+        DrawDistance(state.Match);
         DrawTrack(state.Match, state.Tank);
+        DrawScore(state.Match);
+        DrawBonus(state.Match);
         DrawTank(state);
     }
 
-    private void DrawPoints(string label, float middle, int points, int fullPoints, SKColor color)
+    private void DrawDistance(HudMatch match)
     {
-        if (fullPoints <= 0)
+        if (match.FullDistance <= 0)
             return;
 
-        var bar = SKRect.Create(PointsLeft, middle + PointsBarTop, PointsRight - PointsLeft, TrackHeight);
-        var share = Math.Clamp((float)points / fullPoints, 0, 1);
+        canvas.Text(TrackLeft, FirstLineMiddle, new HudText("DISTANCE", FactSize, HudColors.SoftText));
+        canvas.TextFromTheRight(TrackRight, FirstLineMiddle, new HudText(Number(match.Distance), NumberSize, HudColors.Text), new HudText($" / {Number(match.FullDistance)}", FactSize, HudColors.Label));
+    }
 
-        canvas.Text(PointsLeft, middle, new HudText(label, PointsSize, HudColors.SoftText));
-        canvas.TextFromTheRight(PointsRight, middle, new HudText(Number(points), PointsNumberSize, HudColors.Text), new HudText($" / {Number(fullPoints)}", PointsSize, HudColors.Label));
-        canvas.Rectangle(bar, HudColors.Track);
-        canvas.Rectangle(SKRect.Create(bar.Left, bar.Top, bar.Width * share, bar.Height), color);
+    private void DrawBonus(HudMatch match)
+    {
+        if (match.FullBonus <= 0)
+            return;
+
+        canvas.Text(FactsLeft, FirstLineMiddle, new HudText("BONUS", FactSize, HudColors.SoftText));
+        canvas.TextFromTheRight(FactsRight, FirstLineMiddle, new HudText(Number(match.Bonus), BonusSize, HudColors.Highlight), new HudText($" / {Number(match.FullBonus)}", FactSize, HudColors.Label));
     }
 
     private void DrawScore(HudMatch match)
@@ -149,22 +152,18 @@ public class HudScoreboard(HudCanvas canvas, float width)
         if (plan.Length == 0 || needsName && name.Length == 0)
             return;
 
-        var middle = (TrackLeft + TrackRight) / 2;
-        var label = new HudText(plan, TankSize, HudColors.Label);
+        var label = new HudText(plan, FactSize, HudColors.SoftText);
 
-        if (name.Length == 0)
+        var text = new HudText(name, NumberSize, HudColors.Text)
         {
-            canvas.TextInTheMiddle(middle, TankMiddle, label);
-
-            return;
-        }
-
-        var text = new HudText(name, TankNameSize, HudColors.Text)
-        {
-            MaxWidth = TrackWidth - canvas.Width(label) - TextGap
+            MaxWidth = FactsRight - FactsLeft - canvas.Width(label) - NameGap
         };
 
-        DrawPair(middle, TankMiddle, label, text, TextGap);
+        if (state.Match.FullBonus > 0)
+            canvas.Rectangle(SKRect.Create(FactsLeft, SplitTop, FactsRight - FactsLeft, LineWidth), HudColors.Line);
+
+        canvas.Text(FactsLeft, SecondLineMiddle, label);
+        canvas.TextFromTheRight(FactsRight, SecondLineMiddle, text);
     }
 
     private static string Control(HudInfected tank, int control)
