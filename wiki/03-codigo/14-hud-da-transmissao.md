@@ -17,11 +17,11 @@ O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfil
 | Onde | O que |
 |---|---|
 | Alto, à esquerda | Os quatro sobreviventes, um embaixo do outro: personagem, nome, quantas vezes caiu, vida, armas e itens |
-| Alto, primeiro bloco do meio | Os pontos de distância e o bônus, cada um sobre o máximo do mapa e com a sua barra |
+| Alto, primeiro bloco do meio | Os pontos de distância sobre o máximo do mapa e, embaixo, a barra do caminho, com o Tank e a Witch. A barra só avança: ela guarda o ponto mais longe da rodada |
 | Alto, no centro | O mapa e o tempo, os pontos dos dois times lado a lado e, no segundo tempo, quanto falta para os sobreviventes passarem o outro time (ou de quanto já passaram) |
-| Alto, terceiro bloco do meio | A barra do caminho, com o Tank e a Witch, e o Tank por escrito: quem será o próximo ou, com ele vivo, em que controle está |
+| Alto, terceiro bloco do meio | O bônus sobre o máximo do mapa e o Tank por escrito: quem será o próximo ou, com ele vivo, em que controle está |
 | Alto, à direita | Os quatro infectados: a classe pela imagem, nome, dano na rodada, vida, fantasma, a recarga da habilidade ou o tempo para renascer |
-| Embaixo, no meio | O jogador que a câmera mostra: a foto e o nome maiores, a vida, a conexão em milissegundos e, à direita, todos os itens do sobrevivente, ou o dano e o estado do infectado |
+| Embaixo, no meio | O jogador que a câmera mostra: a foto à esquerda e, ao lado, numa linha, o nome e todos os itens do sobrevivente, ou o dano e o estado do infectado; na outra, a vida e a conexão em milissegundos |
 | Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
 
 O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. A recarga da habilidade de um infectado é a mesma barra fina, em azul: começa cheia, vai diminuindo e some quando ele pode usar a habilidade de novo. As listas continuam no *ready-up* e na pausa. O painel de baixo segue as mesmas cores das linhas (vermelho para quem caiu, preto e branco na última vida) e some quando a câmera não está em ninguém vivo. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
@@ -138,10 +138,12 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | Pelo console da conta, e não por uma porta ou por HTTP | Nenhuma porta nova, nenhum segredo novo, e o dado chega junto com a imagem que o `ffmpeg` captura |
 | Pelo arquivo, e não pela porta `27999` | Aquela porta é dos comandos; ler o jogo inteiro por ela atrapalharia as respostas |
 | O desenho de um addon conhecido | Quem assiste já sabe onde olhar. Outros layouts foram desenhados e recusados em 2026-12-30 |
-| O meio em três blocos, diferente do addon | Pedido de 2026-12-30: no addon os pontos dos infectados eram bem maiores que os dos sobreviventes, e o resto se espalhava em quatro linhas. Agora os dois placares têm o mesmo tamanho, e cada bloco responde uma pergunta: quanto a rodada rendeu, quem está na frente, o que vem no caminho. Foi escolhido entre três desenhos |
+| O meio em três blocos, diferente do addon | Pedido de 2026-12-30: no addon os pontos dos infectados eram bem maiores que os dos sobreviventes, e o resto se espalhava em quatro linhas. Agora os dois placares têm o mesmo tamanho, e cada bloco responde uma pergunta. Foi escolhido entre três desenhos |
+| Uma barra só, a do caminho | Pedido de 2026-12-30: a distância e o bônus tinham uma barra cada, e a do Tank repetia a da distância. As duas primeiras, juntas, pareciam invertidas, porque uma só sobe e a outra só desce. O bônus ficou só no número |
+| A barra do caminho não recua (`HudReader`) | Pedido de 2026-12-30. O plugin manda onde está o sobrevivente da frente, e ele volta para lutar; o programa guarda o ponto mais longe até a rodada ou o mapa mudar. O número e a barra podem não bater: os pontos somam os quatro sobreviventes, e a barra segue quem foi mais longe. Se a transmissão começa no meio da rodada, a barra parte de onde eles estão |
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
-| O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a foto e as armas ficam maiores, e a lista mais estreita sem a conexão. O painel começa em 930 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
+| O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a lista fica mais estreita sem a conexão. O primeiro painel tinha a foto grande no meio e as armas em duas linhas, e ocupava 150 px de altura; o de hoje, escolhido no mesmo dia entre três, tem 84. Ele começa em 980 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
 | A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
 | A recarga da habilidade numa barra, sem número | Pedido de 2026-12-30, no lugar de "ABILITY 13": quanto falta se vê sem ler. É a barra do controle do Tank, com outra cor, e as duas nunca aparecem juntas |
 | Os tempos contados no programa | Pedido de 2026-12-30: o número de renascer dava pulos. As leituras chegavam a cada 0,5 s certos, mas o desenho tinha outro ritmo, e no vídeo cada segundo durava de 0,8 a 1,1 s. O controle do Tank fica de fora: ele não cai com o tempo, e sim conforme o que o jogador faz |
