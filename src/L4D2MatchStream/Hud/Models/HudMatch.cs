@@ -2,7 +2,7 @@ using L4D2MatchStream.Hud.Enums;
 
 namespace L4D2MatchStream.Hud.Models;
 
-public class HudMatch
+public record HudMatch
 {
     public HudPhase Phase { get; init; }
 

@@ -1,5 +1,6 @@
 using L4D2MatchStream.Hud;
 using L4D2MatchStream.Hud.Enums;
+using L4D2MatchStream.Hud.Models;
 
 namespace L4D2MatchStream.Tests.Hud;
 
@@ -177,5 +178,41 @@ public class HudReaderTests
 
         Assert.IsNotNull(state);
         Assert.IsNull(state.Tank);
+    }
+
+    [TestMethod]
+    [DataRow("progress=30", 38)]
+    [DataRow("progress=45", 45)]
+    [DataRow("progress=30|phase=pause", 38)]
+    [DataRow("progress=30|phase=over", 38)]
+    [DataRow("progress=3|phase=ready", 3)]
+    [DataRow("progress=3|half=1", 3)]
+    [DataRow("progress=3|chapter=4", 3)]
+    public void The_way_already_made_is_only_lost_in_a_new_round(string changes, int expected)
+    {
+        var reader = new HudReader();
+        var next = changes.Split(AppConsts.HudFieldSeparator).Aggregate(HudScene.LiveMatch, Change);
+
+        ReadMatch(reader, HudScene.LiveMatch);
+
+        var state = ReadMatch(reader, next);
+
+        Assert.AreEqual(expected, state?.Match.Progress);
+    }
+
+    private static HudState? ReadMatch(HudReader reader, string match)
+    {
+        reader.Read(AppConsts.HudMarker + AppConsts.HudStart);
+        reader.Read(AppConsts.HudMarker + match);
+
+        return reader.Read(AppConsts.HudMarker + AppConsts.HudEnd);
+    }
+
+    private static string Change(string line, string field)
+    {
+        var name = field.Split(AppConsts.HudValueSeparator)[0] + AppConsts.HudValueSeparator;
+        var fields = line.Split(AppConsts.HudFieldSeparator).Select(current => current.StartsWith(name, StringComparison.Ordinal) ? field : current);
+
+        return string.Join(AppConsts.HudFieldSeparator, fields);
     }
 }

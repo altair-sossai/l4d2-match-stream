@@ -12,6 +12,7 @@ public class HudReader
 
     private HudMatch? match;
     private string nextTank = string.Empty;
+    private HudMatch? farthest;
 
     public HudState? Read(string line)
     {
@@ -59,6 +60,8 @@ public class HudReader
         if (match is null)
             return null;
 
+        KeepFarthest(match);
+
         var tanks = infected
             .Where(player => player.Class == InfectedClass.Tank && player.State == InfectedState.Up)
             .ToList();
@@ -66,7 +69,10 @@ public class HudReader
         var state = new HudState
         {
             Source = source.ToString(),
-            Match = match,
+            Match = match with
+            {
+                Progress = farthest?.Progress ?? match.Progress
+            },
             NextTank = nextTank,
             Survivors = [.. survivors.Take(AppConsts.HudTeamSize)],
             Infected = [.. infected.OrderBy(player => player.IsBot).ThenBy(player => player.Id).Take(AppConsts.HudTeamSize)],
@@ -76,6 +82,15 @@ public class HudReader
         Clear();
 
         return state;
+    }
+
+    // The game tells where the survivors are, and they go back to fight: the way they have already made is not lost.
+    private void KeepFarthest(HudMatch current)
+    {
+        var isSameRound = farthest?.Half == current.Half && farthest.Chapter == current.Chapter && current.Phase != HudPhase.Ready;
+
+        if (!isSameRound || current.Progress > farthest?.Progress)
+            farthest = current;
     }
 
     private void ReadFields(HudLine line)
