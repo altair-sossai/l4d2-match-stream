@@ -21,6 +21,7 @@ public class GameClientTests
     private const string OwnPlayerLoading = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:03 33 0 spawning 100000\n";
     private const string OwnPlayerBackActive = "# 12 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:02 33 0 active 100000\n";
     private const string OwnPlayerActive = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 04:31 33 0 active 100000\n";
+    private const string ChatStart = "Someone :  ";
 
     [TestMethod]
     public async Task AGameWithNoConsoleIsOffline()
@@ -232,6 +233,48 @@ public class GameClientTests
         // A shell stands for the game: it writes the arguments it was started with to a file.
         var output = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         string[] windowsArguments = ["/c", "echo", "+clientport", "{clientPort}", "+connect", "{address}", ">", output];
+    [TestMethod]
+    public async Task AGameThatIsNotOnAServerIsOfflineWhenTheChatSaysItIsOnOne()
+    {
+        using var console = new FakeGameConsole(ChatStart + OnTheServer + NotConnected);
+
+        var state = await Client(console).StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Offline, state);
+    }
+
+    [TestMethod]
+    public async Task AGameOnTheServerIsPlayingWhenTheChatCarriesThePositionOfALoadingGame()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + ChatStart + NoPosition + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + ChatStart + NoPosition + Position + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Playing, state);
+    }
+
+    [TestMethod]
+    public async Task AGameThatKeepsThePositionItCameInWithIsLoadingWhenTheChatCarriesAnotherPosition()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + ChatStart + Position + PositionOnEntry + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Loading, state);
+    }
+
         string[] linuxArguments = ["-c", "echo \"$@\" > \"$0\"", output, "+clientport", "{clientPort}", "+connect", "{address}"];
 
         var settings = new GameSettings
