@@ -6,7 +6,7 @@ Arquivos: [`Sessions/StreamDirector.cs`](../../src/L4D2MatchStream/Sessions/Stre
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o `StreamDirector` é uma máquina de quatro estados (`Idle`, `Starting`, `Live`, `Draining`) que, uma vez por segundo, olha a situação e dá **no máximo um passo**: abrir o jogo, começar a transmissão, consertar o que quebrou ou encerrar tudo. Desde 2026-12-24 ele também guarda o **plano de transmissão**, que lê do site: é dali que vêm o servidor a vigiar, as regras do detector, o atraso, o título e a privacidade. Nesta revisão a máquina ganhou um caminho de volta, de `Live` para `Starting`: quando o YouTube encerra sozinho a transmissão no meio da partida, a partida segue numa transmissão nova (só testes unitários; **não visto no YouTube de verdade**).
+> **Em uma frase:** o `StreamDirector` é uma máquina de quatro estados (`Idle`, `Starting`, `Live`, `Draining`) que, uma vez por segundo, olha a situação e dá **no máximo um passo**: abrir o jogo, começar a transmissão, consertar o que quebrou ou encerrar tudo. Desde 2026-12-24 ele também guarda o **plano de transmissão**, que lê do site: é dali que vêm o servidor a vigiar, as regras do detector, o atraso, o título e a privacidade. Nesta revisão a máquina ganhou um caminho de volta, de `Live` para `Starting`: quando o YouTube encerra sozinho a transmissão no meio da partida, a partida segue numa transmissão nova (só testes unitários; **não visto no YouTube de verdade**). Desde 2027-01-01 esse caminho tem um limite: uma partida tem no máximo três transmissões, e quando o YouTube encerra a terceira o resto da partida não é transmitido (também só testes unitários).
 
 ## Para que serve
 
@@ -54,6 +54,7 @@ stateDiagram-v2
     Live --> Live: verificação a cada CheckInterval (conserta captura e conexão, acompanha o placar)
     Live --> Draining: a partida acabou
     Live --> Starting: o YouTube encerrou a transmissão (StartOverAsync)
+    Live --> Idle: o YouTube encerrou a terceira transmissão da partida (StartOverAsync)
     Draining --> Idle: fila drenada, ou Delay + DrainGrace estourou
 
     note right of Live
@@ -83,6 +84,7 @@ private string[] startCommands = [];
 private bool startCommandsPending;
 private TimeSpan delay;
 private GameState previousGameState;
+private int broadcastsOfTheMatch;
 
 public SessionState State { get; private set; }
 ```
@@ -103,6 +105,7 @@ public SessionState State { get; private set; }
 | `nextJoin` | A partir de quando é permitido tentar entrar no servidor de novo | `Live` |
 | `deadline` | Um prazo. Em `Starting`: o limite para o jogo entrar, armado em `IdleAsync` e, desde 2026-12-25, renovado a cada verificação que encontra o jogo jogando; o `StartOverAsync` também o arma, ao voltar de `Live`. Em `Draining`: o limite para a fila esvaziar | `Idle` (arma), `Starting`, `Live` (`StartOverAsync` e o fim da partida armam), `Draining` |
 | `previousGameState` | "Na verificação anterior, o jogo estava `Offline`, `Loading` ou `Playing`?" ([página 03](03-cliente-do-jogo.md)). Chamava-se `gameState` até 2026-12-24 | `Live` (`WatchGameAsync`) |
+| `broadcastsOfTheMatch` | Quantas transmissões esta partida já teve (desde 2027-01-01). Cresce em um a cada transmissão criada e volta a zero quando o detector diz que não há partida | `GoLiveAsync` (conta), `StartOverAsync` e `IdleAsync` (comparam com `AppConsts.MaximumBroadcastsPerMatch`), `TickAsync` (zera). Veja [No máximo três transmissões por partida](#no-máximo-três-transmissões-por-partida) |
 
 Todos os campos de tempo são **horários absolutos** ("a partir das 20:00:15"), não contadores. A cada passo o diretor só compara `now` com eles. Isso torna cada passo independente do anterior: não importa se o passo passado demorou 1 ou 5 segundos.
 
@@ -128,6 +131,9 @@ public async Task TickAsync(CancellationToken cancellationToken)
         nextPoll = now + hubSettings.PollInterval;
     }
 
+    if (!detector.IsActive)                                  // (2b)
+        broadcastsOfTheMatch = 0;
+
     switch (State)                                           // (3)
     {
         case SessionState.Idle:
@@ -151,6 +157,7 @@ public async Task TickAsync(CancellationToken cancellationToken)
 | 1 | `var now = time.GetUtcNow()` | Lê o relógio **uma vez** | O passo inteiro usa o mesmo instante |
 | P | `if (now >= nextPlan)` | A cada `SettingsInterval` (1 min): lê o plano de transmissão, com a chave de transmissão | `?? plan`: uma leitura que falha **mantém o plano anterior**. Enquanto não houver plano nenhum, a pergunta se repete a cada `PollInterval` (10 s), e não a cada passo. Acontece em todos os estados |
 | 2 | `if (now >= nextPoll)` | A cada `PollInterval` (10 s): consulta o estado ao vivo do servidor **do plano** e alimenta o detector com o plano e a resposta | Acontece em **todos** os estados. Mesmo durante a drenagem, o detector continua acompanhando o servidor. Sem plano, o site nem é consultado: `serverLive` fica `null` |
+| 2b | `if (!detector.IsActive)` + `broadcastsOfTheMatch = 0` | Sem partida, zera a conta das transmissões da partida (2027-01-01) | Roda a **cada passo**, em todos os estados, e não só quando o site é consultado. É o que faz a partida seguinte começar do zero ([No máximo três transmissões por partida](#no-máximo-três-transmissões-por-partida)) |
 | 3 | `switch (State)` | Roda a lógica **só do estado atual** | Um passo executa um método de estado. Se ele trocar o `State`, o novo estado só roda no passo seguinte |
 
 Quem chama `TickAsync` é o `StreamWorker`, com 1 s de pausa entre um passo e o seguinte ([página 01](01-inicializacao-e-configuracao.md)). A primeira leitura do plano e a primeira consulta acontecem no primeiro passo, nessa ordem: `nextPlan` e `nextPoll` começam no valor zero de `DateTimeOffset`, que é menor que qualquer "agora".
@@ -170,6 +177,10 @@ O bloco (P) é a novidade de 2026-12-24. O que é o plano, o que cada campo dele
 private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
 {
     if (!detector.IsActive || serverLive is null || plan is null || !serverLive.Server.HasAddress())   // (1)
+        return;
+
+    // A match that used all its broadcasts waits for the next match: the game is not opened for a broadcast that cannot start.
+    if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)   // (1b)
         return;
 
     server = serverLive.Server;                                  // (2)
@@ -194,6 +205,7 @@ private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationT
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | Quatro condições para sair de `Idle` | O detector diz que há partida, a última consulta ao site deu certo, há um plano **e** o endereço que veio é um `host:porta` | Se o detector está ativo mas a última consulta falhou (`serverLive` é `null`), o diretor espera a próxima. O `plan is null` é de 2026-12-24: na prática o detector nunca ativa sem plano, mas a linha (2b) usa o plano, e sem a conferência o compilador avisaria que ele pode ser nulo. Um endereço fora do formato (com `;`, espaço, quebra de linha, sem porta, começando por hífen) é tratado como "sem endereço": o jogo **nunca** é aberto com ele ([página 02](02-hub-e-deteccao-de-partida.md#o-endereço-só-vale-se-for-hostporta)) |
+| 1b | `if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)` | Uma quinta condição, de 2027-01-01: a partida ainda não pode ter usado as suas três transmissões | Depois de o YouTube encerrar a terceira, o diretor volta a `Idle` com a partida em andamento. Sem esta linha, ele abriria o jogo de novo para uma transmissão que não pode começar. Espera aqui até o detector dizer que a partida acabou ([No máximo três transmissões por partida](#no-máximo-três-transmissões-por-partida)) |
 | 2 | Guarda `server` e `address` | A "foto" do servidor desta sessão | É dela que saem o nome e a campanha do **primeiro** título. O endereço é reutilizado nas reconexões, mesmo que o site fique fora do ar |
 | 2b | `video = plan.VideoOr(captureSettings.Video)` | Escolhe o vídeo desta transmissão: o do plano, completado pelo das configurações | **Uma vez**, aqui. O jogo e a captura têm de concordar no tamanho. Veja [O vídeo da transmissão](#o-vídeo-da-transmissão) |
 | 2c | `startCommands = gameSettings.StartCommands.Select(video.Fill).ToArray()` | Monta os `StartCommands` desta transmissão, com `{width}` e `{height}` trocados pelo vídeo escolhido na linha de cima | Também uma vez. A lista é vazia por padrão. Veja [Os comandos enviados ao jogo](#os-comandos-enviados-ao-jogo-startgame-e-sendcommandsasync) |
@@ -344,6 +356,8 @@ private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, Dat
             throw;
         }
 
+        broadcastsOfTheMatch++;                                                // (5c)
+
         logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
     }
 
@@ -368,6 +382,7 @@ private async Task GoLiveAsync(ServerSummary playing, BroadcastPlan current, Dat
 | 4 | `journal.Open(playing, current, delay)` | Abre o **diário da transmissão** e recebe o primeiro título e a primeira descrição | O diário **guarda o plano** que recebeu aqui: o molde do título desta transmissão não muda mais, mesmo que o site mude ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | 5 | `broadcasts.StartAsync(current, ...)` | Cria a transmissão e recebe o endereço de ingestão | Sem endereço não há para onde enviar. O serviço tira do plano a privacidade e o nome da chave de stream ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
 | 5b | `catch { nextCheck = now + BroadcastRetryInterval; throw; }` | Se a criação falhar, marca a próxima tentativa para **1 minuto** depois e deixa o erro subir | Veja [Uma criação recusada espera um minuto](#uma-criação-recusada-espera-um-minuto) |
+| 5c | `broadcastsOfTheMatch++` | Conta mais uma transmissão desta partida (2027-01-01) | Só depois de a criação dar certo: uma criação recusada sai pelo `throw` e não conta. Veja [No máximo três transmissões por partida](#no-máximo-três-transmissões-por-partida) |
 | 6 | `publisher.StopAsync` | Para o publicador, se estiver ligado | Na primeira passada não faz nada. Numa segunda passada, impede que dois publicadores rodem ao mesmo tempo |
 | 7 | `publisher.Start(url, delay)` | Limpa a pasta de buffer e liga a tarefa de publicação, **com o atraso desta transmissão** | **Antes** da captura: a limpeza não pode apagar segmentos novos. Desde 2026-12-24 o código diz isso num comentário, na linha de cima |
 | 8 | `encoder.Start(video)` | Liga a captura, com o vídeo escolhido em `IdleAsync` | Por último. A partir daqui há vídeo sendo gravado |
@@ -487,7 +502,7 @@ Os testes são `ACaptureThatFailsToStartDoesNotCreateAnotherBroadcast` (a captur
 
 É por isso que a tabela de estados diz "não existe (com uma exceção)" na coluna da transmissão em `Starting`.
 
-Duas coisas mudaram nesta revisão, e nenhuma foi vista no YouTube de verdade. A transmissão encerrada por essas saídas de `Starting` nunca recebeu vídeo: o `EndAsync` agora pergunta o estado dela e, se o YouTube responder `created` ou `ready`, **apaga** a transmissão em vez de pedir o encerramento ([página 06](06-transmissoes-youtube-e-rtmp.md#endasync-duas-ou-três-requisições)). E "uma partida, uma transmissão" ganhou uma exceção de propósito: a transmissão que o YouTube encerra sozinho no meio da partida é seguida de outra ([abaixo](#quando-o-youtube-encerra-a-transmissão-no-meio-da-partida)).
+Duas coisas mudaram nesta revisão, e nenhuma foi vista no YouTube de verdade. A transmissão encerrada por essas saídas de `Starting` nunca recebeu vídeo: o `EndAsync` agora pergunta o estado dela e, se o YouTube responder `created` ou `ready`, **apaga** a transmissão em vez de pedir o encerramento ([página 06](06-transmissoes-youtube-e-rtmp.md#endasync-duas-ou-três-requisições)). E "uma partida, uma transmissão" ganhou uma exceção de propósito: a transmissão que o YouTube encerra sozinho no meio da partida é seguida de outra ([abaixo](#quando-o-youtube-encerra-a-transmissão-no-meio-da-partida)). Desde 2027-01-01 a exceção tem limite: [no máximo três transmissões por partida](#no-máximo-três-transmissões-por-partida).
 
 ## `Live`: transmitindo e consertando
 
@@ -716,6 +731,16 @@ Durante tudo isso, **a captura não para**. Se o jogo ficou um minuto fora do se
 // YouTube ends by itself a broadcast that stops receiving video, and never plays it again: what is sent from then on has no viewers. The match goes on in another broadcast, opened the way the first one was, so what it sends waits the whole delay again and nothing captured for the old one is in it.
 private async Task StartOverAsync(DateTimeOffset now, CancellationToken cancellationToken)
 {
+    // A sending that falls and comes back without end would open one broadcast after the other: each one spends the daily quota of YouTube and leaves a short video on the channel.
+    if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)   // (L)
+    {
+        logger.LogError("YouTube ended the broadcast in the middle of the match, which already had {Broadcasts} broadcasts. The rest of the match is not broadcast.", broadcastsOfTheMatch);
+
+        await StopAsync(cancellationToken);
+
+        return;
+    }
+
     logger.LogError("YouTube ended the broadcast in the middle of the match. The match goes on in a new one.");
 
     await encoder.StopAsync(cancellationToken);        // (a)
@@ -728,11 +753,12 @@ private async Task StartOverAsync(DateTimeOffset now, CancellationToken cancella
 }
 ```
 
-É o bloco 11 do `LiveAsync`, desta revisão. A transmissão é criada com `enableAutoStop`: o YouTube a encerra sozinho quando o vídeo para de chegar, e uma transmissão encerrada **não volta a tocar**. Até esta revisão o diretor não ficava sabendo: seguia em `Live`, capturando e enviando para uma transmissão sem público, até a partida acabar. Agora o anunciador pergunta ao YouTube uma vez por minuto e guarda a resposta em `IsOver` ([página 06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)); o diretor lê esse valor no fim de cada verificação.
+É o bloco 11 do `LiveAsync`, desta revisão. A transmissão é criada com `enableAutoStop`: o YouTube a encerra sozinho quando o vídeo para de chegar, e uma transmissão encerrada **não volta a tocar**. Até esta revisão o diretor não ficava sabendo: seguia em `Live`, capturando e enviando para uma transmissão sem público, até a partida acabar. Agora o anunciador pergunta ao YouTube uma vez por minuto e guarda a resposta em `IsOver` ([página 06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)); o diretor lê esse valor no fim de cada verificação. O bloco (L), do começo do método, é de 2027-01-01: é o limite de transmissões por partida, que tem [a sua própria seção](#no-máximo-três-transmissões-por-partida).
 
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
-| — | `logger.LogError(...)` | Registra um **erro**, não um aviso | O envio falhou a ponto de o YouTube desistir da transmissão: quem opera precisa ver. É a única linha de erro escrita pelo próprio diretor |
+| L | `if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)` | Se a partida já teve três transmissões, registra outro erro, chama o `StopAsync` e sai | A partida não ganha uma quarta transmissão: tudo é fechado, o jogo também, e o estado vira `Idle`. As linhas de baixo não rodam |
+| — | `logger.LogError(...)` | Registra um **erro**, não um aviso | O envio falhou a ponto de o YouTube desistir da transmissão: quem opera precisa ver. As duas linhas de erro escritas pelo próprio diretor estão neste método: esta e a do bloco (L) |
 | a | `encoder.StopAsync` | Para a captura | Ela é ligada de novo junto com a transmissão nova |
 | b | `publisher.StopAsync` | Para o envio | O que estava na fila à espera do atraso **não é enviado**: com o envio em dia, é um atraso de vídeo (1 min por padrão). O `publisher.Start` da transmissão nova esvazia a pasta, e por isso nada capturado para a antiga entra na nova |
 | c | `EndBroadcastAsync` | Fecha o diário, fecha o anunciador (o site é avisado de que o vídeo saiu do ar, e o `IsOver` volta a `false`) e chama `EndAsync` | O `EndAsync` pergunta o estado, ouve `complete` e não pede mais nada. O diário, ao fechar, ainda tenta escrever na transmissão antiga o que faltava; o que o YouTube responde a uma escrita numa transmissão encerrada não foi visto (uma recusa é só um aviso do diário). `broadcast` volta a `null` |
@@ -764,7 +790,50 @@ E quando o YouTube recusa a transmissão nova? A sessão fica em `Starting` com 
 
 Os dois testes do caminho principal são `ABroadcastYouTubeEndedInTheMiddleOfTheMatchIsFollowedByANewOne` (dois títulos, o jogo aberto uma vez, a captura iniciada duas, um aviso de fim ao site, o anúncio seguinte já com `broadcast-2` e uma linha de erro com `YouTube ended the broadcast`) e `TheBroadcastThatFollowsOneYouTubeEndedWaitsTheWholeDelayAgain` (o publicador iniciado duas vezes, com o atraso do plano e o endereço da transmissão).
 
-> ⚠️ **Só testes unitários.** Nada desta seção foi visto no YouTube de verdade: nem quanto tempo ele espera sem vídeo antes de encerrar, nem que responde `complete` nesse caso, nem quanto a transmissão nova leva para entrar no ar. Três consequências a conhecer: quem **encerra a live à mão** no YouTube Studio durante a partida ganha outra cerca de um minuto depois (o programa não distingue a pessoa do encerramento automático; para parar de vez, desligue a transmissão do servidor no site ou pare o contêiner); **não há limite** de quantas vezes isso se repete numa partida, e cada vez gasta a cota de uma criação; e um trecho da partida **não vai ao ar** em nenhuma das duas transmissões. Estão em [Pontos de atenção](../06-pontos-de-atencao.md#51-o-youtube-encerra-a-transmissão-no-meio-da-partida-e-o-programa-abre-outra).
+> ⚠️ **Só testes unitários.** Nada desta seção foi visto no YouTube de verdade: nem quanto tempo ele espera sem vídeo antes de encerrar, nem que responde `complete` nesse caso, nem quanto a transmissão nova leva para entrar no ar. Três consequências a conhecer: quem **encerra a live à mão** no YouTube Studio durante a partida ganha outra cerca de um minuto depois (o programa não distingue a pessoa do encerramento automático; para parar de vez, desligue a transmissão do servidor no site ou pare o contêiner); isso se repete **no máximo duas vezes** numa partida (até 2027-01-01 não havia limite: veja a seção seguinte), e cada vez gasta a cota de uma criação; e um trecho da partida **não vai ao ar** em nenhuma das duas transmissões. Estão em [Pontos de atenção](../06-pontos-de-atencao.md#51-o-youtube-encerra-a-transmissão-no-meio-da-partida-e-o-programa-abre-outra).
+
+### No máximo três transmissões por partida
+
+Desde 2027-01-01 a volta de `Live` para `Starting` tem um limite: uma partida tem **no máximo três transmissões**, a primeira e mais duas que seguem uma que o YouTube encerrou. O número é `AppConsts.MaximumBroadcastsPerMatch`, uma constante do código, não uma configuração. O motivo está no comentário do bloco (L) do `StartOverAsync`: um envio que cai e volta sem parar abriria uma transmissão atrás da outra, e cada uma gasta a cota diária do YouTube e deixa um vídeo curto no canal.
+
+A conta mora no campo `broadcastsOfTheMatch` e aparece em quatro lugares:
+
+| Onde | Trecho | O que faz |
+|---|---|---|
+| `GoLiveAsync` (5c) | `broadcastsOfTheMatch++` | Conta uma transmissão, logo depois de `broadcasts.StartAsync` dar certo. Uma criação recusada não conta |
+| `StartOverAsync` (L) | `if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)` | O YouTube encerrou a transmissão e a partida já teve três. O diretor registra o erro `YouTube ended the broadcast in the middle of the match, which already had 3 broadcasts. The rest of the match is not broadcast.` e chama o [`StopAsync`](#a-parada-do-programa-stopasync): a captura para, o jogo fecha, o envio para, o site é avisado de que o vídeo saiu do ar e o estado vira `Idle`. O `EndAsync` pergunta o estado da transmissão, ouve `complete` e não pede mais nada |
+| `IdleAsync` (1b) | O mesmo `if`, com `return` | Enquanto a partida durar, o jogo não é aberto de novo: não haveria transmissão para ele |
+| `TickAsync` (2b) | `if (!detector.IsActive)` + `broadcastsOfTheMatch = 0` | Quando o detector diz que não há partida, a conta volta a zero |
+
+Uma partida em que o envio cai sem parar, contada (leitura do código e dos dois testes; nada disto foi medido):
+
+| O que acontece | A conta depois | O que o diretor faz |
+|---|---|---|
+| A partida começa e a primeira transmissão é criada | 1 | `Live` |
+| O YouTube encerra a primeira | 2 | Erro `... The match goes on in a new one.`; cria a segunda; `Live` |
+| O YouTube encerra a segunda | 3 | O mesmo erro; cria a terceira; `Live` |
+| O YouTube encerra a terceira | 3 | Erro `... The rest of the match is not broadcast.`; fecha tudo; `Idle` |
+| A partida continua | 3 | Nada: o jogo não é aberto, e o diretor não escreve mais nada sobre essa partida |
+| A partida acaba para o detector | 0 | Nada |
+| A partida seguinte começa | 1 | Abre o jogo e transmite, como sempre |
+
+| Pergunta | Resposta |
+|---|---|
+| O resto da partida vai ao ar? | Não. O jogo fecha e a conta de transmissão sai do servidor |
+| O que estava na fila é enviado? | Não: o `StopAsync` não drena. A transmissão já tinha sido encerrada pelo YouTube, e o que chegasse a ela não teria público |
+| E a partida seguinte? | É transmitida como qualquer outra: a conta voltou a zero |
+| É preciso reiniciar alguma coisa? | Não. O que merece atenção é por que o envio caiu três vezes na mesma partida |
+
+Dois limites da conta:
+
+- **Ela fica na memória.** Um programa (contêiner) que reinicia no meio da partida começa do zero.
+- **"Partida" é o que o detector vê.** Se o site ficar sem responder por mais que a espera de parada do plano (5 min por padrão), o detector dá a partida por encerrada e a conta zera. Quando o site volta, a mesma partida começa uma conta nova.
+
+E um detalhe, lido do código: a conta não olha por que a transmissão anterior acabou. Toda transmissão criada na partida conta, também a que foi encerrada porque o prazo de `Starting` venceu ([Uma transmissão por partida](#uma-transmissão-por-partida)). Se a terceira acabar assim, o jogo também não é aberto de novo, e não há linha de erro: o último registro do diretor é o aviso `The game did not join the server in time and will be started again.`, que nesse caso não se cumpre. Nenhum teste passa por esse caminho.
+
+Os testes são `AMatchIsNotBroadcastAnyLongerAfterYouTubeEndedItsLastBroadcast` (o YouTube encerra três transmissões seguidas, e a partida dura mais 3 min: `Idle`, três títulos e nenhuma quarta transmissão, o jogo aberto uma vez só e fechado, a captura e o envio parados, três avisos de fim ao site e três linhas de erro, a última com `The rest of the match is not broadcast.`) e `TheMatchAfterOneThatUsedAllItsBroadcastsIsBroadcastAgain` (o mesmo começo; a partida acaba e outra começa: `Live`, com um quarto título e o jogo aberto pela segunda vez).
+
+> ⚠️ **Só testes unitários.** O limite passa nos dois testes acima, com um YouTube de mentira. Como o resto do caminho que ele limita, não foi visto no YouTube de verdade.
 
 ## `Draining`: a fila esvazia
 
@@ -857,7 +926,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 }
 ```
 
-É o "fecha tudo" para qualquer estado. Cada chamada é inofensiva se a peça já estava parada, e é por isso que o mesmo método serve a quatro chamadores: a parada do programa (pelo `StreamWorker`), as duas desistências de `Starting` e o fim de `Draining`. A diferença da parada do programa para o fim normal de uma partida: nela **não há drenagem**. O que estava na fila não vai ao ar. A transmissão, porém, é encerrada do jeito certo: `EndBroadcastAsync` passa pelo diário (o último resultado é escrito) e chama o YouTube. Desde a noite de 2026-12-25, entre uma coisa e outra, passa também pelo anunciador, que diz ao site que a transmissão saiu do ar.
+É o "fecha tudo" para qualquer estado. Cada chamada é inofensiva se a peça já estava parada, e é por isso que o mesmo método serve a cinco chamadores: a parada do programa (pelo `StreamWorker`), as duas desistências de `Starting`, o fim de `Draining` e, desde 2027-01-01, o `StartOverAsync`, quando o YouTube encerra a [terceira transmissão da partida](#no-máximo-três-transmissões-por-partida). A diferença da parada do programa para o fim normal de uma partida: nela **não há drenagem**. O que estava na fila não vai ao ar. A transmissão, porém, é encerrada do jeito certo: `EndBroadcastAsync` passa pelo diário (o último resultado é escrito) e chama o YouTube. Desde a noite de 2026-12-25, entre uma coisa e outra, passa também pelo anunciador, que diz ao site que a transmissão saiu do ar.
 
 As três paradas estão num `try`, e o `EndBroadcastAsync` no `finally` dele: se uma delas falhar, a transmissão é encerrada mesmo assim. O erro continua subindo e o estado **não** vira `Idle`; dentro de um passo, a parada é tentada de novo no passo seguinte, como antes. O que muda é a parada do próprio serviço, que não tem passo seguinte: sem o `finally`, uma captura que não fechasse deixaria a transmissão aberta no canal. Como o `EndBroadcastAsync` esquece a transmissão depois de encerrá-la, a tentativa seguinte não a encerra duas vezes (testes `StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop` e `AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain`). O reinício de uma captura durante `Live` não passa por este método: chama `encoder.StopAsync` direto, e uma falha ali **não** encerra a transmissão que está no ar (teste `ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose`). O `try`/`finally` só foi exercitado nos testes unitários: não foi visto no contêiner nem numa transmissão.
 
@@ -893,18 +962,19 @@ O teste do laço é `StreamWorkerTests.ABroadcastThatYouTubeRefusesToCreateIsTri
 
 | De | Para | Condição no código | Método | O que é feito na passagem |
 |---|---|---|---|---|
-| `Idle` | `Starting` | `detector.IsActive && serverLive is not null && plan is not null && serverLive.Server.HasAddress()` | `IdleAsync` | Escolhe o vídeo e monta os `StartCommands`; fecha jogo que tenha sobrado; abre o jogo (`StartGame`); arma `deadline` (`StartTimeout`) e `nextCheck` |
+| `Idle` | `Starting` | `detector.IsActive && serverLive is not null && plan is not null && serverLive.Server.HasAddress()` e, desde 2027-01-01, `broadcastsOfTheMatch < AppConsts.MaximumBroadcastsPerMatch` | `IdleAsync` | Escolhe o vídeo e monta os `StartCommands`; fecha jogo que tenha sobrado; abre o jogo (`StartGame`); arma `deadline` (`StartTimeout`) e `nextCheck` |
 | `Starting` | `Idle` | `!detector.IsActive` | `StartingAsync` → `StopAsync` | Fecha o jogo; para o publicador e encerra a transmissão, se uma tentativa anterior os deixou |
 | `Starting` | `Live` | `now >= nextCheck`, há plano e `game.StateAsync() == Playing` | `StartingAsync` → `GoLiveAsync` | Renova `deadline` (`StartTimeout`, desde 2026-12-25: só importa se a entrada no ar falhar e a sessão continuar em `Starting`); envia os `StartCommands` pendentes e os `ConnectedCommands` (`SendCommandsAsync`); decide o atraso pelo plano; abre o diário; cria a transmissão (se ainda não há); liga publicador e captura |
 | `Starting` | `Idle` | `now >= nextCheck`, não está `Playing` e `now >= deadline` | `StartingAsync` → `StopAsync` | Aviso; fecha o jogo; para o publicador e encerra a transmissão, se houver |
 | `Live` | `Live` | `now >= nextCheck` | `LiveAsync` → `WatchGameAsync` | Reinicia a captura se parou; envia comandos, espera o carregamento, dá folga ou reconecta; chama o diário e, desde a noite de 2026-12-25, o anunciador |
 | `Live` | `Draining` | `!detector.IsActive` | `LiveAsync` → `StartDrainingAsync` | Para a captura; fecha o jogo; `publisher.Complete()`; arma `deadline` (`delay + DrainGrace`) |
-| `Live` | `Starting` | `now >= nextCheck` e `announcer.IsOver` (o YouTube respondeu `complete`) | `LiveAsync` → `StartOverAsync` | Erro no log; para a captura e o publicador; fecha o diário e o anunciador; encerra a transmissão antiga; arma `deadline` (`StartTimeout`) e põe `nextCheck` em agora. O jogo continua aberto |
+| `Live` | `Starting` | `now >= nextCheck` e `announcer.IsOver` (o YouTube respondeu `complete`); desde 2027-01-01, também `broadcastsOfTheMatch < AppConsts.MaximumBroadcastsPerMatch` | `LiveAsync` → `StartOverAsync` | Erro no log; para a captura e o publicador; fecha o diário e o anunciador; encerra a transmissão antiga; arma `deadline` (`StartTimeout`) e põe `nextCheck` em agora. O jogo continua aberto |
+| `Live` | `Idle` | `now >= nextCheck`, `announcer.IsOver` e `broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch` (2027-01-01) | `LiveAsync` → `StartOverAsync` → `StopAsync` | Outro erro no log; para a captura; fecha o jogo; para o publicador; fecha o diário e o anunciador; encerra a transmissão. O jogo não é aberto de novo enquanto a partida durar |
 | `Draining` | `Draining` | `!publisher.IsDrained && now < deadline` | `DrainingAsync` | Chama o diário e, desde a noite de 2026-12-25, o anunciador |
 | `Draining` | `Idle` | `publisher.IsDrained \|\| now >= deadline` | `DrainingAsync` → `StopAsync` | Para o publicador; fecha o diário (último resultado); desde a noite de 2026-12-25, fecha o anunciador (o site é avisado do fim); encerra a transmissão |
 | qualquer, menos `Idle` | `Idle` | O programa está parando | `StopAsync` | Para captura, jogo e publicador; fecha o diário; desde a noite de 2026-12-25, fecha o anunciador; encerra a transmissão |
 
-Repare no que **não existe**: nenhuma seta de `Live` direto para `Idle`. Uma vez no ar, a sessão só termina pelo fim da partida, passando pela drenagem. A seta de `Live` para `Starting` é desta revisão e tem uma causa só, o YouTube ter encerrado a transmissão; nenhuma falha do jogo, da captura ou do site passa por ela.
+Repare na seta de `Live` direto para `Idle`: até 2027-01-01 ela não existia, e tem uma causa só, o YouTube ter encerrado a terceira transmissão da partida. Fora esse caso, uma vez no ar, a sessão só termina pelo fim da partida, passando pela drenagem. A seta de `Live` para `Starting` é desta revisão e tem a mesma causa, o YouTube ter encerrado a transmissão; nenhuma falha do jogo, da captura ou do site passa por nenhuma das duas.
 
 ## Os tempos que governam o diretor
 
@@ -928,6 +998,7 @@ Repare no que **não existe**: nenhuma seta de `Live` direto para `Idle`. Uma ve
 | `DescriptionSendInterval` | 30 s | `AppConsts` | O intervalo mínimo entre duas mudanças de título e descrição no YouTube |
 | `OnAirReportInterval` | 20 s | `AppConsts` | Noite de 2026-12-25. O intervalo mínimo entre dois anúncios do `BroadcastAnnouncer`: a pergunta ao YouTube ("já está no ar?") e, depois, o aviso ao site do vídeo no ar. O pedido de incorporação sai no mesmo ritmo, a partir do primeiro aviso, até o YouTube aceitar (no máximo `EmbedTries`, cinco vezes). Em `Live`, onde o anunciador só é chamado a cada `CheckInterval`, dá 30 s |
 | `OnAirStatusInterval` | 1 min | `AppConsts` | De quanto em quanto tempo o `BroadcastAnnouncer` pergunta de novo ao YouTube sobre uma transmissão que já está no ar. É quanto o diretor pode levar para saber que o YouTube encerrou a transmissão |
+| `MaximumBroadcastsPerMatch` | 3 | `AppConsts` | Não é um tempo: é quantas transmissões uma partida pode ter, no máximo (2027-01-01). Depois de o YouTube encerrar a terceira, o resto da partida não é transmitido ([o limite](#no-máximo-três-transmissões-por-partida)) |
 
 Dois deles merecem uma comparação, porque parecem a mesma coisa:
 
@@ -1011,6 +1082,14 @@ info: CaptureEncoder  The capture was started at 1920x1080, 60 frames per second
 info: DelayedPublisher The stream was opened.
 ```
 
+Desde 2027-01-01, quando a transmissão que o YouTube encerra é a terceira da partida, o erro é outro, e depois dele vêm as linhas de uma parada. Não há `The broadcast ended.`, que só é escrita no fim da drenagem, e o diretor não escreve mais nada até a partida seguinte (também pela leitura do código; **ainda não visto num log de verdade**):
+
+```text
+fail: StreamDirector  YouTube ended the broadcast in the middle of the match, which already had 3 broadcasts. The rest of the match is not broadcast.
+info: CaptureEncoder  The capture was stopped.
+info: GameClient      The game was closed.
+```
+
 Três diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... started` agora sai **antes** de `The capture was started` (ela é escrita logo que a transmissão é criada), o título não tem mais a data, e as linhas do jogo e da captura dizem o vídeo usado. O `{Delay}` dessa linha é o atraso **desta** transmissão: com 90 s vindos do site, o log do teste disse `reaches the viewers 00:01:30 late`.
 
 ## O que acontece em cada falha
@@ -1048,11 +1127,12 @@ Três diferenças para o log de antes de 2026-12-24: a linha `The broadcast ... 
 | O YouTube para de responder sobre uma transmissão que já está no ar | `Live`, `Draining` | A mesma `HttpRequestException`, na pergunta de um minuto | O mesmo aviso, uma vez por minuto enquanto durar; o site continua sendo avisado e a transmissão segue | 1 min (`OnAirStatusInterval`) | `ABroadcastOnTheAirGoesOnWhenYouTubeStopsAnsweringAboutIt` |
 | O YouTube encerra a transmissão sozinho, com a partida em andamento | `Live` | `announcer.IsOver`: a pergunta de um minuto voltou `complete` | Erro no log; para a captura e o envio; encerra a transmissão antiga; `Starting`; no passo seguinte cria outra e volta a `Live`. O jogo não fecha | Até 1 min para perceber + 1 s | `ABroadcastYouTubeEndedInTheMiddleOfTheMatchIsFollowedByANewOne`, `TheBroadcastThatFollowsOneYouTubeEndedWaitsTheWholeDelayAgain` (só testes unitários) |
 | ...e o YouTube recusa a transmissão nova | `Starting` | Exceção em `broadcasts.StartAsync` | Erro no log; `Starting` com nada ligado e o jogo no servidor; espera antes de tentar de novo | `BroadcastRetryInterval` (1 min) | `ABroadcastThatYouTubeRefusesAfterItEndedTheLastOneIsAskedForAgainWithNothingRunning` |
+| ...e a transmissão encerrada era a terceira da partida (desde 2027-01-01) | `Live` | O mesmo `announcer.IsOver`, com `broadcastsOfTheMatch` em `MaximumBroadcastsPerMatch` (3) | Outro erro no log; para a captura, fecha o jogo e para o envio; encerra a transmissão; `Idle`. O jogo não é aberto de novo enquanto a partida durar, e a partida seguinte é transmitida | Até 1 min para perceber | `AMatchIsNotBroadcastAnyLongerAfterYouTubeEndedItsLastBroadcast`, `TheMatchAfterOneThatUsedAllItsBroadcastsIsBroadcastAgain` (só testes unitários) |
 | O YouTube encerra a transmissão sozinho durante a drenagem | `Draining` | Ninguém lê o `IsOver` | Nada; a sessão termina pelo caminho normal | — | `ABroadcastYouTubeEndedWhileWhatIsLeftIsBeingSentIsNotFollowedByAnother` |
 | O site não recebe o aviso do vídeo no ar: fora do ar, ou anterior à rota (idem) | `Live`, `Draining` | O diretor **não percebe**: o `HubClient` registra o aviso e não lança | Nada; o anúncio seguinte tenta de novo | 30 s em `Live`, 20 s em `Draining` | `HubClientTests.ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` |
 | O programa é parado | qualquer, menos `Idle` | `StopAsync` | Fecha tudo, sem drenar; encerra a transmissão | Até 10 s por peça (o Compose espera 45 s) | `StoppingClosesTheGameTheCaptureAndTheBroadcast` |
 
-A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça; em `Live`, uma falha é consertada no lugar.** Antes de haver transmissão, recomeçar é barato. Depois que há público, o importante é manter a live de pé. A exceção é a transmissão que o YouTube encerrou: ali não há o que consertar no lugar, e a sessão volta a `Starting` para abrir outra.
+A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça; em `Live`, uma falha é consertada no lugar.** Antes de haver transmissão, recomeçar é barato. Depois que há público, o importante é manter a live de pé. A exceção é a transmissão que o YouTube encerrou: ali não há o que consertar no lugar, e a sessão volta a `Starting` para abrir outra. Desde 2027-01-01, no máximo duas vezes por partida: encerrada a terceira transmissão, a sessão termina e o resto da partida fica sem transmissão.
 
 ## 🧪 Experimente
 
@@ -1062,7 +1142,7 @@ A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 58 métodos de teste, que o executor conta como **68** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem foi medida em 2026-12-31, com os três testes da parada que falha e os seis da transmissão que o YouTube encerra (eram 49 e 59 desde a noite de 2026-12-25, com o teste do site que não responde e o do aviso do vídeo no ar; 45 e 55 até 2026-12-24, 46 e 56 antes da revisão de código da tarde de 2026-12-25, 47 e 57 com ela, e 48 e 58 antes do teste do aviso). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
+São 60 métodos de teste, que o executor conta como **70** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem foi medida em 2027-01-01, com os dois testes do limite de transmissões por partida (eram 58 e 68 em 2026-12-31, com os três testes da parada que falha e os seis da transmissão que o YouTube encerra; 49 e 59 desde a noite de 2026-12-25, com o teste do site que não responde e o do aviso do vídeo no ar; 45 e 55 até 2026-12-24, 46 e 56 antes da revisão de código da tarde de 2026-12-25, 47 e 57 com ela, e 48 e 58 antes do teste do aviso). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
 
 **2. Tire a folga e veja o teste que a protege.** Numa cópia local, apague o bloco (6) de `WatchGameAsync` (as duas linhas do `if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)`) e rode de novo. Deve falhar `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`: sem a folga, o `connect` é enviado já na primeira verificação. Desfaça a mudança.
 
@@ -1094,6 +1174,7 @@ São 58 métodos de teste, que o executor conta como **68** casos (dois deles ro
 | O laço só deixa passar o cancelamento da própria parada | Um YouTube lento não derruba o programa |
 | Em `Live`, consertar em vez de recomeçar | Uma queda do jogo não parte a live em duas |
 | A transmissão que o YouTube encerrou é seguida de outra, aberta pelo mesmo caminho da primeira (`Starting` → `GoLiveAsync`) | Uma queda longa do envio não deixa o resto da partida sem público. Como a nova passa pela abertura de sempre, o que ela envia espera o atraso inteiro de novo e nada capturado para a antiga entra nela. É o que diz o comentário do código |
+| No máximo três transmissões por partida, contadas pelo diretor (`MaximumBroadcastsPerMatch`, 2027-01-01) | Um envio que cai e volta sem parar não abre uma transmissão atrás da outra: cada uma gasta a cota diária do YouTube e deixa um vídeo curto no canal. É o que diz o comentário do código. O preço: depois da terceira, o resto da partida não é transmitido |
 | O jogo fecha no fim da partida; a transmissão não | A conta sai do servidor na hora, e o público ainda vê o último minuto |
 | Prazo de drenagem (`Delay + DrainGrace`) | A sessão sempre termina, mesmo que o envio nunca se recupere |
 | Erro ao encerrar a transmissão vira aviso | Uma partida não pode impedir a seguinte |
@@ -1126,8 +1207,8 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 | `ConnectedCommands` estiver vazio? | O `GoLiveAsync` envia uma linha em branco para o console. Sem efeito |
 | O mapa trocar durante a live? | O diretor vê `Loading`, espera, e reenvia os `ConnectedCommands` quando o mapa novo termina de carregar. A captura não para: o público vê a tela de carregamento, um atraso depois |
 | O YouTube encerrar a transmissão no meio da partida? | Em até um minuto o diretor fica sabendo, registra um erro, para a captura e o envio, encerra a transmissão antiga e abre **outra**; o jogo continua no servidor. Um trecho da partida não vai ao ar. Só testes unitários ([a seção](#quando-o-youtube-encerra-a-transmissão-no-meio-da-partida)) |
-| Isso acontecer várias vezes na mesma partida? | Cada vez abre mais uma transmissão: não há limite. Cada uma gasta a cota de uma criação e de um pedido de incorporação ([Pontos de atenção](../06-pontos-de-atencao.md#51-o-youtube-encerra-a-transmissão-no-meio-da-partida-e-o-programa-abre-outra)) |
-| Alguém encerrar a live à mão no YouTube Studio durante a partida? | O programa lê o mesmo `complete` e abre outra, cerca de um minuto depois. Para parar de vez: desligar a transmissão do servidor no site, ou parar o contêiner |
+| Isso acontecer várias vezes na mesma partida? | Nas duas primeiras vezes, abre mais uma transmissão, e cada uma gasta a cota de uma criação e de um pedido de incorporação. Na terceira (desde 2027-01-01; antes não havia limite), o diretor registra outro erro, fecha tudo, e o resto da partida não é transmitido; a partida seguinte é ([o limite](#no-máximo-três-transmissões-por-partida) · [Pontos de atenção](../06-pontos-de-atencao.md#51-o-youtube-encerra-a-transmissão-no-meio-da-partida-e-o-programa-abre-outra)) |
+| Alguém encerrar a live à mão no YouTube Studio durante a partida? | O programa lê o mesmo `complete` e abre outra, cerca de um minuto depois. Desde 2027-01-01, a terceira live da partida encerrada assim não é seguida de outra. Para parar de vez: desligar a transmissão do servidor no site, ou parar o contêiner |
 | Uma exceção estourar no meio de `LiveAsync`? | O `StreamWorker` registra e o passo seguinte roda `LiveAsync` de novo. Como `nextCheck` já foi adiantado, a manutenção só se repete 15 s depois |
 | O site for anterior ao aviso do vídeo no ar (o programa de hoje com um site que ainda não tem a rota)? | A máquina de estados não muda em nada. O log ganha `The site answered NotFound for .../api/broadcast/on-air.` a cada anúncio, enquanto a transmissão durar ([página 06](06-transmissoes-youtube-e-rtmp.md#perguntas-e-se-do-anúncio)). Leitura do código, não observado |
 | A tarefa do publicador morrer? | O diretor não percebe em `Live` (ele só pergunta `IsDrained` em `Draining`). Veja o caso em [Atraso e publicação](05-atraso-e-publicacao.md) |
@@ -1135,7 +1216,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ## Testes do módulo
 
-Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (58 métodos, 68 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (2 testes) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
+Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (60 métodos, 70 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (2 testes) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
 
 > 📝 **A segunda revisão de 2026-12-24 deixou estes testes como estão.** Alguns parecem repetir o que os testes de outra classe já provam (o detector, o diário, o serviço do YouTube). Não são duplicados: aqueles provam **a peça**; estes provam **a ligação** entre o diretor e a peça.
 
@@ -1223,12 +1304,14 @@ Os tempos são os padrões de produção: atraso de 1 min (no plano), `SettingsI
 | `StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop` | `Live`; a parada da captura lança `IOException`; `StopAsync` | O `StopAsync` lança o erro e o estado continua `Live`, mas houve **1** encerramento: a transmissão não fica aberta |
 | `AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain` | O mesmo; depois a captura volta a parar bem e o `StopAsync` é chamado de novo | `Idle`; jogo fechado, captura parada, publicador parado e, ao todo, **1** encerramento |
 | `ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose` | `Live`; a captura para de capturar e a parada dela lança `IOException`; uma verificação | O passo lança o erro, o estado continua `Live` e houve **0** encerramentos: o reinício da captura não encerra a transmissão no ar |
-| `ABroadcastYouTubeEndedInTheMiddleOfTheMatchIsFollowedByANewOne` | `Live`, com a transmissão no ar; uma verificação; o YouTube encerra `broadcast-1`; `OnAirStatusInterval` + duas verificações | `Live` de novo; **dois** títulos registrados; o jogo aberto uma vez; a captura iniciada duas vezes e capturando; um aviso de fim ao site; o último anúncio com `broadcast-2`; uma linha de erro com `YouTube ended the broadcast`. Os seis últimos são desta revisão |
+| `ABroadcastYouTubeEndedInTheMiddleOfTheMatchIsFollowedByANewOne` | `Live`, com a transmissão no ar; uma verificação; o YouTube encerra `broadcast-1`; `OnAirStatusInterval` + duas verificações | `Live` de novo; **dois** títulos registrados; o jogo aberto uma vez; a captura iniciada duas vezes e capturando; um aviso de fim ao site; o último anúncio com `broadcast-2`; uma linha de erro com `YouTube ended the broadcast`. Este e os cinco seguintes são desta revisão |
 | `TheBroadcastThatFollowsOneYouTubeEndedWaitsTheWholeDelayAgain` | O mesmo | O publicador foi iniciado duas vezes, não está parado, e recebeu o atraso do plano e o endereço da transmissão |
 | `ABroadcastYouTubeKeepsOnTheAirIsNeverEndedOrFollowedByAnother` | `Live`, com a transmissão no ar; 10 min | `Live`; um título; nenhum encerramento; captura e publicador iniciados uma vez; nenhum aviso de fim; nenhum erro no log. É a guarda: uma transmissão sã nunca é trocada |
 | `ABroadcastOnTheAirGoesOnWhenYouTubeStopsAnsweringAboutIt` | `Live`; uma verificação; o YouTube passa a falhar na pergunta; 5 min | `Live`; um título; nenhum encerramento; o publicador iniciado uma vez |
 | `ABroadcastYouTubeEndedWhileWhatIsLeftIsBeingSentIsNotFollowedByAnother` | `Live`; a partida acaba; o YouTube encerra `broadcast-1` durante a drenagem; `OnAirStatusInterval` + uma verificação; a fila esvazia | `Draining` enquanto drenava, `Idle` no fim; um título; o publicador iniciado uma vez; nenhum erro no log |
 | `ABroadcastThatYouTubeRefusesAfterItEndedTheLastOneIsAskedForAgainWithNothingRunning` | `Live`; o YouTube encerra `broadcast-1` e passa a recusar a criação; depois a recusa acaba; `BroadcastRetryInterval` + 1 s | Durante a recusa: `Starting`, sem captura e sem envio. Depois: `Live`, com **três** títulos registrados e o jogo aberto uma vez |
+| `AMatchIsNotBroadcastAnyLongerAfterYouTubeEndedItsLastBroadcast` | `Live`, com a transmissão no ar; uma verificação; três vezes seguidas o YouTube encerra a transmissão que está no ar (`broadcast-1`, `broadcast-2` e `broadcast-3`), cada vez com `OnAirStatusInterval` + duas verificações; depois, `StartTimeout` (3 min) com a partida em andamento | `Idle`; **três** títulos registrados (`MaximumBroadcastsPerMatch`), e nenhum quarto; o jogo aberto uma vez só e fechado; a captura parada; o publicador parado; três avisos de fim ao site; três linhas de erro, a última com `The rest of the match is not broadcast.` Teste novo de 2027-01-01 |
+| `TheMatchAfterOneThatUsedAllItsBroadcastsIsBroadcastAgain` | O mesmo, até o YouTube encerrar a terceira transmissão; a partida acaba; 3 s; `GoLiveAsync()` | `Live`; **quatro** títulos registrados; o jogo aberto duas vezes: a partida seguinte é transmitida. Teste novo de 2027-01-01 |
 
 E os testes do laço, em `StreamWorkerTests`:
 
@@ -1237,7 +1320,7 @@ E os testes do laço, em `StreamWorkerTests`:
 | `ABroadcastThatYouTubeRefusesToCreateIsTriedAgain` | Um `StreamWorker` de verdade roda o diretor; a criação da transmissão lança `HttpRequestException`; `Clock.AdvanceUntilAsync` adianta o relógio falso até haver duas tentativas | Houve uma segunda tentativa de criar: o laço **não morreu** com a falha do passo. Até 2026-12-24 chamava-se `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` e a criação lançava `TaskCanceledException` |
 | `StoppingTheServiceClosesWhatIsOpenAndEndsTheBroadcastOnAir` | `GoLiveAsync()`; um `StreamWorker` de verdade é iniciado e parado | A parada do serviço chega ao diretor: `Idle`, jogo fechado, captura parada, publicador parado, 1 encerramento |
 
-O que os testes **não** cobrem: o aviso de fim ao site quando o programa é parado no meio de uma transmissão no ar (o caminho é o mesmo `EndBroadcastAsync`, mas nenhum teste confere `OffAir` depois de `StopAsync`); a parada do programa em `Starting` ou `Draining`; o detector ativo com `serverLive` nulo em `Idle`; um plano que **muda** de servidor entre duas leituras; uma falha do **publicador** (e não da captura) no meio do `GoLiveAsync`; duas transmissões encerradas pelo YouTube na mesma partida. São caminhos lidos no código, não exercitados.
+O que os testes **não** cobrem: o aviso de fim ao site quando o programa é parado no meio de uma transmissão no ar (o caminho é o mesmo `EndBroadcastAsync`, mas nenhum teste confere `OffAir` depois de `StopAsync`); a parada do programa em `Starting` ou `Draining`; o detector ativo com `serverLive` nulo em `Idle`; um plano que **muda** de servidor entre duas leituras; uma falha do **publicador** (e não da captura) no meio do `GoLiveAsync`; uma transmissão que conta para o limite da partida sem ter sido encerrada pelo YouTube (a que o prazo de `Starting` encerra). São caminhos lidos no código, não exercitados.
 
 ## ✅ Autoavaliação
 
