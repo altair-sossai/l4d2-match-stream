@@ -6,7 +6,7 @@ Pasta: [`src/L4D2MatchStream/`](../../src/L4D2MatchStream/)
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** o programa é um **worker .NET** pequeno (62 arquivos C#, cerca de 2.800 linhas, contados no código da `main` na noite de 2026-12-25; eram 62 e cerca de 2.750 antes do pedido de incorporação, 60 e cerca de 2.600 antes do aviso do vídeo no ar, e 52 e cerca de 2.200 antes do instalador de addons e de fontes) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo. Uma sétima, o `BroadcastAnnouncer` (noite de 2026-12-25), diz ao site qual vídeo do YouTube está no ar e pede ao YouTube que ele possa tocar dentro do site. Desde 2026-12-24, **como** transmitir cada servidor (ligado ou não, quantos jogadores, título, privacidade, atraso) não está mais no programa: ele lê do site, com uma chave, o **plano de transmissão**.
+> **Em uma frase:** o programa é um **worker .NET** pequeno (99 arquivos C#, cerca de 5.300 linhas, contados em 2026-12-31; a HUD da transmissão, de 2026-12-30, é a maior pasta, com 32 arquivos e cerca de 1.900 linhas; eram 62 arquivos e cerca de 2.800 linhas na noite de 2026-12-25, 62 e cerca de 2.750 antes do pedido de incorporação, 60 e cerca de 2.600 antes do aviso do vídeo no ar, e 52 e cerca de 2.200 antes do instalador de addons e de fontes) em que uma classe, o `StreamDirector`, decide **o que fazer agora**, e cinco peças atrás de interfaces fazem o trabalho sujo: perguntar ao site, abrir o jogo, capturar a tela, segurar o vídeo por um minuto e criar a transmissão. Uma sexta peça, o `BroadcastJournal`, mantém o título e a descrição da transmissão em dia com o jogo. Uma sétima, o `BroadcastAnnouncer` (noite de 2026-12-25), diz ao site qual vídeo do YouTube está no ar e pede ao YouTube que ele possa tocar dentro do site. Desde 2026-12-24, **como** transmitir cada servidor (ligado ou não, quantos jogadores, título, privacidade, atraso) não está mais no programa: ele lê do site, com uma chave, o **plano de transmissão**.
 
 Esta seção percorre o código C# do repositório, uma pasta por página. Cada página mostra o código real, explica linha a linha, diz o que foi testado e termina com perguntas para você conferir se entendeu.
 
@@ -23,7 +23,8 @@ src/L4D2MatchStream/
 ├── AppConsts.Capture.cs        ← constantes da captura e da publicação (nomes dos segmentos, argumentos fixos do ffmpeg)
 ├── AppConsts.YouTube.cs        ← constantes do YouTube (endereços da API)
 ├── AppConsts.Addons.cs         ← constantes dos addons e das fontes (o endereço da Steam, nomes de arquivo, limites e intervalos)
-├── Settings/                   ← as classes que recebem a configuração da máquina: Hub, Game, Capture, Broadcast, Addons
+├── AppConsts.Hud.cs            ← constantes da HUD (o marcador das linhas do plugin, os marcadores da imagem, as medidas do desenho, os intervalos)
+├── Settings/                   ← as classes que recebem a configuração da máquina: Hub, Game, Capture, Broadcast, Addons, Hud
 ├── Extensions/                 ← ProcessExtensions: esperar um processo sair e matá-lo se passar do prazo
 ├── Sessions/                   ← o ciclo de vida de uma transmissão
 │   ├── StreamWorker.cs         ← o laço de 1 segundo
@@ -49,7 +50,8 @@ src/L4D2MatchStream/
 ├── Publishing/
 │   ├── IStreamPublisher.cs, DelayedPublisher.cs   ← envia cada segmento só depois do atraso
 │   ├── SegmentQueue.cs         ← a fila que mede a idade de cada segmento
-│   └── Segment.cs              ← um arquivo + o instante em que ficou completo
+│   ├── Segment.cs              ← um arquivo + o instante em que ficou completo
+│   └── StreamOpening.cs        ← uma abertura do envio: quando foi e quanto vídeo já tinha saído até ali
 └── Broadcasts/                 ← "para onde o vídeo vai"
     ├── IBroadcastService.cs
     ├── RtmpBroadcastService.cs     ← um endereço RTMP fixo
@@ -58,7 +60,7 @@ src/L4D2MatchStream/
     ├── BroadcastJournal.cs         ← lê as partidas no site e decide quando o título e a descrição mudam
     ├── BroadcastAnnouncer.cs       ← pergunta ao YouTube se a transmissão já está no ar, pede que o vídeo possa tocar em outros sites e diz ao site qual vídeo é (noite de 2026-12-25)
     ├── Enums/                  ← BroadcastKind, BroadcastPrivacy
-    └── Models/                 ← Broadcast, BroadcastDescription, ScheduledDescription, YouTubeStream
+    └── Models/                 ← Broadcast, BroadcastDescription, ScheduledDescription, YouTubeStream, LiveStatus
 ```
 
 Desde 2026-12-25, há mais uma pasta, que não depende das outras:
@@ -71,6 +73,25 @@ src/L4D2MatchStream/
     ├── FontInstaller.cs        ← baixa cada endereço de fonte uma vez
     ├── ChatFontInstaller.cs    ← monta o addon que aumenta a fonte do chat, a partir do pacote do jogo
     └── Models/                 ← WorkshopAnswer, WorkshopResponse, WorkshopFile (a resposta da Steam)
+```
+
+Desde 2026-12-30, há outra, a maior de todas, que fora dela só o `CaptureEncoder` e o `Program.cs` conhecem:
+
+```
+src/L4D2MatchStream/
+└── Hud/                        ← a HUD que o programa desenha sobre o vídeo
+    ├── HudWorker.cs            ← o terceiro serviço em segundo plano: manda redesenhar dez vezes por segundo
+    ├── IBroadcastHud.cs, BroadcastHud.cs   ← começa e para com a captura, lê o estado da partida e grava a imagem que o ffmpeg lê
+    ├── GameLog.cs, HudReader.cs            ← leem do console.log do jogo as linhas que o plugin escreve
+    ├── HudClock.cs             ← conta os tempos entre duas leituras
+    ├── HudFrame.cs             ← o tamanho das duas faixas para o vídeo da transmissão
+    ├── HudPainter.cs           ← desenha a imagem
+    ├── HudCanvas.cs, HudAssets.cs, HudStrip.cs, HudScoreboard.cs, HudSurvivorTeam.cs, HudInfectedTeam.cs,
+    │   HudWatchedPlayer.cs, HudBrand.cs, HudHealthBar.cs, HudRow.cs, HudLine.cs, HudRun.cs, HudText.cs,
+    │   HudColors.cs, HudFilters.cs         ← as partes do desenho
+    ├── Assets/                 ← a fonte e as imagens dos sobreviventes, dos infectados e dos itens, guardadas dentro do programa
+    ├── Enums/                  ← HudPhase, InfectedClass, InfectedState, SurvivorState, TankPlan
+    └── Models/                 ← HudState, HudMatch, HudSurvivor, HudInfected
 ```
 
 Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.Tests/), com a mesma divisão de pastas, mais `Fakes/`: as peças de mentira que os testes do diretor usam e o que os testes repetiam em cada classe (`Clock`, com o instante em que o relógio falso começa e o laço que o adianta; `Plans`, `Servers` e `Games`, com os dados de exemplo).
@@ -149,7 +170,7 @@ Três coisas para reparar:
 - **As configurações não aparecem no diagrama** para não poluir, mas as classes que precisam recebem a sua (`HubSettings`, `GameSettings`...) no construtor. A tabela de quem usa cada uma está na [página 01](01-inicializacao-e-configuracao.md).
 - **O plano de transmissão também não aparece**, porque não é uma classe registrada: é um objeto (`BroadcastPlan`) que o diretor lê do site e **passa por parâmetro** ao detector, ao diário e ao serviço de transmissão ([página 02](02-hub-e-deteccao-de-partida.md)).
 - **O instalador de addons também não aparece** (2026-12-25). É um segundo ramo, pequeno, que sai do `Program.cs`: `AddonWorker` → `WorkshopInstaller`, `FontInstaller` e, desde 2026-12-27, `ChatFontInstaller`. A única peça que ele divide com o resto é o `IGameClient`, para perguntar se o jogo está aberto. O diretor não sabe que ele existe ([página 13](13-addons-e-fontes.md)).
-- **A HUD também não aparece** (2026-12-30). O `HudWorker` a redesenha cinco vezes por segundo; o `CaptureEncoder` a liga e a desliga junto com a captura, e o diretor só lhe diz o nome da campanha ([página 14](14-hud-da-transmissao.md)).
+- **A HUD também não aparece** (2026-12-30). O `HudWorker` manda redesenhá-la dez vezes por segundo; o `CaptureEncoder` a liga e a desliga junto com a captura, e o diretor não sabe que ela existe: o que ela mostra vem do console do jogo, não do diretor ([página 14](14-hud-da-transmissao.md)).
 
 ### O que toca o mundo externo
 
@@ -216,7 +237,7 @@ public class LivePlayer
 
 ### 2. Constantes em `AppConsts`, uma classe parcial dividida por assunto
 
-Nenhuma classe guarda texto ou número "mágico". Tudo que é fixo mora em `AppConsts`, declarada como `public static partial class` em cinco arquivos (o quinto, de 2026-12-25):
+Nenhuma classe guarda texto ou número "mágico". Tudo que é fixo mora em `AppConsts`, declarada como `public static partial class` em seis arquivos (o quinto, de 2026-12-25; o sexto, de 2026-12-30):
 
 | Arquivo | Exemplos |
 |---|---|
@@ -225,6 +246,7 @@ Nenhuma classe guarda texto ou número "mágico". Tudo que é fixo mora em `AppC
 | [`AppConsts.Capture.cs`](../../src/L4D2MatchStream/AppConsts.Capture.cs) | `SegmentNumberPattern = "-%06d.ts"`, `CaptureStallTimeout` (15 s), os argumentos fixos do `ffmpeg`, os marcadores de vídeo (`{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}`, `{videoBuffer}`) e `VideoBufferSeconds` (2) |
 | [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) | Os endereços da API do YouTube (desde a noite de 2026-12-25, também `YouTubeStatusUrl`, o da leitura do estado, com `YouTubeLiveStatus = "live"`, e `YouTubeVideoUrl` e `YouTubeVideoStatusUrl`, os do pedido de incorporação, com `YouTubeVideoStatusFields`, os campos do vídeo que voltam como foram lidos), `YouTubeTimeout` (30 s, o limite de cada chamada) e `YouTubeDateFormat`. O endereço de token do Google e o `grant_type` saíram daqui em 2026-12-24: quem troca o refresh token é o site |
 | [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs) | `WorkshopDetailsUrl`, `WorkshopFilePrefix = "workshop_"`, `GameAppId` (550), `AddonDownloadTimeout` (30 min), `AddonsInterval` (6 h), `AddonsRetryInterval` (10 min), `AddonsBusyInterval` (1 min) |
+| [`AppConsts.Hud.cs`](../../src/L4D2MatchStream/AppConsts.Hud.cs) | `HudMarker = "L4D2HUD:"`, os marcadores `{hudImage}`, `{hudHeight}` e `{hudTopHeight}`, `HudRefreshInterval` (100 ms), `HudStateLifetime` (5 s), as medidas do desenho (`HudDesignTop`, 272; `HudDesignBottom`, 100) |
 
 A divisão, desde 2026-12-24, tem **três** lugares: o que é da máquina (onde está o site, como abrir o jogo, como capturar) está em `Settings/`; o que é detalhe de implementação está em `AppConsts`; e o que o administrador de um servidor de jogo pode querer mudar (ligar a transmissão, jogadores, título, privacidade, atraso) está no **site** e chega no plano de transmissão. As exceções são os nomes de campos de JSON (`"items"`, `"snippet"`) e as mensagens de log, que ficam no lugar onde são usados.
 
@@ -276,7 +298,7 @@ Esta página é um mapa; os testes estão descritos em cada página. O resumo:
 | `Broadcasts/YouTubeBroadcastServiceTests.cs` | 24 (21 métodos; um deles com quatro linhas de dados) | As requisições ao YouTube (contra um servidor HTTP de mentira), com o token de acesso vindo do site; uma resposta que demora ou que não pode ser lida falha como uma recusada; um pedido cancelado pelo próprio programa continua sendo um cancelamento; desde a noite de 2026-12-25, a pergunta "esta transmissão já está no ar?" e o pedido para o vídeo tocar em outros sites | [06](06-transmissoes-youtube-e-rtmp.md) |
 | `Broadcasts/BroadcastWriterTests.cs` | 8 | O título (com o molde do plano), a descrição, o MVP e os limites do YouTube | [12](12-titulo-e-descricao-da-transmissao.md) |
 | `Broadcasts/BroadcastJournalTests.cs` | 8 | Quando ler o site e quando escrever, com o atraso | [12](12-titulo-e-descricao-da-transmissao.md) |
-| `Broadcasts/BroadcastAnnouncerTests.cs` | 14 | Quando dizer ao site qual vídeo está no ar: só depois de o YouTube tocar a transmissão, de novo a cada anúncio, e o aviso de fim uma vez; e o pedido de incorporação, repetido depois de uma recusa, cinco vezes no máximo (noite de 2026-12-25) | [06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncertests--14-testes) |
+| `Broadcasts/BroadcastAnnouncerTests.cs` | 14 | Quando dizer ao site qual vídeo está no ar: só depois de o YouTube tocar a transmissão, de novo a cada anúncio, e o aviso de fim uma vez; e o pedido de incorporação, repetido depois de uma recusa, cinco vezes no máximo (noite de 2026-12-25) | [06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncertests--17-testes) |
 | `Sessions/StreamDirectorTests.cs` | 59 (49 métodos; dois deles com várias linhas de dados) | A máquina de estados, com peças de mentira; a leitura do plano; o vídeo escolhido uma vez por transmissão; os comandos enviados ao jogo; desde 2026-12-25, o jogo que não é reiniciado enquanto a criação da transmissão é recusada e o jogo que só volta a um servidor com modo de partida; do fim desse dia, o jogo que entra de novo enquanto o site não responde e o site avisado do vídeo no ar até a fila esvaziar | [07](07-diretor-da-sessao.md) |
 | `Sessions/StreamWorkerTests.cs` | 1 | O laço sobrevive a uma criação que o YouTube recusa, e tenta de novo | [01](01-inicializacao-e-configuracao.md) |
 | `Settings/HubSettingsTests.cs` | 8 (1 método com oito linhas de dados) | A chave só vai para um endereço `https`, ou `http` da própria máquina; `ftp://localhost` não passa. `AllowHttp` não entra no teste: é lido pelo `Program.cs` | [01](01-inicializacao-e-configuracao.md) |

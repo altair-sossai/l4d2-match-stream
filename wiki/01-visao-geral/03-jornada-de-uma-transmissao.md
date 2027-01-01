@@ -393,7 +393,10 @@ Enquanto o programa espera, a ação é toda do outro lado. O jogo carrega o map
 2. **O `l4d2_stream_camera` age**, no temporizador de 1 s dele ([`l4d2_stream_camera.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_camera.sp)):
 
 ```sourcepawn
-if (g_hCaster.BoolValue && g_bCasterSystemIsAvailable && !IsClientCaster(client))
+// For the server a player is in the game while its game still loads the map. One sent back in at that moment stayed on the loading screen, or came back to a black picture: the account is made a caster only some seconds after its game says it is in.
+bool isIn = g_fActiveSince[client] > 0.0 && now - g_fActiveSince[client] >= CASTER_DELAY;
+
+if (g_hCaster.BoolValue && g_bCasterSystemIsAvailable && isIn && !IsClientCaster(client))
     ServerCommand("sm_caster #%d", GetClientUserId(client));
 
 ShowVGUIPanel(client, WELCOME_PANEL, _, false);
@@ -411,7 +414,7 @@ if (GetClientTeam(client) != TEAM_SPECTATOR)
 Direct(client, tank, now);
 ```
 
-- Se o modo de partida tem o sistema de casters e a conta ainda não é caster, o plugin a registra (`sm_caster`). Ao ser registrada, ela é **reconectada uma vez**, para que os addons dela possam carregar.
+- Se o modo de partida tem o sistema de casters e a conta ainda não é caster, o plugin a registra (`sm_caster`). Ao ser registrada, ela é **reconectada uma vez**, para que os addons dela possam carregar. Desde a 1.5.2 (noite de 2026-12-25), o registro espera o jogo da conta dizer que entrou e mais 10 s (`CASTER_DELAY`): mandada entrar de novo enquanto ainda carregava o mapa, ela ficava na tela de carregamento ou voltava com a imagem preta ([a espera antes do registro](../03-codigo/09-plugin-stream-camera.md#a-espera-antes-do-registro-152)).
 - `ShowVGUIPanel(..., false)` esconde o painel de boas-vindas pelo lado do servidor.
 - O `if` do `ToggleReadyPanel` é da versão 1.4.0 (2026-12-25). Enquanto o ready-up está ligado (`IsInReady()`), o plugin pede ao plugin do ready-up que esconda o painel dele da conta de transmissão. Só age com a ConVar `stream_camera_hide_ready_panel` em 1 (o padrão) e com o plugin do ready-up carregado. Desde a 1.5.1 (também de 2026-12-25), só age se esse plugin tem a função `ToggleReadyPanel`: um plugin de ready-up mais antigo tem o mesmo nome e não a tem, e com ele a chamada falhava a cada segundo. Na primeira live de verdade esse painel cobria a esquerda da imagem.
 - Se a conta não está nos espectadores, vai para lá. O `continue` deixa a câmera para o segundo seguinte.
@@ -713,7 +716,10 @@ if (state == GameState.Playing)
 if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)
     nextJoin = now + gameSettings.CheckInterval;
 
-if (state == GameState.Offline && now >= nextJoin)
+// A server that lost its match mode is the plain game again, where the account that broadcasts would take the place of a player. A site that does not answer says nothing about the server.
+var isThePlainGame = serverLive is not null && string.IsNullOrEmpty(serverLive.Server.Configuration);
+
+if (state == GameState.Offline && now >= nextJoin && !isThePlainGame)
 {
     await RejoinAsync(cancellationToken);
 
@@ -727,7 +733,7 @@ previousGameState = state;
 - **O jogo está no mapa?** Em toda ronda com o jogo em `Playing`, os comandos de limpeza são enviados outra vez (e os `StartCommands`, se o jogo foi aberto de novo e ainda não os recebeu).
 - **Está carregando um mapa?** `Loading` **não** é "fora do servidor". O programa não manda reconectar; só espera. É o que acontece numa troca de mapa.
 - **Caiu, mas o jogo está aberto?** Ganha **uma conferência** para voltar sozinho (a reconexão do caster, por exemplo).
-- **Não voltou?** `RejoinAsync` manda `connect <endereço>` pelo console, ou abre o jogo de novo se ele fechou. Depois espera `JoinTimeout` (90 s) antes de tentar outra vez.
+- **Não voltou?** `RejoinAsync` manda `connect <endereço>` pelo console, ou abre o jogo de novo se ele fechou. Depois espera `JoinTimeout` (90 s) antes de tentar outra vez. A exceção, de 2026-12-25: se o site mostra o servidor sem modo de partida (`configuration` vazio), o programa não manda a conta de volta, porque no jogo comum ela tomaria o lugar de um jogador; um site que não responde não conta como isso.
 - **O título e a descrição.** `journal.FollowAsync` vem depois do jogo. Veja abaixo.
 - **O vídeo no ar, dito ao site.** `announcer.FollowAsync` é o último passo da ronda, e é da noite de 2026-12-25: a live e os testes da tarde contados nesta página não passaram por ele. Foi publicado e visto em produção nessa noite ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). O anunciador pergunta ao YouTube se a transmissão já está tocando (ela foi criada no passo 6, mas o vídeo só chega lá no passo 9). Da primeira resposta `live` em diante, pede ao YouTube que o vídeo possa tocar em outros sites (a cada anúncio, no máximo cinco vezes, até ele aceitar) e diz ao site qual é o vídeo, para o site mostrá-lo na página ao vivo do servidor. Como ele só age de 20 em 20 s e a ronda é de 15 em 15, o aviso sai a cada 30 s ([Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)).
 

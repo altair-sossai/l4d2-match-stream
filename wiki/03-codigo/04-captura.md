@@ -216,6 +216,12 @@ public void Start(VideoFormat video)
 {
     process?.Dispose();
 
+    hasHud = !refusesTheHud && hud.Start(video);
+    segmentBefore = directory.Newest();
+
+    var frame = new HudFrame(video);
+    string[] hudInput = hasHud ? settings.HudInputArguments : [];
+    var videoArguments = hasHud ? settings.HudVideoArguments : settings.VideoArguments;
     var seconds = settings.SegmentSeconds.ToString(CultureInfo.InvariantCulture);
     var keyFrames = string.Format(CultureInfo.InvariantCulture, AppConsts.KeyFrameExpression, seconds);
 
@@ -223,6 +229,8 @@ public void Start(VideoFormat video)
     [
         .. AppConsts.FfmpegQuietArguments,     // (1)
         .. settings.InputArguments.Select(video.Fill),      // (2)
+        .. hudInput.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),          // (2) só com a HUD
+        .. videoArguments.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),    // (3)
         .. settings.EncoderArguments.Select(video.Fill),    // (3)
         "-force_key_frames",                   // (4)
         keyFrames,
@@ -245,11 +253,13 @@ public void Start(VideoFormat video)
 }
 ```
 
-`.Select(video.Fill)` passa cada argumento das duas listas pelo `Fill`: é ali que `{width}x{height}` vira `1920x1080`. Os argumentos fixos do programa, (1), (4) e (5), não passam.
+`.Select(video.Fill)` passa cada argumento das listas da configuração pelo `Fill`: é ali que `{width}x{height}` vira `1920x1080`. Os argumentos fixos do programa, (1), (4) e (5), não passam.
+
+As três primeiras linhas e as duas listas com `frame.Fill` são de 2026-12-30, da HUD da transmissão ([A HUD da transmissão](14-hud-da-transmissao.md)). `hud.Start(video)` desenha a primeira imagem da HUD e diz se há HUD nesta captura. Com ela, a imagem entra como mais uma entrada do `ffmpeg` (`HudInputArguments`) e a lista `HudVideoArguments` a põe sobre o jogo; sem ela, vale a lista `VideoArguments`, que só clareia a imagem. O `frame.Fill` troca os três marcadores da HUD: `{hudImage}`, `{hudHeight}` e `{hudTopHeight}`. O `refusesTheHud` e o `segmentBefore` estão em [Parar a captura](#parar-a-captura-a-tecla-q).
 
 `new ProcessStartInfo(settings.FfmpegPath, arguments)` recebe o executável e a **lista** de argumentos de uma vez (desde 2026-12-24; antes havia `FileName = ...` e um `foreach` com `start.ArgumentList.Add(argument)`). O efeito é o mesmo: esse construtor preenche a `ArgumentList`, e cada item chega ao `ffmpeg` como um argumento inteiro, sem regra de aspas ou de espaços. O `GameClient` continua com o `foreach`, porque troca os marcadores de cada argumento dentro do laço ([Cliente do jogo](03-cliente-do-jogo.md)).
 
-Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)), o vídeo padrão do site (1080p a 60, 12000 kbit/s) e na primeira execução, o comando que roda é este (quebrado em linhas para leitura):
+Com os valores da imagem ([`deploy/docker/appsettings.json`](../../deploy/docker/appsettings.json)), o vídeo padrão do site (1080p a 60, 12000 kbit/s) e na primeira execução, o comando que roda, com a HUD, é este (quebrado em linhas para leitura; sem a HUD, as duas linhas dela dão lugar a `-vf eq=gamma=1.45`):
 
 ```text
 ffmpeg
@@ -257,7 +267,14 @@ ffmpeg
   -thread_queue_size 1024 -f pulse -i stream.monitor                             (2) configuração: som
   -thread_queue_size 1024 -f x11grab -framerate 60 -video_size 1920x1080
       -draw_mouse 0 -i :0                                                        (2) configuração + site: tela
-  -vf eq=gamma=1.45                                                              (3) configuração: brilho
+  -thread_queue_size 1 -f image2 -loop 1 -framerate 10 -video_size 1920x372
+      -pixel_format bgra -c:v rawvideo -i /dev/shm/hud.raw                       (2) configuração + programa: a imagem da HUD
+  -filter_complex [1:v]format=yuv420p,eq=gamma=1.45[game];
+      [2:v]format=yuva420p,split[first][second];
+      [first]crop=iw:272:0:0[top];[second]crop=iw:ih-272:0:272[bottom];
+      [game][top]overlay=0:0[upper];
+      [upper][bottom]overlay=0:main_h-overlay_h[video]
+      -map [video] -map 0:a                                                      (3) configuração + programa: brilho e HUD
   -c:v h264_nvenc -preset p6 -g 120 -forced-idr 1
       -b:v 12000k -maxrate 12000k -bufsize 24000k -pix_fmt yuv420p               (3) configuração + site: vídeo
   -c:a aac -b:a 160k -ar 48000                                                   (3) configuração: som
@@ -290,6 +307,7 @@ O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a 
 | `-video_size {width}x{height}` | O tamanho da área capturada, a partir do canto superior esquerdo da tela. É o tamanho da janela do jogo, que abre nesse canto. Em 1080p é a tela inteira; em 720p, um pedaço dela |
 | `-draw_mouse 0` | Não desenha o ponteiro do mouse |
 | `-thread_queue_size 1024` (em cada entrada) | Aumenta a fila de pacotes entre a leitura da entrada e o resto do `ffmpeg` |
+| `-f image2 -loop 1 -framerate 10 -video_size {width}x{hudHeight} -pixel_format bgra -c:v rawvideo -i {hudImage}` (`Stream:Capture:HudInputArguments`, só com a HUD) | A terceira entrada, desde 2026-12-30: a imagem da HUD, um arquivo de pixels sem compressão que o programa reescreve quando algo muda e que o `ffmpeg` relê 10 vezes por segundo ([A HUD da transmissão](14-hud-da-transmissao.md#o-caminho-dos-dados)) |
 
 > ⚠️ **Atenção: a ordem das entradas foi aprendida do jeito difícil.** Com o vídeo declarado **antes** do som, o `ffmpeg` duplicava e descartava cerca de 20% dos quadros assim que o som entrava. Com o **som antes do vídeo** e `-thread_queue_size 1024` nas duas entradas: zero quadros duplicados, 60 quadros por segundo. Não troque a ordem. O caso está contado em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
@@ -297,7 +315,8 @@ O programa não redireciona a saída do `ffmpeg`. O que ele imprimir vai para a 
 
 | Argumento | Efeito |
 |---|---|
-| `-vf eq=gamma=1.45` | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
+| `-vf eq=gamma=1.45` (`Stream:Capture:VideoArguments`, sem a HUD) | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade. Até 2026-12-30 era o primeiro item de `EncoderArguments` |
+| `-filter_complex ... -map [video] -map 0:a` (`Stream:Capture:HudVideoArguments`, com a HUD) | O mesmo clareamento, só na imagem do jogo, e depois as duas faixas da HUD por cima: a do alto em cima, a outra embaixo. Os dois `-map` dizem o que sai: o vídeo do filtro e o som da entrada 0 |
 | `-c:v h264_nvenc` | Vídeo em H.264, comprimido **pela placa de vídeo** (NVENC) |
 | `-preset p6` | Perto do fim da escala do NVENC, que vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24. Na medição, o `p6` custou o mesmo à placa e rendeu o que o `p4` só dava com cerca de 900 kbit/s a mais |
 | `-g 120` | No máximo 120 quadros entre dois quadros-chave. A 60 quadros por segundo, **2 segundos**. A 30, seriam 4 segundos; o corte continua a cada 2, pelo item (4) |
@@ -410,6 +429,16 @@ public async Task StopAsync(CancellationToken cancellationToken)
     if (process is null)
         return;
 
+    // A capture that wrote nothing with the HUD may be refusing it, and would go on refusing it at every new start.
+    var isStuck = process.HasExited || time.GetUtcNow() - progressedAt >= AppConsts.CaptureStallTimeout;
+
+    if (hasHud && isStuck && directory.Newest() == segmentBefore)
+    {
+        refusesTheHud = true;
+
+        logger.LogWarning("The capture wrote nothing with the HUD: the next one goes without it.");
+    }
+
     if (!process.HasExited)
     {
         await process.StandardInput.WriteAsync(AppConsts.EncoderQuitKey);     // (1) "q"
@@ -419,6 +448,8 @@ public async Task StopAsync(CancellationToken cancellationToken)
 
     process.Dispose();
     process = null;
+
+    hud.Stop();
 
     logger.LogInformation("The capture was stopped.");
 }
@@ -450,6 +481,8 @@ public static async Task WaitForExitOrKillAsync(this Process process, TimeSpan t
 | 3 | `Kill(true)` | Se não saiu em 10 s, mata | Aqui o último arquivo pode ficar cortado |
 
 Até 2026-12-24 essas linhas estavam escritas duas vezes, iguais: aqui e no `StopAsync` do publicador ([Atraso e publicação](05-atraso-e-publicacao.md)). O método de extensão é a mesma lógica num lugar só, e os dois o chamam com o mesmo `FfmpegExitTimeout`. Não tem teste unitário próprio: o único teste do publicador usa um `ffmpeg` que não existe e não chega a esperar por ele. As linhas são as mesmas que os testes do contêiner e da máquina exercitaram quando estavam escritas nas duas classes; depois da mudança, esses testes não foram repetidos para esta página.
+
+**A captura que não grava nada com a HUD (2026-12-30).** O `Start` guarda em `segmentBefore` o arquivo mais novo da pasta. Se, na hora de parar, a captura tinha a HUD, está parada (o processo saiu, ou o último progresso foi há 15 s ou mais) e o arquivo mais novo ainda é aquele, ela não gravou nada: o programa marca `refusesTheHud`, e as capturas seguintes vão sem a HUD, até o contêiner ser reiniciado. Sem isso, um `ffmpeg` que recusasse a entrada ou o filtro da HUD seria reiniciado para sempre, e a partida ficaria sem transmissão. O `hud.Stop()` faz o programa parar de desenhar ([A HUD da transmissão](14-hud-da-transmissao.md#quando-algo-falha)).
 
 É o mesmo desenho do fechamento do jogo: **pedir primeiro, matar depois**. O pedido importa por um motivo concreto: o último segmento contém os segundos finais da partida, e eles ainda vão ao ar um minuto depois.
 

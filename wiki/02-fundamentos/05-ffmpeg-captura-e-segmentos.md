@@ -201,6 +201,9 @@ E a 30 quadros por segundo, que o site também oferece? O `-g 120` continua lá,
 Quem monta o comando é o [`CaptureEncoder`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs):
 
 ```csharp
+var frame = new HudFrame(video);
+string[] hudInput = hasHud ? settings.HudInputArguments : [];
+var videoArguments = hasHud ? settings.HudVideoArguments : settings.VideoArguments;
 var seconds = settings.SegmentSeconds.ToString(CultureInfo.InvariantCulture);
 var keyFrames = string.Format(CultureInfo.InvariantCulture, AppConsts.KeyFrameExpression, seconds);
 
@@ -208,6 +211,8 @@ string[] arguments =
 [
     .. AppConsts.FfmpegQuietArguments,
     .. settings.InputArguments.Select(video.Fill),
+    .. hudInput.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),
+    .. videoArguments.Select(argument => frame.Fill(video.Fill(argument), hudSettings.Image)),
     .. settings.EncoderArguments.Select(video.Fill),
     "-force_key_frames",
     keyFrames,
@@ -217,7 +222,7 @@ string[] arguments =
 ];
 ```
 
-São quatro blocos: os argumentos fixos de silêncio, as entradas e os codificadores (que vêm da **configuração**, porque dependem da máquina) e os argumentos do corte (que são **constantes do programa**, porque o resto do código depende deles).
+São quatro blocos: os argumentos fixos de silêncio, as entradas e os codificadores (que vêm da **configuração**, porque dependem da máquina) e os argumentos do corte (que são **constantes do programa**, porque o resto do código depende deles). Desde 2026-12-30, o bloco das entradas e o dos codificadores têm uma lista a mais cada um, da HUD da transmissão: com ela, a imagem da HUD é mais uma entrada (`HudInputArguments`), e `HudVideoArguments` toma o lugar de `VideoArguments` ([A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md)).
 
 O `video` é um [`VideoFormat`](../../src/L4D2MatchStream/Capture/VideoFormat.cs): largura, altura, quadros por segundo e taxa de bits, vindos do site. O `video.Fill` troca cinco marcadores em cada argumento da configuração:
 
@@ -245,10 +250,13 @@ E a configuração da imagem, em [`deploy/docker/appsettings.json`](../../deploy
 
 ```json
 "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
-"EncoderArguments": [ "-vf", "eq=gamma=1.45", "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+"VideoArguments": [ "-vf", "eq=gamma=1.45" ],
+"HudInputArguments": [ "-thread_queue_size", "1", "-f", "image2", "-loop", "1", "-framerate", "10", "-video_size", "{width}x{hudHeight}", "-pixel_format", "bgra", "-c:v", "rawvideo", "-i", "{hudImage}" ],
+"HudVideoArguments": [ "-filter_complex", "[1:v]format=yuv420p,eq=gamma=1.45[game];[2:v]format=yuva420p,split[first][second];[first]crop=iw:{hudTopHeight}:0:0[top];[second]crop=iw:ih-{hudTopHeight}:0:{hudTopHeight}[bottom];[game][top]overlay=0:0[upper];[upper][bottom]overlay=0:main_h-overlay_h[video]", "-map", "[video]", "-map", "0:a" ],
+"EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
 ```
 
-Juntando tudo, com os padrões do site (1080p a 60 quadros por segundo, taxa automática de 12000 kbit/s), o comando que roda é este (as quebras de linha são só para leitura):
+Juntando tudo, com os padrões do site (1080p a 60 quadros por segundo, taxa automática de 12000 kbit/s), o comando que roda, **sem a HUD da transmissão**, é este (as quebras de linha são só para leitura):
 
 ```bash
 ffmpeg -hide_banner -loglevel warning -nostats \
@@ -271,7 +279,7 @@ ffmpeg -hide_banner -loglevel warning -nostats \
 | `-f pulse -i stream.monitor` | Entrada 0 | O som que toca no *sink* `stream` |
 | `-thread_queue_size 1024` | Entrada 1 | Fila maior para a entrada de tela |
 | `-f x11grab -framerate 60 -video_size 1920x1080 -draw_mouse 0 -i :0` | Entrada 1 | A tela `:0`, 60 vezes por segundo, sem ponteiro. O ritmo e o tamanho vêm do site (`{framesPerSecond}`, `{width}x{height}`) |
-| `-vf eq=gamma=1.45` | Saída, vídeo | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
+| `-vf eq=gamma=1.45` | Saída, vídeo (`VideoArguments`) | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
 | `-c:v h264_nvenc` | Saída, vídeo | Comprimir em H.264 na placa ([Placa de vídeo](03-placa-de-video-no-conteiner.md#nvenc--libx264-quem-comprime-o-vídeo)) |
 | `-preset p6` | Saída, vídeo | O ponto entre velocidade e qualidade do NVENC. A escala vai de `p1` (mais rápido) a `p7` (melhor qualidade). Era `p4` até 2026-12-24; o `p6` custou o mesmo à placa e rendeu mais ([a medição](#como-a-qualidade-foi-escolhida-2026-12-24)) |
 | `-g 120` | Saída, vídeo | Quadro-chave a cada 120 quadros |
@@ -285,6 +293,8 @@ ffmpeg -hide_banner -loglevel warning -nostats \
 | `-segment_format_options mpegts_flags=+initial_discontinuity` | Saída, embalagem | Marca o começo de cada arquivo como descontinuidade |
 | `-segment_time 2` | Saída, embalagem | Trocar de arquivo a cada 2 s (no quadro-chave seguinte) |
 | `/var/lib/match-stream/buffer/0001-%06d.ts` | Saída | O molde do nome. `0001` é o número da **captura** (sobe a cada vez que a captura é reiniciada); `%06d` é o contador de segmentos |
+
+Com a HUD da transmissão, que a imagem liga desde 2026-12-30, a linha `-vf eq=gamma=1.45` dá lugar a duas: uma terceira entrada, a imagem da HUD (`-f image2 -loop 1 -framerate 10 ... -i /dev/shm/hud.raw`), e um `-filter_complex` que clareia o jogo com o mesmo `eq=gamma=1.45` e põe as duas faixas da HUD por cima. O comando inteiro está em [Captura](../03-codigo/04-captura.md#a-linha-de-comando-do-ffmpeg-peça-a-peça).
 
 O programa inicia esse processo com a entrada padrão redirecionada. Para parar, ele escreve a letra `q` nela: é o comando do `ffmpeg` para **encerrar com calma**, fechando direito o último segmento. Se em 10 segundos o processo não sair, é morto.
 
