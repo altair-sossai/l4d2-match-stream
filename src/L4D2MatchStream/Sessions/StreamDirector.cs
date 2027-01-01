@@ -221,6 +221,23 @@ public class StreamDirector(
             await journal.FollowAsync(broadcast, serverLive, cancellationToken);
             await announcer.FollowAsync(broadcast, cancellationToken);
         }
+
+        if (announcer.IsOver)
+            await StartOverAsync(now, cancellationToken);
+    }
+
+    // YouTube ends by itself a broadcast that stops receiving video, and never plays it again: what is sent from then on has no viewers. The match goes on in another broadcast, opened the way the first one was, so what it sends waits the whole delay again and nothing captured for the old one is in it.
+    private async Task StartOverAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        logger.LogError("YouTube ended the broadcast in the middle of the match. The match goes on in a new one.");
+
+        await encoder.StopAsync(cancellationToken);
+        await publisher.StopAsync(cancellationToken);
+        await EndBroadcastAsync(cancellationToken);
+
+        deadline = now + gameSettings.StartTimeout;
+        nextCheck = now;
+        State = SessionState.Starting;
     }
 
     private async Task StartDrainingAsync(DateTimeOffset now, CancellationToken cancellationToken)

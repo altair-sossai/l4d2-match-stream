@@ -63,8 +63,10 @@ public class DirectorScenario
 
         Hub.Plan = Plans.Of(Plans.Title, BroadcastPrivacy.Public, (int)Delay.TotalSeconds);
 
-        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, announcer, hubSettings, gameSettings, captureSettings, Time, NullLogger<StreamDirector>.Instance);
+        Director = new StreamDirector(Hub, detector, Game, Encoder, Publisher, Broadcasts, journal, announcer, hubSettings, gameSettings, captureSettings, Time, Log);
     }
+
+    public FakeLogger<StreamDirector> Log { get; } = new();
 
     public FakeTimeProvider Time { get; } = new(Clock.Start);
 

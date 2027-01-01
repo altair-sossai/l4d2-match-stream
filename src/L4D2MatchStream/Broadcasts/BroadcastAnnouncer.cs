@@ -14,9 +14,12 @@ public class BroadcastAnnouncer(
     ILogger<BroadcastAnnouncer> logger)
 {
     private DateTimeOffset nextReport;
+    private DateTimeOffset nextStatus;
     private DateTimeOffset? startedAt;
     private bool onAir;
     private int embedTries = AppConsts.EmbedTries;
+
+    public bool IsOver { get; private set; }
 
     public async Task FollowAsync(Broadcast broadcast, CancellationToken cancellationToken)
     {
@@ -27,17 +30,20 @@ public class BroadcastAnnouncer(
 
         nextReport = now + AppConsts.OnAirReportInterval;
 
-        // The video reaches YouTube only after the delay, and the site shows it to its visitors: it is told once YouTube plays it.
-        if (!onAir || startedAt is null)
+        // The video reaches YouTube only after the delay, and the site shows it to its visitors: it is told once YouTube plays it. YouTube goes on being asked after that, less often, because it ends by itself a broadcast that stops receiving video.
+        if (!onAir || startedAt is null || now >= nextStatus)
         {
             var wasOnAir = onAir;
+
+            nextStatus = now + AppConsts.OnAirStatusInterval;
 
             try
             {
                 var status = await broadcasts.LiveStatusAsync(broadcast, cancellationToken);
 
                 onAir = onAir || status.Stage == BroadcastStage.Live;
-                startedAt = status.StartedAt;
+                startedAt = status.StartedAt ?? startedAt;
+                IsOver = status.Stage == BroadcastStage.Over;
             }
             catch (HttpRequestException exception)
             {
@@ -88,6 +94,7 @@ public class BroadcastAnnouncer(
         nextReport = default;
         embedTries = AppConsts.EmbedTries;
         startedAt = null;
+        IsOver = false;
 
         if (!onAir)
             return;

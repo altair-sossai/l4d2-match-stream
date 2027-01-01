@@ -8,6 +8,8 @@ public class FakeLogger<T> : ILogger<T>
 {
     public ConcurrentQueue<string> Lines { get; } = new();
 
+    public ConcurrentQueue<string> Errors { get; } = new();
+
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull
     {
         return null;
@@ -23,5 +25,8 @@ public class FakeLogger<T> : ILogger<T>
         var line = formatter(state, exception);
 
         Lines.Enqueue(line);
+
+        if (logLevel == LogLevel.Error)
+            Errors.Enqueue(line);
     }
 }

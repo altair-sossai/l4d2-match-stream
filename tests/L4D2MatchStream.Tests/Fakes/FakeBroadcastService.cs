@@ -25,6 +25,8 @@ public class FakeBroadcastService : IBroadcastService
 
     public bool IsLive { get; set; }
 
+    public string? EndedByYouTube { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public int StatusReads { get; private set; }
@@ -72,6 +74,10 @@ public class FakeBroadcastService : IBroadcastService
             throw new HttpRequestException("YouTube answered 403.");
 
         var stage = IsLive ? BroadcastStage.Live : BroadcastStage.Unknown;
+
+        // Only the broadcast YouTube ended is over: the one that comes after it starts from the beginning.
+        if (broadcast.Id is not null && broadcast.Id == EndedByYouTube)
+            stage = BroadcastStage.Over;
 
         var status = new LiveStatus
         {
