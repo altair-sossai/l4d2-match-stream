@@ -54,10 +54,9 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
         var token = await TokenAsync(cancellationToken);
         var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, broadcast.Id);
-        var answer = await SendAsync(HttpMethod.Get, statusUrl, token, null, cancellationToken);
-        var items = answer["items"]?.AsArray() ?? [];
+        var items = await ItemsAsync(statusUrl, token, cancellationToken);
 
-        var item = items.OfType<JsonNode>().FirstOrDefault();
+        var item = items.FirstOrDefault();
         var status = item?["status"]?["lifeCycleStatus"]?.GetValue<string>();
         var startTime = item?["snippet"]?["actualStartTime"]?.GetValue<string>();
         var hasStartTime = DateTimeOffset.TryParse(startTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var startedAt);
@@ -76,9 +75,8 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
         var token = await TokenAsync(cancellationToken);
         var videoUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeVideoUrl, broadcast.Id);
-        var answer = await SendAsync(HttpMethod.Get, videoUrl, token, null, cancellationToken);
-        var items = answer["items"]?.AsArray() ?? [];
-        var video = items.OfType<JsonNode>().FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
+        var items = await ItemsAsync(videoUrl, token, cancellationToken);
+        var video = items.FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
         var status = video["status"]?.AsObject() ?? [];
 
         if (status["privacyStatus"] is null)
@@ -130,13 +128,21 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
     private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
     {
-        var answer = await SendAsync(HttpMethod.Get, AppConsts.YouTubeOwnStreamsUrl, token, null, cancellationToken);
+        var items = await ItemsAsync(AppConsts.YouTubeOwnStreamsUrl, token, cancellationToken);
+
+        return items
+            .Select(YouTubeStream.From)
+            .FirstOrDefault(stream => stream.Title == title);
+    }
+
+    private async Task<List<JsonNode>> ItemsAsync(string url, string token, CancellationToken cancellationToken)
+    {
+        var answer = await SendAsync(HttpMethod.Get, url, token, null, cancellationToken);
         var items = answer["items"]?.AsArray() ?? [];
 
         return items
             .OfType<JsonNode>()
-            .Select(YouTubeStream.From)
-            .FirstOrDefault(stream => stream.Title == title);
+            .ToList();
     }
 
     private async Task<YouTubeStream> CreateStreamAsync(string token, string title, CancellationToken cancellationToken)

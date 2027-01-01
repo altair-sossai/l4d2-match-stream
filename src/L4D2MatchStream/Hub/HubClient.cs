@@ -51,8 +51,7 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        using var request = KeyedRequest(HttpMethod.Put, AppConsts.OnAirPath);
         request.Content = JsonContent.Create(report, options: Options);
 
         await TextAsync(request, cancellationToken);
@@ -60,18 +59,25 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task OffAirAsync(CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, AppConsts.OnAirPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        using var request = KeyedRequest(HttpMethod.Delete, AppConsts.OnAirPath);
 
         await TextAsync(request, cancellationToken);
     }
 
     private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
     {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        using var request = KeyedRequest(method, path);
 
         return await SendAsync<T>(request, cancellationToken);
+    }
+
+    private HttpRequestMessage KeyedRequest(HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, path);
+
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+        return request;
     }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class
