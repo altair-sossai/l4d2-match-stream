@@ -129,6 +129,7 @@ Esta página não viu os arquivos da máquina: o que está aqui vem do relato de
 | 48 | Um contêiner parado e iniciado de novo reiniciava sem parar | Operação (**corrigido** na noite de 2026-12-25; visto duas vezes com `stop` e `up -d`) | Baixo, com a imagem nova. Um reinício da máquina com a correção foi visto em 2026-12-25, às 23:29: o contêiner voltou sozinho |
 | 49 | A voz dos jogadores sai picotada na transmissão | Som (**corrigido** em 2026-12-27: o começo do envio ao YouTube ia sem a descrição do som, e o YouTube o lia na frequência errada; provado com um tom de teste numa live de verdade, sem e com a correção. A voz cortada pelo `voice_scale` foi corrigida em 2026-12-26) | Era alto: toda live saía com o som cerca de 8 % mais grave e áspero. Hoje, baixo: quem relatou o chiado ouviu uma live de teste com a correção publicada e achou o som mais limpo; falta ouvir uma partida cheia, com várias pessoas falando, e sobraram ajustes de 0,33 ms vistos no tom de teste, não investigados |
 | 50 | A posição dos clipes no vídeo ainda não foi medida numa live | Clipes do site (`!clip`), em 2026-12-29 |
+| 56 | A HUD pulava um desenho quando o jogo estava escrevendo o console | Comportamento (**corrigido** em 2026-12-31: visto 24 vezes numa transmissão de verdade; causa reproduzida num contêiner; a correção **ainda não foi vista em produção**) | Era baixo: a HUD ficava um desenho atrasada e o log ganhava um aviso com a pilha inteira |
 
 ---
 
@@ -946,6 +947,15 @@ flowchart LR
 - **O que as gravações mostraram:** uma diferença constante de cerca de 15 s, que o ajuste da posição em **Administração > Configurações > Transmissões** do site corrige; e que o YouTube tira do vídeo gravado o buraco de uma queda do envio (12 a 19 s em 2 de 7 lives), o que deixava adiantados os momentos de depois da queda. O programa passou a contar o vídeo enviado, e não o relógio.
 - **Durante a live:** o YouTube ignora o segundo pedido no endereço (`&t=`) enquanto a transmissão está no ar e abre no ponto ao vivo, visto em lives públicas em 2026-12-29. Na gravação, abre no segundo certo.
 - **O que fazer:** numa live de verdade, marcar um momento fácil de reconhecer, comparar com o vídeo durante a live e outra vez depois que o YouTube processar a gravação.
+
+### 56. A HUD pulava um desenho quando o jogo estava escrevendo o console
+
+- **O que se viu:** em 2026-12-31, na transmissão do segundo servidor (17:10 às 18:27), o log do contêiner teve 24 vezes o aviso `The HUD could not be drawn: the broadcast keeps the last one.`, com `System.IO.IOException: The process cannot access the file '.../left4dead2/console.log' because it is being used by another process.`
+- **A causa:** o jogo trava o `console.log` (`flock`) enquanto escreve uma linha. No Linux, o .NET pede uma trava compartilhada para abrir qualquer arquivo, mesmo só para leitura, e desiste quando outro processo tem a exclusiva. A leitura do `GameLog` que caía nesse instante falhava, e o `BroadcastHud` pulava aquele desenho.
+- **O efeito:** a HUD ficava com a imagem anterior até o desenho seguinte. Nenhuma linha se perdia, porque a posição de leitura só avança depois de ler.
+- **A correção:** o programa roda com `System.IO.DisableFileLocking` (no `.csproj`), que tira essa trava do .NET. O programa não depende dela em nenhum arquivo.
+- **Como foi provado:** num contêiner com o SDK do .NET 11, um programa que abre do mesmo jeito um arquivo travado por `flock --exclusive` recebe a mesma exceção; com a configuração, abre. O `runtimeconfig.json` publicado leva a configuração, e os 350 testes passam no Linux.
+- **O que falta:** ver uma transmissão de verdade sem o aviso.
 
 ## Riscos vistos na leitura do código (não testados)
 
