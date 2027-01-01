@@ -835,10 +835,17 @@ public async Task StopAsync(CancellationToken cancellationToken)
     if (State == SessionState.Idle)
         return;
 
-    await encoder.StopAsync(cancellationToken);
-    await game.StopAsync(cancellationToken);
-    await publisher.StopAsync(cancellationToken);
-    await EndBroadcastAsync(cancellationToken);
+    // What fails to close here is closed by the next stop, but there is no next one when the service itself is ending: the broadcast is ended either way.
+    try
+    {
+        await encoder.StopAsync(cancellationToken);
+        await game.StopAsync(cancellationToken);
+        await publisher.StopAsync(cancellationToken);
+    }
+    finally
+    {
+        await EndBroadcastAsync(cancellationToken);
+    }
 
     State = SessionState.Idle;
 }
@@ -848,6 +855,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 - O anunciador também continua (`announcer.FollowAsync`, desde a noite de 2026-12-25): o público ainda vê o último minuto, e o site segue sendo avisado do vídeo no ar, agora a cada 20 s.
 - `encoder.StopAsync` e `game.StopAsync` não têm o que fazer aqui: a captura e o jogo já foram parados no passo 11.
 - `publisher.StopAsync` fecha a entrada do `ffmpeg` nº 2, que termina o envio e sai.
+- As três paradas estão num `try`, e o `EndBroadcastAsync` no `finally` dele: se uma delas falhar, a transmissão é encerrada mesmo assim ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#a-parada-do-programa-stopasync)).
 - `EndBroadcastAsync` primeiro fecha o diário (`journal.CloseAsync`): ele lê as partidas uma última vez e escreve **na hora** o último resultado, sem esperar o atraso, porque o público já viu tudo. Desde a noite de 2026-12-25, fecha em seguida o anunciador (`announcer.CloseAsync`), que diz ao site que a transmissão saiu do ar. Depois encerra a transmissão. Com `Kind = Rtmp` não há o que encerrar. Com `Kind = YouTube`, é uma chamada que passa a live para `complete`; funcionou contra o YouTube real em 2026-12-25, e a gravação (56 min) ficou no canal. Se o YouTube recusar ou demorar demais (mais de 30 s), o aviso vai para o log e a sessão termina do mesmo jeito: o serviço do YouTube transforma as duas coisas no mesmo erro, e o diretor tem um `catch` só.
 - O `now < deadline` é a saída de emergência: se o envio emperrou e a fila não esvazia, a sessão termina depois do atraso + 2 min de qualquer maneira.
 - Ao fechar o envio, o `ffmpeg` nº 2 pode escrever dois avisos, `Failed to update header with correct duration` e `Failed to update header with correct filesize`. Foram os únicos avisos do log da live de 2026-12-25, e são esperados: numa saída FLV ao vivo não há como voltar ao começo para corrigir o cabeçalho.
@@ -1123,7 +1131,7 @@ A mesma jornada, sem contêiner e com relógio falso, está nos testes do direto
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 59 casos em 49 métodos de teste, contados no código publicado na noite de 2026-12-25 (em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
+São 62 casos em 52 métodos de teste, contados no código em 2026-12-31 (eram 59 em 49 no código publicado na noite de 2026-12-25; em 2026-12-23 eram 19, e a saída registrada foi `Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19`). O roteiro com Docker acima é o do `README` do repositório. Em 2026-12-24, **antes** de as configurações irem para o site, ele foi rodado, com o programa como estava então, até o passo 2: o jogo de mentira foi aberto e, 15 s depois, o log trouxe `The broadcast "Dark Carnival | Container test" started. It reaches the viewers 00:01:00 late.` e `The capture was started.` A execução parou aí: os passos 3 a 5 não foram repetidos nessa data.
 
 ## ✅ Autoavaliação
 

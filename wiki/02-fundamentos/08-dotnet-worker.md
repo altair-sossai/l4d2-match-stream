@@ -43,6 +43,12 @@ O [`L4D2MatchStream.csproj`](../../src/L4D2MatchStream/L4D2MatchStream.csproj) i
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Hud\Assets\**\*.png;Hud\Assets\**\*.jpg;Hud\Assets\**\*.ttf" />
   </ItemGroup>
 
 </Project>
@@ -53,8 +59,10 @@ O [`L4D2MatchStream.csproj`](../../src/L4D2MatchStream/L4D2MatchStream.csproj) i
 | `Sdk="Microsoft.NET.Sdk.Worker"` | O SDK de worker: copia o `appsettings.json` para a saída e acrescenta `using` implícitos de hospedagem, configuração, injeção de dependência e log |
 | `Microsoft.Extensions.Hosting` | O host genérico |
 | `Microsoft.Extensions.Http` | `AddHttpClient` (a fábrica de `HttpClient`) |
+| `SkiaSharp` e `SkiaSharp.NativeAssets.Linux` | A biblioteca que desenha a imagem da HUD da transmissão, e os arquivos nativos dela para Linux (desde 2026-12-30) |
+| `EmbeddedResource` | As figuras e a fonte da HUD (`Hud/Assets`) vão dentro do próprio programa |
 
-Dois pacotes, nenhum de terceiros. O JSON é o `System.Text.Json`; processos e sockets são da biblioteca base.
+Quatro pacotes. Até 2026-12-30 eram os dois da Microsoft, nenhum de terceiros; a HUD da transmissão trouxe o SkiaSharp ([A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md)). O JSON é o `System.Text.Json`; processos e sockets são da biblioteca base.
 
 ### O `Program.cs`, linha a linha
 
@@ -76,7 +84,7 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);
 
-// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+// The broadcast key goes to the site with the requests for the plan, for the access to YouTube and about the video on the air, so the address has to hide it on the way.
 if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)
     throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
 
@@ -84,6 +92,8 @@ builder.Services.AddSingleton(settings.Hub);
 builder.Services.AddSingleton(settings.Game);
 builder.Services.AddSingleton(settings.Capture);
 builder.Services.AddSingleton(settings.Broadcast);
+builder.Services.AddSingleton(settings.Addons);
+builder.Services.AddSingleton(settings.Hud);
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
@@ -94,13 +104,19 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client =>
+    {
+        client.Timeout = AppConsts.YouTubeTimeout;
+        client.MaxResponseContentBufferSize = AppConsts.YouTubeResponseMaxBytes;
+    });
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
 builder.Services.AddSingleton<MatchDetector>();
 builder.Services.AddSingleton<SegmentDirectory>();
 builder.Services.AddSingleton<IGameClient, GameClient>();
+builder.Services.AddSingleton<HudPainter>();
+builder.Services.AddSingleton<IBroadcastHud, BroadcastHud>();
 builder.Services.AddSingleton<ICaptureEncoder, CaptureEncoder>();
 builder.Services.AddSingleton<IStreamPublisher, DelayedPublisher>();
 builder.Services.AddSingleton<BroadcastWriter>();
@@ -108,6 +124,21 @@ builder.Services.AddSingleton<BroadcastJournal>();
 builder.Services.AddSingleton<BroadcastAnnouncer>();
 builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
+builder.Services.AddHostedService<HudWorker>();
+
+// The limit holds the answer of Steam about the items. The download of an addon is not kept in memory: its limit is the size Steam gave for it.
+builder.Services.AddHttpClient<WorkshopInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.WorkshopResponseMaxBytes;
+});
+builder.Services.AddHttpClient<FontInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.FontResponseMaxBytes;
+});
+builder.Services.AddSingleton<ChatFontInstaller>();
+builder.Services.AddHostedService<AddonWorker>();
 
 var host = builder.Build();
 
@@ -122,12 +153,13 @@ host.Run();
 | `AddEnvironmentVariables()` | Acrescenta as variáveis de ambiente **de novo**, por cima do arquivo. É o que faz o `.env` do contêiner vencer o JSON da imagem |
 | `new StreamSettings()` + `section.Bind(settings)` | Preenche o objeto de configurações com a seção `Stream`. O que não vier da configuração fica com o valor padrão escrito na classe |
 | `if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp) throw ...` | A única validação de configuração do programa, de 2026-12-24: com um endereço de site que não é `https` (nem `http` da própria máquina, nem liberado por `Stream:Hub:AllowHttp`), o programa **não sobe**, para a chave de transmissão não viajar em texto claro ([Inicialização e configuração](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
-| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São quatro grupos (`Hub`, `Game`, `Capture`, `Broadcast`), e um quinto, `Addons`, desde 2026-12-25; até 2026-12-24 havia um quinto, `Match`, que foi para o site (veja a nota mais abaixo) |
+| `AddSingleton(settings.Hub)` ... | Registra **cada grupo** de configurações como um serviço. Uma classe que precisa das configurações do jogo pede `GameSettings` no construtor. São seis grupos: `Hub`, `Game`, `Capture`, `Broadcast`, `Addons` (desde 2026-12-25) e `Hud` (desde 2026-12-30); até 2026-12-24 havia um chamado `Match`, que foi para o site (veja a nota mais abaixo) |
 | `AddSingleton(TimeProvider.System)` | Registra o relógio de verdade |
 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` como "cliente tipado": ele recebe um `HttpClient` já com o endereço base, o tempo limite e o tamanho máximo de uma resposta (1 MB; uma resposta maior conta como site fora do ar) |
-| `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo. O cliente do YouTube sai com tempo limite de 30 s (`YouTubeTimeout`) em vez dos 100 s padrão do `HttpClient` |
-| `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada. `BroadcastWriter` e `BroadcastJournal` são as que escrevem e acompanham o título e a descrição da transmissão ([Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md)). `BroadcastAnnouncer`, da noite de 2026-12-25, é a que diz ao site qual vídeo está no ar ([Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)) |
-| `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para. Desde 2026-12-25, o programa registra um segundo, o `AddonWorker`, que instala os addons e as fontes do jogo; o host inicia e para os dois ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#addonworker-quando-conferir)) |
+| `if (settings.Broadcast.Kind == ...)` | Escolhe, **na partida**, qual implementação de `IBroadcastService` existe: a do YouTube ou a de RTMP fixo. O cliente do YouTube sai com tempo limite de 30 s (`YouTubeTimeout`) em vez dos 100 s padrão do `HttpClient`, e com tamanho máximo de resposta de 1 MB (`YouTubeResponseMaxBytes`) |
+| `AddSingleton<I..., ...>()` | As demais peças, uma instância de cada. `BroadcastWriter` e `BroadcastJournal` são as que escrevem e acompanham o título e a descrição da transmissão ([Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md)). `BroadcastAnnouncer`, da noite de 2026-12-25, é a que diz ao site qual vídeo está no ar ([Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)). `HudPainter` e `BroadcastHud`, de 2026-12-30, desenham a HUD da transmissão ([A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md)) |
+| `AddHostedService<StreamWorker>()` | Registra o serviço de segundo plano que o host inicia e para. Desde 2026-12-25, o programa registra um segundo, o `AddonWorker`, que instala os addons e as fontes do jogo ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#addonworker-quando-conferir)), e, desde 2026-12-30, um terceiro, o `HudWorker`, que manda redesenhar a HUD; o host inicia e para os três |
+| `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddSingleton<ChatFontInstaller>()` | Os instaladores de addons e de fontes. Os dois que baixam têm cada um o seu `HttpClient`, com tempo limite (30 s) e tamanho máximo de resposta (8 MB para o que a Steam responde sobre os itens, 64 MB para um arquivo de fontes) |
 | `host.Run()` | Inicia os serviços hospedados e **bloqueia** até o processo receber `SIGTERM` ou Ctrl+C |
 
 ### Configuração: as camadas e quem vence
@@ -327,7 +359,7 @@ public async Task RunAsync(TimeSpan duration)
 }
 ```
 
-O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 204, desde o fim da noite de 2026-12-25; o tempo não foi medido de novo.
+O teste chama o passo do diretor e **adianta o relógio um segundo**, quantas vezes quiser. `RunAsync(TimeSpan.FromMinutes(5))` simula cinco minutos em microssegundos. Em 2026-12-23, os 42 testes que o projeto tinha rodavam, juntos, em cerca de um décimo de segundo. Hoje são 328, contados no código em 2026-12-31; o tempo não foi medido de novo.
 
 Repare que o diretor não tem laço nem espera dentro dele: ele recebe "agora" e decide. Quem tem o laço é o `StreamWorker`. Essa separação é o que torna o diretor testável.
 
@@ -406,7 +438,7 @@ Para o `ffmpeg` é diferente: o [`CaptureEncoder`](../../src/L4D2MatchStream/Cap
 | `process.StandardInput.WriteAsync("q")` | Manda o `ffmpeg` da captura encerrar com calma |
 | `process.StandardInput.BaseStream` | No `ffmpeg` do envio, é por onde os bytes de cada segmento são escritos |
 | `process.WaitForExitOrKillAsync(prazo, token)` | Método de extensão do projeto ([`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), de 2026-12-24): espera a saída com `WaitForExitAsync`, com prazo (10 s)... |
-| ...e `process.Kill(true)` | ...e, se o prazo estourar, mata o processo **e os descendentes**. A captura e o envio usam o mesmo método |
+| ...e `process.Kill(true)` | ...e, se o prazo estourar, ou se quem esperava desistir antes dele (a parada do programa), mata o processo **e os descendentes**. A captura e o envio usam o mesmo método |
 | `process.HasExited` | Saber se morreu sozinho |
 
 A saída padrão e a de erro **não** são redirecionadas: o `ffmpeg` escreve direto no log do contêiner. É por isso que ele é iniciado com `-loglevel warning -nostats`.
@@ -553,7 +585,7 @@ dotnet test
 # Passed!  - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: <tempo>
 ```
 
-Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **204** casos, com o código da `main` no fim da noite de 2026-12-25. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`; em 2026-12-25, com os dois testes das correções da primeira live, `Passed: 142`; o teste da revisão de código da tarde desse dia fez 143; com o instalador de addons e de fontes e o ajuste da regra de reentrada, `Passed: 167`; à noite, com os 19 testes do aviso do vídeo no ar, `dotnet test` mostrou `Passed: 186`; e as correções da incorporação, dessa mesma noite, trouxeram mais 5, que fazem 191; a revisão do pedido de incorporação (pull request #15), mais 5: `dotnet test` mostrou `Passed: 196`; e a regra que espera o jogo desenhar a partida (pull requests #16 a #18), mais 8, que fazem 204. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
+Testes que simulam minutos de partida sem esperar por eles. A linha acima foi registrada quando eram 90; hoje são **328** casos, contados no código em 2026-12-31. A última saída copiada inteira para esta página, de 2026-12-24 e anterior aos mais recentes, terminou em `Passed!  - Failed: 0, Passed: 125, Skipped: 0, Total: 125`; no mesmo dia, depois da segunda revisão, `dotnet test -c Release` mostrou `Passed: 140`; em 2026-12-25, com os dois testes das correções da primeira live, `Passed: 142`; o teste da revisão de código da tarde desse dia fez 143; com o instalador de addons e de fontes e o ajuste da regra de reentrada, `Passed: 167`; à noite, com os 19 testes do aviso do vídeo no ar, `dotnet test` mostrou `Passed: 186`; e as correções da incorporação, dessa mesma noite, trouxeram mais 5, que fazem 191; a revisão do pedido de incorporação (pull request #15), mais 5: `dotnet test` mostrou `Passed: 196`; e a regra que espera o jogo desenhar a partida (pull requests #16 a #18), mais 8, que fazem 204, no fim da noite de 2026-12-25. Os 124 que vieram depois não têm a saída registrada nesta página. (Em 2026-12-23, com 42 testes, a duração foi de 104 ms; depois não foi medida de novo.)
 
 **O programa, sem jogo, sem `ffmpeg` e sem site.** O arquivo de configurações é o do teste do contêiner; uma variável de ambiente passa por cima dele: um site que não existe. Sem site não há plano de transmissão, e sem plano o programa não abre jogo nenhum.
 
@@ -626,7 +658,7 @@ O que segue sai da leitura do código.
 | `GameClient` | `Process` para abrir o jogo, `TcpClient` para a porta de console | [`GameClient.cs`](../../src/L4D2MatchStream/Game/GameClient.cs) · [Cliente do jogo](../03-codigo/03-cliente-do-jogo.md) |
 | `CaptureEncoder`, `DelayedPublisher` | `Process` com a entrada padrão redirecionada | [`CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`DelayedPublisher.cs`](../../src/L4D2MatchStream/Publishing/DelayedPublisher.cs) |
 | `HubClient`, `YouTubeBroadcastService` | Clientes tipados de `HttpClient` | [`HubClient.cs`](../../src/L4D2MatchStream/Hub/HubClient.cs) · [Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md) |
-| `tests/L4D2MatchStream.Tests` | 204 casos de teste (com o código da `main` no fim da noite de 2026-12-25), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
+| `tests/L4D2MatchStream.Tests` | 328 casos de teste (contados no código em 2026-12-31), com `FakeTimeProvider` e implementações de mentira | [`DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) · [O que foi testado](../05-testes/01-o-que-foi-testado.md) |
 | `entrypoint.sh` | `exec dotnet /app/L4D2MatchStream.dll --SettingsFile=...` | [`entrypoint.sh`](../../deploy/docker/entrypoint.sh) |
 | `deploy/server.env.example` | As variáveis `Stream__...` de um contêiner | [`server.env.example`](../../deploy/server.env.example) |
 

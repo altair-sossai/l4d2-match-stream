@@ -84,12 +84,16 @@ Decidido uma vez, no `Program.cs`:
 
 ```csharp
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client =>
+    {
+        client.Timeout = AppConsts.YouTubeTimeout;
+        client.MaxResponseContentBufferSize = AppConsts.YouTubeResponseMaxBytes;
+    });
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 ```
 
-O `client.Timeout` é de 2026-12-24: cada chamada ao YouTube tem **30 segundos** (`AppConsts.YouTubeTimeout`) para responder. Até então o cliente esperava os 100 s padrão do `HttpClient`, e um passo do diretor podia ficar parado esse tempo todo.
+O `client.Timeout` é de 2026-12-24: cada chamada ao YouTube tem **30 segundos** (`AppConsts.YouTubeTimeout`) para responder. Até então o cliente esperava os 100 s padrão do `HttpClient`, e um passo do diretor podia ficar parado esse tempo todo. O `MaxResponseContentBufferSize` limita uma resposta do YouTube a 1 MB (`AppConsts.YouTubeResponseMaxBytes`), como o cliente do site: uma resposta maior falha como um pedido recusado (`HttpRequestException`). Esse limite não tem teste unitário: ele é posto no `Program.cs`, que nenhum teste monta.
 
 | `Stream:Broadcast:Kind` | Implementação | Usada em |
 |---|---|---|
@@ -263,13 +267,21 @@ Por que não guardar o token? Um token de acesso dura cerca de uma hora (o exemp
 ```csharp
 private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
 {
-    var answer = await SendAsync(HttpMethod.Get, AppConsts.YouTubeOwnStreamsUrl, token, null, cancellationToken);
+    var items = await ItemsAsync(AppConsts.YouTubeOwnStreamsUrl, token, cancellationToken);
+
+    return items
+        .Select(YouTubeStream.From)
+        .FirstOrDefault(stream => stream.Title == title);
+}
+
+private async Task<List<JsonNode>> ItemsAsync(string url, string token, CancellationToken cancellationToken)
+{
+    var answer = await SendAsync(HttpMethod.Get, url, token, null, cancellationToken);
     var items = answer["items"]?.AsArray() ?? [];
 
     return items
         .OfType<JsonNode>()
-        .Select(YouTubeStream.From)
-        .FirstOrDefault(stream => stream.Title == title);
+        .ToList();
 }
 ```
 
@@ -284,6 +296,7 @@ Authorization: Bearer <access token>
 | `maxResults=50` | Até 50 chaves, numa página só. O código não pede a página seguinte |
 | `stream.Title == title` | A chave é achada **pelo nome**, com comparação exata (maiúsculas contam). O `title` é o `plan.Server` que o `StartAsync` passou |
 | `FirstOrDefault` | A primeira que casar. Se não houver, `null`, e o `??` do `StartAsync` chama a criação |
+| `ItemsAsync` | Pede com um `GET` e devolve a lista `items` da resposta: uma resposta sem a lista vale como lista vazia, e os itens vazios ficam de fora. As três leituras do serviço passam por ele: esta, a de [`LiveStatusAsync`](#livestatusasync-duas-requisições) e a de [`AllowOnOtherSitesAsync`](#allowonothersitesasync-três-requisições), que antes repetiam essas linhas |
 
 O **nome da chave** no canal é o identificador público do servidor de jogo no site (o campo `server` do plano; `competitive-1` nos testes). Até a manhã de 2026-12-24 era uma configuração à parte, `Stream:Broadcast:YouTube:StreamTitle`, com o padrão `l4d2-match-stream`. Ela foi apagada: o nome agora vem de quem já é único por definição.
 
@@ -548,10 +561,9 @@ public async Task<LiveStatus> LiveStatusAsync(Broadcast broadcast, CancellationT
 
     var token = await TokenAsync(cancellationToken);                // (2)
     var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, broadcast.Id);
-    var answer = await SendAsync(HttpMethod.Get, statusUrl, token, null, cancellationToken);   // (3)
-    var items = answer["items"]?.AsArray() ?? [];                   // (4)
+    var items = await ItemsAsync(statusUrl, token, cancellationToken);   // (3) e (4)
 
-    var item = items.OfType<JsonNode>().FirstOrDefault();
+    var item = items.FirstOrDefault();
     var status = item?["status"]?["lifeCycleStatus"]?.GetValue<string>();
     var startTime = item?["snippet"]?["actualStartTime"]?.GetValue<string>();
     var hasStartTime = DateTimeOffset.TryParse(startTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var startedAt);
@@ -581,8 +593,8 @@ A resposta, na forma que o teste usa:
 |---|---|---|---|
 | 1 | `if (broadcast.Id is null) return new LiveStatus()` | Uma transmissão que não é do YouTube não está no ar em lugar nenhum | É o teste `ABroadcastThatIsNotOfYouTubeIsNotAskedAbout`: nenhuma requisição chega ao YouTube |
 | 2 | `TokenAsync` | Um token de acesso novo, pedido ao site | Como em todo método deste serviço. O site entrega o acesso que guardou enquanto ele vale (desde a v0.10.94) |
-| 3 | `GET ...liveBroadcasts?part=id,snippet,status&id=<id>` (`AppConsts.YouTubeStatusUrl`) | Lê as partes `status` e `snippet` de **uma** transmissão, a deste contêiner | É uma leitura: nada no canal muda. Passa pelo mesmo `SendAsync` das outras chamadas, e falha do mesmo jeito (`HttpRequestException`) |
-| 4 | `answer["items"]?.AsArray() ?? []` | Uma resposta sem a transmissão vale como "não está no ar" | É o teste `ABroadcastYouTubeDoesNotKnowIsNotLive`, com a resposta `{ "items": [] }` |
+| 3 | `GET ...liveBroadcasts?part=id,snippet,status&id=<id>` (`AppConsts.YouTubeStatusUrl`) | Lê as partes `status` e `snippet` de **uma** transmissão, a deste contêiner | É uma leitura: nada no canal muda. Passa pelo [`ItemsAsync`](#2-achar-a-chave-deste-contêiner) e, por ele, pelo mesmo `SendAsync` das outras chamadas, e falha do mesmo jeito (`HttpRequestException`) |
+| 4 | `answer["items"]?.AsArray() ?? []`, dentro do `ItemsAsync` | Uma resposta sem a transmissão vale como "não está no ar" | É o teste `ABroadcastYouTubeDoesNotKnowIsNotLive`, com a resposta `{ "items": [] }` |
 | 5 | `status == AppConsts.YouTubeLiveStatus` | Só o estado `live` conta | A comparação é com `live` e mais nada: qualquer outro valor dá `false` |
 | 6 | `actualStartTime` | A hora em que o YouTube pôs o vídeo no ar, ou seja, o segundo zero do vídeo | Sem ela `StartedAt` fica `null`: o vídeo é anunciado do mesmo jeito, só sem a posição (2026-12-29) |
 
@@ -618,9 +630,8 @@ public async Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken 
 
     var token = await TokenAsync(cancellationToken);                // (2)
     var videoUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeVideoUrl, broadcast.Id);
-    var answer = await SendAsync(HttpMethod.Get, videoUrl, token, null, cancellationToken);   // (3)
-    var items = answer["items"]?.AsArray() ?? [];
-    var video = items.OfType<JsonNode>().FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");   // (4)
+    var items = await ItemsAsync(videoUrl, token, cancellationToken);   // (3)
+    var video = items.FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");   // (4)
     var status = video["status"]?.AsObject() ?? [];
 
     if (status["privacyStatus"] is null)                            // (5)
@@ -675,7 +686,7 @@ Content-Type: application/json
 |---|---|---|---|
 | 1 | `if (broadcast.Id is null) return` | Uma transmissão que não é do YouTube não tem vídeo para mudar | Nenhuma requisição sai |
 | 2 | `TokenAsync` | Um token de acesso novo, pedido ao site | Um por chamada: as duas requisições ao YouTube usam o mesmo |
-| 3 | `GET ...videos?part=id,status&id=<id>` (`AppConsts.YouTubeVideoUrl`) | Lê o estado do vídeo | É daqui que saem os valores que voltam no `PUT` |
+| 3 | `GET ...videos?part=id,status&id=<id>` (`AppConsts.YouTubeVideoUrl`), pelo `ItemsAsync` | Lê o estado do vídeo | É daqui que saem os valores que voltam no `PUT` |
 | 4 | `FirstOrDefault() ?? throw` | Um vídeo que o YouTube não conhece não é mudado | `YouTube does not know the video of the broadcast.`, e só uma requisição sai (teste `AVideoYouTubeDoesNotKnowIsNotChanged`) |
 | 5 | `status["privacyStatus"] is null` | Sem a privacidade do vídeo, nada é enviado | `YouTube sent the video of the broadcast without its privacy.` (teste `AVideoWithoutItsPrivacyIsNotChanged`) |
 | 6 | `foreach (var field in AppConsts.YouTubeVideoStatusFields)` | Copia para o pedido o que o canal escolheu para o vídeo: `privacyStatus`, `license`, `publicStatsViewable` e `selfDeclaredMadeForKids` | É o comentário do código: o YouTube toma o que falta no `status` como um pedido do padrão dele. `selfDeclaredMadeForKids` começa em `false` e só muda se o vídeo lido trouxer o campo |
@@ -1100,7 +1111,7 @@ Duas lives simultâneas no mesmo canal foram testadas em 2026-12-26, uma de cada
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-São 21 métodos de teste, que o executor conta como **24** casos (um deles roda com quatro linhas de dados), contados no código-fonte da `main` na noite de 2026-12-25 (em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só, 12 antes do teste do cancelamento, da segunda revisão de 2026-12-24, 13 antes dos três de `LiveStatusAsync` e 19 casos antes dos cinco do pedido de incorporação). Os do anunciador rodam com `dotnet test --filter "FullyQualifiedName~BroadcastAnnouncerTests"`: são 17 desde 2026-12-29 (eram 14).
+São 22 métodos de teste, que o executor conta como **25** casos (um deles roda com quatro linhas de dados), contados no código-fonte em 2026-12-31 (eram 21 e 24 na `main` na noite de 2026-12-25; em 2026-12-23 eram 6, e a saída registrada foi `Passed!  - Failed: 0, Passed: 6`; eram 10 antes de as falhas do serviço virarem um tipo só, 12 antes do teste do cancelamento, da segunda revisão de 2026-12-24, 13 antes dos três de `LiveStatusAsync` e 19 casos antes dos cinco do pedido de incorporação). Os do anunciador rodam com `dotnet test --filter "FullyQualifiedName~BroadcastAnnouncerTests"`: são 17 desde 2026-12-29 (eram 14).
 
 **2. Mude uma constante e veja qual teste protege o quê.** Numa cópia local, troque `YouTubeLatency = "normal"` por `"low"` em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs) e rode de novo. Deve falhar `TheBroadcastStartsAndStopsByItselfWithNormalLatencyAndThePrivacyOfThePlan`, e só ele. Desfaça a mudança.
 

@@ -8,7 +8,7 @@ Arquivos: [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/Works
 
 > **Em uma frase:** o programa instala sozinho os addons e as fontes do jogo a partir de duas listas nas configurações: pergunta à Steam onde está o arquivo de cada item da Workshop, baixa o que falta ou mudou, remove o que saiu da lista, nunca mexe com o jogo aberto, e uma máquina reinstalada recebe tudo de volta sem nenhum passo manual.
 
-> 📌 **Estado: publicado na noite de 2026-12-25.** O pull request #11 levou à `main` tudo o que esta página descreve, e a imagem publicada tem o instalador. O que foi visto: os testes unitários (23 dos 204 são desta página); antes da publicação, o programa novo rodando **uma vez** dentro do contêiner de verdade, ao lado do publicado, e um teste em produção com um jogador e os addons que ele deixou na pasta; e, na noite da publicação, os addons instalados pela imagem publicada (o HUD, as texturas em alta definição e o céu) carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida. **Não testado:** uma partida inteira com 8 jogadores e os addons, e outros modos de partida. O registro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25).
+> 📌 **Estado: publicado na noite de 2026-12-25.** O pull request #11 levou à `main` tudo o que esta página descreve, e a imagem publicada tem o instalador. O que foi visto: os testes unitários (23 dos 204 de então eram desta página; hoje são 43 de 328); antes da publicação, o programa novo rodando **uma vez** dentro do contêiner de verdade, ao lado do publicado, e um teste em produção com um jogador e os addons que ele deixou na pasta; e, na noite da publicação, os addons instalados pela imagem publicada (o HUD, as texturas em alta definição e o céu) carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida. **Não testado:** uma partida inteira com 8 jogadores e os addons, e outros modos de partida. O registro está em [O que foi testado](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25).
 
 > 📌 **Desde 2026-12-30 a HUD da transmissão não é mais um addon:** o programa a desenha sobre o vídeo ([A HUD da transmissão](14-hud-da-transmissao.md)). A The Neutral Casting HUD, a fonte Highway Gothic e os comandos `-score` e `+score` desta página saíram do modelo de configuração. O que ela conta sobre eles fica como registro de como era; o instalador continua o mesmo, com os outros addons.
 
@@ -30,10 +30,10 @@ Quatro classes dividem o trabalho:
 
 | Classe | Responde a | Toca o mundo externo? | Testes |
 |---|---|---|---|
-| `WorkshopInstaller` | "A pasta de addons está igual à lista?" | Sim: a API pública da Steam, o endereço de cada arquivo e a pasta de addons | 12 métodos, 15 casos |
-| `FontInstaller` | "As fontes da lista já foram instaladas?" | Sim: o endereço de cada fonte e a pasta das fontes | 7 métodos, 8 casos |
-| `ChatFontInstaller` (2026-12-27) | "O addon da fonte do chat está montado, do tamanho pedido?" | Sim: o pacote do jogo e a pasta de addons. Nenhuma rede | 12 métodos, 14 casos |
-| `AddonWorker` | "**Quando** conferir?" | Só pelas três de cima e pelo `IGameClient` | Nenhum |
+| `WorkshopInstaller` | "A pasta de addons está igual à lista?" | Sim: a API pública da Steam, o endereço de cada arquivo e a pasta de addons | 13 métodos, 16 casos |
+| `FontInstaller` | "As fontes da lista já foram instaladas?" | Sim: o endereço de cada fonte e a pasta das fontes | 8 métodos, 9 casos |
+| `ChatFontInstaller` (2026-12-27) | "O addon da fonte do chat está montado, do tamanho pedido?" | Sim: o pacote do jogo e a pasta de addons. Nenhuma rede | 13 métodos, 17 casos |
+| `AddonWorker` | "**Quando** conferir?" | Só pelas três de cima e pelo `IGameClient` | 1 |
 
 Nenhuma delas tem interface: ninguém mais no programa as usa. O diretor da sessão não sabe que elas existem.
 
@@ -190,7 +190,7 @@ using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationTo
 limit.CancelAfter(AppConsts.AddonDownloadTimeout);                                                // (5)
 ```
 
-Depois vem o download (`GetAsync` com `ResponseHeadersRead`, copiado direto para o arquivo `.part`), e o fim:
+Depois vem o download (`GetAsync` com `ResponseHeadersRead`, copiado para o arquivo `.part` em pedaços de até 80 KB; a cópia **para** assim que passa do tamanho que a Steam informou, em vez de encher o disco), e o fim:
 
 ```csharp
 var downloaded = new FileInfo(partial);
@@ -217,7 +217,7 @@ logger.LogInformation("The addon {Title} (Workshop item {Id}) was installed.", f
 | 3 | Se o arquivo existe com o **mesmo tamanho** e a **mesma data** que a Steam informa, não baixa | É assim que 603 MB não são baixados de novo a cada seis horas |
 | 4 | O download vai para `workshop_<número>.vpk.part` | O jogo só enxerga arquivos `.vpk`. Um download pela metade nunca é carregado |
 | 5 | O download inteiro tem 30 minutos (`AddonDownloadTimeout`) | O limite de 30 s do `HttpClient` acaba quando a resposta **começa** a chegar; sem um segundo limite, um download parado ficaria parado para sempre |
-| 6 | Confere o tamanho do que chegou contra o que a Steam informou | Um download cortado é jogado fora, e o addon instalado fica |
+| 6 | Confere o tamanho do que chegou contra o que a Steam informou | Um download cortado é jogado fora, e o addon instalado fica. O mesmo vale para uma resposta maior que o informado: a cópia parou no pedaço que passou do tamanho, e o que foi gravado tem outro tamanho (teste `ADownloadThatGoesPastTheSizeSteamGaveIsStoppedAndTheInstalledAddonStays`). O aviso desse caso diz quantos bytes foram gravados até a parada, e não o tamanho da resposta |
 | 7 | Dá ao arquivo a data de publicação que a Steam informou | É essa data que a conferência (3) compara da próxima vez |
 | 8 | `File.Move(..., true)` troca o arquivo de uma vez | O addon antigo só sai quando o novo está inteiro no lugar |
 
@@ -278,10 +278,10 @@ Para cada endereço da lista:
 | 1 | Recusa o que não é um endereço `https` (aviso `A font of Stream:Addons:Fonts is not an https address and was left out.`), sem pedir nada à rede |
 | 2 | Procura a **marca**: um arquivo escondido na pasta das fontes, `.<16 primeiros caracteres do SHA-256 do endereço>.installed`. Se existe, o endereço já foi instalado e nada é baixado |
 | 3 | Baixa o endereço inteiro para a memória (limite de 64 MB, `FontResponseMaxBytes`; 30 s) |
-| 4 | Olha os quatro primeiros bytes. Se são os de um `.zip` (`PK\x03\x04`), abre o arquivo e extrai **só** os `.ttf` e `.otf`. Senão, salva o conteúdo com o nome que está no fim do endereço, se ele terminar em `.ttf` ou `.otf` |
+| 4 | Olha os quatro primeiros bytes. Se são os de um `.zip` (`PK\x03\x04`), abre o arquivo e extrai **só** os `.ttf` e `.otf`, até 256 MB ao todo. Senão, salva o conteúdo com o nome que está no fim do endereço, se ele terminar em `.ttf` ou `.otf` |
 | 5 | Se saiu ao menos uma fonte, grava a marca (com o endereço dentro) e escreve `{Fonts} font files of {Address} were installed.` Se não saiu nenhuma, avisa `The address {Address} has no font file (.ttf or .otf).` e não grava a marca |
 
-A extração de um `.zip` tem um cuidado:
+A extração de um `.zip` tem dois cuidados:
 
 ```csharp
 // The name of an entry has no folder, so a file of the archive never lands outside the folder of the fonts.
@@ -289,11 +289,23 @@ var fonts = archive.Entries
     .Where(entry => IsAFont(entry.Name))
     .ToList();
 
+var room = AppConsts.FontArchiveMaxBytes;
+
 foreach (var font in fonts)
+{
+    // An archive can open into far more than it weighs: a font is written only while what the fonts say they take fits.
+    room -= font.Length;
+
+    if (room < 0)
+        throw new InvalidDataException("The fonts of the archive take more room than this program gives them.");
+
     font.ExtractToFile(Path.Combine(settings.FontsDirectory, font.Name), true);
+}
 ```
 
 `entry.Name` é só o nome do arquivo, sem as pastas. Uma entrada chamada `../outside.ttf` vira `outside.ttf` **dentro** da pasta das fontes, e `folder/Wide.otf` vira `Wide.otf`. O teste `TheFontsOfAnArchiveAreInstalledWithoutItsOtherFilesNorItsFolders` confere as duas coisas, e que um `readme.txt` do mesmo `.zip` não é extraído.
+
+O segundo cuidado é o tamanho. Um `.zip` pode abrir em muito mais do que pesa, e o limite de 64 MB só vale para o download. Antes de gravar cada fonte, o programa soma o que as fontes do arquivo dizem ocupar depois de abertas; quando a soma passa de 256 MB (`FontArchiveMaxBytes`, quatro vezes o limite do download), o endereço é recusado com o aviso `The fonts of {Address} could not be installed: ...`, e a marca não é gravada. As fontes gravadas antes de a soma passar do limite ficam na pasta (leitura do código). O teste é `AnArchiveWhoseFontsTakeMoreRoomThanTheyAreGivenIsNotInstalled`. A conta confia no tamanho que cada entrada do arquivo declara.
 
 Três diferenças para os addons, que saem da leitura do código:
 
@@ -338,7 +350,7 @@ Quatro coisas para reparar:
 - **O addon sozinho não muda nada.** O jogo lê as fontes antes de carregar os addons. O tamanho novo só vale depois que o modo de vídeo é definido de novo, o que os dois comandos de abertura do segundo arquivo fazem (`mat_setvideomode`, duas vezes, em `Stream:Game:StartCommands`). Eles vieram com a HUD de casting e ficaram quando ela saiu de uso, em 2026-12-30: sem esses comandos no segundo arquivo, o chat fica do tamanho de sempre.
 - **Só vale para um caster num modo de partida**, como todo addon. Num servidor em que a conta não é caster, o jogo não lê os arquivos dos addons: definir o modo de vídeo de novo lá dentro devolve ao chat o tamanho do jogo (visto no servidor de produção vazio, em 2026-12-27). Numa transmissão a conta é caster, e o chat fica maior (visto na primeira transmissão de verdade, na mesma noite).
 - **A caixa do chat continua do mesmo tamanho.** Com a fonte maior, cabem menos linhas nela e as mensagens compridas quebram em mais linhas.
-- **O formato do pacote é o da versão 1**, a do Left 4 Dead 2: três números no começo, a lista de arquivos em três níveis (extensão, pasta, nome) e o conteúdo. O `chatscheme.res` do jogo vem inteiro dentro do arquivo da lista. O programa também lê o conteúdo que está num arquivo numerado ao lado (`pak01_000.vpk`), que é como a maioria dos arquivos do jogo é guardada.
+- **O formato do pacote é o da versão 1**, a do Left 4 Dead 2: três números no começo, a lista de arquivos em três níveis (extensão, pasta, nome) e o conteúdo. O `chatscheme.res` do jogo vem inteiro dentro do arquivo da lista. O programa também lê o conteúdo que está num arquivo numerado ao lado (`pak01_000.vpk`), que é como a maioria dos arquivos do jogo é guardada. O tamanho que a lista dá para o esquema é conferido antes de o programa separar memória para ele: negativo, ou acima de 1 MB (`ChatSchemeMaxBytes`), o pacote é tratado como ilegível, com o aviso `The addon of the chat font could not be built: ...` (teste `ASchemeWithASizeNoSchemeHasBuildsNothing`).
 
 O nome `stream_chat_font.vpk` não começa com `workshop_`, então o `WorkshopInstaller` não o apaga.
 
@@ -395,7 +407,12 @@ O jogo só carrega um addon quando é aberto. Como o programa abre o jogo a cada
 ```csharp
 builder.Services.AddSingleton(settings.Addons);
 
-builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);
+// The limit holds the answer of Steam about the items. The download of an addon is not kept in memory: its limit is the size Steam gave for it.
+builder.Services.AddHttpClient<WorkshopInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.WorkshopResponseMaxBytes;
+});
 builder.Services.AddHttpClient<FontInstaller>(client =>
 {
     client.Timeout = AppConsts.AddonRequestTimeout;
@@ -405,7 +422,7 @@ builder.Services.AddSingleton<ChatFontInstaller>();
 builder.Services.AddHostedService<AddonWorker>();
 ```
 
-O `ChatFontInstaller` não fala com a rede, e por isso é um registro simples. Cada um dos outros dois tem o seu `HttpClient`, com 30 s de limite. O das fontes também limita o tamanho da resposta, porque guarda o arquivo inteiro na memória antes de salvar. O dos addons não tem esse limite: ele copia a resposta direto para o disco.
+O `ChatFontInstaller` não fala com a rede, e por isso é um registro simples. Cada um dos outros dois tem o seu `HttpClient`, com 30 s de limite e um tamanho máximo de resposta. O das fontes guarda o arquivo inteiro na memória antes de salvar: o limite dele é 64 MB (`FontResponseMaxBytes`). O dos addons limita em 8 MB (`WorkshopResponseMaxBytes`) o que a Steam responde **sobre os itens**. O download de um addon não passa por esse limite, porque não fica na memória: é copiado para o disco, e o limite dele é o tamanho que a Steam informou. Uma resposta acima do limite falha como um pedido recusado, que os dois instaladores já tratavam. Os dois limites são postos aqui, no `Program.cs`, que nenhum teste monta.
 
 ## O segundo arquivo de configurações
 
@@ -520,6 +537,10 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 | `FontExtensions` | `.ttf`, `.otf` | O que é um arquivo de fonte |
 | `ZipSignature` | `50 4B 03 04` | Os quatro primeiros bytes de um `.zip` |
 | `FontResponseMaxBytes` | 64 MB | O maior arquivo de fontes aceito |
+| `FontArchiveMaxBytes` | 256 MB (quatro vezes `FontResponseMaxBytes`) | O máximo que as fontes de um `.zip` podem ocupar depois de abertas |
+| `WorkshopResponseMaxBytes` | 8 MB | A maior resposta aceita da Steam sobre os itens |
+| `AddonCopyBufferSize` | 81.920 bytes (80 KB) | O pedaço em que o download de um addon é copiado para o disco |
+| `ChatSchemeMaxBytes` | 1 MB | O maior esquema do chat aceito no pacote do jogo |
 | `ChatFontAddon` / `ChatFontAddonInformation` | `stream_chat_font.vpk` / o texto do `addoninfo.txt` | O addon da fonte do chat |
 | `ChatFontGamePercent` / `ChatFontMinPercent` / `ChatFontMaxPercent` | `100` / `50` / `300` | O tamanho do jogo e a faixa aceita |
 | `ChatFontKey` / `FontTallPattern` / `FontTallGroup` / `BlockStart` / `BlockEnd` | `"ChatFont"` / `"tall"\s+"(?<tall>[0-9]+)"` / `tall` / `{` / `}` | Como achar a fonte no esquema e cada tamanho dela |
@@ -541,7 +562,7 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
    dotnet test --filter "FullyQualifiedName~Addons"
    ```
 
-   São 23 casos. Em 2026-12-25, antes da publicação, `dotnet test -c Release` mostrou `Passed: 167` para o projeto inteiro (204 no fim da noite do mesmo dia, com os testes do aviso do vídeo no ar, os do pedido de incorporação e os da regra que espera o jogo desenhar a partida, que não são desta página).
+   São 43 casos, contados no código em 2026-12-31 (eram 23 em 2026-12-25, antes dos testes da fonte do chat). Em 2026-12-25, antes da publicação, `dotnet test -c Release` mostrou `Passed: 167` para o projeto inteiro (204 no fim da noite do mesmo dia, com os testes do aviso do vídeo no ar, os do pedido de incorporação e os da regra que espera o jogo desenhar a partida, que não são desta página).
 
 2. Faça à Steam a mesma pergunta que o programa faz (não executado para esta página; é o pedido que o teste `AnAddonOfTheListIsDownloadedFromTheAddressSteamGives` confere):
 
@@ -570,6 +591,7 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 |---|---|
 | ...a Steam estiver fora do ar na partida do contêiner? | Nada é instalado nem removido; o que está na pasta fica. Nova tentativa em dez minutos. Teste `WithoutAnAnswerOfSteamNothingIsInstalledOrRemoved` |
 | ...o download cair no meio? | O `.part` é apagado e o addon instalado fica. Testes `ADownloadThatFailsKeepsTheInstalledAddon` e `ADownloadWithAnotherSizeIsDiscardedAndTheInstalledAddonStays` |
+| ...o download vier maior do que a Steam informou? | A cópia para logo depois de passar do tamanho informado, o `.part` é apagado e o addon instalado fica. Teste `ADownloadThatGoesPastTheSizeSteamGaveIsStoppedAndTheInstalledAddonStays` |
 | ...o autor publicar uma versão nova? | A data e o tamanho mudam, e a conferência seguinte (até seis horas depois, com o jogo fechado) baixa de novo. Teste `AnAddonThatItsAuthorUpdatedIsDownloadedAgain` |
 | ...o autor apagar o item da Workshop? | A Steam responde "não encontrado": o aviso sai a cada dez minutos, e o arquivo que já está na pasta **fica**, porque o número continua na lista (leitura do código) |
 | ...alguém puser um `.vpk` à mão na pasta? | Fica, e o jogo o carrega. O programa só mexe em `workshop_*` |
@@ -586,7 +608,7 @@ Ficam em [`AppConsts.Addons.cs`](../../src/L4D2MatchStream/AppConsts.Addons.cs):
 
 Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/Addons/WorkshopInstallerTests.cs) e [`Addons/FontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/Addons/FontInstallerTests.cs). Os dois usam uma pasta temporária de verdade e um servidor HTTP de mentira (`FakeHttpHandler`), que responde o que o teste enfileirou e guarda os pedidos feitos.
 
-### `WorkshopInstallerTests` — 12 métodos, 15 casos
+### `WorkshopInstallerTests` — 13 métodos, 16 casos
 
 | Teste | O que confere |
 |---|---|
@@ -597,13 +619,14 @@ Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests
 | `AnEmptyListRemovesTheAddonsWithoutAskingSteam` | Lista vazia: nenhum pedido, pasta sem `workshop_*` |
 | `ADownloadWithAnotherSizeIsDiscardedAndTheInstalledAddonStays` | 5 bytes onde a Steam prometeu 9: o addon antigo fica, e não sobra `.part` |
 | `ADownloadThatFailsKeepsTheInstalledAddon` | O download responde 404: o addon antigo fica |
+| `ADownloadThatGoesPastTheSizeSteamGaveIsStoppedAndTheInstalledAddonStays` | A Steam promete 9 bytes e a resposta do download tem 8 MB: a conferência falha, **menos** do que a resposta inteira é lido, o addon antigo fica, e não sobra `.part` |
 | `WithoutAnAnswerOfSteamNothingIsInstalledOrRemoved` | Sem conexão: um `workshop_*` fora da lista **não** é removido |
 | `AnItemSteamGivesNoFileOfTheGameForIsNotDownloaded` | Quatro linhas de dados: item não encontrado, item de outro jogo (`730`), endereço `http`, endereço vazio. Em todos: um pedido só, pasta vazia |
 | `AnItemThatIsNotANumberNeverReachesSteamNorTheFolder` | `../outside` na lista: o pedido à Steam só leva o outro item, e só um arquivo é criado |
 | `AnItemThatSteamDidNotAnswerAboutKeepsItsFile` | Dois itens na lista, resposta só sobre um: a conferência conta como falha, e os dois arquivos ficam |
 | `AGameThatIsNotInstalledYetIsTriedAgainLater` | Sem a pasta: falha, nenhum pedido, e a pasta não é criada |
 
-### `FontInstallerTests` — 7 métodos, 8 casos
+### `FontInstallerTests` — 8 métodos, 9 casos
 
 | Teste | O que confere |
 |---|---|
@@ -613,9 +636,10 @@ Arquivos: [`Addons/WorkshopInstallerTests.cs`](../../tests/L4D2MatchStream.Tests
 | `AnAddressThatFailsIsTriedAgain` | Um 404 não deixa marca: a tentativa seguinte baixa e instala |
 | `AnAddressThatIsNotHttpsIsNeverAsked` | Duas linhas de dados: um endereço `http` e um caminho sem esquema. Nenhum pedido |
 | `AnAddressWithoutAFontIsNotInstalled` | Um `.zip` só com `readme.txt` e uma página `.html`: falha, pasta vazia |
+| `AnArchiveWhoseFontsTakeMoreRoomThanTheyAreGivenIsNotInstalled` | Um `.zip` pequeno cuja única fonte abre em 256 MB + 1 byte: falha, pasta vazia |
 | `WithoutFontsNothingIsAskedNorCreated` | Lista vazia: nenhum pedido, e a pasta das fontes nem é criada |
 
-### `ChatFontInstallerTests` — 12 métodos, 14 casos
+### `ChatFontInstallerTests` — 13 métodos, 17 casos
 
 Arquivo: [`Addons/ChatFontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/Addons/ChatFontInstallerTests.cs). Cada teste monta, numa pasta temporária, um pacote de jogo de mentira como o de verdade: a lista num arquivo, com os primeiros bytes do esquema, e o resto do conteúdo num arquivo numerado ao lado. A lista tem outros arquivos antes, um deles com o mesmo nome em outra pasta, e a pasta do esquema em maiúsculas.
 
@@ -630,6 +654,7 @@ Arquivo: [`Addons/ChatFontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/
 | `APackageWithoutTheChatSchemeBuildsNothing` | O pacote não tem o esquema do chat: falha, pasta vazia |
 | `ASchemeWithoutTheChatFontBuildsNothing` | O esquema só tem a `HL2ChatFont`: falha, pasta vazia |
 | `AFileThatIsNotAPackageBuildsNothing` | O `pak01_dir.vpk` é um arquivo qualquer: falha, pasta vazia |
+| `ASchemeWithASizeNoSchemeHasBuildsNothing` | Três linhas de dados: a lista do pacote diz que o resto do esquema tem `-1`, 1 MB + 1 ou `int.MaxValue` bytes. Falha, pasta vazia |
 | `AGameWithoutItsPackageIsTriedAgainLater` | Sem o `pak01_dir.vpk`: falha, pasta vazia |
 | `AGameThatIsNotInstalledYetIsTriedAgainLater` | Sem a pasta de addons: falha, e a pasta não é criada |
 | `WithoutAFolderOfAddonsNothingIsBuilt` | `Stream:Addons:Directory` vazio: sucesso, nada é montado |
@@ -638,10 +663,10 @@ Arquivo: [`Addons/ChatFontInstallerTests.cs`](../../tests/L4D2MatchStream.Tests/
 
 | O quê | Como é exercitado |
 |---|---|
-| `AddonWorker` | **Sem teste unitário.** Os três intervalos e a regra do jogo aberto são leitura do código |
+| `AddonWorker` | Um teste, em [`Addons/AddonWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Addons/AddonWorkerTests.cs): `NothingIsDownloadedWhileTheGameIsOpen`. Com os três instaladores de verdade sobre o `FakeHttpHandler` e um `FakeGameClient` com o jogo aberto, três conferências com um minuto de intervalo não fazem nenhum pedido; com o jogo fechado, o primeiro pedido sai. Os três intervalos continuam sendo leitura do código |
 | O `ChatFontInstaller` com o pacote do jogo de verdade | Em 2026-12-27: o código rodou uma vez contra o `pak01_dir.vpk` do jogo instalado, e o esquema que ele montou saiu igual, byte a byte, ao do addon de teste que tinha funcionado no jogo. Esse arquivo, posto no contêiner do segundo servidor, levou a fonte do chat de 22 para 35 ([o registro](../05-testes/01-o-que-foi-testado.md)) |
 | O chat maior numa transmissão de verdade | Na noite de 2026-12-27, com a imagem publicada e 12 jogadores no servidor 1: nas imagens da tela do jogo, tiradas no contêiner, as linhas do chat tinham a mesma altura do teste com 35 ([o registro](../05-testes/01-o-que-foi-testado.md)) |
-| O registro no `Program.cs` e a leitura das listas das variáveis de ambiente | No contêiner de verdade, em 2026-12-25, quando o programa novo rodou uma vez ao lado do publicado ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)) |
+| O registro no `Program.cs` e a leitura das listas das variáveis de ambiente | No contêiner de verdade, em 2026-12-25, quando o programa novo rodou uma vez ao lado do publicado ([o registro](../05-testes/01-o-que-foi-testado.md#os-addons-e-as-fontes-instalados-pelo-programa-2026-12-25)). Os limites de tamanho das respostas vieram depois e não foram vistos no contêiner |
 | A API de verdade da Steam e o endereço de verdade da fonte | Na mesma execução: a HUD veio byte a byte igual ao arquivo copiado à mão em 2026-12-24, e a fonte Narrow veio com o mesmo md5 |
 | O jogo carregando os addons instalados assim | No teste em produção das 17:00 de 2026-12-25, com um jogador ([o registro](../05-testes/01-o-que-foi-testado.md#o-terceiro-teste-de-produção-da-tarde-1700-a-1710-com-os-addons)) |
 | O instalador dentro da imagem publicada | Na noite de 2026-12-25, em produção: o HUD, as texturas em alta definição e o céu, instalados pela imagem publicada, foram carregados pelo jogo, conectado como narrador ao servidor de verdade, com modo de partida ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25)). Uma partida inteira com 8 jogadores e os addons: **não testada** |

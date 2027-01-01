@@ -259,11 +259,12 @@ public async Task StopAsync(CancellationToken cancellationToken)
     await stopping.CancelAsync();                              // (4)
     await publishing;
 
+    // A stream that could not be closed is closed by the next stop, so what was started is only forgotten after it.
+    await CloseAsync(cancellationToken);                       // (5)
+
     stopping.Dispose();
     stopping = null;
     publishing = null;
-
-    await CloseAsync(cancellationToken);                       // (5)
 }
 ```
 
@@ -273,7 +274,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 | 2 | `new SegmentQueue(delay)` | Fila zerada, com o atraso **desta** transmissão | Inclusive o "último nome aceito" |
 | 3 | `Task.Run(...)` | Liga a tarefa de publicação | A partir daqui ela roda sozinha |
 | 4 | `CancelAsync` + `await publishing` | Manda parar e **espera** a tarefa terminar | Depois disso ninguém mais mexe no processo nem na fila |
-| 5 | `CloseAsync` | Fecha o `ffmpeg` publicador | Veja [fechar o fluxo](#fechar-o-fluxo-closeasync) |
+| 5 | `CloseAsync` | Fecha o `ffmpeg` publicador | Veja [fechar o fluxo](#fechar-o-fluxo-closeasync). Vem **antes** de os dois campos serem esquecidos: se o fechamento falhar ou for cancelado, `stopping` e `publishing` continuam preenchidos, e o `StopAsync` seguinte fecha o que ficou, em vez de voltar na primeira linha |
 
 ### O laço de publicação
 
@@ -597,7 +598,7 @@ o ffmpeg escreveu:   [out#0/flv] Error opening output rtmp://ingest.example/live
 o log mostra:        warn: DelayedPublisher  The stream said: [out#0/flv] Error opening output <hidden>: Connection refused
 ```
 
-No teste de 2026-12-24, o programa foi apontado para um endereço RTMP inalcançável, com uma chave falsa. No log do contêiner a chave apareceu **0 vezes**, e `<hidden>` apareceu **42 vezes**.
+No teste de 2026-12-24, o programa foi apontado para um endereço RTMP inalcançável, com uma chave falsa. No log do contêiner a chave apareceu **0 vezes**, e `<hidden>` apareceu **42 vezes**. Há também um teste unitário: `TheKeyOfTheStreamIsHiddenInWhatTheSenderSays` ([Testes do módulo](#testes-do-módulo)).
 
 > ⚠️ **Atenção.** Isso protege o **log**. A chave continua nos argumentos do processo `ffmpeg` (visível para quem listar os processos dentro do contêiner) e no ambiente do programa. O log do `ffmpeg` da **captura** não passa por esse filtro, mas ele não recebe o endereço.
 
@@ -638,7 +639,7 @@ private async Task CloseAsync(CancellationToken cancellationToken)
 }
 ```
 
-A captura é parada com a tecla `q`. O publicador é parado de outro jeito: **fechando a entrada**. Para um programa que lê da entrada padrão, entrada fechada significa "acabou o arquivo": o `ffmpeg` envia o que ainda tinha, encerra a conexão RTMP e sai. Se não sair em 10 s, é morto. É o mesmo "pedir primeiro, matar depois" do jogo e da captura.
+A captura é parada com a tecla `q`. O publicador é parado de outro jeito: **fechando a entrada**. Para um programa que lê da entrada padrão, entrada fechada significa "acabou o arquivo": o `ffmpeg` envia o que ainda tinha, encerra a conexão RTMP e sai. Se não sair em 10 s, é morto; se quem pediu a parada desistir antes disso, também. É o mesmo "pedir primeiro, matar depois" do jogo e da captura.
 
 A espera de 10 s (2) e a morte (3) são o método de extensão `WaitForExitOrKillAsync`, de [`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), o mesmo que a captura usa; o código dele está em [Captura](04-captura.md#parar-a-captura-a-tecla-q). Até 2026-12-24 as mesmas linhas estavam escritas aqui e lá.
 
@@ -830,7 +831,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/SegmentQueueTests.cs`](../../t
 | `AFileIsAcceptedOnlyOnce` | A mesma lista duas vezes; depois `[Second, Third]` (o `First` já foi apagado) | Só dois segmentos saem. Reapresentar um arquivo não o duplica, e a lista pode encolher pelo começo |
 | `TheRunOfASegmentIsTheStartOfItsName` | `0007-000012.ts` | `Segment.Run()` devolve `0007` |
 
-### `DelayedPublisherTests` — 3 testes
+### `DelayedPublisherTests` — 5 testes
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../../tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs).
 
@@ -839,6 +840,8 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Publishing/DelayedPublisherTests.cs`](../
 | `ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn` | Um `DelayedPublisher` de verdade, numa pasta temporária, com atraso zero e um `ffmpeg` que não existe; um segmento de 1 byte; `Complete()`; `Clock.AdvanceUntilAsync` adianta o relógio falso até a fila esvaziar | `IsDrained` chega a `true`: o erro de iniciar o `ffmpeg` não matou a tarefa, e o segmento foi deixado de fora |
 | `ThePublisherSaysWhenWhatItSendsWasCaptured` | Um programa que abre e fecha, no lugar do `ffmpeg`, com 60 s de atraso | O `Opening` só existe depois do primeiro envio, e a distância entre a captura e o envio é pelo menos o atraso mais o segmento |
 | `AStreamOpenedAgainGoesOnFromWhatWasSentAndNotFromTheClock` | Um programa que lê a entrada e responde `out_time_us=4000000`, como o `ffmpeg`; um segmento de outra execução da captura abre o envio outra vez | O segundo `Opening` tem o mesmo começo do primeiro e 4 s já enviados, por mais que o relógio tenha andado |
+| `TheKeyOfTheStreamIsHiddenInWhatTheSenderSays` | Um script no lugar do `ffmpeg`, que escreve na saída de erro os argumentos que recebeu (o endereço com a chave está entre eles) e depois uma linha só com a chave; um registrador de mentira ([`Fakes/FakeLogger.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeLogger.cs)) guarda o que o publicador registra | As duas linhas chegam ao log com `<hidden>`, e nenhuma linha registrada traz a chave |
+| `AStopThatIsGivenUpClosesTheStreamAndTheNextOneStillEnds` | Um programa que **não fecha** quando a entrada acaba, e que grava num arquivo o próprio número de processo; um `StopAsync` com um token que desiste em 50 ms e, depois, outro `StopAsync`, sem prazo | O primeiro lança o cancelamento e o programa deixa de existir; o segundo termina |
 
 O resto da classe é processo, cano e arquivos, e é exercitado assim:
 

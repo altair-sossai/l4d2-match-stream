@@ -31,7 +31,7 @@ Esta é a parte do programa que roda **uma vez**, antes de qualquer transmissão
 
 ## `Program.cs` completo
 
-São 78 linhas, com as 12 de `using` do começo, que o trecho abaixo deixa de fora; sem classe e sem `Main` (instruções de nível superior). As linhas do passo 12b e a quinta do passo 7 são de 2026-12-25 e foram publicadas na noite desse dia ([Addons e fontes](13-addons-e-fontes.md)). As quatro linhas com `Hud` são de 2026-12-30 ([A HUD da transmissão](14-hud-da-transmissao.md)):
+São 87 linhas, com as 12 de `using` do começo, que o trecho abaixo deixa de fora; sem classe e sem `Main` (instruções de nível superior). As linhas do passo 12b e a quinta do passo 7 são de 2026-12-25 e foram publicadas na noite desse dia ([Addons e fontes](13-addons-e-fontes.md)). As quatro linhas com `Hud` são de 2026-12-30 ([A HUD da transmissão](14-hud-da-transmissao.md)):
 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);                          // (1)
@@ -49,7 +49,7 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);                                                     // (6)
 
-// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+// The broadcast key goes to the site with the requests for the plan, for the access to YouTube and about the video on the air, so the address has to hide it on the way.
 if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)              // (6b)
     throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
 
@@ -69,7 +69,11 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>             // (
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)                       // (10)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client =>
+    {
+        client.Timeout = AppConsts.YouTubeTimeout;
+        client.MaxResponseContentBufferSize = AppConsts.YouTubeResponseMaxBytes;
+    });
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
@@ -87,7 +91,12 @@ builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();                          // (12)
 builder.Services.AddHostedService<HudWorker>();
 
-builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);   // (12b)
+// The limit holds the answer of Steam about the items. The download of an addon is not kept in memory: its limit is the size Steam gave for it.
+builder.Services.AddHttpClient<WorkshopInstaller>(client =>                 // (12b)
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.WorkshopResponseMaxBytes;
+});
 builder.Services.AddHttpClient<FontInstaller>(client =>
 {
     client.Timeout = AppConsts.AddonRequestTimeout;
@@ -115,10 +124,10 @@ host.Run();                                                                 // (
 | 7 | `AddSingleton(settings.Hub)` ... | Registra **cada pedaço** como um objeto único | Uma classe pede só o pedaço que usa: `RtmpBroadcastService(BroadcastSettings settings)`. São seis pedaços (o quinto, `settings.Addons`, é de 2026-12-25; o sexto, `settings.Hud`, de 2026-12-30); `MatchSettings` deixou de existir em 2026-12-24, quando o que ela guardava foi para o plano |
 | 8 | `AddSingleton(TimeProvider.System)` | O relógio de verdade | Nos testes, as classes recebem um `FakeTimeProvider` no lugar |
 | 9 | `AddHttpClient<IHubClient, HubClient>(...)` | Registra o `HubClient` com um `HttpClient` próprio | O endereço base sempre termina em `/`, para que os caminhos relativos (`api/broadcast/settings`, `api/v1/servers/...`) sejam **acrescentados** e não substituam o caminho do site. `settings.Hub.Site` é o endereço sem a barra final (uma propriedade de `HubSettings` desde 2026-12-24; antes a linha fazia o `TrimEnd('/')` ela mesma) e `AppConsts.UrlSeparator` é a `/`. `MaxResponseContentBufferSize` limita a resposta do site a 1 MB ([página 02](02-hub-e-deteccao-de-partida.md#o-tamanho-máximo-da-resposta)) |
-| 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso. O `HttpClient` do YouTube tem tempo limite de 30 s (`AppConsts.YouTubeTimeout`, de 2026-12-24; antes, os 100 s padrão) |
+| 10 | `if (settings.Broadcast.Kind == ...)` | Escolhe **uma** implementação de `IBroadcastService` | A decisão é tomada aqui, na partida do programa. Nenhuma outra classe sabe qual das duas está em uso. O `HttpClient` do YouTube tem tempo limite de 30 s (`AppConsts.YouTubeTimeout`, de 2026-12-24; antes, os 100 s padrão) e, como o do site, um tamanho máximo de resposta: 1 MB (`AppConsts.YouTubeResponseMaxBytes`). Uma resposta maior falha como um pedido recusado (`HttpRequestException`) |
 | 11 | `AddSingleton<...>` | Um objeto de cada para o processo inteiro | Faz sentido: existe **uma** sessão de transmissão por contêiner. `BroadcastWriter` e `BroadcastJournal`, que escrevem o título e a descrição, entraram em 2026-12-24 ([página 12](12-titulo-e-descricao-da-transmissao.md)). `BroadcastAnnouncer`, que diz ao site qual vídeo está no ar, é da noite de 2026-12-25 ([página 06](06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)). `HudPainter` e `BroadcastHud`, que desenham a HUD da transmissão, são de 2026-12-30 ([página 14](14-hud-da-transmissao.md)) |
 | 12 | `AddHostedService<StreamWorker>()` | Diz ao host: "inicie este serviço quando subir e pare quando descer" | Até 2026-12-25 era o único serviço em segundo plano registrado; o passo 12b registra o segundo. A linha logo abaixo dele, `AddHostedService<HudWorker>()`, é de 2026-12-30 e registra o terceiro: o que manda redesenhar a HUD dez vezes por segundo |
-| 12b | `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddSingleton<ChatFontInstaller>()`, `AddHostedService<AddonWorker>()` | Registra os dois instaladores que baixam, cada um com o seu `HttpClient` (30 s de limite), o que monta o addon da fonte do chat (2026-12-27, sem rede) e o **segundo** serviço em segundo plano, que os chama | De 2026-12-25. O `AddonWorker` roda ao lado do `StreamWorker` e só instala com o jogo fechado ([Addons e fontes](13-addons-e-fontes.md#addonworker-quando-conferir)) |
+| 12b | `AddHttpClient<WorkshopInstaller>(...)`, `AddHttpClient<FontInstaller>(...)`, `AddSingleton<ChatFontInstaller>()`, `AddHostedService<AddonWorker>()` | Registra os dois instaladores que baixam, cada um com o seu `HttpClient` (30 s de limite, e um tamanho máximo de resposta: 8 MB para o que a Steam responde sobre os itens, 64 MB para um arquivo de fontes; o download de um addon não fica na memória, e o limite dele é o tamanho que a Steam informou), o que monta o addon da fonte do chat (2026-12-27, sem rede) e o **segundo** serviço em segundo plano, que os chama | De 2026-12-25. O `AddonWorker` roda ao lado do `StreamWorker` e só instala com o jogo fechado ([Addons e fontes](13-addons-e-fontes.md#addonworker-quando-conferir)) |
 | 13 | `host.Run()` | Sobe o host e bloqueia até o processo receber o sinal de parar | Ao parar, o host chama `StreamWorker.StopAsync` |
 
 O `appsettings.json` da pasta do programa ([`src/L4D2MatchStream/appsettings.json`](../../src/L4D2MatchStream/appsettings.json)) **não tem** a seção `Stream`. Ele só configura o log: uma linha por mensagem, com data e hora, e as mensagens do `HttpClient` só a partir de `Warning` (senão cada consulta ao site geraria quatro linhas).
@@ -656,7 +665,7 @@ A ficha de fatos do projeto não registra alternativas avaliadas para esta parte
 | `Stream:Game:Executable` estiver vazio (rodando sem o arquivo da imagem)? | O programa sobe e funciona até a primeira partida. Aí `Process.Start` lança uma exceção, o `StreamWorker` registra o erro e tenta de novo a cada segundo (leitura do código, não testado) |
 | O arquivo do `--SettingsFile` não existir? | `AddJsonFile(..., false)` lança `FileNotFoundException` e o programa não inicia |
 | Um passo do diretor demorar 30 s (uma chamada lenta ao YouTube)? | O laço espera. Nada roda em paralelo: nem consulta ao site, nem verificação do jogo. A exceção é o publicador, que tem a sua própria tarefa ([página 05](05-atraso-e-publicacao.md)) |
-| O contêiner receber `docker stop` no meio de uma transmissão? | O host cancela o laço e chama `director.StopAsync`: para a captura, fecha o jogo, para o publicador (**sem** esperar a fila esvaziar) e encerra a transmissão (desde a noite de 2026-12-25, avisando antes o site de que ela saiu do ar, se tinha entrado). Cada uma dessas etapas pode levar até 10 s. O Docker, por padrão, mata o contêiner 10 s depois do pedido; por isso o Compose do projeto define `stop_grace_period: 45s` desde 2026-12-24. No teste de 2026-12-24, com destino RTMP, a parada levou **3,7 s** e o programa saiu com código 0. Com o YouTube, onde o encerramento são duas chamadas de rede a mais, não testado |
+| O contêiner receber `docker stop` no meio de uma transmissão? | O host cancela o laço e chama `director.StopAsync`: para a captura, fecha o jogo, para o publicador (**sem** esperar a fila esvaziar) e encerra a transmissão (desde a noite de 2026-12-25, avisando antes o site de que ela saiu do ar, se tinha entrado). Se uma das três paradas falhar, o encerramento da transmissão é pedido mesmo assim ([página 07](07-diretor-da-sessao.md)). Cada uma dessas etapas pode levar até 10 s. O Docker, por padrão, mata o contêiner 10 s depois do pedido; por isso o Compose do projeto define `stop_grace_period: 45s` desde 2026-12-24. No teste de 2026-12-24, com destino RTMP, a parada levou **3,7 s** e o programa saiu com código 0. Com o YouTube, onde o encerramento são duas chamadas de rede a mais, não testado |
 | O YouTube demorar demais para responder à criação da transmissão? | Depois de 30 s (`YouTubeTimeout`; eram 100 s até 2026-12-24) o serviço lança `HttpRequestException`, que o `StreamWorker` segura: erro no log e nova tentativa um minuto depois. Até 2026-12-23 o tempo limite **parava o programa** |
 | O site definir um atraso de 5 minutos para o servidor e um `.env` antigo ainda disser `Stream__Broadcast__Delay=00:01:00`? | Vale o do site: 5 minutos. A linha do `.env` é ignorada; o atraso só vem do plano |
 
@@ -674,13 +683,14 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Settings/HubSettingsTests.cs`](../../test
 
 O teste cobre o método, e só ele: `AllowHttp` não aparece no teste. A linha do `Program.cs` que chama o método, lê `AllowHttp` e lança a exceção não tem teste unitário. No teste do contêiner o programa passa por ela a cada partida, com `AllowHttp` ligado no `appsettings.json` do teste.
 
-### `StreamWorkerTests` — 1 teste
+### `StreamWorkerTests` — 2 testes
 
 Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs)
 
 | Teste | Cenário | O que prova |
 |---|---|---|
 | `ABroadcastThatYouTubeRefusesToCreateIsTriedAgain` | Um `StreamWorker` de verdade sobre o diretor do `DirectorScenario`; o serviço de transmissão de mentira lança `HttpRequestException` a cada criação; `Clock.AdvanceUntilAsync` adianta o relógio falso até haver duas tentativas | A criação é tentada **duas** vezes: o laço sobreviveu à primeira. Até a noite de 2026-12-24 o teste se chamava `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` e lançava `TaskCanceledException` (um tempo limite); com o filtro antigo, o laço terminaria na primeira e aquele teste falharia. O de hoje passaria também com o filtro antigo: ele prova a nova tentativa, não o filtro |
+| `StoppingTheServiceClosesWhatIsOpenAndEndsTheBroadcastOnAir` | O `DirectorScenario` no ar; um `StreamWorker` de verdade é iniciado e parado | A parada do serviço para o diretor: estado `Idle`, jogo fechado, captura parada, publicador parado e a transmissão encerrada **uma** vez |
 
 ### O resto
 
@@ -689,8 +699,8 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings` e `GameSettings`. O que antes vinha de `MatchSettings` e `BroadcastSettings` agora vem de um plano de mentira, montado em [`Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs): `Plans.Of(...)` no cenário do diretor (6 jogadores, esperas zeradas, o título, a privacidade e o atraso que o teste pedir) e `Plans.Detecting(...)` nos `MatchDetectorTests` (6 jogadores, 30 s e 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `Key`, `PollInterval`, `Kind`, listas de argumentos. Os tempos de partida do teste saíram desse arquivo: estão no plano que o site de mentira serve |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | No teste unitário acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 49 métodos de teste, 59 casos ([página 07](07-diretor-da-sessao.md)) |
-| `AddonSettings`, os instaladores e o `AddonWorker` | Os instaladores têm 23 casos de teste; o `AddonWorker` e o registro no `Program.cs` não têm teste unitário ([página 13](13-addons-e-fontes.md#testes-do-módulo)) |
+| O laço do `StreamWorker` | Nos dois testes unitários acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 52 métodos de teste, 62 casos ([página 07](07-diretor-da-sessao.md)) |
+| `AddonSettings`, os instaladores e o `AddonWorker` | Os três instaladores têm 42 casos de teste, e o `AddonWorker` tem um; o registro no `Program.cs` (os limites dos clientes HTTP entre eles) não tem teste unitário ([página 13](13-addons-e-fontes.md#testes-do-módulo)) |
 | O atraso vindo do plano e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits`, com quatro valores ([página 07](07-diretor-da-sessao.md)) |
 | A chave de transmissão no cabeçalho, e só onde deve | `HubClientTests`: `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`, `TheAccessToYouTubeIsAskedWithTheKey`, `WhatAnyoneCanReadIsAskedWithoutTheKey` ([página 02](02-hub-e-deteccao-de-partida.md)) |
 

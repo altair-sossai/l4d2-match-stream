@@ -306,17 +306,26 @@ public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellatio
 
 private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
 {
-    using var request = new HttpRequestMessage(method, path);
-    request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+    using var request = KeyedRequest(method, path);
 
     return await SendAsync<T>(request, cancellationToken);
+}
+
+private HttpRequestMessage KeyedRequest(HttpMethod method, string path)
+{
+    var request = new HttpRequestMessage(method, path);
+
+    request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+    return request;
 }
 ```
 
 | Trecho | O que faz |
 |---|---|
 | `AppConsts.YouTubeTokenPath` | `api/broadcast/youtube-token`, no endereço do site |
-| `SendWithKeyAsync<T>` | O único lugar do `HubClient` que põe a chave numa requisição (desde 2026-12-24). Só duas chamadas passam por ele: esta e a leitura do plano. Desde a noite de 2026-12-25 a chave vai em mais duas, os avisos do vídeo no ar (`OnAirAsync` e `OffAirAsync`), que não leem resposta e põem o cabeçalho por conta própria |
+| `SendWithKeyAsync<T>` | O caminho das chamadas com a chave que leem uma resposta: esta e a leitura do plano (desde 2026-12-24) |
+| `KeyedRequest` | O único lugar do `HubClient` que põe a chave numa requisição. Além dessas duas, passam por ele os avisos do vídeo no ar (`OnAirAsync` e `OffAirAsync`, da noite de 2026-12-25), que não leem resposta |
 | `AppConsts.KeyHeader`, `settings.Key` | O cabeçalho `Authorization` leva a chave de transmissão (`Stream:Hub:Key`), pura, sem `Bearer` na frente. Por ela viajar assim, o programa só inicia com um site `https` ([a regra](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `SendAsync<YouTubeToken>` | Devolve `null` quando o site não responde com sucesso, depois de registrar `The site answered <estado> for <endereço>.` |
 | `?? throw new HttpRequestException(...)` | Sem token não há o que fazer: a operação falha com `The site gave no access to YouTube.` e é tentada de novo depois |

@@ -455,7 +455,7 @@ public async Task StopAsync(CancellationToken cancellationToken)
 }
 ```
 
-A espera e a morte estão num método de extensão, em [`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), o único arquivo da pasta `Extensions`:
+A espera e a morte estão num método de extensão, em [`Extensions/ProcessExtensions.cs`](../../src/L4D2MatchStream/Extensions/ProcessExtensions.cs), um dos três arquivos da pasta `Extensions`:
 
 ```csharp
 public static async Task WaitForExitOrKillAsync(this Process process, TimeSpan timeout, CancellationToken cancellationToken)
@@ -467,9 +467,12 @@ public static async Task WaitForExitOrKillAsync(this Process process, TimeSpan t
     {
         await process.WaitForExitAsync(waiting.Token);
     }
-    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+    catch (OperationCanceledException)
     {
+        // Whoever asked may have given up before the time was over: the program is closed then too, so it is never left running with nobody waiting for it.
         process.Kill(true);                                                   // (3)
+
+        cancellationToken.ThrowIfCancellationRequested();                     // (4)
     }
 }
 ```
@@ -477,10 +480,11 @@ public static async Task WaitForExitOrKillAsync(this Process process, TimeSpan t
 | # | Trecho | O que faz | Detalhe que importa |
 |---|---|---|---|
 | 1 | Escreve `q` na entrada padrão | É a tecla com que se encerra o `ffmpeg` quando ele roda num terminal | O `ffmpeg` **termina o arquivo em andamento do jeito certo** e sai. O último segmento fica completo e utilizável |
-| 2 | Espera até 10 s | `FfmpegExitTimeout`, passado como `timeout` | O mesmo padrão de "cancelamento com dois motivos" do [cliente do jogo](03-cliente-do-jogo.md): o `waiting` cancela pelo prazo **ou** pela parada do programa, e o filtro do `catch` só apanha o prazo |
-| 3 | `Kill(true)` | Se não saiu em 10 s, mata | Aqui o último arquivo pode ficar cortado |
+| 2 | Espera até 10 s | `FfmpegExitTimeout`, passado como `timeout` | O mesmo "cancelamento com dois motivos" do [cliente do jogo](03-cliente-do-jogo.md): o `waiting` cancela pelo prazo **ou** pela desistência de quem chamou (a parada do programa). Aqui o `catch` não tem filtro: apanha os dois |
+| 3 | `Kill(true)` | Se não saiu em 10 s, **ou se quem esperava desistiu antes**, mata | Aqui o último arquivo pode ficar cortado. Antes desta mudança o `catch` só apanhava o prazo: quando quem chamou desistia, o `ffmpeg` não era morto nem esperado, e ficava rodando sem ninguém |
+| 4 | `ThrowIfCancellationRequested()` | Se foi quem chamou que desistiu, o cancelamento é lançado de novo, depois de matar | Quem chamou segue como seguia: nada novo é iniciado depois de uma parada cancelada |
 
-Até 2026-12-24 essas linhas estavam escritas duas vezes, iguais: aqui e no `StopAsync` do publicador ([Atraso e publicação](05-atraso-e-publicacao.md)). O método de extensão é a mesma lógica num lugar só, e os dois o chamam com o mesmo `FfmpegExitTimeout`. Não tem teste unitário próprio: o único teste do publicador usa um `ffmpeg` que não existe e não chega a esperar por ele. As linhas são as mesmas que os testes do contêiner e da máquina exercitaram quando estavam escritas nas duas classes; depois da mudança, esses testes não foram repetidos para esta página.
+Até 2026-12-24 essas linhas estavam escritas duas vezes, iguais: aqui e no `StopAsync` do publicador ([Atraso e publicação](05-atraso-e-publicacao.md)). O método de extensão é a mesma lógica num lugar só, e os dois o chamam com o mesmo `FfmpegExitTimeout`. Tem três testes unitários, em [`Extensions/ProcessExtensionsTests.cs`](../../tests/L4D2MatchStream.Tests/Extensions/ProcessExtensionsTests.cs), com um programa do sistema no lugar do `ffmpeg` (`findstr` no Windows, `cat` no Linux): o programa que fecha a tempo é deixado fechar (`AProgramThatClosesInTimeIsLeftToClose`), o que demora é morto (`AProgramThatTakesTooLongIsClosed`), e o programa é morto quando quem esperava desiste (`AProgramIsClosedWhenWhoeverWaitsForItGivesUp`). As linhas do prazo são as mesmas que os testes do contêiner e da máquina exercitaram quando estavam escritas nas duas classes; depois da mudança, esses testes não foram repetidos para esta página. O ramo de quem desiste **só foi visto nos testes unitários**: nem no contêiner, nem numa transmissão.
 
 **A captura que não grava nada com a HUD (2026-12-30).** O `Start` guarda em `segmentBefore` o arquivo mais novo da pasta. Se, na hora de parar, a captura tinha a HUD, está parada (o processo saiu, ou o último progresso foi há 15 s ou mais) e o arquivo mais novo ainda é aquele, ela não gravou nada: o programa marca `refusesTheHud`, e as capturas seguintes vão sem a HUD, até o contêiner ser reiniciado. Sem isso, um `ffmpeg` que recusasse a entrada ou o filtro da HUD seria reiniciado para sempre, e a partida ficaria sem transmissão. O `hud.Stop()` faz o programa parar de desenhar ([A HUD da transmissão](14-hud-da-transmissao.md#quando-algo-falha)).
 
@@ -577,12 +581,13 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 
 ## Testes do módulo
 
-`CaptureEncoder` e `SegmentDirectory` **não têm teste unitário**: um inicia processos, o outro mexe em arquivos. O `VideoFormat`, que é só texto que entra e texto que sai, tem. O que existe:
+O `SegmentDirectory` **não tem teste unitário** próprio: mexe em arquivos (os testes do `CaptureEncoder` usam um de verdade, numa pasta temporária). O `CaptureEncoder`, que inicia processos, tem seis testes, com um script no lugar do `ffmpeg`. O `VideoFormat`, que é só texto que entra e texto que sai, tem três. O que existe:
 
 | Onde | O que exercita |
 |---|---|
 | [`Capture/VideoFormatTests.cs`](../../tests/L4D2MatchStream.Tests/Capture/VideoFormatTests.cs) | Os três testes do `Fill` (2026-12-24): `TheSizeTheFramesAndTheBitrateFillTheirPlaces` (`{width}x{height}` vira `1920x1080`, `{framesPerSecond}` vira `30`, `{videoBitrate}k` vira `9000k`), `TheBufferIsTwoSecondsOfTheBitrate` (`{videoBuffer}k` vira `18000k` com 9000 kbit/s) e `AnArgumentWithNoPlaceStaysAsItIs` |
-| [`Fakes/FakeCaptureEncoder.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeCaptureEncoder.cs) | **Substitui** a captura nos testes do diretor. Tem um interruptor `Capturing`, conta os `Start` e guarda o `VideoFormat` de cada um |
+| [`Capture/CaptureEncoderTests.cs`](../../tests/L4D2MatchStream.Tests/Capture/CaptureEncoderTests.cs) | Os seis testes do `CaptureEncoder` de verdade, com um script no lugar do `ffmpeg` (ele grava os argumentos com que foi iniciado e espera uma tecla, como o `ffmpeg` espera o `q`), uma pasta temporária e um `FakeTimeProvider`. A captura que não grava nada por 15 s não está capturando, e um segmento novo recomeça a contagem (`ACaptureThatWritesNothingForAWhileIsNotCapturing`). A captura cujo programa fechou e a que foi parada não estão capturando (`ACaptureWhoseProgramClosedIsNotCapturing`, `ACaptureThatWasStoppedIsNotCapturing`). A captura iniciada de novo leva o vídeo pedido (`1280x720`, `6000k`) e grava a execução `0002` (`ACaptureStartedAgainHasThePictureAskedAndWritesAnotherRunOfSegments`). A que não gravou nada com a HUD vai sem ela na vez seguinte, e a que gravou continua com ela (`ACaptureThatWroteNothingWithTheHudGoesWithoutItTheNextTime`, `ACaptureThatWroteWithTheHudKeepsItTheNextTime`) |
+| [`Fakes/FakeCaptureEncoder.cs`](../../tests/L4D2MatchStream.Tests/Fakes/FakeCaptureEncoder.cs) | **Substitui** a captura nos testes do diretor. Tem um interruptor `Capturing`, conta os `Start` e guarda o `VideoFormat` de cada um; `FailsToStart` e `FailsToStop` fazem o início ou a parada lançar um erro |
 | `StreamDirectorTests.TheGameAndTheCaptureUseThePictureOfThePlan` | Com os dublês: o jogo e a captura recebem o **mesmo** `VideoFormat`, o do plano |
 | `StreamDirectorTests.ACaptureThatStoppedIsStartedAgain` | Com o dublê: se `IsCapturing()` devolve `false`, o diretor inicia a captura de novo (`Starts` passa de 1 para 2) |
 | `StreamDirectorTests.TheBroadcastStartsWhenTheGameJoinsTheServer` | A captura só é iniciada quando o jogo entra no servidor (`Encoder.Starts == 1`) |
@@ -595,7 +600,7 @@ A ficha de fatos registra um caminho descartado nesta área, e é sobre a ordem 
 dotnet test --filter "Name=ACaptureThatStoppedIsStartedAgain|Name=TheRunOfASegmentIsTheStartOfItsName"
 ```
 
-O que **não** tem teste automático: a montagem da linha de comando (a ordem dos argumentos em `Start`) e a detecção de travamento (`IsCapturing`). As duas só foram exercitadas com o `ffmpeg` de verdade. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24. O `CaptureEncoder` novo rodou dentro do contêiner, numa partida real, pela primeira vez em 2026-12-25, na primeira live de verdade (56 min de gravação no canal). A captura rodou a 60 quadros por segundo, mas a imagem saiu **travando**: o jogo desenhava só cerca de 17 imagens novas por segundo. A causa estava no jogo, não na captura, e a correção (o argumento `+mat_queue_mode 0` na abertura do jogo) foi publicada no mesmo dia ([Imagem e scripts](08-imagem-e-scripts.md)). Com ela, uma captura da tela sem compressão, no contêiner, deu 55 imagens novas por segundo, e num teste em produção com um jogador, por alguns minutos, a imagem ficou entre 53 e 60 ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). A qualidade com que a primeira live saiu no YouTube **não foi registrada**.
+O que **não** tem teste automático: a **ordem** dos argumentos na linha de comando que o `Start` monta (os testes de `CaptureEncoderTests` conferem que os pedaços estão lá, não a ordem deles). Ela só foi exercitada com o `ffmpeg` de verdade. A detecção de travamento (`IsCapturing`), que também só tinha sido exercitada assim, tem teste unitário agora. A linha de comando com os marcadores preenchidos foi rodada **à mão** no contêiner de teste, nas medições de 2026-12-24. O `CaptureEncoder` novo rodou dentro do contêiner, numa partida real, pela primeira vez em 2026-12-25, na primeira live de verdade (56 min de gravação no canal). A captura rodou a 60 quadros por segundo, mas a imagem saiu **travando**: o jogo desenhava só cerca de 17 imagens novas por segundo. A causa estava no jogo, não na captura, e a correção (o argumento `+mat_queue_mode 0` na abertura do jogo) foi publicada no mesmo dia ([Imagem e scripts](08-imagem-e-scripts.md)). Com ela, uma captura da tela sem compressão, no contêiner, deu 55 imagens novas por segundo, e num teste em produção com um jogador, por alguns minutos, a imagem ficou entre 53 e 60 ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)). A qualidade com que a primeira live saiu no YouTube **não foi registrada**.
 
 ## ✅ Autoavaliação
 

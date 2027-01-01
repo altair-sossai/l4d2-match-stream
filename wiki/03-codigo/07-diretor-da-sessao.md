@@ -778,16 +778,25 @@ public async Task StopAsync(CancellationToken cancellationToken)
     if (State == SessionState.Idle)
         return;
 
-    await encoder.StopAsync(cancellationToken);
-    await game.StopAsync(cancellationToken);
-    await publisher.StopAsync(cancellationToken);
-    await EndBroadcastAsync(cancellationToken);
+    // What fails to close here is closed by the next stop, but there is no next one when the service itself is ending: the broadcast is ended either way.
+    try
+    {
+        await encoder.StopAsync(cancellationToken);
+        await game.StopAsync(cancellationToken);
+        await publisher.StopAsync(cancellationToken);
+    }
+    finally
+    {
+        await EndBroadcastAsync(cancellationToken);
+    }
 
     State = SessionState.Idle;
 }
 ```
 
 É o "fecha tudo" para qualquer estado. Cada chamada é inofensiva se a peça já estava parada, e é por isso que o mesmo método serve a quatro chamadores: a parada do programa (pelo `StreamWorker`), as duas desistências de `Starting` e o fim de `Draining`. A diferença da parada do programa para o fim normal de uma partida: nela **não há drenagem**. O que estava na fila não vai ao ar. A transmissão, porém, é encerrada do jeito certo: `EndBroadcastAsync` passa pelo diário (o último resultado é escrito) e chama o YouTube. Desde a noite de 2026-12-25, entre uma coisa e outra, passa também pelo anunciador, que diz ao site que a transmissão saiu do ar.
+
+As três paradas estão num `try`, e o `EndBroadcastAsync` no `finally` dele: se uma delas falhar, a transmissão é encerrada mesmo assim. O erro continua subindo e o estado **não** vira `Idle`; dentro de um passo, a parada é tentada de novo no passo seguinte, como antes. O que muda é a parada do próprio serviço, que não tem passo seguinte: sem o `finally`, uma captura que não fechasse deixaria a transmissão aberta no canal. Como o `EndBroadcastAsync` esquece a transmissão depois de encerrá-la, a tentativa seguinte não a encerra duas vezes (testes `StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop` e `AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain`). O reinício de uma captura durante `Live` não passa por este método: chama `encoder.StopAsync` direto, e uma falha ali **não** encerra a transmissão que está no ar (teste `ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose`). O `try`/`finally` só foi exercitado nos testes unitários: não foi visto no contêiner nem numa transmissão.
 
 Tudo isso leva tempo: até 10 s para a captura fechar, até 10 s para o jogo sair, até 10 s para o publicador, mais as chamadas ao YouTube. O .NET dá **30 segundos** a um serviço para parar. O Docker, por padrão, dá só **10** antes de matar o contêiner, e por isso uma parada no meio de uma partida deixava a transmissão **aberta** no YouTube. O Compose do projeto agora diz `stop_grace_period: 45s` ([Imagem e scripts](08-imagem-e-scripts.md)). No teste de 2026-12-24, um `docker compose stop` no meio de uma transmissão levou 3,7 s: captura parada, jogo fechado, código de saída 0.
 
@@ -974,7 +983,7 @@ A regra geral que a tabela mostra: **em `Starting`, uma falha desfaz e recomeça
 dotnet test --filter "FullyQualifiedName~StreamDirectorTests"
 ```
 
-São 49 métodos de teste, que o executor conta como **59** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem é do código-fonte da noite de 2026-12-25, com o teste do site que não responde e o do aviso do vídeo no ar (eram 45 e 55 até 2026-12-24, 46 e 56 antes da revisão de código da tarde de 2026-12-25, 47 e 57 com ela, e 48 e 58 antes do teste do aviso). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
+São 52 métodos de teste, que o executor conta como **62** casos (dois deles rodam com várias linhas de dados: um com 8, outro com 4). A contagem é do código-fonte em 2026-12-31, com os três testes da parada que falha (eram 49 e 59 desde a noite de 2026-12-25, com o teste do site que não responde e o do aviso do vídeo no ar; 45 e 55 até 2026-12-24, 46 e 56 antes da revisão de código da tarde de 2026-12-25, 47 e 57 com ela, e 48 e 58 antes do teste do aviso). Eles simulam minutos de relógio e terminam em milissegundos: o relógio é de mentira.
 
 **2. Tire a folga e veja o teste que a protege.** Numa cópia local, apague o bloco (6) de `WatchGameAsync` (as duas linhas do `if (state == GameState.Offline && previousGameState != GameState.Offline && game.IsRunning)`) e rode de novo. Deve falhar `AGameThatLeavesTheServerHasOneCheckToComeBackByItself`: sem a folga, o `connect` é enviado já na primeira verificação. Desfaça a mudança.
 
@@ -1043,7 +1052,7 @@ A ficha de fatos não registra alternativas avaliadas para esta parte.
 
 ## Testes do módulo
 
-Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (49 métodos, 59 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (1 teste) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
+Arquivos: [`Sessions/StreamDirectorTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamDirectorTests.cs) (52 métodos, 62 casos), [`Sessions/StreamWorkerTests.cs`](../../tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs) (2 testes) e [`Sessions/DirectorScenario.cs`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) (a bancada).
 
 > 📝 **A segunda revisão de 2026-12-24 deixou estes testes como estão.** Alguns parecem repetir o que os testes de outra classe já provam (o detector, o diário, o serviço do YouTube). Não são duplicados: aqueles provam **a peça**; estes provam **a ligação** entre o diretor e a peça.
 
@@ -1058,7 +1067,7 @@ Cada teste cria um `DirectorScenario`, que monta um `StreamDirector` de verdade 
 | Plano | `Plans.Of(Plans.Title, BroadcastPrivacy.Public, 60)`: servidor `competitive-1`, ligado, 6 jogadores, esperas **zero**, atraso de 1 min | Cada teste pode trocar `Hub.Plan` por outro |
 | Detector | `MatchDetector` **de verdade**; as esperas zero vêm do plano | Reage na hora, para os testes não esperarem a histerese |
 | Jogo | `FakeGameClient` | `IsRunning`, `IsConnected`, `IsLoading` (interruptores); `Starts`, `Videos`, `Commands`, `Stops` (registros) |
-| Captura | `FakeCaptureEncoder` | `Capturing`, `FailsToStart` (interruptores); `Starts` (contador); `Videos` (o vídeo de cada início) |
+| Captura | `FakeCaptureEncoder` | `Capturing`, `FailsToStart`, `FailsToStop` (interruptores); `Starts` (contador); `Videos` (o vídeo de cada início) |
 | Vídeo das configurações | `DirectorScenario.Video`: 1280x720, 60, 6000 | É a reserva. `Plans.Of` não traz vídeo; `Plans.Filming(largura, altura, quadros, taxa)` traz |
 | Publicador | `FakeStreamPublisher` | `IsDrained` (interruptor); `IngestUrl`, `Delay`, `IsComplete`, `IsStopped` |
 | Transmissões | `FakeBroadcastService` | `FailsToStart`, `FailsToEnd`, `FailsToUpdate` (interruptores, os três lançam `HttpRequestException`); `Started` (os planos recebidos), `Titles`, `Updates`, `Ended`. O interruptor `TimesOut` saiu em 2026-12-24: o tempo limite passou a ser simulado um nível abaixo, em `FakeHttpHandler.TimesOut`, nos testes do serviço do YouTube |
@@ -1127,12 +1136,16 @@ Os tempos são os padrões de produção: atraso de 1 min (no plano), `SettingsI
 | `AMatchThatEndsAfterTheCaptureFailedToStartEndsTheBroadcast` | A captura falha; a partida acaba | `Idle`; 1 encerramento; publicador parado |
 | `ANewMatchGetsANewBroadcast` | Duas partidas seguidas | 2 títulos registrados; `Live` na segunda |
 | `StoppingClosesTheGameTheCaptureAndTheBroadcast` | `Live`; `StopAsync` | `Idle`; jogo fechado, captura parada, publicador parado, 1 encerramento |
+| `StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop` | `Live`; a parada da captura lança `IOException`; `StopAsync` | O `StopAsync` lança o erro e o estado continua `Live`, mas houve **1** encerramento: a transmissão não fica aberta |
+| `AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain` | O mesmo; depois a captura volta a parar bem e o `StopAsync` é chamado de novo | `Idle`; jogo fechado, captura parada, publicador parado e, ao todo, **1** encerramento |
+| `ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose` | `Live`; a captura para de capturar e a parada dela lança `IOException`; uma verificação | O passo lança o erro, o estado continua `Live` e houve **0** encerramentos: o reinício da captura não encerra a transmissão no ar |
 
-E o teste do laço, em `StreamWorkerTests`:
+E os testes do laço, em `StreamWorkerTests`:
 
 | Teste | Cenário | O que prova |
 |---|---|---|
 | `ABroadcastThatYouTubeRefusesToCreateIsTriedAgain` | Um `StreamWorker` de verdade roda o diretor; a criação da transmissão lança `HttpRequestException`; `Clock.AdvanceUntilAsync` adianta o relógio falso até haver duas tentativas | Houve uma segunda tentativa de criar: o laço **não morreu** com a falha do passo. Até 2026-12-24 chamava-se `ABroadcastThatYouTubeTakesTooLongToCreateIsTriedAgain` e a criação lançava `TaskCanceledException` |
+| `StoppingTheServiceClosesWhatIsOpenAndEndsTheBroadcastOnAir` | `GoLiveAsync()`; um `StreamWorker` de verdade é iniciado e parado | A parada do serviço chega ao diretor: `Idle`, jogo fechado, captura parada, publicador parado, 1 encerramento |
 
 O que os testes **não** cobrem: o aviso de fim ao site quando o programa é parado no meio de uma transmissão no ar (o caminho é o mesmo `EndBroadcastAsync`, mas nenhum teste confere `OffAir` depois de `StopAsync`); a parada do programa em `Starting` ou `Draining`; o detector ativo com `serverLive` nulo em `Idle`; um plano que **muda** de servidor entre duas leituras; uma falha do **publicador** (e não da captura) no meio do `GoLiveAsync`. São caminhos lidos no código, não exercitados.
 
