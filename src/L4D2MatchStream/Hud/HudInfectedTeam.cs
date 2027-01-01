@@ -20,13 +20,15 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
 
     public void Draw(HudState state)
     {
+        var rows = state.InfectedRows;
+
         canvas.Zoom(HudRow.Zoom, width);
 
-        for (var index = 0; index < state.InfectedRows.Count; index++)
+        for (var index = 0; index < rows.Count; index++)
         {
             var row = new HudRow(canvas, SKRect.Create(width - Width, HudRow.Top + index * HudRow.Height, Width, HudRow.Height));
 
-            DrawInfected(row, state.InfectedRows[index]);
+            DrawInfected(row, rows[index]);
         }
 
         canvas.Restore();

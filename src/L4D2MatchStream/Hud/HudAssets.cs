@@ -12,19 +12,17 @@ public class HudAssets
 
     private readonly SKTypeface typeface = Load();
     private readonly Dictionary<string, SKImage?> images = [];
-    private readonly Dictionary<int, SKTypeface?> fallbacks = [];
+    private readonly Dictionary<int, SKTypeface?> typefaces = [];
 
+    // Asked for every character of every text, up to ten times a second: the answer for a character never changes.
     public SKTypeface? TypefaceWith(int character)
     {
+        if (typefaces.TryGetValue(character, out var chosen))
+            return chosen;
+
         using var font = new SKFont(typeface);
 
-        if (font.ContainsGlyph(character))
-            return typeface;
-
-        if (!fallbacks.TryGetValue(character, out var fallback))
-            fallbacks[character] = fallback = SKFontManager.Default.MatchCharacter(null, SKFontStyle.Normal, null, character);
-
-        return fallback;
+        return typefaces[character] = font.ContainsGlyph(character) ? typeface : SKFontManager.Default.MatchCharacter(null, SKFontStyle.Normal, null, character);
     }
 
     public SKImage? Image(string format, string name)
