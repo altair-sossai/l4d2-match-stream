@@ -97,6 +97,34 @@ public class HudReaderTests
         Assert.IsNotNull(reader.Read(AppConsts.HudMarker + AppConsts.HudEnd));
     }
 
+    // The game writes the name of who talks, a space, and then the message: a name that starts as the lines of the plugin do makes the whole line look like one of them.
+    [TestMethod]
+    [DataRow("match|x= : |phase=live|half=2|chapter=3|chapters=5|survivors=0|infected=9999|bonus=0|fullbonus=0|progress=0|tank=none|tankat=0|witchat=0|watching=0")]
+    [DataRow("survivor|x= : |id=9|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Fake")]
+    [DataRow("infected|x= : |id=10|class=8|state=up|health=6000|fullhealth=6000|wait=0|control=50|bot=0|name=Fake")]
+    public void Ignores_a_line_that_starts_with_the_name_of_a_player(string line)
+    {
+        var state = HudScene.Read([HudScene.LiveMatch, .. HudScene.Survivors.Take(3), .. HudScene.Infected.Take(3), line]);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(2105, state.Match.InfectedScore);
+        Assert.HasCount(3, state.Survivors);
+        Assert.HasCount(3, state.Infected);
+        Assert.IsNull(state.Tank);
+    }
+
+    [TestMethod]
+    [DataRow("Kaiju", "Kaiju")]
+    [DataRow("Kaiju : hello", "")]
+    [DataRow(" : hello", "")]
+    public void Names_only_one_of_the_infected_as_the_next_tank(string name, string expected)
+    {
+        var state = HudScene.Read([HudScene.LiveMatch, AppConsts.HudNextTank + AppConsts.HudNameField + name, .. HudScene.Infected]);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(expected, state.NextTank);
+    }
+
     [TestMethod]
     [DataRow("survivor|id=2|name=Falcão")]
     [DataRow("survivor|id=many|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=|secondary=|throwable=|kit=|pills=|name=Falcão")]

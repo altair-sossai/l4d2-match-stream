@@ -73,7 +73,8 @@ public class HudReader
             {
                 Progress = farthest?.Progress ?? match.Progress
             },
-            NextTank = nextTank,
+            // The next Tank is always one of the infected of the set. Its line is the only one short enough to fit in the name of a player, so another name was not written by the plugin.
+            NextTank = infected.Any(player => player.Name == nextTank) ? nextTank : string.Empty,
             Survivors = [.. survivors.Take(AppConsts.HudTeamSize)],
             Infected = [.. infected.OrderBy(player => player.IsBot).ThenBy(player => player.Id).Take(AppConsts.HudTeamSize)],
             Tank = tanks.FirstOrDefault(tank => tank.Id == match.WatchedPlayer) ?? tanks.FirstOrDefault()

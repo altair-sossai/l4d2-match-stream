@@ -101,7 +101,7 @@ public class HudImageTests
         var infected = HudScene.InfectedWithTank.Select((line, index) => Rename(line, infectedNames[index]));
 
         Draw("11-long-names", [HudScene.LiveMatch, .. survivors, .. infected]);
-        Draw("12-long-name-of-the-next-tank", [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, .. HudScene.Infected]);
+        Draw("12-long-name-of-the-next-tank", [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, Rename(HudScene.Infected[0], infectedNames[0]), .. HudScene.Infected.Skip(1)]);
     }
 
     [TestMethod]
