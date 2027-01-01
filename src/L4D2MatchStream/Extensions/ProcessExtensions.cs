@@ -13,9 +13,12 @@ public static class ProcessExtensions
         {
             await process.WaitForExitAsync(waiting.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            // Whoever asked may have given up before the time was over: the program is closed then too, so it is never left running with nobody waiting for it.
             process.Kill(true);
+
+            cancellationToken.ThrowIfCancellationRequested();
         }
     }
 }

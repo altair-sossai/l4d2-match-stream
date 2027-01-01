@@ -842,4 +842,57 @@ public class StreamDirectorTests
         Assert.IsTrue(scenario.Publisher.IsStopped);
         Assert.AreEqual(1, scenario.Broadcasts.Ended);
     }
+
+    [TestMethod]
+    public async Task StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.Director.StopAsync(CancellationToken.None));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.Director.StopAsync(CancellationToken.None));
+
+        scenario.Encoder.FailsToStop = false;
+
+        await scenario.Director.StopAsync(CancellationToken.None);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsFalse(scenario.Game.IsRunning);
+        Assert.IsFalse(scenario.Encoder.Capturing);
+        Assert.IsTrue(scenario.Publisher.IsStopped);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.Capturing = false;
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.RunAsync(DirectorScenario.CheckInterval + Second));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.AreEqual(0, scenario.Broadcasts.Ended);
+    }
 }

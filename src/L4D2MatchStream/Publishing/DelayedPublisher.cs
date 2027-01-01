@@ -60,11 +60,12 @@ public class DelayedPublisher(
         await stopping.CancelAsync();
         await publishing;
 
+        // A stream that could not be closed is closed by the next stop, so what was started is only forgotten after it.
+        await CloseAsync(cancellationToken);
+
         stopping.Dispose();
         stopping = null;
         publishing = null;
-
-        await CloseAsync(cancellationToken);
     }
 
     private async Task PublishAsync(CancellationToken cancellationToken)

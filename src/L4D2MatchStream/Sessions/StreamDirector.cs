@@ -86,10 +86,17 @@ public class StreamDirector(
         if (State == SessionState.Idle)
             return;
 
-        await encoder.StopAsync(cancellationToken);
-        await game.StopAsync(cancellationToken);
-        await publisher.StopAsync(cancellationToken);
-        await EndBroadcastAsync(cancellationToken);
+        // What fails to close here is closed by the next stop, but there is no next one when the service itself is ending: the broadcast is ended either way.
+        try
+        {
+            await encoder.StopAsync(cancellationToken);
+            await game.StopAsync(cancellationToken);
+            await publisher.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            await EndBroadcastAsync(cancellationToken);
+        }
 
         State = SessionState.Idle;
     }

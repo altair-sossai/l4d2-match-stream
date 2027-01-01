@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using L4D2MatchStream.Capture;
 using L4D2MatchStream.Publishing;
 using L4D2MatchStream.Settings;
@@ -14,11 +16,14 @@ public class DelayedPublisherTests
     private const string Segment = "0001-000000.ts";
     private const string NextSegment = "0001-000001.ts";
     private const string SegmentOfTheNextRun = "0002-000000.ts";
+    private const string ProgramIdFile = "program-id";
 
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(60);
 
     [TestMethod]
     public async Task ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn()
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan ProgramLimit = TimeSpan.FromSeconds(30);
     {
         var folder = Directory.CreateTempSubdirectory();
 
@@ -130,6 +135,100 @@ public class DelayedPublisherTests
         Assert.IsGreaterThan(first.CapturedAt, second.CapturedAt);
         Assert.AreEqual(first.StreamStartedAt, second.StreamStartedAt);
         Assert.AreEqual(TimeSpan.FromSeconds(4), second.SentBefore);
+    }
+
+    [TestMethod]
+    public async Task AStopThatIsGivenUpClosesTheStreamAndTheNextOneStillEnds()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var programs = Directory.CreateTempSubdirectory();
+
+        var capture = new CaptureSettings
+        {
+            FfmpegPath = await StuckSenderAsync(programs.FullName),
+            Directory = folder.FullName
+        };
+
+        var time = new FakeTimeProvider(Clock.Start);
+        var directory = new SegmentDirectory(capture);
+        var publisher = new DelayedPublisher(capture, directory, time, NullLogger<DelayedPublisher>.Instance);
+
+        publisher.Start(FakeBroadcastService.IngestUrl, TimeSpan.Zero);
+
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, Segment), [0]);
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, NextSegment), [0]);
+        await Clock.AdvanceUntilAsync(time, () => publisher.Opening is not null);
+
+        var written = string.Empty;
+        var deadline = DateTime.UtcNow + ProgramLimit;
+
+        while (written.Length == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(Pause);
+
+            try
+            {
+                written = await File.ReadAllTextAsync(Path.Combine(programs.FullName, ProgramIdFile));
+            }
+            catch (IOException)
+            {
+                // The program has not written the file yet, or is still writing it.
+            }
+        }
+
+        var id = int.Parse(written, CultureInfo.InvariantCulture);
+
+        using var givingUp = new CancellationTokenSource(Pause);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => publisher.StopAsync(givingUp.Token));
+
+        var isRunning = true;
+
+        deadline = DateTime.UtcNow + ProgramLimit;
+
+        while (isRunning && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(Pause);
+
+            try
+            {
+                using var program = Process.GetProcessById(id);
+
+                isRunning = !program.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                isRunning = false;
+            }
+        }
+
+        await publisher.StopAsync(CancellationToken.None);
+
+        folder.Delete(true);
+        programs.Delete(true);
+
+        Assert.IsFalse(isRunning);
+    }
+
+    // Stands for an ffmpeg that does not close when what it is given ends. It writes which program it is, so the test can tell whether it was closed.
+    private static async Task<string> StuckSenderAsync(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var command = Path.Combine(folder, "stuck.cmd");
+
+            await File.WriteAllTextAsync(command, $"@powershell -NoProfile -Command \"Set-Content -LiteralPath '%~dp0{ProgramIdFile}' -Value $PID; Start-Sleep -Seconds 60\"\r\n");
+
+            return command;
+        }
+
+        var script = Path.Combine(folder, "stuck.sh");
+
+        await File.WriteAllTextAsync(script, $"#!/bin/sh\necho $$ > \"$(dirname \"$0\")/{ProgramIdFile}\"\nexec sleep 60\n");
+
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        return script;
     }
 
     // Stands for ffmpeg: takes what it is given and says, as ffmpeg does, how much video it sent.
