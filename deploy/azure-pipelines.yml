@@ -1,5 +1,6 @@
-# The game servers take the camera plugin from the main branch of this repository, and their own deploy listens to
-# this pipeline: it has nothing to build, it only has to finish for a change of the plugin to reach them.
+# The game servers take the plugins of this repository, and their own deploy listens to this pipeline: it starts when a
+# run here passes and takes the commit of that run. A plugin has the whole game server and a .smx cannot be read in a
+# review, so a run only passes when every committed .smx is what the committed source compiles to.
 trigger:
   branches:
     include:
@@ -14,7 +15,11 @@ pool:
   vmImage: "ubuntu-latest"
 
 steps:
-  - checkout: none
+  - checkout: self
+    fetchDepth: 1
 
-  - script: echo "The camera plugin changed on $(Build.SourceBranchName) at $(Build.SourceVersion)."
-    displayName: "🎥 Tell the deploy of the game servers that the camera plugin changed"
+  - script: bash plugins/sourcemod.sh
+    displayName: "📥 Download SourceMod"
+
+  - script: bash plugins/build.sh --check
+    displayName: "🎥 Check that the committed plugins match their sources before the game servers take them"
