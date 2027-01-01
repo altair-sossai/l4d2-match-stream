@@ -75,9 +75,11 @@ L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|waitms=0
 L4D2HUD:end
 ```
 
-O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos. O plugin recusa mensagens de chat com o marcador, para que ninguém se passe por ele.
+O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos.
 
-Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. A `1.3.0` manda os tempos em milissegundos: `waitms`, `rechargems` e `fullrechargems`, a recarga inteira. Ela ainda manda o `wait`, em segundos, e `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece.
+Quem escrevesse o marcador no chat, ou no próprio nome, poderia se passar pelo plugin na tela da transmissão: o jogo escreve no console o nome de quem fala, no começo da linha, antes da mensagem. Por isso o plugin recusa as mensagens de chat com o marcador e, desde a `1.3.1`, toda mensagem de quem tem o marcador **no nome**; a mensagem some em silêncio, sem aviso no chat. O programa tem mais duas defesas. Uma linha com um espaço antes do `|name=` é descartada: o plugin não escreve nenhum ali, e o jogo sempre põe um depois do nome de quem fala. E o próximo Tank só é mostrado quando é o nome de um dos infectados do mesmo conjunto: a linha `next|name=` é a única curta o bastante para caber inteira num nome. O que continua possível é uma linha `next` forjada com o nome de um infectado de verdade. As duas defesas do programa têm teste unitário, em `HudReaderTests`; a do plugin não tem, e a `1.3.1` ainda não foi vista numa transmissão.
+
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. A `1.3.0` manda os tempos em milissegundos: `waitms`, `rechargems` e `fullrechargems`, a recarga inteira. Ela ainda manda o `wait`, em segundos, e `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece. A `1.3.1` não muda as linhas: além de recusar o chat de quem tem o marcador no nome, ela esquece na troca de rodada que o Tank da rodada já saiu (antes, só quando a rodada seguinte começava de verdade), para o próximo Tank voltar a aparecer no *ready-up* do segundo tempo depois de o Tank do primeiro ter sido morto.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
@@ -89,7 +91,7 @@ A regra é que a HUD nunca pode derrubar a transmissão.
 |---|---|
 | O servidor não tem o plugin, ou o mapa está carregando | Depois de 5 s sem dados, só a marca |
 | O desenho falha no meio da partida | A última imagem, e uma linha no log |
-| O desenho falha logo no começo | A transmissão sem HUD |
+| O desenho falha logo no começo | A transmissão sem HUD. É também o caso de uma máquina em que a fonte ou as imagens não carregam: elas só são carregadas no primeiro desenho |
 | O `ffmpeg` não grava nada com a HUD | A captura seguinte vai sem ela, até o contêiner ser reiniciado |
 | `Stream:Hud:Enabled` em `false` | O vídeo de antes, com `VideoArguments` no lugar de `HudVideoArguments` |
 
@@ -109,7 +111,7 @@ No servidor de jogo, `stream_hud_enabled 0` para o plugin sem descarregá-lo. O 
 
 ## As letras e as imagens
 
-A fonte é a Roboto Condensed, dentro do programa, num arquivo só com todos os pesos; a HUD usa um, o 500. O que ela não tem (chinês, russo, árabe) é desenhado com as fontes Noto, instaladas na imagem; um caractere que nenhuma tem é deixado de fora. As imagens dos personagens, das classes e das armas são do próprio jogo. Os autores estão nos **Créditos** do [`README.pt.md`](../../README.pt.md#créditos).
+A fonte é a Roboto Condensed, dentro do programa, num arquivo só com todos os pesos; a HUD usa um, o 500. O que ela não tem (chinês, russo, árabe) é desenhado com as fontes Noto, instaladas na imagem; um caractere que nenhuma tem é deixado de fora. As imagens dos personagens, das classes e das armas são do próprio jogo. A fonte e as imagens são carregadas no **primeiro desenho**, e não quando o programa sobe: com a HUD desligada elas nunca são carregadas, e uma falha ao carregá-las acontece onde a transmissão segue sem a HUD, em vez de impedir o programa de subir (teste `Loads_the_fonts_only_for_the_first_drawing`; o caso da máquina que não as carrega não foi visto num contêiner). Os autores estão nos **Créditos** do [`README.pt.md`](../../README.pt.md#créditos).
 
 ## Ver a HUD sem transmitir nada
 
@@ -117,7 +119,7 @@ A fonte é a Roboto Condensed, dentro do programa, num arquivo só com todos os 
 dotnet test --filter "FullyQualifiedName~Tests.Hud"
 ```
 
-Os testes gravam uma imagem de cada situação em `artifacts/hud`, uma pasta fora do git. Eles conferem que a imagem foi gerada, não se ficou bonita: **isso se confere olhando**. Ao mudar o desenho, rode os testes, olhe as imagens e copie para `wiki/imagens/hud` as que aparecem nesta página.
+Os testes gravam uma imagem de cada situação em `artifacts/hud`, uma pasta fora do git. Eles conferem que todas as linhas da cena foram lidas e que saiu delas um desenho (a imagem tem de ser diferente da que só tem a marca, e igual a ela apenas na cena sem partida), não se ficou bonita: **isso se confere olhando**. Ao mudar o desenho, rode os testes, olhe as imagens e copie para `wiki/imagens/hud` as que aparecem nesta página.
 
 ## O que custa
 
@@ -159,4 +161,4 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 3. Por que a imagem é gravada com outro nome e depois trocada?
    <details><summary>Resposta</summary>Porque o <code>ffmpeg</code> relê o arquivo 10 vezes por segundo. Com a troca atômica ele encontra sempre uma imagem inteira.</details>
 4. Os testes passaram. A HUD está bonita?
-   <details><summary>Resposta</summary>Eles não dizem. Provam que a imagem de cada situação foi gerada; quem julga é quem olha a pasta <code>artifacts/hud</code>.</details>
+   <details><summary>Resposta</summary>Eles não dizem. Provam que cada cena foi lida inteira e que saiu dela um desenho, diferente da imagem só com a marca; quem julga é quem olha a pasta <code>artifacts/hud</code>.</details>
