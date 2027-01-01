@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,7 +11,7 @@ using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time) : IBroadcastService
+public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time, ILogger<YouTubeBroadcastService> logger) : IBroadcastService
 {
     public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
@@ -20,7 +21,26 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var id = await CreateBroadcastAsync(token, plan.Privacy, description, scheduledAt, cancellationToken);
         var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
-        await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+        try
+        {
+            await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            // Whoever asked for the broadcast never learns of one that failed here, and asks for another: each try would leave one more on the channel, waiting for a video that never comes.
+            try
+            {
+                await DeleteAsync(id, token, cancellationToken);
+
+                logger.LogInformation("The broadcast that could not be bound to its stream was removed from YouTube.");
+            }
+            catch (HttpRequestException exception)
+            {
+                logger.LogWarning("The broadcast that could not be bound to its stream stays on the channel: {Message}", exception.Message);
+            }
+
+            throw;
+        }
 
         return new Broadcast
         {
@@ -124,6 +144,13 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var token = await hub.YouTubeTokenAsync(cancellationToken) ?? throw new HttpRequestException("The site gave no access to YouTube.");
 
         return token.AccessToken;
+    }
+
+    private async Task DeleteAsync(string id, string token, CancellationToken cancellationToken)
+    {
+        var deleteUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeDeleteUrl, id);
+
+        await SendAsync(HttpMethod.Delete, deleteUrl, token, null, cancellationToken);
     }
 
     private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
@@ -237,3 +264,7 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         }
     }
 }
+            // YouTube answers a broadcast it deleted with no content at all.
+            if (response.StatusCode == HttpStatusCode.NoContent)
+                return new JsonObject();
+

@@ -11,6 +11,7 @@ public static partial class AppConsts
     public const string YouTubeVideoStatusUrl = "https://www.googleapis.com/youtube/v3/videos?part=id,status";
     public const string YouTubeVideoUrl = YouTubeVideoStatusUrl + "&id={0}";
     public const string YouTubeStatusUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status&id={0}";
+    public const string YouTubeDeleteUrl = "https://www.googleapis.com/youtube/v3/liveBroadcasts?id={0}";
     public const string YouTubeLiveStatus = "live";
     public static readonly string[] YouTubeVideoStatusFields = ["privacyStatus", "license", "publicStatsViewable", "selfDeclaredMadeForKids"];
     public const string YouTubeBearerScheme = "Bearer";

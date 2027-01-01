@@ -47,6 +47,7 @@ public class YouTubeBroadcastServiceTests
     };
 
     private readonly FakeHttpHandler handler = new();
+    private readonly FakeLogger<YouTubeBroadcastService> logger = new();
 
     private readonly FakeHubClient hub = new()
     {
@@ -353,6 +354,44 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
+    public async Task ABroadcastThatCannotBeBoundToItsStreamIsRemoved()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The broadcast cannot be bound to the stream." } }""");
+        handler.Answer(HttpStatusCode.NoContent, string.Empty);
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        var request = handler.Requests[3];
+
+        Assert.Contains("cannot be bound to the stream", exception.Message);
+        Assert.HasCount(4, handler.Requests);
+        Assert.AreEqual(HttpMethod.Delete, request.Method);
+        Assert.AreEqual("Bearer token-1", request.Authorization);
+        Assert.AreEqual("https://www.googleapis.com/youtube/v3/liveBroadcasts?id=broadcast-1", request.Url);
+        Assert.Contains("was removed", logger.Lines.Single());
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatCannotBeRemovedStillFailsWithWhatTheBindAnswered()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The broadcast cannot be bound to the stream." } }""");
+        handler.Answer(HttpStatusCode.ServiceUnavailable, """{ "error": { "message": "Backend error." } }""");
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        var line = logger.Lines.Single();
+
+        Assert.Contains("cannot be bound to the stream", exception.Message);
+        Assert.HasCount(4, handler.Requests);
+        Assert.Contains("stays on the channel", line);
+        Assert.Contains("Backend error", line);
+    }
+
+    [TestMethod]
     public async Task AnErrorSaysWhatYouTubeAnswered()
     {
         handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The user is not enabled for live streaming." } }""");
@@ -400,6 +439,6 @@ public class YouTubeBroadcastServiceTests
         var http = new HttpClient(handler);
         var time = new FakeTimeProvider(Clock.Start);
 
-        return new YouTubeBroadcastService(http, hub, time);
+        return new YouTubeBroadcastService(http, hub, time, logger);
     }
 }
