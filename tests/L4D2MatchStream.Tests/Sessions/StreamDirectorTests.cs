@@ -733,6 +733,159 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task ABroadcastYouTubeEndedInTheMiddleOfTheMatchIsFollowedByANewOne()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.Broadcasts.EndedByYouTube = "broadcast-1";
+
+        await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval);
+
+        var told = scenario.Hub.OnAir.Last();
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(2, scenario.Broadcasts.Titles);
+        Assert.HasCount(1, scenario.Game.Starts);
+        Assert.AreEqual(2, scenario.Encoder.Starts);
+        Assert.IsTrue(scenario.Encoder.Capturing);
+        Assert.AreEqual(1, scenario.Hub.OffAir);
+        Assert.AreEqual("broadcast-2", told.VideoId);
+        Assert.Contains("YouTube ended the broadcast", scenario.Log.Errors.Single());
+    }
+
+    [TestMethod]
+    public async Task TheBroadcastThatFollowsOneYouTubeEndedWaitsTheWholeDelayAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.Broadcasts.EndedByYouTube = "broadcast-1";
+
+        await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval);
+
+        Assert.AreEqual(2, scenario.Publisher.Starts);
+        Assert.IsFalse(scenario.Publisher.IsStopped);
+        Assert.AreEqual(DirectorScenario.Delay, scenario.Publisher.Delay);
+        Assert.AreEqual(FakeBroadcastService.IngestUrl, scenario.Publisher.IngestUrl);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastYouTubeKeepsOnTheAirIsNeverEndedOrFollowedByAnother()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(TimeSpan.FromMinutes(10));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+        Assert.AreEqual(0, scenario.Broadcasts.Ended);
+        Assert.AreEqual(1, scenario.Encoder.Starts);
+        Assert.AreEqual(1, scenario.Publisher.Starts);
+        Assert.AreEqual(0, scenario.Hub.OffAir);
+        Assert.IsEmpty(scenario.Log.Errors);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastOnTheAirGoesOnWhenYouTubeStopsAnsweringAboutIt()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.Broadcasts.FailsToSayWhetherItIsLive = true;
+
+        await scenario.RunAsync(TimeSpan.FromMinutes(5));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+        Assert.AreEqual(0, scenario.Broadcasts.Ended);
+        Assert.AreEqual(1, scenario.Publisher.Starts);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastYouTubeEndedWhileWhatIsLeftIsBeingSentIsNotFollowedByAnother()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second);
+
+        scenario.Broadcasts.EndedByYouTube = "broadcast-1";
+
+        await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval);
+
+        var whileDraining = scenario.Director.State;
+
+        scenario.Publisher.IsDrained = true;
+
+        await scenario.RunAsync(Second);
+
+        Assert.AreEqual(SessionState.Draining, whileDraining);
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+        Assert.AreEqual(1, scenario.Publisher.Starts);
+        Assert.IsEmpty(scenario.Log.Errors);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatYouTubeRefusesAfterItEndedTheLastOneIsAskedForAgainWithNothingRunning()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.Broadcasts.EndedByYouTube = "broadcast-1";
+        scenario.Broadcasts.FailsToStart = true;
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval));
+
+        var whileRefused = scenario.Director.State;
+        var capturingWhileRefused = scenario.Encoder.Capturing;
+        var sendingWhileRefused = !scenario.Publisher.IsStopped;
+
+        scenario.Broadcasts.FailsToStart = false;
+
+        await scenario.RunAsync(AppConsts.BroadcastRetryInterval + Second);
+
+        Assert.AreEqual(SessionState.Starting, whileRefused);
+        Assert.IsFalse(capturingWhileRefused);
+        Assert.IsFalse(sendingWhileRefused);
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(3, scenario.Broadcasts.Titles);
+        Assert.HasCount(1, scenario.Game.Starts);
+    }
+
+    [TestMethod]
     public async Task ABroadcastThatFailsToStartIsTriedAgainOnlyAfterAPause()
     {
         var scenario = new DirectorScenario();
@@ -841,5 +994,58 @@ public class StreamDirectorTests
         Assert.IsFalse(scenario.Encoder.Capturing);
         Assert.IsTrue(scenario.Publisher.IsStopped);
         Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task StoppingEndsTheBroadcastWhenTheCaptureDoesNotStop()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.Director.StopAsync(CancellationToken.None));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task AStopThatFailedIsFinishedByTheNextOneWithoutEndingTheBroadcastAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.Director.StopAsync(CancellationToken.None));
+
+        scenario.Encoder.FailsToStop = false;
+
+        await scenario.Director.StopAsync(CancellationToken.None);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.IsFalse(scenario.Game.IsRunning);
+        Assert.IsFalse(scenario.Encoder.Capturing);
+        Assert.IsTrue(scenario.Publisher.IsStopped);
+        Assert.AreEqual(1, scenario.Broadcasts.Ended);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastOnAirIsNotEndedWhenTheCaptureThatStoppedDoesNotClose()
+    {
+        var scenario = new DirectorScenario();
+
+        await scenario.GoLiveAsync();
+
+        scenario.Encoder.Capturing = false;
+        scenario.Encoder.FailsToStop = true;
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => scenario.RunAsync(DirectorScenario.CheckInterval + Second));
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.AreEqual(0, scenario.Broadcasts.Ended);
     }
 }

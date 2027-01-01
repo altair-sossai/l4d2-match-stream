@@ -77,8 +77,11 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
             output = string.Empty;
         }
 
-        var connected = output.Contains(AppConsts.ConnectedMarker);
-        var spawned = output.Contains(AppConsts.PositionMarker) && !output.Contains(AppConsts.LoadingPosition);
+        // The console also carries what the players write, so an answer only counts at the start of a line.
+        var connected = Regex.IsMatch(output, AppConsts.ConnectedPattern, RegexOptions.Multiline);
+        var answer = Regex.Match(output, AppConsts.PositionPattern, RegexOptions.Multiline);
+        var position = answer.Value;
+        var spawned = answer.Success && position != AppConsts.LoadingPosition;
         var name = Regex.Match(output, AppConsts.NamePattern, RegexOptions.Multiline);
         var player = $"\"{name.Groups["name"].Value}\"";
         var lines = output.Split(AppConsts.ConsoleLineBreak);
@@ -102,8 +105,6 @@ public class GameClient(GameSettings settings, TimeProvider time, ILogger<GameCl
         if (isDrawing && playerId == playerOnEntry)
             return GameState.Playing;
 
-        var answer = Regex.Match(output, AppConsts.PositionPattern);
-        var position = answer.Value;
         var now = time.GetUtcNow();
 
         // A game that has just come in can be on the list of players some seconds before it draws the match, and a video mode set in those seconds left the picture black for the whole broadcast. Until it draws, it keeps answering the position it came in with. The first check only keeps that position, whatever the checks before it saw, and the game is taken for playing when the position changes, or after a while when there is nobody to watch.

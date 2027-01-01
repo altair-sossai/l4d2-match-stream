@@ -50,6 +50,7 @@ public static partial class AppConsts
     public static readonly TimeSpan BroadcastRetryInterval = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan DescriptionSendInterval = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan OnAirReportInterval = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan OnAirStatusInterval = TimeSpan.FromMinutes(1);
     public const int EmbedTries = 5;
     public static readonly char[] TitleEdges = [' ', '|', '-'];
 }

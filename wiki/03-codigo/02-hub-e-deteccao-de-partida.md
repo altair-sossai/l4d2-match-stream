@@ -403,8 +403,7 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task OnAirAsync(OnAirReport report, CancellationToken cancellationToken)       // (D)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Put, AppConsts.OnAirPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        using var request = KeyedRequest(HttpMethod.Put, AppConsts.OnAirPath);
         request.Content = JsonContent.Create(report, options: Options);
 
         await TextAsync(request, cancellationToken);
@@ -412,18 +411,25 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 
     public async Task OffAirAsync(CancellationToken cancellationToken)                           // (E)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, AppConsts.OnAirPath);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+        using var request = KeyedRequest(HttpMethod.Delete, AppConsts.OnAirPath);
 
         await TextAsync(request, cancellationToken);
     }
 
     private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
     {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);              // (A)
+        using var request = KeyedRequest(method, path);
 
         return await SendAsync<T>(request, cancellationToken);
+    }
+
+    private HttpRequestMessage KeyedRequest(HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, path);
+
+        request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);              // (A)
+
+        return request;
     }
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken) where T : class
@@ -479,7 +485,7 @@ public class HubClient(HttpClient http, HubSettings settings, ILogger<HubClient>
 }
 ```
 
-A listagem é a do código publicado na noite de 2026-12-25. Antes dele não existiam `OnAirAsync`, `OffAirAsync` nem `TextAsync`: as linhas 3 a 10 ficavam todas dentro de `SendAsync<T>`, com os três `catch` juntos. O que cada linha faz não mudou; mudou o método em que ela mora.
+A listagem é a do código de hoje. `OnAirAsync`, `OffAirAsync` e `TextAsync` vieram com o código publicado na noite de 2026-12-25: antes dele, as linhas 3 a 10 ficavam todas dentro de `SendAsync<T>`, com os três `catch` juntos. O `KeyedRequest` veio depois e juntou num método a linha do cabeçalho, que estava escrita em três. O que cada linha faz não mudou; mudou o método em que ela mora.
 
 ### Linha a linha
 
@@ -487,7 +493,7 @@ A listagem é a do código publicado na noite de 2026-12-25. Antes dele não exi
 |---|---|---|---|
 | 1 | `new(JsonSerializerDefaults.Web)` | Opções "web" do `System.Text.Json` | Nomes em camelCase e sem diferenciar maiúsculas: `server.name` casa com `Server.Name` |
 | 2 | `JsonStringEnumConverter` | Lê enum a partir de **texto** | `"state": "Online"` vira `ServerState.Online`, e `"privacy": "Unlisted"` vira `BroadcastPrivacy.Unlisted`. Um texto que não é nome do enum faz a leitura falhar |
-| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `SendWithKeyAsync<T>`, e só `PlanAsync` e `YouTubeTokenAsync` o chamam. Até 2026-12-24 cada um dos dois montava a requisição e punha o cabeçalho por conta própria; agora quem lê a classe vê num lugar só quais chamadas levam a chave. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está. Desde a noite de 2026-12-25 o cabeçalho aparece em mais dois lugares, as linhas D e E: os dois avisos não leem resposta e por isso não passam por `SendWithKeyAsync<T>` |
+| A | `request.Headers.TryAddWithoutValidation("Authorization", settings.Key)` | Põe a chave de transmissão no cabeçalho | Está num método só, `KeyedRequest`, o único lugar da classe que cria uma requisição com a chave. Quatro chamadas passam por ele: `PlanAsync` e `YouTubeTokenAsync`, por `SendWithKeyAsync<T>`, e os dois avisos das linhas D e E, que não leem resposta e por isso pedem a requisição ao `KeyedRequest` direto. Quem lê a classe vê num lugar só quais chamadas levam a chave. Até 2026-12-24 cada chamada montava a requisição e punha o cabeçalho por conta própria; da noite de 2026-12-25 até o `KeyedRequest`, a linha do cabeçalho estava escrita em três lugares. O valor não segue o formato padrão do cabeçalho (`esquema credencial`): é o texto `<id>:<segredo>` puro. `TryAddWithoutValidation` o aceita como está |
 | D | `OnAirAsync`: `PUT api/broadcast/on-air`, com a chave e o corpo `{"videoId":"...","capturedAt":"...","positionInSeconds":...}` | Diz ao site qual vídeo do YouTube está no ar | Noite de 2026-12-25. O corpo é um `OnAirReport`, escrito com as mesmas `Options` da leitura (daí o nome `videoId`, em camelCase). Não devolve nada: uma falha vira um aviso no log, dentro de `TextAsync`, e quem chamou não fica sabendo. Veja [abaixo](#as-duas-chamadas-do-vídeo-no-ar-onairasync-e-offairasync) |
 | E | `OffAirAsync`: `DELETE api/broadcast/on-air`, com a chave e sem corpo | Diz ao site que a transmissão saiu do ar | Idem |
 | F | `TextAsync(request, ...)` | Envia a requisição e devolve o **texto** da resposta, ou `null` se algo falhou | Noite de 2026-12-25. `SendAsync<T>` ficou só com a leitura do JSON (linhas 5 e 8); o envio e os outros avisos (linhas 3, 4, 6, 7 e 9) passaram para `TextAsync`, que também serve aos dois avisos, que não têm JSON para ler |
@@ -578,7 +584,7 @@ Authorization: <id público do servidor>:<segredo>
 | E o `DELETE`? | Uma vez, quando a transmissão termina, e só se ela chegou a entrar no ar |
 | O que acontece numa falha? | O mesmo aviso das outras chamadas (`The site answered ...`, `The site could not be reached: ...`, `The site took too long to answer.`), e mais nada: os métodos não devolvem valor nem lançam. O anúncio seguinte tenta de novo por si |
 | E num site que ainda não tem a rota? | `The site answered NotFound for <site>/api/broadcast/on-air.` a cada anúncio, enquanto a transmissão durar. Lido do código, não observado. O site de produção tem a rota desde a noite de 2026-12-25; o caso vale para um site de uma versão anterior ([Pontos de atenção](../06-pontos-de-atencao.md#45-o-anúncio-do-vídeo-só-serve-com-o-site-novo-no-ar)) |
-| Por que não passam por `SendWithKeyAsync<T>`? | Porque ele lê um JSON da resposta, e estas não têm resposta para ler. Elas montam a requisição, põem a chave e chamam `TextAsync` direto |
+| Por que não passam por `SendWithKeyAsync<T>`? | Porque ele lê um JSON da resposta, e estas não têm resposta para ler. Elas pedem ao `KeyedRequest` a requisição já com a chave e chamam `TextAsync` direto |
 
 Os testes são três, em `HubClientTests`: `TheVideoOnTheAirIsToldWithTheKey`, `TheEndOfTheBroadcastIsToldWithTheKey` e `ASiteThatCannotBeReachedDoesNotStopTheReportOfTheBroadcast` ([abaixo](#testes-do-módulo)).
 

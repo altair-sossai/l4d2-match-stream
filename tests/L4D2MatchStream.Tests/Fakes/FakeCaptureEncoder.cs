@@ -12,6 +12,8 @@ public class FakeCaptureEncoder : ICaptureEncoder
 
     public bool FailsToStart { get; set; }
 
+    public bool FailsToStop { get; set; }
+
     public bool IsCapturing()
     {
         return Capturing;
@@ -29,6 +31,9 @@ public class FakeCaptureEncoder : ICaptureEncoder
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
+        if (FailsToStop)
+            throw new IOException("The capture could not be stopped.");
+
         Capturing = false;
 
         return Task.CompletedTask;

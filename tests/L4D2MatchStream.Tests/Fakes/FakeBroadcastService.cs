@@ -1,4 +1,5 @@
 using L4D2MatchStream.Broadcasts;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Hub.Models;
 
@@ -23,6 +24,8 @@ public class FakeBroadcastService : IBroadcastService
     public bool FailsToEnd { get; set; }
 
     public bool IsLive { get; set; }
+
+    public string? EndedByYouTube { get; set; }
 
     public DateTimeOffset? StartedAt { get; set; }
 
@@ -70,9 +73,15 @@ public class FakeBroadcastService : IBroadcastService
         if (FailsToSayWhetherItIsLive)
             throw new HttpRequestException("YouTube answered 403.");
 
+        var stage = IsLive ? BroadcastStage.Live : BroadcastStage.Unknown;
+
+        // Only the broadcast YouTube ended is over: the one that comes after it starts from the beginning.
+        if (broadcast.Id is not null && broadcast.Id == EndedByYouTube)
+            stage = BroadcastStage.Over;
+
         var status = new LiveStatus
         {
-            IsLive = IsLive,
+            Stage = stage,
             StartedAt = StartedAt
         };
 

@@ -21,6 +21,13 @@ public class GameClientTests
     private const string OwnPlayerLoading = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:03 33 0 spawning 100000\n";
     private const string OwnPlayerBackActive = "# 12 2 \"Broadcast - Server 1\" STEAM_1:1:2 00:02 33 0 active 100000\n";
     private const string OwnPlayerActive = "# 10 2 \"Broadcast - Server 1\" STEAM_1:1:2 04:31 33 0 active 100000\n";
+    private const string ChatStart = "Someone :  ";
+    private const string Address = "203.0.113.5:27015";
+    private const string SettingVariable = "Stream__Hub__Key";
+    private const string Secret = "the-key-of-the-site";
+    private const string OtherVariable = "L4D2_MATCH_STREAM_TEST";
+    private const string Kept = "kept";
+    private const string AllWritten = "the-game-wrote-them-all";
 
     [TestMethod]
     public async Task AGameWithNoConsoleIsOffline()
@@ -227,6 +234,48 @@ public class GameClientTests
     }
 
     [TestMethod]
+    public async Task AGameThatIsNotOnAServerIsOfflineWhenTheChatSaysItIsOnOne()
+    {
+        using var console = new FakeGameConsole(ChatStart + OnTheServer + NotConnected);
+
+        var state = await Client(console).StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Offline, state);
+    }
+
+    [TestMethod]
+    public async Task AGameOnTheServerIsPlayingWhenTheChatCarriesThePositionOfALoadingGame()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + ChatStart + NoPosition + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + ChatStart + NoPosition + Position + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Playing, state);
+    }
+
+    [TestMethod]
+    public async Task AGameThatKeepsThePositionItCameInWithIsLoadingWhenTheChatCarriesAnotherPosition()
+    {
+        using var console = new FakeGameConsole(
+            OnTheServer + OwnPlayerActive + PositionOnEntry + Name,
+            OnTheServer + OwnPlayerActive + ChatStart + Position + PositionOnEntry + Name);
+
+        var client = Client(console);
+
+        await client.StateAsync(CancellationToken.None);
+
+        var state = await client.StateAsync(CancellationToken.None);
+
+        Assert.AreEqual(GameState.Loading, state);
+    }
+
+    [TestMethod]
     public async Task TheGameIsStartedWithTheClientPortAndTheAddressInItsArguments()
     {
         // A shell stands for the game: it writes the arguments it was started with to a file.
@@ -243,12 +292,56 @@ public class GameClientTests
 
         var client = new GameClient(settings, TimeProvider.System, NullLogger<GameClient>.Instance);
 
-        client.Start("203.0.113.5:27015", new VideoFormat());
+        client.Start(Address, new VideoFormat());
 
+        var written = await WrittenAsync(output, Address);
+
+        Assert.AreEqual("+clientport 27667 +connect 203.0.113.5:27015", written.Trim());
+    }
+
+    [TestMethod]
+    public async Task TheGameIsStartedWithoutTheSettingsOfThisProgram()
+    {
+        // A shell stands for the game: it writes the variables it was started with to a file, and then a word that says it wrote them all.
+        var output = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        string[] windowsArguments = ["/c", "set", ">", output, "&", "echo", AllWritten, ">>", output];
+        string[] linuxArguments = ["-c", $"env > \"$0\"; echo {AllWritten} >> \"$0\"", output];
+
+        var settings = new GameSettings
+        {
+            Executable = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            Arguments = OperatingSystem.IsWindows() ? windowsArguments : linuxArguments
+        };
+
+        var client = new GameClient(settings, TimeProvider.System, NullLogger<GameClient>.Instance);
+
+        Environment.SetEnvironmentVariable(SettingVariable, Secret);
+        Environment.SetEnvironmentVariable(OtherVariable, Kept);
+
+        try
+        {
+            client.Start(Address, new VideoFormat());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SettingVariable, null);
+            Environment.SetEnvironmentVariable(OtherVariable, null);
+        }
+
+        var written = await WrittenAsync(output, AllWritten);
+
+        Assert.Contains(OtherVariable + "=" + Kept, written);
+        Assert.DoesNotContain(Secret, written);
+        Assert.DoesNotContain(AppConsts.SettingsVariablePrefix, written, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Reads what the shell wrote, once the last thing it writes is there.
+    private static async Task<string> WrittenAsync(string output, string end)
+    {
         var written = string.Empty;
         var deadline = DateTime.UtcNow.AddSeconds(10);
 
-        while (written.Length == 0 && DateTime.UtcNow < deadline)
+        while (!written.Contains(end) && DateTime.UtcNow < deadline)
         {
             await Task.Delay(50);
 
@@ -264,7 +357,7 @@ public class GameClientTests
 
         File.Delete(output);
 
-        Assert.AreEqual("+clientport 27667 +connect 203.0.113.5:27015", written.Trim());
+        return written;
     }
 
     private static GameClient Client(FakeGameConsole console)

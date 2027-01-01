@@ -264,7 +264,8 @@ O `unset VNC_PASSWORD` do fim (desde 2026-12-24) apaga a variável do script. A 
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
     (
-        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+        # The program reads these names in any letter case, so Steam must lose them in any case too.
+        for name in $(env | sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"); do
             unset "$name"
         done
 
@@ -273,7 +274,7 @@ if [ "$STREAM_STEAM" = "1" ]; then
 fi
 ```
 
-Sobe o cliente da Steam em segundo plano, sem janela, com a saída descartada. Os parênteses abrem um subshell, e o laço apaga nele as variáveis `Stream__*` antes de a Steam nascer: ela não precisa das configurações do programa nem dos segredos do YouTube (desde 2026-12-24; o trecho é explicado em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)). `STREAM_STEAM=0` pula esta etapa: é o que o teste do contêiner faz, por não ter Steam. Repare que a Steam é iniciada **sem** `vglrun`: ela nunca usa a placa de vídeo ([caso 2](03-placa-de-video-no-conteiner.md#caso-2-a-steam-não-roda-sob-o-virtualgl)).
+Sobe o cliente da Steam em segundo plano, sem janela, com a saída descartada. Os parênteses abrem um subshell, e o laço apaga nele as variáveis `Stream__*`, escritas em qualquer caixa de letra, antes de a Steam nascer: ela não precisa das configurações do programa nem dos segredos do YouTube (desde 2026-12-24; o trecho é explicado em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md)). `STREAM_STEAM=0` pula esta etapa: é o que o teste do contêiner faz, por não ter Steam. Repare que a Steam é iniciada **sem** `vglrun`: ela nunca usa a placa de vídeo ([caso 2](03-placa-de-video-no-conteiner.md#caso-2-a-steam-não-roda-sob-o-virtualgl)).
 
 ```sh
 exec dotnet /app/L4D2MatchStream.dll --SettingsFile=/etc/match-stream/appsettings.json "$@"

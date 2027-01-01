@@ -6,7 +6,7 @@
 
 > **Em uma frase:** **RTMP** é o protocolo com que um codificador envia vídeo ao vivo a uma plataforma; no YouTube, o vídeo chega a um **fluxo** (o da chave de stream), que precisa estar **vinculado** a uma **transmissão** (a página que o público abre); o programa cria e vincula as duas pela **YouTube Data API**, com um **access token** que pede ao site; quem guarda o **refresh token** do **OAuth 2.0** e o troca no Google é o **site**, e ninguém nessa cadeia conhece a senha da conta Google.
 
-> ⚠️ **Atenção.** O **programa** pôs a primeira live de verdade no ar em **2026-12-25**, em produção, com um jogador. Foi a primeira vez em que criar a transmissão, vinculá-la ao fluxo e entrar no ar deram certo no YouTube real. A mesma live mostrou a mudança de título (ele ganhou o nome da campanha minutos depois), uma troca de mapa sem a live cair e o encerramento (`complete`); a gravação, de 56 min, ficou no canal. Antes disso, do YouTube de verdade o programa só tinha recebido recusas, na noite de 2026-12-24, com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). A configuração do Google (projeto, tela de consentimento publicada, cliente OAuth e *refresh token* do canal) é de 2026-12-24 ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). **Continuam não testados:** duas lives simultâneas num canal, o YouTube recusar ou não responder no meio de uma live, a conexão cair durante uma live de verdade e uma live com 4 ou mais jogadores de verdade. Três coisas não foram relatadas nessa live e também seguem em aberto: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p. Para essas situações, o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código. Além da live, existem 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação, os dois vistos contra o YouTube de verdade nessa noite), e o envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. O relato da live está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
+> ⚠️ **Atenção.** O **programa** pôs a primeira live de verdade no ar em **2026-12-25**, em produção, com um jogador. Foi a primeira vez em que criar a transmissão, vinculá-la ao fluxo e entrar no ar deram certo no YouTube real. A mesma live mostrou a mudança de título (ele ganhou o nome da campanha minutos depois), uma troca de mapa sem a live cair e o encerramento (`complete`); a gravação, de 56 min, ficou no canal. Antes disso, do YouTube de verdade o programa só tinha recebido recusas, na noite de 2026-12-24, com as lives do canal ainda bloqueadas (`403 livePermissionBlocked`). A configuração do Google (projeto, tela de consentimento publicada, cliente OAuth e *refresh token* do canal) é de 2026-12-24 ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md)). Duas lives simultâneas num canal e uma live com 4 ou mais jogadores de verdade foram vistas em 2026-12-26 ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-que-2026-12-26-acrescentou)). **Continuam não testados:** o YouTube recusar ou não responder no meio de uma live e a conexão cair durante uma live de verdade. Três coisas não foram relatadas nessa live e também seguem em aberto: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p. Para essas situações, o que esta página diz sobre o comportamento do YouTube vem da documentação dele e da leitura do código. Além da live, existem 13 testes unitários que conferem as requisições que o programa monta, com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação, os dois vistos contra o YouTube de verdade nessa noite; 36 casos em 2026-12-31, com os desta revisão: o apagar de uma transmissão que não foi vinculada ou nunca entrou no ar, o fim que pergunta o estado antes de agir e a transmissão nova depois de o YouTube encerrar uma no meio da partida, que **ainda não foram vistos no YouTube de verdade**), e o envio por RTMP foi testado de ponta a ponta contra um servidor RTMP local. O relato da live está em [O que foi testado](../05-testes/01-o-que-foi-testado.md).
 
 ## O problema que isso resolve
 
@@ -71,7 +71,7 @@ No YouTube Studio, "criar uma live" parece uma coisa só. Na API são três:
 
 | Recurso da API | Nome nesta wiki | O que é | Vive quanto tempo |
 |---|---|---|---|
-| `liveBroadcast` | **Transmissão** | O evento que o público vê: título, descrição, privacidade, horário, a página com o player e o chat | Uma por partida |
+| `liveBroadcast` | **Transmissão** | O evento que o público vê: título, descrição, privacidade, horário, a página com o player e o chat | Uma por partida (e mais uma a cada vez que o YouTube encerra a anterior no meio dela) |
 | `liveStream` | **Fluxo** (a sua chave é a **chave de stream**) | O ponto de entrada do vídeo: um endereço de ingestão e uma chave | Reutilizável: o mesmo para todas as partidas de um servidor de jogo |
 | `bind` | **Vínculo** | A ligação "esta transmissão recebe o vídeo deste fluxo" | Enquanto durar a transmissão |
 
@@ -101,7 +101,7 @@ Por que separar? Porque o que muda a cada partida (título, horário) é diferen
 
 ### O ciclo de vida de uma transmissão
 
-Uma transmissão passa por estados: criada, pronta (já vinculada), **ao vivo**, **encerrada**. O programa não empurra cada passo. Ele cria a transmissão com duas opções ligadas e deixa o YouTube fazer o resto:
+Uma transmissão passa por estados: criada, pronta (já vinculada), **ao vivo**, **encerrada**. A API tem oito valores para esse estado (`lifeCycleStatus`); o que o programa faz com cada um está em [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#livestatusasync-duas-requisições). O programa não empurra cada passo. Ele cria a transmissão com duas opções ligadas e deixa o YouTube fazer o resto:
 
 | Opção | O que faz, segundo a documentação da API |
 |---|---|
@@ -112,7 +112,9 @@ Uma transmissão passa por estados: criada, pronta (já vinculada), **ao vivo**,
 | `privacyStatus` | `public`, `unlisted` ou `private`, do campo **Quem pode assistir à transmissão**, que vem do site no plano |
 | `selfDeclaredMadeForKids: false` | Declaração obrigatória: o conteúdo não é feito para crianças |
 
-No fim da partida, depois de enviar o último segmento, o programa ainda pede explicitamente o encerramento (`transition` para `complete`). O `enableAutoStop` fica como rede de segurança.
+No fim da partida, depois de enviar o último segmento, o programa pergunta ao YouTube em que estado a transmissão está e age conforme a resposta. No ar, pede explicitamente o encerramento (`transition` para `complete`), como sempre. Se ela nunca entrou no ar (`created` ou `ready`), **apaga** a transmissão, para que não fique agendada no canal. Se o YouTube já a encerrou, não pede nada. O `enableAutoStop` fica como rede de segurança.
+
+O programa também passou a observar essa rede: com a transmissão no ar, ele pergunta o estado uma vez por minuto. Se o YouTube a encerrar sozinho com a partida em andamento (o vídeo ficou tempo demais sem chegar), a partida segue numa **transmissão nova**, no mesmo fluxo, porque uma transmissão encerrada não volta a tocar ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#quando-o-youtube-encerra-a-transmissão-no-meio-da-partida)). A pergunta antes do fim, o apagar e a transmissão nova são desta revisão e só foram exercitados em testes unitários: **não foram vistos no YouTube de verdade**.
 
 Visto na primeira live de verdade (2026-12-25): a transmissão foi criada, vinculada e entrou no ar sem ninguém clicar. No fim, o programa parou a captura às 10:53:00 e registrou o encerramento da transmissão às 10:54:07, depois de enviar o minuto de vídeo que ainda esperava na fila.
 
@@ -229,23 +231,37 @@ Mesmo publicado, um refresh token deixa de valer se o dono revogar o acesso na c
 
 ### Cotas da API
 
-A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projeto**, medida em unidades. O valor padrão é de 10.000 unidades por dia para os métodos usados aqui. Cada operação custa um número de unidades. Pela tabela oficial de custos, consultada em 2026-12-24, **todos os métodos de `liveBroadcasts` e de `liveStreams` custam 1 unidade**, leitura ou escrita. A conta de uma partida, por essa tabela (confira os valores atuais no link do fim da página):
+A YouTube Data API não cobra por chamada, mas tem uma **cota diária por projeto**, medida em unidades. O valor padrão é de 10.000 unidades por dia para os métodos usados aqui. Cada operação custa um número de unidades. Pela tabela oficial de custos, consultada em 2026-12-24 e lida de novo em 2026-12-31, **todos os métodos de `liveBroadcasts` e de `liveStreams` custam 1 unidade**, leitura ou escrita; `videos.list` custa 1 e `videos.update` custa **50**. O que o programa chama (confira os valores atuais no link do fim da página):
 
 | Chamada | Quando | Custo |
 |---|---|---|
-| `liveStreams.list` | Toda partida | 1 |
+| `liveStreams.list` | Toda transmissão | 1 |
 | `liveStreams.insert` | Só na primeira vez (o fluxo é reutilizável) | 1 |
-| `liveBroadcasts.insert` | Toda partida | 1 |
-| `liveBroadcasts.bind` | Toda partida | 1 |
+| `liveBroadcasts.insert` | Toda transmissão | 1 |
+| `liveBroadcasts.bind` | Toda transmissão | 1 |
+| `liveBroadcasts.delete` | Desta revisão: quando o vínculo falha, e no fim de uma transmissão que nunca entrou no ar | 1 |
 | `liveBroadcasts.update` | A cada mudança de título e descrição: no máximo uma a cada 30 s, e só quando o texto muda | 1 por mudança |
-| `liveBroadcasts.transition` | Toda partida, no fim | 1 |
-| `liveBroadcasts.list` | Só desde a noite de 2026-12-25: a pergunta "a transmissão já está no ar?", no máximo uma a cada 20 s (durante a partida, a cada 30 s), e só até a resposta ser sim | 1 por pergunta |
-| `videos.list` e `videos.update` | Só desde a noite de 2026-12-25: o pedido de incorporação, a partir da entrada no ar: uma leitura e uma escrita por tentativa, no máximo cinco tentativas por transmissão, e uma só quando o YouTube aceita de primeira | Não são métodos de transmissão ao vivo, e o custo deles **não foi conferido** na tabela oficial para esta página |
-| **Total por partida** | | **4, mais 1 por mudança de título** (5 na primeira partida de um fluxo). Desde a noite de 2026-12-25, mais 1 por pergunta "já está no ar?" e as duas chamadas de cada tentativa do pedido de incorporação (de uma a cinco tentativas); quantas perguntas uma transmissão de verdade faz não foi medido |
+| `liveBroadcasts.list` | A pergunta do estado. Desde a noite de 2026-12-25, até a transmissão entrar no ar: no máximo uma a cada 20 s (durante a partida, a cada 30 s). Desta revisão em diante ela **continua** depois disso, uma por minuto enquanto a transmissão durar, e há mais uma no fim, antes do encerramento | 1 por pergunta |
+| `liveBroadcasts.transition` | No fim de uma transmissão que está no ar | 1 |
+| `videos.list` e `videos.update` | Desde a noite de 2026-12-25: o pedido de incorporação, a partir da entrada no ar: uma leitura e uma escrita por tentativa, no máximo cinco tentativas por transmissão, e uma só quando o YouTube aceita de primeira | 1 + 50: **51 por tentativa** |
 
-> ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usava. Desde a noite de 2026-12-25 ele usa dois métodos de fora desse grupo, `videos.list` e `videos.update`, de uma a cinco vezes por transmissão: confira o custo deles na tabela oficial.
+A conta de uma partida de **3 horas**, num servidor, feita sobre o código e sobre essa tabela (o consumo real **não foi medido**):
 
-Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida com dez mudanças de título gasta 14 unidades. O que consome cota de verdade é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**. As chamadas rodaram contra a API real, com sucesso, pela primeira vez na live de 2026-12-25: achar ou criar o fluxo, criar a transmissão, vincular, mudar o título e encerrar.
+| Parte | Como costuma ser | No pior caso |
+|---|---|---|
+| O começo (achar o fluxo, criar a transmissão, vincular) | 3 | 4 (o fluxo ainda não existe) |
+| As perguntas até entrar no ar | 4 (atraso de 1 min) | 32 (atraso de 15 min) |
+| O pedido de incorporação | 51 (aceito de primeira) | 255 (cinco tentativas) |
+| As mudanças de título e descrição | cerca de 30 (suposição) | 360 (uma a cada 30 s, as três horas) |
+| As perguntas com a transmissão no ar | 180 | 180 |
+| O fim (a pergunta e o encerramento, ou o apagar) | 2 | 2 |
+| **Total** | **cerca de 270** | **cerca de 830** |
+
+Com dois servidores e uma partida dessas em cada um: cerca de 540 unidades, 5,4 % da cota padrão (no pior caso, cerca de 1.660, 17 %). A pergunta de um minuto é a parcela que cresce com o tempo no ar: 60 unidades por hora, por servidor. Dois servidores no ar 24 horas gastariam 2.880 unidades só com ela (29 %). E cada transmissão aberta no meio de uma partida, depois de o YouTube encerrar a anterior, paga o começo de novo: 3 unidades, as perguntas até entrar no ar e pelo menos 51 do pedido de incorporação.
+
+> ⚠️ **Atenção: esta conta foi corrigida.** Até 2026-12-23, esta página dizia que as escritas custavam 50 unidades (151 por partida, cerca de 66 partidas por dia). A tabela oficial não diz isso para os métodos de transmissão ao vivo: são de 1 unidade. O número 50 vale para outros métodos da API, que o programa não usava. Desde a noite de 2026-12-25 ele usa dois métodos de fora desse grupo, `videos.list` e `videos.update`, de uma a cinco vezes por transmissão: o segundo é um desses de 50 unidades (lido em 2026-12-31).
+
+Com esses custos, a cota padrão está longe de ser um limite numa noite normal: uma partida de três horas gasta cerca de 270 unidades. Numa partida sem falhas, o que mais pesa é a pergunta de um minuto e o pedido de incorporação. O que pode consumir cota sem medida é a **repetição de erro**: uma criação que falha é tentada de novo enquanto a partida durar, e cada tentativa faz uma ou mais chamadas. Por isso o programa espera **1 minuto** entre uma tentativa recusada e a seguinte (`AppConsts.BroadcastRetryInterval`; até 2026-12-24 eram 15 s, quatro tentativas por minuto). A pausa está em [Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#uma-criação-recusada-espera-um-minuto). O consumo real **não foi medido**. As chamadas rodaram contra a API real, com sucesso, pela primeira vez na live de 2026-12-25: achar ou criar o fluxo, criar a transmissão, vincular, mudar o título e encerrar.
 
 A troca do refresh token por um access token é feita em outro serviço do Google e não entra nessa cota. Hoje quem a faz é o site. O programa pede um access token ao site uma vez no início, uma por mudança de título e uma no fim de cada transmissão (desde a noite de 2026-12-25, também uma por pergunta "já está no ar?" e uma por tentativa do pedido de incorporação); o site, desde a v0.10.94, responde com o acesso que guardou enquanto ele vale e só faz a troca no Google quando precisa de um novo.
 
@@ -262,7 +278,26 @@ public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription
     var id = await CreateBroadcastAsync(token, plan.Privacy, description, scheduledAt, cancellationToken);
     var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
-    await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+    try
+    {
+        await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+    }
+    catch (HttpRequestException)
+    {
+        // Whoever asked for the broadcast never learns of one that failed here, and asks for another: each try would leave one more on the channel, waiting for a video that never comes.
+        try
+        {
+            await DeleteAsync(id, token, cancellationToken);
+
+            logger.LogInformation("The broadcast that could not be bound to its stream was removed from YouTube.");
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning("The broadcast that could not be bound to its stream stays on the channel: {Message}", exception.Message);
+        }
+
+        throw;
+    }
 
     return new Broadcast
     {
@@ -281,6 +316,7 @@ public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription
 | `scheduledAt = time.GetUtcNow()` | O horário de agora, guardado numa variável porque vai ser usado de novo |
 | `CreateBroadcastAsync(token, plan.Privacy, ...)` | Cria a transmissão com o título e a descrição da partida, o horário e a privacidade do plano |
 | `bindUrl` + `SendAsync` | Vincula a transmissão ao fluxo |
+| `catch (HttpRequestException)` + `DeleteAsync` + `throw;` | Desta revisão. Se o vínculo falha, a transmissão recém-criada é **apagada** antes de o erro subir: quem pediu a transmissão nunca fica sabendo dela e vai pedir outra, e sem isso cada tentativa deixaria mais uma no canal. Se o apagar também falha, sai um aviso e a falha que sobe continua sendo a do vínculo. Só testes unitários; não visto no YouTube |
 | `return new Broadcast` | Devolve ao resto do programa o identificador (para mudar o título e encerrar depois), o **horário agendado** e o **endereço de ingestão** (para o `ffmpeg` do envio) |
 
 Por que guardar o horário: para mudar o título e a descrição de uma transmissão, a API exige que o pedido repita o `scheduledStartTime` dela. O `UpdateAsync` manda o mesmo horário da criação, com o título e a descrição novos, num `PUT liveBroadcasts?part=id,snippet`. Quando e com que texto isso acontece está em [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md).
@@ -306,17 +342,26 @@ public async Task<YouTubeToken?> YouTubeTokenAsync(CancellationToken cancellatio
 
 private async Task<T?> SendWithKeyAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken) where T : class
 {
-    using var request = new HttpRequestMessage(method, path);
-    request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+    using var request = KeyedRequest(method, path);
 
     return await SendAsync<T>(request, cancellationToken);
+}
+
+private HttpRequestMessage KeyedRequest(HttpMethod method, string path)
+{
+    var request = new HttpRequestMessage(method, path);
+
+    request.Headers.TryAddWithoutValidation(AppConsts.KeyHeader, settings.Key);
+
+    return request;
 }
 ```
 
 | Trecho | O que faz |
 |---|---|
 | `AppConsts.YouTubeTokenPath` | `api/broadcast/youtube-token`, no endereço do site |
-| `SendWithKeyAsync<T>` | O único lugar do `HubClient` que põe a chave numa requisição (desde 2026-12-24). Só duas chamadas passam por ele: esta e a leitura do plano. Desde a noite de 2026-12-25 a chave vai em mais duas, os avisos do vídeo no ar (`OnAirAsync` e `OffAirAsync`), que não leem resposta e põem o cabeçalho por conta própria |
+| `SendWithKeyAsync<T>` | O caminho das chamadas com a chave que leem uma resposta: esta e a leitura do plano (desde 2026-12-24) |
+| `KeyedRequest` | O único lugar do `HubClient` que põe a chave numa requisição. Além dessas duas, passam por ele os avisos do vídeo no ar (`OnAirAsync` e `OffAirAsync`, da noite de 2026-12-25), que não leem resposta |
 | `AppConsts.KeyHeader`, `settings.Key` | O cabeçalho `Authorization` leva a chave de transmissão (`Stream:Hub:Key`), pura, sem `Bearer` na frente. Por ela viajar assim, o programa só inicia com um site `https` ([a regra](../03-codigo/01-inicializacao-e-configuracao.md#o-endereço-do-site-tem-de-ser-https)) |
 | `SendAsync<YouTubeToken>` | Devolve `null` quando o site não responde com sucesso, depois de registrar `The site answered <estado> for <endereço>.` |
 | `?? throw new HttpRequestException(...)` | Sem token não há o que fazer: a operação falha com `The site gave no access to YouTube.` e é tentada de novo depois |
@@ -367,13 +412,21 @@ sequenceDiagram
     P->>Y: POST liveBroadcasts (título, descrição, privacidade, auto start/stop)
     Y-->>P: id da transmissão
     P->>Y: POST liveBroadcasts/bind (transmissão + fluxo)
+    opt o vínculo falha (desta revisão)
+        P->>Y: DELETE liveBroadcasts?id=... (apaga a transmissão recém-criada)
+    end
     Note over P: captura começa; 1 min depois, o envio
     P->>I: RTMP(S): vídeo com atraso
     Note over Y: a transmissão entra no ar sozinha (enableAutoStart)
     loop desde 2026-12-25, a cada 20 s, até a resposta ser live
         P->>S: POST api/broadcast/youtube-token
         S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
-        P->>Y: GET liveBroadcasts?part=id,status (a transmissão já está no ar?)
+        P->>Y: GET liveBroadcasts?part=id,snippet,status (a transmissão já está no ar?)
+    end
+    loop uma vez por minuto, enquanto a transmissão está no ar (desta revisão)
+        P->>S: POST api/broadcast/youtube-token
+        S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
+        P->>Y: GET liveBroadcasts?part=id,snippet,status (o YouTube encerrou a transmissão?)
     end
     loop desde 2026-12-25, da primeira resposta live até o YouTube aceitar (no máximo 5 vezes)
         P->>S: POST api/broadcast/youtube-token
@@ -394,10 +447,17 @@ sequenceDiagram
     P->>S: DELETE api/broadcast/on-air (desde 2026-12-25)
     P->>S: POST api/broadcast/youtube-token
     S-->>P: access token (o guardado no site, ou um novo pedido ao Google)
-    P->>Y: POST liveBroadcasts/transition?broadcastStatus=complete
+    P->>Y: GET liveBroadcasts?part=id,snippet,status (desta revisão: em que estado ela está?)
+    alt nunca entrou no ar (created ou ready)
+        P->>Y: DELETE liveBroadcasts?id=... (apaga a transmissão)
+    else o YouTube já a encerrou (complete)
+        Note over P: nada a pedir
+    else qualquer outro estado
+        P->>Y: POST liveBroadcasts/transition?broadcastStatus=complete
+    end
 ```
 
-Os passos marcados "desde 2026-12-25" são da noite desse dia: a pergunta ao YouTube, o pedido de incorporação e os dois avisos ao site. Foram publicados e vistos em produção nessa mesma noite, com transmissões públicas de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)).
+Os passos marcados "desta revisão" (os dois `DELETE`, a pergunta de um minuto e a pergunta antes do fim) só rodaram em testes unitários: não foram vistos no YouTube de verdade. Os passos marcados "desde 2026-12-25" são da noite desse dia: a pergunta ao YouTube, o pedido de incorporação e os dois avisos ao site. Foram publicados e vistos em produção nessa mesma noite, com transmissões públicas de verdade ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-da-noite-2026-12-25) · [Transmissões: YouTube e RTMP](../03-codigo/06-transmissoes-youtube-e-rtmp.md#broadcastannouncer-dizer-ao-site-qual-vídeo-está-no-ar)).
 
 | Passo | Método e endereço (constantes em [`AppConsts.YouTube.cs`](../../src/L4D2MatchStream/AppConsts.YouTube.cs); os do site, em [`AppConsts.cs`](../../src/L4D2MatchStream/AppConsts.cs)) | Corpo |
 |---|---|---|
@@ -409,7 +469,8 @@ Os passos marcados "desde 2026-12-25" são da noite desse dia: a pergunta ao You
 | Vincular | `POST .../youtube/v3/liveBroadcasts/bind?part=id,contentDetails&id=<transmissão>&streamId=<fluxo>` | |
 | Mudar o título e a descrição | `PUT .../youtube/v3/liveBroadcasts?part=id,snippet` | `id`, `snippet` (título, descrição e o mesmo `scheduledStartTime` da criação) |
 | Encerrar | `POST .../youtube/v3/liveBroadcasts/transition?part=id,status&broadcastStatus=complete&id=<transmissão>` | |
-| Perguntar se a transmissão já está no ar (desde a noite de 2026-12-25) | `GET .../youtube/v3/liveBroadcasts?part=id,snippet,status&id=<transmissão>` | |
+| Apagar a transmissão (desta revisão: a que não pôde ser vinculada e a que nunca entrou no ar) | `DELETE .../youtube/v3/liveBroadcasts?id=<transmissão>` | |
+| Perguntar em que estado a transmissão está (desde a noite de 2026-12-25, até ela entrar no ar; desta revisão em diante, também uma vez por minuto com ela no ar e uma vez antes do fim) | `GET .../youtube/v3/liveBroadcasts?part=id,snippet,status&id=<transmissão>` | |
 | Pedir que o vídeo possa tocar em outros sites (idem; da entrada no ar em diante, até o YouTube aceitar, no máximo cinco vezes) | `GET .../youtube/v3/videos?part=id,status&id=<transmissão>` e, em seguida, `PUT .../youtube/v3/videos?part=id,status` | No `PUT`: `id` e `status` (`privacyStatus`, `license` e `publicStatsViewable` como vieram no `GET`; `selfDeclaredMadeForKids` também, ou `false` se o vídeo não o trouxer; e `embeddable: true`). A resposta é lida: sem `embeddable: true` nela, vale como recusa |
 | Dizer ao site qual vídeo está no ar (idem) | `PUT <site>/api/broadcast/on-air`, com a chave de transmissão no cabeçalho `Authorization` | `{"videoId":"<transmissão>"}`, e desde 2026-12-29 também `capturedAt` e `positionInSeconds` ([para os clipes](../03-codigo/06-transmissoes-youtube-e-rtmp.md#onde-o-vídeo-está-num-momento-da-partida)) |
 | Dizer ao site que a transmissão acabou (idem) | `DELETE <site>/api/broadcast/on-air`, com o mesmo cabeçalho | |
@@ -501,7 +562,7 @@ O título vem do modelo que o site manda no plano (o campo **Título da transmis
 dotnet test --filter "FullyQualifiedName~YouTubeBroadcastServiceTests"
 ```
 
-Eram 13 testes até a tarde de 2026-12-25; desde a noite desse dia são 24 casos (21 métodos), com os da pergunta "já está no ar?" e os do pedido de incorporação. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
+Eram 13 testes até a tarde de 2026-12-25; desde a noite desse dia eram 24 casos (21 métodos), com os da pergunta "já está no ar?" e os do pedido de incorporação; em 2026-12-31 são **36 casos (27 métodos)**, com os do apagar, os do fim que pergunta o estado e os dos oito estados da transmissão. Abra [`YouTubeBroadcastServiceTests.cs`](../../tests/L4D2MatchStream.Tests/Broadcasts/YouTubeBroadcastServiceTests.cs) ao lado: cada um enfileira respostas de mentira e confere o que o programa enviou.
 
 **RTMP de verdade, sem YouTube** (precisa de Docker e do `ffmpeg`). Suba um servidor RTMP local, envie uma imagem de teste e assista:
 
@@ -557,10 +618,11 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 | **O canal não tem lives liberadas** | O YouTube recusa a criação da transmissão, e o texto da recusa aparece no log. Visto em produção na noite de 2026-12-24 (`403 livePermissionBlocked`). Nessa noite apareceu um defeito: enquanto a criação era recusada, o jogo era aberto de novo. Corrigido em 2026-12-25, com teste unitário, e publicado no mesmo dia (imagem da revisão `61830e7`). O teste em produção desse dia não mostrou este caso em particular: quem confere esta correção é o teste unitário ([Pontos de atenção](../06-pontos-de-atencao.md)) |
 | **A cota do dia acabou** | As chamadas passam a ser recusadas até a cota ser renovada. As partidas desse intervalo não são transmitidas |
 | **Dois contêineres com a chave de transmissão do mesmo servidor de jogo** | Os dois recebem o mesmo identificador, acham o mesmo fluxo e enviam vídeo com a mesma chave de stream |
-| **A criação da transmissão funciona, mas o vínculo falha** | A exceção faz o passo ser repetido, e a repetição **cria outra transmissão**. Enquanto o erro durar, sobra uma transmissão vazia no canal a cada tentativa (uma por minuto, desde 2026-12-24), e cada uma gasta cota |
+| **A criação da transmissão funciona, mas o vínculo falha** | O serviço **apaga** a transmissão que acabou de criar e deixa o erro subir; o passo é repetido um minuto depois e cria outra. Até esta revisão sobrava uma transmissão vazia no canal a cada tentativa; agora só sobra se o apagar também falhar (o log diz `...stays on the channel`). Cada tentativa gasta uma unidade de cota a mais, a do apagar. Só testes unitários; não visto no YouTube |
+| **O YouTube encerra a transmissão sozinho no meio da partida** (o vídeo ficou tempo demais sem chegar) | Em até um minuto o programa fica sabendo, registra um erro e abre **outra transmissão**, no mesmo fluxo. Um trecho da partida não vai ao ar. Só testes unitários; não visto no YouTube ([Pontos de atenção](../06-pontos-de-atencao.md#51-o-youtube-encerra-a-transmissão-no-meio-da-partida-e-o-programa-abre-outra)) |
 | **A mudança de título e descrição falha** | O programa registra `The title and the description of the broadcast could not be changed: ...`, a transmissão segue com o título anterior e a mudança é tentada de novo (no mínimo 30 s depois) |
 | **O YouTube demora demais para responder** | Depois de 30 s (`YouTubeTimeout`, de 2026-12-24; antes eram os 100 s padrão do `HttpClient`) o serviço desiste e lança o mesmo tipo de erro de uma recusa (`YouTube took too long to answer.`): registrada e tentada de novo. Até 2026-12-23, uma resposta que estourava o tempo limite derrubava o programa |
-| **O pedido de encerramento falha** | O programa registra um aviso e segue. Pela documentação, o `enableAutoStop` encerra a transmissão quando o vídeo para de chegar |
+| **O pedido de encerramento falha**, ou a pergunta do estado que vem antes dele | O programa registra um aviso e segue. Pela documentação, o `enableAutoStop` encerra a transmissão quando o vídeo para de chegar |
 | **O programa é morto no meio de uma live** (queda de energia, `SIGKILL`) | Ao voltar, ele não lembra da transmissão que tinha criado (ela fica só na memória): não pede o encerramento dela e, ao detectar a partida de novo, cria **outra**. Num encerramento normal é diferente: ele para a captura e o envio e pede o encerramento antes de sair |
 | **A conexão RTMP cai** | O `ffmpeg` do envio morre, o programa percebe ao escrever nele, abre outro e tenta de novo a cada 2 s, a partir do segmento em que parou. Testado em 2026-12-24 com um servidor RTMP local reiniciado no meio da transmissão: o envio abriu de novo 2 s depois, sem deixar segmento de fora (o teste achou e corrigiu um defeito que deixava um de fora). Como o YouTube trata a reconexão não foi testado |
 | **`Kind=Rtmp` com `RtmpUrl` vazio** | O `ffmpeg` do envio não tem para onde enviar e falha a cada tentativa |
@@ -615,7 +677,7 @@ O que acontece **no programa** sai da leitura do código. O que acontece **no Yo
 1. O que foi testado e o que não foi, nesta parte do projeto?
    <details><summary>Resposta</summary>
 
-   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação). Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Visto em produção em 2026-12-25, na primeira live de verdade: o programa chamando a API real do YouTube com sucesso (criação, vínculo, entrada no ar, mudança de título, encerramento), e a gravação no canal. Visto em produção na noite de 2026-12-25: o YouTube respondendo <code>live</code> à pergunta "já está no ar?" e aceitando o pedido de incorporação feito nessa hora. Não testado: duas lives simultâneas num canal; uma transmissão privada ou não listada com o pedido de incorporação; o YouTube recusar ou não responder no meio de uma live; a conexão cair durante uma live de verdade. Não relatado nessa live: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p.
+   Testado: o envio por RTMP com o atraso, de ponta a ponta, contra um servidor RTMP local; e as requisições que o programa monta para o YouTube, em 13 testes unitários com respostas de mentira (24 desde a noite de 2026-12-25, com a pergunta "a transmissão já está no ar?" e o pedido de incorporação; 36 casos em 2026-12-31). Feito à mão em 2026-12-24, fora do programa: o consentimento OAuth, a troca do código pelo refresh token e a leitura do canal pela API. Visto em produção na noite de 2026-12-24: o site entregando o access token (o pedido respondeu <code>200</code>) e o YouTube recusando a criação da transmissão, com as lives do canal ainda bloqueadas. Visto em produção em 2026-12-25, na primeira live de verdade: o programa chamando a API real do YouTube com sucesso (criação, vínculo, entrada no ar, mudança de título, encerramento), e a gravação no canal. Visto em produção na noite de 2026-12-25: o YouTube respondendo <code>live</code> à pergunta "já está no ar?" e aceitando o pedido de incorporação feito nessa hora. Visto em 2026-12-26: duas lives simultâneas num canal. Não testado: uma transmissão privada ou não listada com o pedido de incorporação; o YouTube recusar ou não responder no meio de uma live; a conexão cair durante uma live de verdade. Não relatado nessa live: o placar no título depois do fim de um mapa, o conteúdo da descrição e a qualidade da imagem em 1080p.
    </details>
 
 2. Qual é a diferença entre uma transmissão (`liveBroadcast`) e um fluxo (`liveStream`)? Qual dos dois o programa cria a cada partida?

@@ -6,7 +6,7 @@ using SkiaSharp;
 
 namespace L4D2MatchStream.Tests.Hud;
 
-// These tests draw the HUD of each situation and leave the pictures in artifacts/hud, for a person to look at: they only tell that a picture was made, not that it looks good.
+// These tests draw the HUD of each situation and leave the pictures in artifacts/hud, for a person to look at: they only tell that every line of the scene was read and that a picture was made of it, not that it looks good.
 [TestClass]
 public class HudImageTests
 {
@@ -101,7 +101,7 @@ public class HudImageTests
         var infected = HudScene.InfectedWithTank.Select((line, index) => Rename(line, infectedNames[index]));
 
         Draw("11-long-names", [HudScene.LiveMatch, .. survivors, .. infected]);
-        Draw("12-long-name-of-the-next-tank", [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, .. HudScene.Infected]);
+        Draw("12-long-name-of-the-next-tank", [HudScene.LiveMatch, "next|name=" + infectedNames[0], .. survivors, Rename(HudScene.Infected[0], infectedNames[0]), .. HudScene.Infected.Skip(1)]);
     }
 
     [TestMethod]
@@ -243,13 +243,17 @@ public class HudImageTests
         var painter = new HudPainter(settings);
         var state = HudScene.Read(lines);
         var image = painter.Paint(state, frame);
+        var brandOnly = painter.Paint(null, frame);
+        var understood = state?.Source.Split(AppConsts.LineEnd, StringSplitOptions.RemoveEmptyEntries) ?? [];
         var path = Path.Combine(Folder(), file + ".png");
 
         Save(image, frame, video, path);
 
         TestContext.AddResultFile(path);
 
-        Assert.IsTrue(image.Any(value => value > 0));
+        // The brand is drawn even without a match: a scene that the reader refused, or that the painter left out, would still give a picture.
+        Assert.AreSequenceEqual(lines, understood);
+        Assert.AreEqual(lines.Length == 0, image.SequenceEqual(brandOnly));
         Assert.IsGreaterThan(0, new FileInfo(path).Length);
     }
 

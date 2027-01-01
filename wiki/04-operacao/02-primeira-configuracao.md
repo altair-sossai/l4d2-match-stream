@@ -250,27 +250,29 @@ Copie-o agora: ele vai em `Stream__Hub__Key`, na etapa 4.
 
 ## 3. Os plugins no servidor de jogo
 
-Dois plugins fazem o servidor de jogo cooperar com a transmissão:
+Três plugins fazem o servidor de jogo cooperar com a transmissão:
 
 | Plugin | De onde vem | O que faz | Detalhes |
 |---|---|---|---|
 | `l4d2_broadcast_accounts` | Pasta `plugins/` do L4D2 PlayStats Hub, em `plugins/optional` | Lê do site qual é a conta de transmissão e responde aos outros plugins "este jogador é a conta?" | [Plugin broadcast accounts e imunidade](../03-codigo/10-plugin-broadcast-accounts-e-imunidade.md) |
 | `l4d2_stream_camera` | Pasta [`plugins/`](../../plugins) deste repositório | Mantém a conta nos espectadores e escolhe o jogador que a câmera mostra | [Plugin stream camera](../03-codigo/09-plugin-stream-camera.md) |
+| `l4d2_stream_hud` | Pasta [`plugins/`](../../plugins) deste repositório | Escreve o estado da partida no console da conta, de onde o programa o lê para desenhar a HUD do vídeo | [A HUD da transmissão](../03-codigo/14-hud-da-transmissao.md) |
 
 O passo a passo do README:
 
 1. Copie o conteúdo de `plugins/left4dead2` deste repositório por cima da pasta `left4dead2` do servidor de jogo.
 2. Acrescente `exec stream_camera.cfg` ao fim de `cfg/server.cfg`.
-3. Os modos de partida (ZoneMod e os outros) **descarregam todo plugin que não está na lista deles**. Acrescente estas duas linhas à lista de plugins de cada modo transmitido (`cfg/cfgogl/<modo>/shared_plugins.cfg` ou `confogl_plugins.cfg`), com a do `l4d2_broadcast_accounts` antes da fila:
+3. Os modos de partida (ZoneMod e os outros) **descarregam todo plugin que não está na lista deles**. Acrescente estas três linhas à lista de plugins de cada modo transmitido (`cfg/cfgogl/<modo>/shared_plugins.cfg` ou `confogl_plugins.cfg`), com a do `l4d2_broadcast_accounts` antes da fila:
 
    ```text
    sm plugins load optional/l4d2_broadcast_accounts.smx
    sm plugins load l4d2_stream_camera.smx
+   sm plugins load l4d2_stream_hud.smx
    ```
 
-Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo novo instala o `l4d2_stream_camera` a partir da `main` deste repositório (antes, nada o instalava em produção). Uma mudança no plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Na noite desse dia veio a `1.5.2` (pull request #19), a correção de uma transmissão que saía preta numa partida nova: ela chegou aos servidores com o pipeline **começado à mão**, logo depois do merge.
+Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas linhas nas listas dos modos. E, desde 2026-12-24, o pipeline dele faz o passo 1 sozinho: um passo instala os plugins deste repositório (antes, nada os instalava em produção). Uma mudança num plugin só chega aos servidores quando esse pipeline roda de novo: num push na branch padrão dele, numa *release* do site, numa execução manual ou, desde 2026-12-26, sozinho, quando um `.smx` versionado muda na `main` deste repositório (o `deploy/azure-pipelines.yml` daqui roda nessa hora e confere que cada `.smx` é o resultado do fonte; aquele pipeline o escuta, só começa quando a conferência passa e tira os plugins do commit conferido, não da ponta da `main`: [Pipelines](05-pipelines.md#a-mesma-conferência-no-azure-deployazure-pipelinesyml); com a conferência, o pipeline ainda não rodou). O plugin da câmera `1.4.0` chegou aos servidores de jogo na tarde de 2026-12-25, e depois a `1.5.0` (pull request #9); o servidor de produção carregou a `1.5.0` (visto em `sm plugins list`). Na noite desse dia veio a `1.5.2` (pull request #19), a correção de uma transmissão que saía preta numa partida nova: ela chegou aos servidores com o pipeline **começado à mão**, logo depois do merge.
 
-> ⚠️ **Atenção: este passo é manual, a cada versão do plugin.** Um merge neste repositório não leva o plugin a servidor nenhum. Alguém precisa fazer o pipeline do repositório do servidor de jogo rodar (ou esperar a próxima *release* do site), e **conferir a versão no servidor**. Uma partida em andamento continua com o plugin antigo até o modo de partida ser carregado de novo. O programa da máquina e o plugin do servidor de jogo se atualizam por caminhos diferentes: é possível ficar com um novo e o outro antigo ([Runbook, Caso 20](04-runbook.md#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)).
+> ⚠️ **Atenção: confira a versão no servidor, a cada versão de um plugin.** Até 2026-12-25 a entrega era manual: um merge neste repositório não levava o plugin a servidor nenhum, e alguém precisava fazer o pipeline do repositório do servidor de jogo rodar. Desde 2026-12-26 ele roda sozinho quando um `.smx` versionado muda na `main` daqui, e o que sobra para uma pessoa é **conferir a versão no servidor**. Uma partida em andamento continua com o plugin antigo até o modo de partida ser carregado de novo. O programa da máquina e os plugins do servidor de jogo se atualizam por caminhos diferentes: é possível ficar com um novo e o outro antigo ([Runbook, Caso 20](04-runbook.md#caso-20-a-transmissão-de-uma-partida-nova-saía-preta)).
 
 **Como conferir**, no console do servidor de jogo, com um modo de partida carregado:
 
@@ -278,9 +280,9 @@ Nos servidores da comunidade, o repositório `l4d2-zone-server` já traz essas l
 sm plugins list
 ```
 
-Os dois plugins devem aparecer na lista, e a linha do `l4d2_stream_camera` mostra a versão: `1.5.2` ou mais nova, desde a noite de 2026-12-25. O `l4d2_broadcast_accounts` guarda a resposta do site em `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt`: se o SteamID64 estiver nesse arquivo, o caminho site → servidor de jogo está funcionando.
+Os três plugins devem aparecer na lista, e a linha do `l4d2_stream_camera` mostra a versão: `1.5.2` ou mais nova, desde a noite de 2026-12-25. O `l4d2_broadcast_accounts` guarda a resposta do site em `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt`: se o SteamID64 estiver nesse arquivo, o caminho site → servidor de jogo está funcionando.
 
-> ⚠️ **Atenção.** Se a câmera funciona antes do `!forcematch` e para depois, as duas linhas faltam na lista de plugins do modo. É o tropeço mais comum desta etapa.
+> ⚠️ **Atenção.** Se a câmera funciona antes do `!forcematch` e para depois, as linhas faltam na lista de plugins do modo. Se a HUD do vídeo mostra só o texto do canto, falta a linha do `l4d2_stream_hud`. É o tropeço mais comum desta etapa.
 
 ## 4. A pasta com o Compose e o `.env`
 
@@ -303,7 +305,7 @@ chmod 600 servidor-1.env
 
 O `chmod 600` deixa o arquivo legível só para o seu usuário: ele vai guardar a senha da tela remota e a chave de transmissão.
 
-> 📌 **Um segundo arquivo, opcional (2026-12-25).** Com a imagem que tem o instalador de addons e de fontes, cada servidor pode ter também um `servidor-1.settings.env`, para o que **não** é segredo: os addons, as fontes e os comandos da HUD de casting. O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example): leve-o junto no `scp` e faça `cp server.settings.env.example servidor-1.settings.env`. Sem esse arquivo o servidor sobe do mesmo jeito, sem addons. Com ele, ninguém copia a HUD nem a fonte para o volume: o programa as baixa ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). Estes comandos vêm do modelo e do Compose publicados na noite de 2026-12-25 (pull request #11); esta página não tem registro deles executados na máquina.
+> 📌 **Um segundo arquivo, opcional (2026-12-25).** Com a imagem que tem o instalador de addons e de fontes, cada servidor pode ter também um `servidor-1.settings.env`, para o que **não** é segredo: os addons, as fontes, o texto da HUD do vídeo, o tamanho da fonte do chat e os comandos de início (até 2026-12-30, os comandos da HUD de casting, que saiu de uso). O modelo é o [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example): leve-o junto no `scp` e faça `cp server.settings.env.example servidor-1.settings.env`. Sem esse arquivo o servidor sobe do mesmo jeito, sem addons. Com ele, ninguém copia um addon nem uma fonte para o volume: o programa os baixa ([Addons e fontes](../03-codigo/13-addons-e-fontes.md)). Estes comandos vêm do modelo e do Compose publicados na noite de 2026-12-25 (pull request #11); esta página não tem registro deles executados na máquina.
 
 > ⚠️ **Atenção.** O nome da pasta vira o nome do **projeto** do Compose, e o projeto dá nome aos volumes (`l4d2-match-stream_servidor-1-home`). Se você renomear a pasta, o Compose cria volumes novos e vazios: o login da Steam e o jogo "somem" (continuam no volume antigo). Escolha o nome uma vez.
 >
@@ -321,6 +323,7 @@ O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml) tem um bloco co
 | `runtime: nvidia` | Cria o contêiner pelo NVIDIA Container Toolkit | A placa de vídeo dentro do contêiner ([Preparar a máquina](01-preparar-a-maquina.md)) |
 | `security_opt` (três linhas) | Desliga os perfis seccomp e AppArmor do Docker e libera os caminhos de sistema | A Steam precisa criar *user namespaces* (caso 1 em [E se...?](#e-se)) |
 | `env_file: servidor-1.env` | As variáveis deste contêiner | Uma configuração por servidor. No Compose publicado na noite de 2026-12-25, o `env_file` é uma lista: o `servidor-1.env` e, se existir, o `servidor-1.settings.env` (`required: false`) |
+| `environment:` com `Stream__Game__ClientPort: "27667"` | A porta de onde o jogo deste contêiner fala com o servidor de jogo (`27668` no `servidor-2`) | De 2026-12-26: dois jogos atrás do mesmo roteador, falando com o mesmo endereço pela mesma porta, podem não conseguir conectar |
 | `ports: "127.0.0.1:6081:6080"` | A porta 6080 do contêiner aparece na 6081 da máquina, **só no loopback** | A tela remota não fica visível na rede |
 | `volumes: servidor-1-home:/home/stream` | O volume com a Steam, o login e o jogo | Sobrevive a recriações e a imagens novas |
 
@@ -635,7 +638,7 @@ Os três primeiros casos aconteceram de verdade durante a montagem. A investiga�
 
 - [ ] A conta de transmissão existe, tem o jogo e é usada só para isso.
 - [ ] O SteamID64 está em **Conta de transmissão** na página do servidor, no site.
-- [ ] `sm plugins list` mostra `l4d2_broadcast_accounts` e `l4d2_stream_camera` com um modo de partida carregado, o segundo na versão `1.5.2` ou mais nova.
+- [ ] `sm plugins list` mostra `l4d2_broadcast_accounts`, `l4d2_stream_camera` e `l4d2_stream_hud` com um modo de partida carregado, o segundo na versão `1.5.2` ou mais nova.
 - [ ] `servidor-1.env` tem permissão `600` e a chave de transmissão **deste** servidor em `Stream__Hub__Key`.
 - [ ] O log não mostra `The site answered Unauthorized ...`.
 - [ ] O teste da etapa 9 responde `jogo e runtime instalados`.

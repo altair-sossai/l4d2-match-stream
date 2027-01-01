@@ -26,7 +26,7 @@ var section = builder.Configuration.GetSection(AppConsts.SettingsSection);
 
 section.Bind(settings);
 
-// The broadcast key goes to the site with the requests for the plan and for the access to YouTube, so the address has to hide it on the way.
+// The broadcast key goes to the site with the requests for the plan, for the access to YouTube and about the video on the air, so the address has to hide it on the way.
 if (!settings.Hub.ProtectsTheKey() && !settings.Hub.AllowHttp)
     throw new InvalidOperationException("Stream:Hub:Url must be an https address. Stream:Hub:AllowHttp accepts another one, for tests.");
 
@@ -46,7 +46,11 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client =>
+    {
+        client.Timeout = AppConsts.YouTubeTimeout;
+        client.MaxResponseContentBufferSize = AppConsts.YouTubeResponseMaxBytes;
+    });
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
@@ -64,7 +68,12 @@ builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
 builder.Services.AddHostedService<HudWorker>();
 
-builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);
+// The limit holds the answer of Steam about the items. The download of an addon is not kept in memory: its limit is the size Steam gave for it.
+builder.Services.AddHttpClient<WorkshopInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.WorkshopResponseMaxBytes;
+});
 builder.Services.AddHttpClient<FontInstaller>(client =>
 {
     client.Timeout = AppConsts.AddonRequestTimeout;

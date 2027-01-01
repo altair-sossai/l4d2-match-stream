@@ -52,9 +52,9 @@ O arquivo tem **dois estágios**. Cada `FROM` começa uma imagem nova; só a úl
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /source
 COPY src/L4D2MatchStream/L4D2MatchStream.csproj src/L4D2MatchStream/
-RUN dotnet restore src/L4D2MatchStream/L4D2MatchStream.csproj
+RUN dotnet restore src/L4D2MatchStream/L4D2MatchStream.csproj --runtime linux-x64
 COPY src/ src/
-RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --output /app -p:UseAppHost=false
+RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --runtime linux-x64 --no-self-contained --output /app -p:UseAppHost=false
 ```
 
 | Linha | O que faz | Por quê |
@@ -64,9 +64,11 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ou
 | `COPY ...csproj ...` + `RUN dotnet restore` | Copia **só** o `.csproj` e baixa os pacotes NuGet | Cache de camadas: o Docker só refaz uma instrução quando algo que ela usa mudou. Mudar um `.cs` não muda o `.csproj`, então o `restore` (lento) vem do cache |
 | `COPY src/ src/` | Copia o código | A partir daqui toda mudança de código invalida o cache |
 | `dotnet publish ... --no-restore --output /app` | Compila em Release para `/app` | `--no-restore` porque a camada anterior já restaurou |
+| `--runtime linux-x64`, no `restore` e no `publish` | Publica para Linux de 64 bits: das bibliotecas com uma parte nativa por sistema, só a de Linux x64 vai para `/app` | De 2026-12-30: a biblioteca que desenha a HUD (SkiaSharp) tem uma parte nativa ([A HUD da transmissão](14-hud-da-transmissao.md)). O `restore` leva a mesma opção porque o `publish` usa `--no-restore` |
+| `--no-self-contained` | O runtime do .NET **não** vai junto na pasta | Ele é copiado da imagem `runtime:11.0`, no estágio 2 |
 | `-p:UseAppHost=false` | Não gera o executável nativo `L4D2MatchStream` | O programa é iniciado com `dotnet L4D2MatchStream.dll`; o lançador nativo seria um arquivo a mais sem uso |
 
-O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
+O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `wiki`, `branding`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
 
 ### Estágio 2: a imagem que roda (linhas 8 a 58)
 
@@ -95,7 +97,7 @@ RUN dpkg --add-architecture i386 \
     && echo steam steam/question select "I AGREE" | debconf-set-selections \
     && echo steam steam/license note "" | debconf-set-selections \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates curl dbus-x11 ffmpeg fonts-dejavu-core libicu74 locales mesa-utils novnc pulseaudio \
+        ca-certificates curl dbus-x11 ffmpeg fonts-dejavu-core fonts-noto-cjk fonts-noto-core libfontconfig1 libicu74 locales mesa-utils novnc pulseaudio \
         steam-installer tini tzdata websockify x11-xserver-utils x11vnc xvfb xz-utils zenity \
         libegl1 libegl1:i386 libgl1 libgl1:i386 libgl1-mesa-dri libgl1-mesa-dri:i386 libglx-mesa0 libglx-mesa0:i386 \
         libglu1-mesa libglu1-mesa:i386 libxtst6 libxtst6:i386 libxv1 libxv1:i386 \
@@ -117,6 +119,7 @@ O Dockerfile não tem comentários. A tabela abaixo diz o que cada pacote entreg
 | Sistema | `locales`, `tzdata`, `tini` | Gerar o locale `en_US.UTF-8`; fuso horário pela variável `TZ` (a data do título da transmissão é a hora local); `tini` é o processo nº 1 do contêiner |
 | .NET | `libicu74` | A biblioteca de internacionalização que o runtime do .NET procura no Linux |
 | Tela | `xvfb`, `x11-xserver-utils`, `mesa-utils`, `fonts-dejavu-core`, `zenity`, `dbus-x11` | `Xvfb` é a tela virtual; utilitários do X (`xrandr`, `xset`...); `mesa-utils` traz o `glxgears`, que faz o papel do jogo no [teste de contêiner](../05-testes/01-o-que-foi-testado.md), e o `glxinfo`, para diagnóstico; fontes; `zenity` desenha os diálogos do instalador da Steam; `dbus-x11` dá à Steam o barramento de sessão que ela procura |
+| HUD (2026-12-30) | `fonts-noto-core`, `fonts-noto-cjk`, `libfontconfig1` | As fontes Noto desenham, na HUD da transmissão, os caracteres que a fonte dela não tem (chinês, russo, árabe); a `libfontconfig1` é a biblioteca com que o desenho encontra as fontes instaladas ([A HUD da transmissão](14-hud-da-transmissao.md#as-letras-e-as-imagens)) |
 | Som | `pulseaudio` | O servidor de som e o `pactl`, que o `entrypoint.sh` chama |
 | Tela remota | `x11vnc`, `novnc`, `websockify` | Ver e clicar na tela virtual pelo navegador ([Tela virtual, som e tela remota](../02-fundamentos/02-tela-virtual-som-e-tela-remota.md)) |
 | Vídeo | `ffmpeg` | Captura e envio ([Captura](04-captura.md), [Atraso e publicação](05-atraso-e-publicacao.md)) |
@@ -310,7 +313,7 @@ rm -f "/tmp/.X${display_number}-lock" "/tmp/.X11-unix/X${display_number}"
 |---|---|
 | A correção (pull request #17, segundo commit) | Vista em produção duas vezes na mesma noite (22:24 e 22:28): `stop` e `up -d` do mesmo contêiner, que voltou e funcionou |
 | O socket antigo da tela enganando a espera | Achado na leitura do script. Não foi visto acontecer |
-| Um reinício da máquina com a correção | **Não testado.** O reinício da manhã de 2026-12-25 voltou sozinho com o script antigo, e por que ele não caiu no defeito não foi investigado |
+| Um reinício da máquina com a correção | **Feito em 2026-12-25, às 23:29:** segundos depois o contêiner estava de pé, sem reiniciar em laço. O reinício da manhã desse dia tinha voltado sozinho com o script antigo, e por que ele não caiu no defeito não foi investigado |
 
 O relato de operação está no [Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) do Runbook.
 
@@ -388,7 +391,8 @@ Uma linha só, acrescentada em 2026-12-24. A senha da tela remota já foi gravad
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
     (
-        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+        # The program reads these names in any letter case, so Steam must lose them in any case too.
+        for name in $(env | sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"); do
             unset "$name"
         done
 
@@ -401,7 +405,7 @@ fi
 |---|---|
 | `( ... ) &` | Roda o bloco num **subshell**, em segundo plano. Um subshell é uma cópia do shell: o que ele muda no próprio ambiente não volta para o script principal |
 | `env` | Lista as variáveis de ambiente, uma por linha, como `NOME=valor` |
-| `sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"` | De cada linha que começa com `Stream__`, deixa só o **nome**. O `-n` com o `p` do fim imprime só as linhas em que a troca aconteceu |
+| `sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"` | De cada linha que começa com `Stream__`, em qualquer caixa de letra (`STREAM__` e `stream__` também), deixa só o **nome**. O `-n` com o `p` do fim imprime só as linhas em que a troca aconteceu. Cada `[Ss]` aceita a letra maiúscula ou a minúscula: o programa lê esses nomes sem olhar a caixa, então uma variável `STREAM__HUB__KEY` também é configuração dele, e também precisa sumir |
 | `for name in $(...)` + `unset "$name"` | Apaga cada uma dessas variáveis, **só dentro do subshell** |
 | `exec steam -silent` | Troca o subshell pela Steam, que nasce sem nenhuma `Stream__*` |
 
@@ -530,6 +534,13 @@ Com o padrão da imagem (`mat_antialias=4 mat_forceaniso=16`), duas linhas do ar
 Uma linha que não existe no arquivo não é criada: o `sed` só troca o que encontra. E dois valores **não** entram aqui, porque o jogo não os obedece quando vêm do arquivo: o granulado de filme (escrito no `video.txt`, a variável continuou em 1) e, visto em 2026-12-25, a fila de desenho (`mat_queue_mode`). Os dois vão por argumento, `+mat_grain_scale_override 0` e `+mat_queue_mode 0`, na seção 4. O porquê dos valores está em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
 ```sh
+# The HUD reads what the game writes here, and the game would go on adding to the file of the last match.
+rm -f "$game/left4dead2/console.log"
+```
+
+Estas duas linhas são de 2026-12-30. Aberto com `-condebug` (seção 4), o jogo grava o console em `left4dead2/console.log` e **acrescenta** ao arquivo que já existe. A HUD da transmissão lê esse arquivo ([A HUD da transmissão](14-hud-da-transmissao.md#o-caminho-dos-dados)): sem o `rm`, o jogo continuaria escrevendo no arquivo da partida anterior. O `-f` não reclama quando o arquivo não existe.
+
+```sh
 set -- "$runtime" ./hl2.sh -game left4dead2 -steam "$@"
 
 if [ "$STREAM_GPU" = "1" ]; then
@@ -576,7 +587,7 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
   "Stream": {
     "Game": {
       "Executable": "stream-game",
-      "Arguments": [ "-novid", "-console", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+volume", "0.7", "+voice_scale", "1", "+clientport", "{clientPort}", "+connect", "{address}" ],
+      "Arguments": [ "-novid", "-console", "-condebug", "-netconport", "{consolePort}", "-windowed", "-noborder", "-w", "{width}", "-h", "{height}", "-x", "0", "-y", "0", "+rate", "100000", "+cl_cmdrate", "100", "+cl_updaterate", "100", "+cl_interp_ratio", "2", "+cl_interp", "0.033", "+mat_grain_scale_override", "0", "+mat_queue_mode", "0", "+crosshair", "1", "+volume", "0.7", "+voice_scale", "1", "+clientport", "{clientPort}", "+connect", "{address}" ],
       "ProcessName": "hl2_linux",
       "ConnectedCommands": [ "hidepanel info", "hidepanel specgui", "gameui_hide", "net_graph 0", "cl_showpos 0", "hud_zombieteam 0" ]
     },
@@ -586,16 +597,26 @@ O processo que fica no fim da cadeia chama-se `hl2_linux`. É por esse nome (`Pr
     },
     "Capture": {
       "InputArguments": [ "-thread_queue_size", "1024", "-f", "pulse", "-i", "stream.monitor", "-thread_queue_size", "1024", "-f", "x11grab", "-framerate", "{framesPerSecond}", "-video_size", "{width}x{height}", "-draw_mouse", "0", "-i", ":0" ],
-      "EncoderArguments": [ "-vf", "eq=gamma=1.45", "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
+      "VideoArguments": [ "-vf", "eq=gamma=1.45" ],
+      "HudInputArguments": [ "-thread_queue_size", "1", "-f", "image2", "-loop", "1", "-framerate", "10", "-video_size", "{width}x{hudHeight}", "-pixel_format", "bgra", "-c:v", "rawvideo", "-i", "{hudImage}" ],
+      "HudVideoArguments": [ "-filter_complex", "[1:v]format=yuv420p,eq=gamma=1.45[game];[2:v]format=yuva420p,split[first][second];[first]crop=iw:{hudTopHeight}:0:0[top];[second]crop=iw:ih-{hudTopHeight}:0:{hudTopHeight}[bottom];[game][top]overlay=0:0[upper];[upper][bottom]overlay=0:main_h-overlay_h[video]", "-map", "[video]", "-map", "0:a" ],
+      "EncoderArguments": [ "-c:v", "h264_nvenc", "-preset", "p6", "-g", "120", "-forced-idr", "1", "-b:v", "{videoBitrate}k", "-maxrate", "{videoBitrate}k", "-bufsize", "{videoBuffer}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000" ],
       "Directory": "/var/lib/match-stream/buffer"
+    },
+    "Hud": {
+      "Enabled": true,
+      "GameLog": "/home/stream/.steam/debian-installation/steamapps/common/Left 4 Dead 2/left4dead2/console.log",
+      "Image": "/dev/shm/hud.raw"
     }
   }
 }
 ```
 
-O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, credenciais do YouTube) vem de variáveis de ambiente, e o resto usa os padrões do código.
+O arquivo só tem o que é **igual em todo contêiner**. O que muda por servidor (endereço do site, identificador do servidor, chave de transmissão) vem de variáveis de ambiente, e o resto usa os padrões do código.
 
 A seção `Addons` é de 2026-12-25, publicada na noite desse dia (pull request #11). Ela segue a mesma divisão: a imagem diz as **duas pastas** (a de addons do jogo e a das fontes), que são as mesmas em todo contêiner; as **listas** do que instalar vêm do ambiente de cada servidor. Uma imagem com as pastas e um servidor sem lista não instalam nada ([Addons e fontes](13-addons-e-fontes.md)).
+
+A seção `Hud` e as duas listas `HudInputArguments` e `HudVideoArguments` são de 2026-12-30: a HUD da transmissão ligada, o arquivo de onde ela lê o estado da partida (o `console.log` que o `-condebug` faz o jogo gravar) e o arquivo da imagem dela, na memória (`/dev/shm`) ([A HUD da transmissão](14-hud-da-transmissao.md#as-configurações)).
 
 Desde 2026-12-24 há cinco **marcadores** de vídeo no arquivo: `{width}`, `{height}`, `{framesPerSecond}`, `{videoBitrate}` e `{videoBuffer}`. O programa os troca pelo vídeo escolhido no site, na aba **Transmissão** do servidor de jogo (1920, 1080, 60, 12000 e 24000 com os padrões). O arquivo guarda o que depende da máquina (o codificador, o `preset`, a ordem das entradas); os números da qualidade são de quem administra o servidor. Quem faz a troca é o `VideoFormat.Fill` ([Captura](04-captura.md#videoformat-o-vídeo-da-transmissão)). O arquivo não tem `Capture:Video`: a reserva para um site antigo usa os padrões do código (1280x720, 60, 6000). Os argumentos são listas, e não um texto só, para o programa passar cada um ao processo como item separado, sem depender de aspas.
 
@@ -607,6 +628,7 @@ No motor Source, o que começa com `-` é **opção de inicialização** e o que
 |---|---|---|
 | `-novid` | Pula os vídeos de abertura | O jogo chega mais rápido ao servidor |
 | `-console` | Liga o console | Os comandos enviados pelo programa são comandos de console |
+| `-condebug` | Grava tudo o que o console mostra em `left4dead2/console.log` | De 2026-12-30: é desse arquivo que o programa lê o estado da partida que o plugin `l4d2_stream_hud` escreve no console da conta, para desenhar a HUD ([A HUD da transmissão](14-hud-da-transmissao.md#o-caminho-dos-dados)) |
 | `-netconport {consolePort}` | Abre o console numa porta TCP local | É como o programa conversa com o jogo: `status`, comandos, `quit`. `{consolePort}` vira `27999` (padrão de `Game:ConsolePort`) |
 | `-windowed -noborder` | Janela sem borda | No `Xvfb` não há gerenciador de janelas; uma janela sem borda do tamanho da tela é uma tela cheia |
 | `-w {width} -h {height}` | Tamanho da janela: o do vídeo escolhido no site (`-w 1920 -h 1080` no padrão) | O mesmo `VideoFormat` vai para a captura; os dois nunca se desencontram |
@@ -646,7 +668,7 @@ Enviados pela porta de console na primeira verificação em que o jogo aparece *
 | `hidepanel specgui` | Fecha o painel de espectador do jogo, com as faixas cinzas no alto e embaixo |
 | `hud_zombieteam 0` | Desliga a fila de infectados do jogo, embaixo, que a HUD da transmissão já mostra no alto |
 
-> ⚠️ **Atenção: são quatro, e isso é contado fora daqui.** Quem liga a HUD de casting acrescenta um quinto comando com a variável `Stream__Game__ConnectedCommands__4`, no arquivo do servidor. O índice `4` supõe que esta lista tem quatro itens: um quinto comando aqui seria trocado por aquela linha, em silêncio ([ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos)).
+> ⚠️ **Atenção: são seis, e até 2026-12-30 isso era contado fora daqui.** A lista tinha quatro itens, e quem ligava a HUD de casting acrescentava um quinto comando com a variável `Stream__Game__ConnectedCommands__4`, no arquivo do servidor. O índice `4` supunha uma lista de quatro itens. Hoje ela tem seis: uma linha `Stream__Game__ConnectedCommands__4` num arquivo de servidor trocaria o quinto comando (`cl_showpos 0`), em silêncio ([ponto de atenção 42](../06-pontos-de-atencao.md#42-o-índice-do-comando-da-hud-supõe-que-a-imagem-tem-quatro-comandos)).
 >
 > Desde 2026-12-30 a transmissão tem uma HUD própria, e essa linha saiu do modelo. Com ela a imagem ganhou o `-condebug` nos argumentos do jogo, a seção `Hud`, os argumentos do `ffmpeg` da HUD e as fontes Noto ([A HUD da transmissão](14-hud-da-transmissao.md)).
 
@@ -667,11 +689,18 @@ São as **entradas** do `ffmpeg`. Cada `-i` é uma entrada, e as opções antes 
 
 > ⚠️ **Atenção.** A **ordem** importa: o som vem **antes** do vídeo. Com o vídeo primeiro, o `ffmpeg` duplicava e descartava cerca de 20% dos quadros assim que o som entrava. Com o som primeiro e `-thread_queue_size 1024` nas duas entradas: zero quadros duplicados, 60 quadros por segundo. Detalhes em [FFmpeg: captura e segmentos](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md).
 
-### `Capture:EncoderArguments`
+### `Capture:VideoArguments`, `HudInputArguments` e `HudVideoArguments`
 
 | Argumento | O que faz |
 |---|---|
 | `-vf eq=gamma=1.45` | Clareia a imagem antes de comprimir: os tons escuros sobem e os claros quase não mudam (`1.0` não muda nada). O jogo roda em janela numa tela virtual, onde o brilho do próprio jogo (`mat_monitorgamma`) não altera o que é capturado, e os mapas noturnos saíam escuros demais na live. Escolhido em 2026-12-26, numa transmissão de verdade |
+
+`VideoArguments` é o que a captura usa **sem** a HUD. Com a HUD (desde 2026-12-30), o programa usa as outras duas listas no lugar dela: `HudInputArguments` acrescenta a imagem da HUD como a terceira entrada do `ffmpeg`, e `HudVideoArguments` é o filtro que clareia o jogo com o mesmo `eq=gamma=1.45` e põe por cima as duas faixas da HUD, que não são clareadas. Os marcadores `{hudImage}`, `{hudHeight}` e `{hudTopHeight}` são trocados pelo programa ([A HUD da transmissão](14-hud-da-transmissao.md#as-configurações)). Até 2026-12-30 o `-vf` era o primeiro item de `EncoderArguments`.
+
+### `Capture:EncoderArguments`
+
+| Argumento | O que faz |
+|---|---|
 | `-c:v h264_nvenc` | Codifica o vídeo em H.264 **na placa** (NVENC), sem gastar processador |
 | `-preset p6` | Qualidade alta (a escala vai de `p1`, mais rápido, a `p7`, melhor). Era `p4` até 2026-12-24: na medição, o `p6` custou o mesmo à placa e valeu cerca de 900 kbit/s; o `p7` fez o chip codificador chegar a 42% por quase nada a mais |
 | `-g 120` | Um quadro-chave a cada 120 quadros: 2 s a 60 quadros por segundo. Tem que ser igual a `SegmentSeconds` (padrão 2), porque cada segmento começa num quadro-chave. A 30 quadros por segundo ele vale 4 s, e ficou assim: o programa força um quadro-chave a cada segmento de qualquer jeito (`-force_key_frames`, logo abaixo) |
@@ -685,6 +714,8 @@ O programa monta a linha de comando final somando o que é fixo no código (as d
 ```text
 ffmpeg -hide_banner -loglevel warning -nostats
        <InputArguments>
+       <HudInputArguments>                      (só com a HUD)
+       <HudVideoArguments> ou <VideoArguments>  (com a HUD ou sem ela)
        <EncoderArguments>
        -force_key_frames expr:gte(t,n_forced*2)
        -f segment -segment_format mpegts -segment_format_options mpegts_flags=+initial_discontinuity -segment_time 2
@@ -877,7 +908,7 @@ O atraso, o molde do título e os tempos da partida não têm mais variável: o 
 | ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
 | ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
 | ...eu parar o contêiner e iniciá-lo de novo, sem recriar? | Com a imagem da noite de 2026-12-25, ele volta: o script apaga o que a execução anterior deixou (visto duas vezes). Com uma imagem anterior, ele pode ficar reiniciando sem parar, com `E: [pulseaudio] main.c: Daemon startup failed.` no log; a saída é `docker compose up -d --force-recreate servidor-1` ([Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
-| ...a máquina for desligada e ligada? | O Docker inicia o **mesmo** contêiner. Voltou sozinho em 2026-12-25 de manhã, com o script antigo. Com o script corrigido nessa noite, **não foi testado** |
+| ...a máquina for desligada e ligada? | O Docker inicia o **mesmo** contêiner. Voltou sozinho em 2026-12-25 de manhã, com o script antigo, e de novo às 23:29 desse dia, já com o script corrigido |
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
 | ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
 | ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
@@ -975,4 +1006,4 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>Os pacotes da versão nova têm outro SHA-256. O <code>sha256sum --check</code> falha e o build para antes de instalar. É preciso trocar os dois resumos junto com a versão.</details>
 
 11. Um contêiner parado e iniciado de novo reiniciava sem parar. O que sobrava da execução anterior, e por que um contêiner recriado não tinha o problema?
-   <details><summary>Resposta</summary>Um contêiner parado guarda o <code>/tmp</code> da última execução. Lá ficava a pasta do servidor de som, com o arquivo de processo dele: o PulseAudio novo o tomava por um servidor rodando e não subia, o script terminava (<code>set -e</code>), e o <code>restart: unless-stopped</code> iniciava o mesmo contêiner de novo. Um contêiner recriado começa com o <code>/tmp</code> vazio. Desde a noite de 2026-12-25 o script apaga essa pasta e o socket antigo da tela, além da trava da tela. Visto duas vezes com <code>stop</code> e <code>up -d</code>; não testado com um reinício da máquina.</details>
+   <details><summary>Resposta</summary>Um contêiner parado guarda o <code>/tmp</code> da última execução. Lá ficava a pasta do servidor de som, com o arquivo de processo dele: o PulseAudio novo o tomava por um servidor rodando e não subia, o script terminava (<code>set -e</code>), e o <code>restart: unless-stopped</code> iniciava o mesmo contêiner de novo. Um contêiner recriado começa com o <code>/tmp</code> vazio. Desde a noite de 2026-12-25 o script apaga essa pasta e o socket antigo da tela, além da trava da tela. Visto duas vezes com <code>stop</code> e <code>up -d</code> e, às 23:29 dessa noite, com um reinício da máquina.</details>

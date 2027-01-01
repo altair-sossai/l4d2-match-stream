@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,7 +11,7 @@ using L4D2MatchStream.Hub.Models;
 
 namespace L4D2MatchStream.Broadcasts;
 
-public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time) : IBroadcastService
+public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvider time, ILogger<YouTubeBroadcastService> logger) : IBroadcastService
 {
     public async Task<Broadcast> StartAsync(BroadcastPlan plan, BroadcastDescription description, CancellationToken cancellationToken)
     {
@@ -20,7 +21,26 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         var id = await CreateBroadcastAsync(token, plan.Privacy, description, scheduledAt, cancellationToken);
         var bindUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeBindUrl, id, stream.Id);
 
-        await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+        try
+        {
+            await SendAsync(HttpMethod.Post, bindUrl, token, null, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            // Whoever asked for the broadcast never learns of one that failed here, and asks for another: each try would leave one more on the channel, waiting for a video that never comes.
+            try
+            {
+                await DeleteAsync(id, token, cancellationToken);
+
+                logger.LogInformation("The broadcast that could not be bound to its stream was removed from YouTube.");
+            }
+            catch (HttpRequestException exception)
+            {
+                logger.LogWarning("The broadcast that could not be bound to its stream stays on the channel: {Message}", exception.Message);
+            }
+
+            throw;
+        }
 
         return new Broadcast
         {
@@ -53,20 +73,8 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
             return new LiveStatus();
 
         var token = await TokenAsync(cancellationToken);
-        var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, broadcast.Id);
-        var answer = await SendAsync(HttpMethod.Get, statusUrl, token, null, cancellationToken);
-        var items = answer["items"]?.AsArray() ?? [];
 
-        var item = items.OfType<JsonNode>().FirstOrDefault();
-        var status = item?["status"]?["lifeCycleStatus"]?.GetValue<string>();
-        var startTime = item?["snippet"]?["actualStartTime"]?.GetValue<string>();
-        var hasStartTime = DateTimeOffset.TryParse(startTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var startedAt);
-
-        return new LiveStatus
-        {
-            IsLive = status == AppConsts.YouTubeLiveStatus,
-            StartedAt = hasStartTime ? startedAt : null
-        };
+        return await StatusAsync(broadcast.Id, token, cancellationToken);
     }
 
     public async Task AllowOnOtherSitesAsync(Broadcast broadcast, CancellationToken cancellationToken)
@@ -76,9 +84,8 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
         var token = await TokenAsync(cancellationToken);
         var videoUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeVideoUrl, broadcast.Id);
-        var answer = await SendAsync(HttpMethod.Get, videoUrl, token, null, cancellationToken);
-        var items = answer["items"]?.AsArray() ?? [];
-        var video = items.OfType<JsonNode>().FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
+        var items = await ItemsAsync(videoUrl, token, cancellationToken);
+        var video = items.FirstOrDefault() ?? throw new HttpRequestException("YouTube does not know the video of the broadcast.");
         var status = video["status"]?.AsObject() ?? [];
 
         if (status["privacyStatus"] is null)
@@ -116,6 +123,21 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
             return;
 
         var token = await TokenAsync(cancellationToken);
+        var status = await StatusAsync(broadcast.Id, token, cancellationToken);
+
+        // YouTube has nothing to finish in a broadcast it never played. Left as upcoming, it would keep the stream of the server, where the next match sends its video.
+        if (status.Stage == BroadcastStage.Upcoming)
+        {
+            await DeleteAsync(broadcast.Id, token, cancellationToken);
+
+            logger.LogInformation("The broadcast never went on the air and was removed from YouTube.");
+
+            return;
+        }
+
+        if (status.Stage == BroadcastStage.Over)
+            return;
+
         var completeUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeCompleteUrl, broadcast.Id);
 
         await SendAsync(HttpMethod.Post, completeUrl, token, null, cancellationToken);
@@ -128,15 +150,56 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
         return token.AccessToken;
     }
 
+    private async Task<LiveStatus> StatusAsync(string id, string token, CancellationToken cancellationToken)
+    {
+        var statusUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeStatusUrl, id);
+        var items = await ItemsAsync(statusUrl, token, cancellationToken);
+
+        var item = items.FirstOrDefault();
+        var lifeCycle = item?["status"]?["lifeCycleStatus"]?.GetValue<string>();
+        var startTime = item?["snippet"]?["actualStartTime"]?.GetValue<string>();
+        var hasStartTime = DateTimeOffset.TryParse(startTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var startedAt);
+
+        // Only what YouTube says in so many words moves a broadcast: one that is starting, or that YouTube does not know, is neither upcoming nor over.
+        var stage = lifeCycle switch
+        {
+            AppConsts.YouTubeCreatedStatus or AppConsts.YouTubeReadyStatus => BroadcastStage.Upcoming,
+            AppConsts.YouTubeLiveStatus => BroadcastStage.Live,
+            AppConsts.YouTubeCompleteStatus => BroadcastStage.Over,
+            _ => BroadcastStage.Unknown
+        };
+
+        return new LiveStatus
+        {
+            Stage = stage,
+            StartedAt = hasStartTime ? startedAt : null
+        };
+    }
+
+    private async Task DeleteAsync(string id, string token, CancellationToken cancellationToken)
+    {
+        var deleteUrl = string.Format(CultureInfo.InvariantCulture, AppConsts.YouTubeDeleteUrl, id);
+
+        await SendAsync(HttpMethod.Delete, deleteUrl, token, null, cancellationToken);
+    }
+
     private async Task<YouTubeStream?> FindStreamAsync(string token, string title, CancellationToken cancellationToken)
     {
-        var answer = await SendAsync(HttpMethod.Get, AppConsts.YouTubeOwnStreamsUrl, token, null, cancellationToken);
+        var items = await ItemsAsync(AppConsts.YouTubeOwnStreamsUrl, token, cancellationToken);
+
+        return items
+            .Select(YouTubeStream.From)
+            .FirstOrDefault(stream => stream.Title == title);
+    }
+
+    private async Task<List<JsonNode>> ItemsAsync(string url, string token, CancellationToken cancellationToken)
+    {
+        var answer = await SendAsync(HttpMethod.Get, url, token, null, cancellationToken);
         var items = answer["items"]?.AsArray() ?? [];
 
         return items
             .OfType<JsonNode>()
-            .Select(YouTubeStream.From)
-            .FirstOrDefault(stream => stream.Title == title);
+            .ToList();
     }
 
     private async Task<YouTubeStream> CreateStreamAsync(string token, string title, CancellationToken cancellationToken)
@@ -218,6 +281,10 @@ public class YouTubeBroadcastService(HttpClient http, IHubClient hub, TimeProvid
 
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"YouTube answered {(int)response.StatusCode}: {text}");
+
+            // YouTube answers a broadcast it deleted with no content at all.
+            if (response.StatusCode == HttpStatusCode.NoContent)
+                return new JsonObject();
 
             return JsonNode.Parse(text) ?? throw new HttpRequestException("YouTube sent an empty answer.");
         }

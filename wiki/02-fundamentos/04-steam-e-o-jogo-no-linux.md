@@ -99,7 +99,8 @@ O script de entrada inicia a Steam assim ([`entrypoint.sh`](../../deploy/docker/
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
     (
-        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+        # The program reads these names in any letter case, so Steam must lose them in any case too.
+        for name in $(env | sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"); do
             unset "$name"
         done
 
@@ -108,7 +109,7 @@ if [ "$STREAM_STEAM" = "1" ]; then
 fi
 ```
 
-Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__` (as configurações do programa, entre elas a chave de transmissão, o segredo com que ele pede ao site o acesso ao canal do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores no próprio ambiente (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Não é o mesmo que os valores terem sumido do contêiner: o `tini`, o processo nº 1, fica com o ambiente original, que o Linux mostra em `/proc/1/environ` a processos do mesmo usuário. Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
+Os parênteses abrem um **subshell**: uma cópia do script, com as próprias variáveis. Dentro dela, o laço apaga toda variável que começa com `Stream__`, em qualquer caixa de letra (as configurações do programa, entre elas a chave de transmissão, o segredo com que ele pede ao site o acesso ao canal do YouTube) e só então o `exec` troca a cópia pela Steam. O script principal continua com as variáveis, e o programa as lê. Uma linha antes, o script também faz `unset VNC_PASSWORD`. Assim a Steam e os processos que ela inicia não recebem nenhum desses valores no próprio ambiente (desde 2026-12-24; conferido no teste daquele dia: 0 variáveis `Stream__*` e nenhuma `VNC_PASSWORD` no ambiente da Steam e do `hl2_linux`). Não é o mesmo que os valores terem sumido do contêiner: o `tini`, o processo nº 1, fica com o ambiente original, que o Linux mostra em `/proc/1/environ` a processos do mesmo usuário. Detalhes em [Imagem e scripts](../03-codigo/08-imagem-e-scripts.md).
 
 `-silent` manda a Steam iniciar **sem abrir a janela principal**, só com o ícone na bandeja do sistema. Na tela virtual não existe bandeja ([Tela virtual](02-tela-virtual-som-e-tela-remota.md#xvfb-a-tela-sem-monitor)). Resultado: a Steam está rodando e não há nada para clicar. Foi o **caso 3**.
 

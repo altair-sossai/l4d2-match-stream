@@ -290,6 +290,97 @@ public class BroadcastAnnouncerTests
         Assert.AreEqual(20, hub.OnAir[1].PositionInSeconds);
     }
 
+    [TestMethod]
+    public async Task ABroadcastOnTheAirIsAskedAboutAgainOnceAMinute()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirStatusInterval * 3);
+
+        Assert.AreEqual(3, broadcasts.StatusReads);
+        Assert.IsFalse(announcer.IsOver);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastYouTubeEndedByItselfIsOver()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        broadcasts.EndedByYouTube = Broadcast.Id;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirStatusInterval - Second);
+
+        var beforeTheNextQuestion = announcer.IsOver;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        Assert.IsFalse(beforeTheNextQuestion);
+        Assert.IsTrue(announcer.IsOver);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastOnTheAirIsNotOverWhenYouTubeStopsAnswering()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        broadcasts.FailsToSayWhetherItIsLive = true;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirStatusInterval * 3);
+
+        Assert.IsFalse(announcer.IsOver);
+    }
+
+    [TestMethod]
+    public async Task TheNextBroadcastIsNotOverBecauseTheLastOneWas()
+    {
+        var announcer = Announcer();
+
+        broadcasts.EndedByYouTube = Broadcast.Id;
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        var wasOver = announcer.IsOver;
+
+        await announcer.CloseAsync(CancellationToken.None);
+
+        Assert.IsTrue(wasOver);
+        Assert.IsFalse(announcer.IsOver);
+    }
+
+    [TestMethod]
+    public async Task TheStartOfTheVideoIsKeptWhenYouTubeStopsSayingIt()
+    {
+        var announcer = Announcer();
+
+        broadcasts.IsLive = true;
+        broadcasts.StartedAt = Clock.Start + Second * 50;
+        publisher.Opening = Opening(Clock.Start, 60);
+
+        await FollowAsync(announcer, Broadcast, Second);
+
+        broadcasts.StartedAt = null;
+
+        await FollowAsync(announcer, Broadcast, AppConsts.OnAirStatusInterval);
+
+        var last = hub.OnAir.Last();
+
+        Assert.AreEqual(2, broadcasts.StatusReads);
+        Assert.AreEqual(10, last.PositionInSeconds);
+    }
+
     private static StreamOpening Opening(DateTimeOffset capturedAt, int secondsLater)
     {
         return new StreamOpening

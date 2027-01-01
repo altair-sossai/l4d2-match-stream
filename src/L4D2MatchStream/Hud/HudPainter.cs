@@ -7,10 +7,13 @@ namespace L4D2MatchStream.Hud;
 
 public class HudPainter(HudSettings settings)
 {
-    private readonly HudAssets assets = new();
+    private HudAssets? assets;
 
     public byte[] Paint(HudState? state, HudFrame frame)
     {
+        // The program builds the painter when it starts, also with the HUD off: a machine that cannot load the fonts fails here, where the broadcast goes on without the HUD.
+        assets ??= new HudAssets();
+
         var drawing = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
 
         using var surface = SKSurface.Create(drawing);

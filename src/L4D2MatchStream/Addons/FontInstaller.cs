@@ -76,8 +76,18 @@ public class FontInstaller(HttpClient http, AddonSettings settings, ILogger<Font
             .Where(entry => IsAFont(entry.Name))
             .ToList();
 
+        var room = AppConsts.FontArchiveMaxBytes;
+
         foreach (var font in fonts)
+        {
+            // An archive can open into far more than it weighs: a font is written only while what the fonts say they take fits.
+            room -= font.Length;
+
+            if (room < 0)
+                throw new InvalidDataException("The fonts of the archive take more room than this program gives them.");
+
             font.ExtractToFile(Path.Combine(settings.FontsDirectory, font.Name), true);
+        }
 
         return fonts.Count;
     }

@@ -12,19 +12,17 @@ public class HudAssets
 
     private readonly SKTypeface typeface = Load();
     private readonly Dictionary<string, SKImage?> images = [];
-    private readonly Dictionary<int, SKTypeface?> fallbacks = [];
+    private readonly Dictionary<int, SKTypeface?> typefaces = [];
 
+    // Asked for every character of every text, up to ten times a second: the answer for a character never changes.
     public SKTypeface? TypefaceWith(int character)
     {
+        if (typefaces.TryGetValue(character, out var chosen))
+            return chosen;
+
         using var font = new SKFont(typeface);
 
-        if (font.ContainsGlyph(character))
-            return typeface;
-
-        if (!fallbacks.TryGetValue(character, out var fallback))
-            fallbacks[character] = fallback = SKFontManager.Default.MatchCharacter(null, SKFontStyle.Normal, null, character);
-
-        return fallback;
+        return typefaces[character] = font.ContainsGlyph(character) ? typeface : SKFontManager.Default.MatchCharacter(null, SKFontStyle.Normal, null, character);
     }
 
     public SKImage? Image(string format, string name)
@@ -59,8 +57,9 @@ public class HudAssets
     private static SKData? Read(string asset)
     {
         var name = string.Format(CultureInfo.InvariantCulture, AppConsts.HudAssetFormat, asset);
+        var assembly = Assembly.GetExecutingAssembly();
 
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+        using var stream = assembly.GetManifestResourceStream(name);
 
         return stream is null ? null : SKData.Create(stream);
     }

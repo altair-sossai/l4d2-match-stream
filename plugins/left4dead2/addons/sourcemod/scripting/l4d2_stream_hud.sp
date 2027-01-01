@@ -40,7 +40,7 @@ public Plugin myinfo =
     name        = "L4D2 - Stream HUD",
     author      = "Altair Sossai",
     description = "Writes the state of the match on the console of the accounts that broadcast it, for the HUD of the video",
-    version     = "1.3.0",
+    version     = "1.3.1",
     url         = "https://github.com/altair-sossai/l4d2-match-stream"
 };
 
@@ -93,7 +93,6 @@ public void OnPluginStart()
 public void OnMapStart()
 {
     g_bIsLive = false;
-    g_bTankIsGone = false;
     g_iFullDistance = 0;
 
     ForgetRound();
@@ -146,16 +145,22 @@ void PlayerHurt_Event(Event event, const char[] name, bool dontBroadcast)
 
 void ForgetRound()
 {
+    g_bTankIsGone = false;
     g_iDistance = 0;
 
     for (int client = 1; client <= MaxClients; client++)
         g_iDamage[client] = 0;
 }
 
-// Somebody who writes the marker, in the chat or in the name, could pass for this plugin on the screen of the broadcast.
+// Somebody who writes the marker, in the chat or in the name, could pass for this plugin on the screen of the broadcast: the game writes the name before the message, at the start of the line.
 public Action OnClientSayCommand(int client, const char[] command, const char[] text)
 {
-    return StrContains(text, MARKER_ROOT, false) >= 0 ? Plugin_Handled : Plugin_Continue;
+    char name[MAX_NAME_LENGTH];
+
+    if (client > 0)
+        GetClientName(client, name, sizeof(name));
+
+    return StrContains(text, MARKER_ROOT, false) >= 0 || StrContains(name, MARKER_ROOT, false) >= 0 ? Plugin_Handled : Plugin_Continue;
 }
 
 Action Send_Timer(Handle timer)
@@ -370,12 +375,7 @@ void TankName(int half, char[] tank, int length)
     else if (HasNative("IsStaticTankMap") && IsStaticTankMap())
         strcopy(tank, length, "static");
     else
-        strcopy(tank, length, IsTheLastChapter() ? "event" : "none");
-}
-
-bool IsTheLastChapter()
-{
-    return L4D_GetCurrentChapter() == L4D_GetMaxChapters();
+        strcopy(tank, length, L4D_GetCurrentChapter() == L4D_GetMaxChapters() ? "event" : "none");
 }
 
 // The game forgets the Tank of the round when it spawns, so what was seen before the round went live is kept.

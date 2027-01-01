@@ -15,6 +15,10 @@ public static partial class AppConsts
     public const int WorkshopFound = 1;
     public const int GameAppId = 550;
     public const long FontResponseMaxBytes = 64 * 1024 * 1024;
+    public const long FontArchiveMaxBytes = 4 * FontResponseMaxBytes;
+    public const long WorkshopResponseMaxBytes = 8 * 1024 * 1024;
+    public const int AddonCopyBufferSize = 81920;
+    public const int ChatSchemeMaxBytes = 1024 * 1024;
     public const string ChatFontAddon = "stream_chat_font.vpk";
     public const string ChatFontAddonInformation = "\"AddonInfo\"\r\n{\r\n\taddontitle \"Chat font of the broadcast\"\r\n\taddonauthor \"l4d2-match-stream\"\r\n}\r\n";
     public const string ChatFontKey = "\"ChatFont\"";

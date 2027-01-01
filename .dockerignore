@@ -2,7 +2,8 @@
 **/obj
 .git
 .github
-docs
+wiki
+branding
 plugins
 tests
 *.md

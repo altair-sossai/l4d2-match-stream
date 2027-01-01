@@ -11,6 +11,11 @@ public class HudLine
         // The name comes last, so that whatever a player writes in it is never taken for another field.
         var nameStart = content.IndexOf(AppConsts.HudNameField, StringComparison.Ordinal);
         var head = nameStart < 0 ? content : content[..nameStart];
+
+        // The plugin writes no space before the name, and the game always writes one after the name of who talks: a line with one starts with the name of a player, chosen to pass for the plugin.
+        if (head.Contains(AppConsts.WordSeparator))
+            throw new FormatException("The line has a space before the name.");
+
         var parts = head.Split(AppConsts.HudFieldSeparator);
 
         Kind = parts[0];

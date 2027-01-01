@@ -12,6 +12,7 @@ public class FontInstallerTests
 {
     private const string Archive = "https://fonts.example.com/dl/?f=a_font";
     private const string Font = "https://fonts.example.com/files/Wide.otf";
+    private const int ZerosLength = 1024 * 1024;
 
     private static readonly byte[] Content = [1, 2, 3, 4, 5];
 
@@ -110,6 +111,17 @@ public class FontInstallerTests
     }
 
     [TestMethod]
+    public async Task AnArchiveWhoseFontsTakeMoreRoomThanTheyAreGivenIsNotInstalled()
+    {
+        handler.Answer(HttpStatusCode.OK, Zip("Huge.ttf", AppConsts.FontArchiveMaxBytes + 1));
+
+        var installed = await Installer(Archive).InstallAsync(CancellationToken.None);
+
+        Assert.IsFalse(installed);
+        Assert.IsEmpty(Directory.GetFiles(directory));
+    }
+
+    [TestMethod]
     public async Task WithoutFontsNothingIsAskedNorCreated()
     {
         var installed = await Installer().InstallAsync(CancellationToken.None);
@@ -117,6 +129,25 @@ public class FontInstallerTests
         Assert.IsTrue(installed);
         Assert.IsEmpty(handler.Requests);
         Assert.IsFalse(Directory.Exists(directory));
+    }
+
+    // An archive with one file of zeros: it weighs little and opens into the length asked.
+    private static byte[] Zip(string name, long length)
+    {
+        using var stream = new MemoryStream();
+
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            var entry = archive.CreateEntry(name, CompressionLevel.Fastest);
+            var zeros = new byte[ZerosLength];
+
+            using var target = entry.Open();
+
+            for (var written = 0L; written < length; written += zeros.Length)
+                target.Write(zeros, 0, (int)Math.Min(zeros.Length, length - written));
+        }
+
+        return stream.ToArray();
     }
 
     private static byte[] Zip(params string[] names)

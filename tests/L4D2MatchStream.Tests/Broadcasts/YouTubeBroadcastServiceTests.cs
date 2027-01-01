@@ -47,6 +47,7 @@ public class YouTubeBroadcastServiceTests
     };
 
     private readonly FakeHttpHandler handler = new();
+    private readonly FakeLogger<YouTubeBroadcastService> logger = new();
 
     private readonly FakeHubClient hub = new()
     {
@@ -276,18 +277,22 @@ public class YouTubeBroadcastServiceTests
     }
 
     [TestMethod]
-    [DataRow("live", true)]
-    [DataRow("liveStarting", false)]
-    [DataRow("ready", false)]
-    [DataRow("complete", false)]
-    public async Task ABroadcastIsLiveOnlyWhenYouTubePlaysIt(string status, bool expected)
+    [DataRow("created", BroadcastStage.Upcoming)]
+    [DataRow("ready", BroadcastStage.Upcoming)]
+    [DataRow("testStarting", BroadcastStage.Unknown)]
+    [DataRow("testing", BroadcastStage.Unknown)]
+    [DataRow("liveStarting", BroadcastStage.Unknown)]
+    [DataRow("live", BroadcastStage.Live)]
+    [DataRow("complete", BroadcastStage.Over)]
+    [DataRow("revoked", BroadcastStage.Unknown)]
+    public async Task YouTubeSaysHowFarTheBroadcastWent(string status, BroadcastStage expected)
     {
         handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "{{status}}" } } ] }""");
 
         var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
         var request = handler.Requests.Single();
 
-        Assert.AreEqual(expected, live.IsLive);
+        Assert.AreEqual(expected, live.Stage);
         Assert.AreEqual(HttpMethod.Get, request.Method);
         Assert.AreEqual("Bearer token-1", request.Authorization);
         Assert.Contains("liveBroadcasts?part=id,snippet,status", request.Url);
@@ -301,7 +306,7 @@ public class YouTubeBroadcastServiceTests
 
         var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
 
-        Assert.IsTrue(live.IsLive);
+        Assert.AreEqual(BroadcastStage.Live, live.Stage);
         Assert.AreEqual(new DateTimeOffset(2026, 12, 23, 20, 1, 12, TimeSpan.Zero), live.StartedAt);
     }
 
@@ -312,7 +317,7 @@ public class YouTubeBroadcastServiceTests
 
         var live = await Service().LiveStatusAsync(OnYouTube, CancellationToken.None);
 
-        Assert.IsFalse(live.IsLive);
+        Assert.AreEqual(BroadcastStage.Unknown, live.Stage);
         Assert.IsNull(live.StartedAt);
     }
 
@@ -326,30 +331,118 @@ public class YouTubeBroadcastServiceTests
 
         var live = await Service().LiveStatusAsync(broadcast, CancellationToken.None);
 
-        Assert.IsFalse(live.IsLive);
+        Assert.AreEqual(BroadcastStage.Unknown, live.Stage);
         Assert.IsNull(live.StartedAt);
         Assert.IsEmpty(handler.Requests);
     }
 
     [TestMethod]
-    public async Task EndingCompletesTheBroadcast()
+    public async Task EndingCompletesABroadcastThatIsOnTheAir()
     {
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "live" } } ] }""");
         handler.Answer(HttpStatusCode.OK, Bound);
 
-        var broadcast = new Broadcast
-        {
-            Id = "broadcast-1",
-            IngestUrl = "rtmps://a.rtmps.youtube.com/live2/key-1"
-        };
+        await Service().EndAsync(OnYouTube, CancellationToken.None);
 
-        await Service().EndAsync(broadcast, CancellationToken.None);
+        var asked = handler.Requests[0];
+        var request = handler.Requests[1];
 
-        var request = handler.Requests.Single();
-
+        Assert.HasCount(2, handler.Requests);
+        Assert.AreEqual(1, hub.TokenReads);
+        Assert.AreEqual(HttpMethod.Get, asked.Method);
+        Assert.Contains("liveBroadcasts?part=id,snippet,status", asked.Url);
+        Assert.Contains("id=broadcast-1", asked.Url);
+        Assert.AreEqual(HttpMethod.Post, request.Method);
         Assert.AreEqual("Bearer token-1", request.Authorization);
         Assert.Contains("liveBroadcasts/transition", request.Url);
         Assert.Contains("broadcastStatus=complete", request.Url);
         Assert.Contains("id=broadcast-1", request.Url);
+    }
+
+    [TestMethod]
+    [DataRow("created")]
+    [DataRow("ready")]
+    public async Task EndingRemovesABroadcastThatNeverWentOnTheAir(string status)
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "{{status}}" } } ] }""");
+        handler.Answer(HttpStatusCode.NoContent, string.Empty);
+
+        await Service().EndAsync(OnYouTube, CancellationToken.None);
+
+        var request = handler.Requests[1];
+
+        Assert.HasCount(2, handler.Requests);
+        Assert.AreEqual(HttpMethod.Delete, request.Method);
+        Assert.AreEqual("Bearer token-1", request.Authorization);
+        Assert.AreEqual("https://www.googleapis.com/youtube/v3/liveBroadcasts?id=broadcast-1", request.Url);
+        Assert.Contains("never went on the air", logger.Lines.Single());
+    }
+
+    [TestMethod]
+    public async Task EndingLeavesABroadcastYouTubeAlreadyEndedAsItIs()
+    {
+        handler.Answer(HttpStatusCode.OK, """{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "complete" } } ] }""");
+
+        await Service().EndAsync(OnYouTube, CancellationToken.None);
+
+        var request = handler.Requests.Single();
+
+        Assert.AreEqual(HttpMethod.Get, request.Method);
+    }
+
+    [TestMethod]
+    [DataRow("testing")]
+    [DataRow("liveStarting")]
+    public async Task EndingNeverRemovesABroadcastThatMayBeOnTheAir(string status)
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ { "id": "broadcast-1", "status": { "lifeCycleStatus": "{{status}}" } } ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+
+        await Service().EndAsync(OnYouTube, CancellationToken.None);
+
+        var request = handler.Requests[1];
+
+        Assert.HasCount(2, handler.Requests);
+        Assert.AreEqual(HttpMethod.Post, request.Method);
+        Assert.Contains("broadcastStatus=complete", request.Url);
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatCannotBeBoundToItsStreamIsRemoved()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The broadcast cannot be bound to the stream." } }""");
+        handler.Answer(HttpStatusCode.NoContent, string.Empty);
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        var request = handler.Requests[3];
+
+        Assert.Contains("cannot be bound to the stream", exception.Message);
+        Assert.HasCount(4, handler.Requests);
+        Assert.AreEqual(HttpMethod.Delete, request.Method);
+        Assert.AreEqual("Bearer token-1", request.Authorization);
+        Assert.AreEqual("https://www.googleapis.com/youtube/v3/liveBroadcasts?id=broadcast-1", request.Url);
+        Assert.Contains("was removed", logger.Lines.Single());
+    }
+
+    [TestMethod]
+    public async Task ABroadcastThatCannotBeRemovedStillFailsWithWhatTheBindAnswered()
+    {
+        handler.Answer(HttpStatusCode.OK, $$"""{ "items": [ {{Stream}} ] }""");
+        handler.Answer(HttpStatusCode.OK, Bound);
+        handler.Answer(HttpStatusCode.Forbidden, """{ "error": { "message": "The broadcast cannot be bound to the stream." } }""");
+        handler.Answer(HttpStatusCode.ServiceUnavailable, """{ "error": { "message": "Backend error." } }""");
+
+        var exception = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Service().StartAsync(Plan, Description, CancellationToken.None));
+
+        var line = logger.Lines.Single();
+
+        Assert.Contains("cannot be bound to the stream", exception.Message);
+        Assert.HasCount(4, handler.Requests);
+        Assert.Contains("stays on the channel", line);
+        Assert.Contains("Backend error", line);
     }
 
     [TestMethod]
@@ -400,6 +493,6 @@ public class YouTubeBroadcastServiceTests
         var http = new HttpClient(handler);
         var time = new FakeTimeProvider(Clock.Start);
 
-        return new YouTubeBroadcastService(http, hub, time);
+        return new YouTubeBroadcastService(http, hub, time, logger);
     }
 }

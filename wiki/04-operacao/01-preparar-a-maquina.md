@@ -89,7 +89,7 @@ O que mais importa na escolha:
 - **Fica ligada enquanto há partidas.** O programa pergunta ao site a cada 10 segundos se há partida; máquina desligada não transmite.
 - **Internet de saída.** Cada transmissão envia a taxa de vídeo escolhida no site mais 160 kbit/s de som. Com o padrão do site desde 2026-12-24 (1080p a 60 quadros por segundo, 12000 kbit/s), são cerca de 12 Mbit/s por transmissão; até essa data eram cerca de 6 Mbit/s (6000 kbit/s, fixos na imagem). O site aceita de 2000 a 20000 kbit/s. Uma transmissão de verdade chegou ao YouTube em 2026-12-25, mas com que qualidade ela saiu não foi relatado. No segundo teste em produção da tarde desse dia, a página de exibição do YouTube mostrou a live tocando em 1920x1080, por alguns minutos ([o registro](../05-testes/01-o-que-foi-testado.md#o-segundo-teste-de-produção-da-tarde-1522-a-1536)); o envio em 1080p por uma partida inteira, e a taxa com que o vídeo sai, continuam **sem conferência**.
 - **Nada precisa entrar.** A máquina só faz conexões de saída (para o site, para o servidor de jogo, para o YouTube). Não se abre porta no roteador.
-- **Um contêiner por servidor de jogo.** Dois contêineres ao mesmo tempo na mesma placa: **não testado**.
+- **Um contêiner por servidor de jogo.** Dois contêineres ao mesmo tempo na mesma placa: vistos em 2026-12-26, com duas lives no ar e um jogador em cada servidor (a placa ficou em 52 a 53 % de uso); duas partidas cheias, por horas, não.
 
 ## 2. Pendrive e BIOS
 
@@ -497,12 +497,12 @@ Na máquina do projeto isso não existe, e em 2026-12-26 foi testado o que ela c
 | Dormir (suspender para a memória) e acordar pelo mesmo alarme | **Funcionou.** Dormiu e acordou sozinha três minutos depois |
 | O que voltou depois de acordar | O contêiner não reiniciou, a placa de vídeo continuou desenhando dentro dele, a Steam reconectou em meio minuto e a rede voltou em cerca de dez segundos |
 
-Por isso a máquina do projeto **dorme em vez de desligar**. Desde 2026-12-26, uma automação da própria máquina, que não está neste repositório, a suspende depois de meia hora sem nada em uso e marca o alarme do relógio para acordá-la de meia em meia hora, numa janela da noite. Ao acordar ela olha se há jogadores nos servidores de jogo; se não houver, volta a dormir em cinco minutos. "Em uso" quer dizer: jogadores num servidor de jogo transmitido, o jogo ou uma transmissão rodando num contêiner, alguém conectado por SSH, ou uma manutenção em andamento.
+Por isso a máquina do projeto **dorme em vez de desligar** enquanto pode haver partida. Desde 2026-12-26, uma automação da própria máquina, que não está neste repositório, a suspende depois de meia hora sem nada em uso e marca o alarme do relógio para acordá-la de meia em meia hora, numa janela da noite. Ao acordar ela olha se há jogadores nos servidores de jogo; se não houver, volta a dormir em cinco minutos. "Em uso" quer dizer: jogadores num servidor de jogo transmitido, o jogo ou uma transmissão rodando num contêiner, alguém conectado por SSH, ou uma manutenção em andamento.
 
 O que isso muda para as transmissões:
 
 - Uma partida que começa com a máquina dormindo só é transmitida depois do próximo despertar: até meia hora de espera dentro da janela.
-- Fora da janela ela dorme até alguém apertar o botão.
+- Fora da janela: desde 2026-12-27, a máquina que chega à 00:00 sem nada em uso **desliga**, em vez de dormir, e só o botão a liga no dia seguinte. Uma partida que passa da meia-noite vai até o fim. Ligada pelo botão depois desse horário, ela volta a dormir e a acordar na janela seguinte.
 - Desligada de verdade (pelo comando, pelo botão ou por falta de luz) ela **não volta sozinha**: só pelo botão ([Runbook](04-runbook.md#desligar-e-ligar-a-máquina)).
 
 > ⚠️ **Atenção: com placa NVIDIA, suspenda pelo systemd.** `systemctl suspend` funciona. Pedir a suspensão direto ao kernel (`rtcwake -m mem`) foi **recusado** pelo driver, porque pula os serviços `nvidia-suspend` e `nvidia-resume`, que guardam e devolvem a memória de vídeo. O alarme se marca à parte (`rtcwake -m no -s <segundos>`), antes de suspender.
@@ -553,4 +553,4 @@ O que isso muda para as transmissões:
    <details><summary>Resposta</summary>Porque nada de fora precisa encontrar a máquina: é ela que inicia as conexões com o site, com o servidor de jogo e com o YouTube. O IP fixo só facilita a <strong>sua</strong> entrada por SSH.</details>
 
 6. Dá para ligar a máquina sozinha quando uma partida começa?
-   <details><summary>Resposta</summary>Ligar, não: a máquina do projeto não tem Wake on LAN e não liga sozinha pelo relógio (testado em 2026-12-26). O que ela faz desde esse dia é <strong>dormir</strong> quando nada está em uso e acordar pelo relógio de meia em meia hora, numa janela da noite, para olhar se há partida. Uma partida que começa com ela dormindo espera o próximo despertar.</details>
+   <details><summary>Resposta</summary>Ligar, não: a máquina do projeto não tem Wake on LAN e não liga sozinha pelo relógio (testado em 2026-12-26). O que ela faz desde esse dia é <strong>dormir</strong> quando nada está em uso e acordar pelo relógio de meia em meia hora, numa janela da noite, para olhar se há partida. Uma partida que começa com ela dormindo espera o próximo despertar. Desde 2026-12-27, a partir da 00:00, ela desliga em vez de dormir, e só o botão a liga de novo.</details>

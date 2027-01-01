@@ -33,8 +33,6 @@ public record HudInfected
 
     public string ShownName => IsBot ? "Bot" : Name;
 
-    public string Asset => Class.ToString().ToLowerInvariant();
-
     public bool IsDead => State == InfectedState.Dead;
 
     public bool IsGhost => State == InfectedState.Ghost;

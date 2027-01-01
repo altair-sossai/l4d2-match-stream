@@ -73,27 +73,6 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         canvas.DrawImage(image, part, area, Sampling, paint);
     }
 
-    // The icons are white and take the colour of where they are drawn.
-    public float Icon(string name, float left, float middle, SKSize limit, SKColor color)
-    {
-        var image = assets.Image(AppConsts.HudItemAsset, name);
-
-        if (image is null)
-            return 0;
-
-        var width = IconWidth(image, limit);
-        var height = image.Height * width / image.Width;
-
-        using var filter = SKColorFilter.CreateBlendMode(color, SKBlendMode.SrcIn);
-        using var paint = new SKPaint();
-
-        paint.ColorFilter = filter;
-
-        canvas.DrawImage(image, SKRect.Create(left, middle - height / 2, width, height), Sampling, paint);
-
-        return width;
-    }
-
     public float IconFromTheRight(string name, float right, float middle, SKSize limit, SKColor color)
     {
         var image = assets.Image(AppConsts.HudItemAsset, name);
@@ -140,6 +119,27 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         Text(center - Width(texts) / 2, middle, texts);
     }
 
+    // The icons are white and take the colour of where they are drawn.
+    private float Icon(string name, float left, float middle, SKSize limit, SKColor color)
+    {
+        var image = assets.Image(AppConsts.HudItemAsset, name);
+
+        if (image is null)
+            return 0;
+
+        var width = IconWidth(image, limit);
+        var height = image.Height * width / image.Width;
+
+        using var filter = SKColorFilter.CreateBlendMode(color, SKBlendMode.SrcIn);
+        using var paint = new SKPaint();
+
+        paint.ColorFilter = filter;
+
+        canvas.DrawImage(image, SKRect.Create(left, middle - height / 2, width, height), Sampling, paint);
+
+        return width;
+    }
+
     private List<HudRun> Runs(HudText text)
     {
         var runs = Split(text.Text, text.Size);
@@ -153,7 +153,8 @@ public class HudCanvas(SKCanvas canvas, HudAssets assets)
         {
             runes.RemoveAt(runes.Count - 1);
 
-            var shorter = string.Concat(runes).TrimEnd() + AppConsts.HudEllipsis;
+            var kept = string.Concat(runes);
+            var shorter = kept.TrimEnd() + AppConsts.HudEllipsis;
 
             runs = Split(shorter, text.Size);
 

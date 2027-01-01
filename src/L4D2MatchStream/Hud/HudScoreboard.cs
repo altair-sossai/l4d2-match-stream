@@ -1,4 +1,5 @@
 using System.Globalization;
+using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Hud.Enums;
 using L4D2MatchStream.Hud.Models;
 using SkiaSharp;
@@ -66,7 +67,7 @@ public class HudScoreboard(HudCanvas canvas, float width)
             return;
 
         canvas.Text(TrackLeft, FirstLineMiddle, new HudText("DISTANCE", FactSize, HudColors.SoftText));
-        canvas.TextFromTheRight(TrackRight, FirstLineMiddle, new HudText(Number(match.Distance), NumberSize, HudColors.Text), new HudText($" / {Number(match.FullDistance)}", FactSize, HudColors.Label));
+        canvas.TextFromTheRight(TrackRight, FirstLineMiddle, new HudText(match.Distance.WithThousandsSeparator(), NumberSize, HudColors.Text), new HudText($" / {match.FullDistance.WithThousandsSeparator()}", FactSize, HudColors.Label));
     }
 
     private void DrawBonus(HudMatch match)
@@ -75,7 +76,7 @@ public class HudScoreboard(HudCanvas canvas, float width)
             return;
 
         canvas.Text(FactsLeft, FirstLineMiddle, new HudText("BONUS", FactSize, HudColors.SoftText));
-        canvas.TextFromTheRight(FactsRight, FirstLineMiddle, new HudText(Number(match.Bonus), BonusSize, HudColors.Highlight), new HudText($" / {Number(match.FullBonus)}", FactSize, HudColors.Label));
+        canvas.TextFromTheRight(FactsRight, FirstLineMiddle, new HudText(match.Bonus.WithThousandsSeparator(), BonusSize, HudColors.Highlight), new HudText($" / {match.FullBonus.WithThousandsSeparator()}", FactSize, HudColors.Label));
     }
 
     private void DrawScore(HudMatch match)
@@ -94,7 +95,8 @@ public class HudScoreboard(HudCanvas canvas, float width)
 
         var missing = match.InfectedScore - match.SurvivorScore;
         var label = new HudText(missing >= 0 ? "SURVIVORS NEED" : "SURVIVORS LEAD BY", NeedSize, HudColors.SoftText);
-        var number = new HudText(Number(missing >= 0 ? missing + 1 : -missing), NeedNumberSize, HudColors.Highlight);
+        var points = missing >= 0 ? missing + 1 : -missing;
+        var number = new HudText(points.WithThousandsSeparator(), NeedNumberSize, HudColors.Highlight);
 
         DrawPair(center, NeedMiddle, label, number, TextGap);
     }
@@ -102,7 +104,7 @@ public class HudScoreboard(HudCanvas canvas, float width)
     private void DrawTeam(string name, int score, float middle)
     {
         canvas.TextInTheMiddle(middle, TeamMiddle, new HudText(name, TeamSize, HudColors.Label));
-        canvas.TextInTheMiddle(middle, ScoreMiddle, new HudText(Number(score), ScoreSize, HudColors.Text));
+        canvas.TextInTheMiddle(middle, ScoreMiddle, new HudText(score.WithThousandsSeparator(), ScoreSize, HudColors.Text));
     }
 
     private void DrawTrack(HudMatch match, HudInfected? tank)
@@ -129,10 +131,10 @@ public class HudScoreboard(HudCanvas canvas, float width)
 
     private void DrawPin(InfectedClass kind, float position, bool isPast)
     {
-        using var filter = isPast ? HudFilters.Gray(0.65f) : null;
+        using var filter = isPast ? HudFilters.Past() : null;
 
         canvas.Rectangle(Square(position, PinSize), isPast ? HudColors.PastBoss : HudColors.Boss);
-        canvas.Face(AppConsts.HudInfectedAsset, kind.ToString().ToLowerInvariant(), Square(position, PinSize - PinBorder * 2), HudRow.Center, filter);
+        canvas.Face(AppConsts.HudInfectedAsset, kind.ToAssetName(), Square(position, PinSize - PinBorder * 2), HudRow.Center, filter);
     }
 
     private void DrawTank(HudState state)
@@ -191,10 +193,5 @@ public class HudScoreboard(HudCanvas canvas, float width)
     private static SKRect Square(float position, float size)
     {
         return SKRect.Create(position - size / 2, TrackMiddle - size / 2, size, size);
-    }
-
-    private static string Number(int value)
-    {
-        return value.ToString("N0", CultureInfo.InvariantCulture);
     }
 }

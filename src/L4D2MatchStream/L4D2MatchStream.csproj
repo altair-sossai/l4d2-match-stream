@@ -17,4 +17,9 @@
     <EmbeddedResource Include="Hud\Assets\**\*.png;Hud\Assets\**\*.jpg;Hud\Assets\**\*.ttf" />
   </ItemGroup>
 
+  <!-- The game locks its console while it writes a line, and on Linux .NET refuses to open a locked file even to read it -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.IO.DisableFileLocking" Value="true" />
+  </ItemGroup>
+
 </Project>
