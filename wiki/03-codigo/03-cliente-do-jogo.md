@@ -522,7 +522,7 @@ A regra de então era só a do passo 4: "jogando" é o `getpos` responder uma po
 | Cerca de 15 s (de 14 a 16 s, em quatro medidas) | **`active`** | Uma posição **fixa**: o ponto em que o servidor pôs o jogador | **Toda preta** |
 | Depois | `active` | Uma posição que **muda**: a câmera foi para um jogador | A partida |
 
-**Por que isso deixava a transmissão preta.** Os comandos de abertura que a máquina define (`Stream:Game:StartCommands`, enviados uma vez a cada abertura do jogo) definem de novo o modo de vídeo, com dois `mat_setvideomode`, para as fontes da HUD de casting ([Addons e fontes](13-addons-e-fontes.md)). Enviados nos segundos pretos da linha do meio, a um jogo aberto do zero, a imagem ficava preta pelo resto da transmissão. Sem os dois comandos, uma partida nova teve imagem; os mesmos comandos, enviados dois minutos depois ou nos segundos pretos de um jogo que já estava na partida havia minutos, não fizeram mal.
+**Por que isso deixava a transmissão preta.** Os comandos de abertura que a máquina define (`Stream:Game:StartCommands`, enviados uma vez a cada abertura do jogo) definem de novo o modo de vídeo, com dois `mat_setvideomode`: na época, para as fontes da HUD de casting; hoje, para a fonte maior do chat, porque a HUD de casting saiu de uso em 2026-12-30 ([Addons e fontes](13-addons-e-fontes.md)). Enviados nos segundos pretos da linha do meio, a um jogo aberto do zero, a imagem ficava preta pelo resto da transmissão. Sem os dois comandos, uma partida nova teve imagem; os mesmos comandos, enviados dois minutos depois ou nos segundos pretos de um jogo que já estava na partida havia minutos, não fizeram mal.
 
 **As três tentativas.** Cada uma fechou um buraco e deixou outro:
 

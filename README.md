@@ -6,7 +6,7 @@
 [![Plugins](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml/badge.svg)](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml)
 
 > [!WARNING]
-> **Experimental.** This project is still being built. It has not broadcast a real match yet, parts of it were never tested (see [What was verified](#what-was-verified)), and settings, file names and the way it is installed will change in the next days. Do not rely on it yet.
+> **Experimental.** This project is still being built. It has been broadcasting the matches of one community since 2026-12-25, but parts of it were never tested (see [What was verified](#what-was-verified)), and settings, file names and the way it is installed can still change. Do not rely on it yet.
 
 Broadcasts the matches of a Left 4 Dead 2 server to YouTube from inside the game, with no person operating it. A program watches the server, opens the game when a match starts, joins as a spectator, captures the screen and sends it to YouTube **at least one minute late**, so the broadcast cannot be used to see where the other team is.
 
@@ -44,7 +44,7 @@ L4D2 PlayStats Hub ──(is a match on?)──► L4D2 Match Stream ──(dela
 5. Each piece waits for the delay set on the hub (one minute at least) and is then sent to YouTube. The broadcast on YouTube is created when the match starts and closed when the last piece is sent. While YouTube plays the broadcast, the program tells the hub which video is on the air (`PUT /api/broadcast/on-air`, with the broadcast key, repeated while the broadcast lasts) and, at the end, that it left the air (`DELETE /api/broadcast/on-air`), so that the hub can show the video on the live page of the server. When YouTube first says the broadcast is on the air, the program also asks it to allow the video on other sites (embedding), again at each report until YouTube accepts, five times at most: a broadcast created through the API was born with embedding off, and the hub then shows a picture of the broadcast with the way to YouTube instead of the video.
 6. When the match ends, the game is closed.
 
-One container broadcasts one game server. Two servers need two containers and two Steam accounts. They can share one YouTube channel: YouTube allows several broadcasts at the same time on a channel (10 at most, and 3 for each stream key), so each container creates its own broadcast and uses its own stream key, named after the public identifier of its game server. Two broadcasts at the same time on one channel were not tested yet.
+One container broadcasts one game server. Two servers need two containers and two Steam accounts. They can share one YouTube channel: YouTube allows several broadcasts at the same time on a channel (10 at most, and 3 for each stream key), so each container creates its own broadcast and uses its own stream key, named after the public identifier of its game server. Two broadcasts at the same time on one channel were tested on 2026-12-26, with one player on each server; two full matches at the same time, for hours, were not seen yet.
 
 ## What is in this repository
 
@@ -54,7 +54,7 @@ One container broadcasts one game server. Two servers need two containers and tw
 | `tests/L4D2MatchStream.Tests` | Unit tests. |
 | `tests/container` | Manual test of the container image with a stand-in in place of the game. |
 | `plugins` | The SourceMod plugins `l4d2_stream_camera` and `l4d2_stream_hud`, and sample settings. |
-| `deploy` | Container entry point, settings of the image, the Docker Compose file and examples of the two settings files of a server. |
+| `deploy` | Container entry point, settings of the image, the Docker Compose file and examples of the two settings files of a server. Also `azure-pipelines.yml`, which the deploy of the game servers of this community listens to (see [Pipelines](#pipelines)). |
 | `.github/workflows` | The pipelines: build and tests, the container image, and the check of the compiled plugin. |
 | `branding` | The images and texts in use on the YouTube channel and on the Steam profile of the broadcast accounts. |
 | `wiki` | In-depth documentation, in Portuguese: how each part works, the technologies behind it, how to operate it and what was tested. Start at [`wiki/README.md`](wiki/README.md). |
@@ -102,8 +102,8 @@ The image has the program, `ffmpeg`, a virtual screen, the sound server and the 
 1. Copy the content of `plugins/left4dead2` over the `left4dead2` folder of the game server.
 2. Add `exec stream_camera.cfg` at the end of `cfg/server.cfg`.
 3. On L4D2 PlayStats Hub, open the game server in the administration and, on the **Broadcast** tab, fill **Broadcast account** with the SteamID64 of the account that broadcasts. The game server needs the `l4d2_broadcast_accounts` plugin of the hub, which reads it.
-4. Match modes unload every plugin that is not in their list. Add `sm plugins load optional/l4d2_broadcast_accounts.smx` and `sm plugins load l4d2_stream_camera.smx` to the plugin list of each match mode that is broadcast (`cfg/cfgogl/<mode>/shared_plugins.cfg` or `confogl_plugins.cfg`), or the camera stops when the match mode loads.
-5. After installing or updating the plugin, check the version the server loaded: `sm plugins list` on its console, with a match mode loaded. A match that is running keeps the old plugin until the match mode is loaded again. The plugin is not in the image of the container: updating the image does not update the plugin, and taking a new version of it to each game server is a step of its own.
+4. Match modes unload every plugin that is not in their list. Add `sm plugins load optional/l4d2_broadcast_accounts.smx`, `sm plugins load l4d2_stream_camera.smx` and `sm plugins load l4d2_stream_hud.smx` to the plugin list of each match mode that is broadcast (`cfg/cfgogl/<mode>/shared_plugins.cfg` or `confogl_plugins.cfg`), or the camera stops and the HUD of the video shows only its text when the match mode loads.
+5. After installing or updating a plugin, check the version the server loaded: `sm plugins list` on its console, with a match mode loaded. A match that is running keeps the old plugin until the match mode is loaded again. The plugins are not in the image of the container: updating the image does not update them, and taking a new version to each game server is a step of its own. For the game servers of this community a pipeline does it (see [Pipelines](#pipelines)).
 
 ### 3. YouTube
 
@@ -271,19 +271,23 @@ Every setting below can be given as an environment variable, with `__` between t
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Address of the hub. |
-| `Stream:Hub:Key` | | Broadcast key of the game server, generated on the hub. It tells the hub which server is broadcast and is sent only to read the broadcast settings and to ask for the access to YouTube. |
+| `Stream:Hub:Key` | | Broadcast key of the game server, generated on the hub. It tells the hub which server is broadcast and is sent only to read the broadcast settings, to ask for the access to YouTube and to tell the hub which video is on the air. |
 | `Stream:Hub:AllowHttp` | `false` | The program only starts with an `https` address of the hub, or one of this machine itself, because the broadcast key goes to it. `true` accepts another address, for tests. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Time between two questions to the hub about the live state of the server. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Time between two readings of the broadcast settings on the hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Time between two readings of the matches of the server, which the title and the description of the broadcast are written from. |
-| `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}`, `{consolePort}`, `{width}` and `{height}` are replaced. |
+| `Stream:Hub:Timeout` | `00:00:10` | Time the program waits for an answer of the hub. |
+| `Stream:Game:Executable`, `Arguments` | | How the game is started. `{address}`, `{consolePort}`, `{clientPort}`, `{width}` and `{height}` are replaced. |
+| `Stream:Game:WorkingDirectory` | | Folder the game is started in. Empty, it is the folder the program runs in. |
 | `Stream:Game:ProcessName` | | Name of the process of the game, to know that it is open and to close it. |
 | `Stream:Game:ConsolePort` | `27999` | Port of the console of the game (`-netconport`). |
+| `Stream:Game:ClientPort` | `27005` | Port the game talks to the game server from (`{clientPort}`, in `+clientport`). The Compose file gives one to each container, `27667` and `27668`: two games behind the same router that talk to the same address from the same port can fail to connect. |
 | `Stream:Game:StartCommands` | | Console commands sent once after each start of the game, when it first arrives on the server. They go before `ConnectedCommands`, and `{width}` and `{height}` are replaced. |
 | `Stream:Game:ConnectedCommands` | | Console commands sent once the game is on the server and again at every check while it is there, because the server can open its welcome window later. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Time the game has to join the server the first time. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Time between two checks of the game and of the capture. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Time between two tries to join again during a broadcast. |
+| `Stream:Capture:FfmpegPath` | `ffmpeg` | The `ffmpeg` program that captures and sends the video. |
 | `Stream:Capture:InputArguments` | | `ffmpeg` arguments of the screen and sound inputs. |
 | `Stream:Capture:VideoArguments` | | `ffmpeg` arguments of the filters of the picture, used when the broadcast goes without the HUD. |
 | `Stream:Capture:HudInputArguments`, `HudVideoArguments` | | `ffmpeg` arguments of a broadcast with the HUD: its image as one more input, and the filters that put it over the game in the place of `VideoArguments`. `{hudImage}`, `{hudHeight}` and `{hudTopHeight}`, the height of the band at the top, are replaced. |
@@ -303,7 +307,7 @@ Every setting below can be given as an environment variable, with `__` between t
 | `Stream:Addons:Fonts` | | `https` addresses of font files (`.ttf`, `.otf`) or of `.zip` archives with fonts, which the program installs in that folder. |
 | `Stream:Addons:ChatFontPercent` | `100` | Size of the font of the chat of the game, as a percentage of the size the game gives it. `100` leaves the chat as it is (see [A bigger chat](#a-bigger-chat)). |
 
-The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs. The same arguments make the game draw in a single thread (`+mat_queue_mode 0`): with its own choice the game drew about 17 pictures per second inside the container instead of 60, and in a test it did not take this value from its video file. They also turn the crosshair on (`+crosshair 1`): the game in production had `crosshair 0` saved in its settings, so the first person view of the broadcast had no crosshair, and an argument wins over the saved value.
+The container also reads `VNC_PASSWORD` (turns on the remote screen), `STREAM_GPU` (`0` makes the game draw without the video card; Steam itself never uses it), `STREAM_STEAM` (`0` does not start Steam), `SCREEN_WIDTH` and `SCREEN_HEIGHT` (the screen of the container, `1920` and `1080`: the game window is drawn in its top left corner, so it has to be at least as large as the largest video quality) and `GAME_VIDEO_SETTINGS` (values written in the video file of the game before it starts, as `name=value` separated by spaces; the image sets `mat_antialias=4 mat_forceaniso=16`). The film grain of the game is turned off in `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), because it more than doubles the bitrate a still picture needs. The same arguments make the game draw in a single thread (`+mat_queue_mode 0`): with its own choice the game drew about 17 pictures per second inside the container instead of 60, and in a test it did not take this value from its video file. They also turn the crosshair on (`+crosshair 1`): the game in production had `crosshair 0` saved in its settings, so the first person view of the broadcast had no crosshair, and an argument wins over the saved value. They set the sound too: `+volume 0.7` leaves the sounds of the game below the voice of the players, and `+voice_scale 1` leaves that voice as it comes, because above `1` it is cut. And `+clientport` gives the game the port of `Stream:Game:ClientPort`.
 
 ### Addons and fonts
 
@@ -392,7 +396,7 @@ A bot counts half of a person. The camera of a player is still the only one: the
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
-Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler. The `include` folder has the contracts of two plugins of other authors, copied as they are so that this one compiles: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0.
+Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler. The `include` folder has the contracts of two plugins of other authors, copied as they are so that the plugins compile: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0. It also has two contracts of our own: `l4d2_broadcast_accounts.inc`, of the plugin of the hub, and `l4d2_match_natives.inc`, with what the plugins ask to the plugins of the match modes.
 
 ## Development
 
@@ -424,6 +428,7 @@ dotnet test --filter "FullyQualifiedName~Tests.Hud"
 | --- | --- | --- |
 | **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation or the plugin | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
 | **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugins with SourceMod 1.12.0.7260 and fails when a committed `.smx` is not the result of the committed source. |
+| `deploy/azure-pipelines.yml`, on Azure Pipelines | Changes in `plugins` on `main` | Builds nothing. The deploy of the game servers of this community listens to it, so a new version of a plugin reaches them with no step by hand. |
 
 The image always goes to the GitHub Container Registry, with the token of the workflow. It also goes to Docker Hub, as `<user>/l4d2-match-stream`, when the repository has the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (an access token of that account with permission to write).
 
@@ -442,11 +447,11 @@ The image always goes to the GitHub Container Registry, with the token of the wo
 | The video playing inside the hub (embedding) | Seen in production on the night of 2026-12-25, at the third attempt of the program to ask for it. A broadcast created without a word about embedding was born with it off: the player answered error 150, the hub showed the picture of the broadcast with the way to YouTube, and ticking "Allow embedding" by hand in YouTube Studio, on the broadcast already on the air, made it play at once. Asked for when the broadcast is created (`contentDetails.enableEmbed`), YouTube refused the whole broadcast (`400 invalidEmbedSetting`). Asked for on the video right after the broadcast was created (`videos.update`, `status.embeddable`), YouTube answered 200 and ignored it. Asked for when the broadcast first goes on the air, it worked: the next broadcast played inside the hub by itself. During the same night the advanced features of the channel went from eligible to activated, and nobody recorded when, so the test does not tell which of the two changes was decisive, or whether both are needed. Later that night, with the request repeated up to five times, YouTube accepted it on two more production broadcasts; the repetition after a refusal has unit tests only. The hub, checked in a browser: the video plays on the page, hiding and showing it is remembered, and a private broadcast is not shown. **Not tested:** a private or unlisted broadcast from end to end, and asking at creation on a channel whose advanced features are already activated. |
 | Crosshair in the first person view | Seen on the night of 2026-12-25 after `crosshair 1`; the published image starts the game with it. |
 | Black broadcast on a new match | **Fixed on the night of 2026-12-25.** On a new match, with the game opened from scratch, the game showed a completely black world (its console was still drawn, and the video card and the encoder were working) and the whole broadcast went out black; sending `retry` to the console of the game brought the picture back. The cause is proven: on a new match the caster system sends the account back into the server; on that second entry the server already lists it as active about 15 seconds before the game draws the match, and the two video mode commands sent in those seconds to a game that had just been opened left the picture black. The fix has two halves: plugin 1.5.2 only registers the account as a caster 10 seconds after its game is active, and the program only takes the game as ready when the position of the camera changes (or after one minute). Seen in production on two new matches in a row, with one player: the broadcast started 1 min 51 s and 1 min 36 s after the game was opened, with picture. **Not tested:** a full match of 8 players, a map change during a broadcast with the new rule, and a match with nobody to watch (the one-minute limit has unit tests only). If a broadcast still goes out black, send `retry` to the console of the game and check the version of the plugin on the game server. |
-| Container stopped and started again | On the night of 2026-12-25, a container stopped and started again (the same container, not a recreated one) restarted in a loop: the sound server did not start with the files of the run before. The start script now removes them, and with it the same container came back twice in production. **Not tested:** turning the machine off and on with the fixed script. |
+| Container stopped and started again | On the night of 2026-12-25, a container stopped and started again (the same container, not a recreated one) restarted in a loop: the sound server did not start with the files of the run before. The start script now removes them, and with it the same container came back twice in production. Turning the machine off and on with the fixed script was tested on the same night, at 23:29: the container came back by itself, without the restarts. |
 | Game controlled through the console port | Tested on Windows. |
 | Capture, delay of one minute, end of the match, game or capture that stops | Tested on Windows against a local RTMP server. |
 | Container image: screen, sound, capture, delay | Tested with a stand-in in place of the game. |
-| Two broadcasts at the same time on one YouTube channel | **Not tested.** |
+| Two broadcasts at the same time on one YouTube channel | Seen in production on 2026-12-26, for about 25 minutes, with one player on each game server: both opened and ended by themselves, and the video card stayed at about half of its use, with two NVENC sessions. **Not seen:** two full matches at the same time, for hours. |
 | Steam client inside the container | Tested on Ubuntu Server 24.04: it installs, signs in, keeps the sign-in in the volume and downloads the game. Steam itself draws without the video card. |
 | The game inside the container | Tested on the same machine against a local game server in ZoneMod: the program opened the game, the account joined and stayed in the spectators, the camera followed a player, and the video reached a local RTMP server in 1280x720 with sound, one minute late. When the match ended, the broadcast went on until the queue was empty and the game was closed. |
 | NVENC inside the container | Tested on Ubuntu Server 24.04 with a GTX 1060 and the driver 580. |
@@ -476,4 +481,4 @@ A file of another author that is in this repository is only kept here under vers
 
 ## License
 
-The program is under the [MIT license](LICENSE). The plugin is under the [GPL-3.0](plugins/LICENSE), as SourceMod requires.
+The program is under the [MIT license](LICENSE). The plugins are under the [GPL-3.0](plugins/LICENSE), as SourceMod requires.

@@ -310,7 +310,7 @@ rm -f "/tmp/.X${display_number}-lock" "/tmp/.X11-unix/X${display_number}"
 |---|---|
 | A correção (pull request #17, segundo commit) | Vista em produção duas vezes na mesma noite (22:24 e 22:28): `stop` e `up -d` do mesmo contêiner, que voltou e funcionou |
 | O socket antigo da tela enganando a espera | Achado na leitura do script. Não foi visto acontecer |
-| Um reinício da máquina com a correção | **Não testado.** O reinício da manhã de 2026-12-25 voltou sozinho com o script antigo, e por que ele não caiu no defeito não foi investigado |
+| Um reinício da máquina com a correção | **Feito em 2026-12-25, às 23:29:** segundos depois o contêiner estava de pé, sem reiniciar em laço. O reinício da manhã desse dia tinha voltado sozinho com o script antigo, e por que ele não caiu no defeito não foi investigado |
 
 O relato de operação está no [Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar) do Runbook.
 
@@ -877,7 +877,7 @@ O atraso, o molde do título e os tempos da partida não têm mais variável: o 
 | ...a Steam morrer com o contêiner rodando? | Nada a reinicia: o contêiner só para quando o `dotnet` termina. O jogo não consegue autenticar. A saída é `docker compose restart servidor-1` |
 | ...o `Xvfb` não subir em 10 s? | O entrypoint sai com erro, o contêiner para e o Compose o reinicia |
 | ...eu parar o contêiner e iniciá-lo de novo, sem recriar? | Com a imagem da noite de 2026-12-25, ele volta: o script apaga o que a execução anterior deixou (visto duas vezes). Com uma imagem anterior, ele pode ficar reiniciando sem parar, com `E: [pulseaudio] main.c: Daemon startup failed.` no log; a saída é `docker compose up -d --force-recreate servidor-1` ([Caso 21](../04-operacao/04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
-| ...a máquina for desligada e ligada? | O Docker inicia o **mesmo** contêiner. Voltou sozinho em 2026-12-25 de manhã, com o script antigo. Com o script corrigido nessa noite, **não foi testado** |
+| ...a máquina for desligada e ligada? | O Docker inicia o **mesmo** contêiner. Voltou sozinho em 2026-12-25 de manhã, com o script antigo, e de novo às 23:29 desse dia, já com o script corrigido |
 | ...eu esquecer `VNC_PASSWORD` preenchida? | A tela remota fica ligada, protegida pela senha e alcançável só de dentro da máquina (`127.0.0.1`). Funciona, mas é uma porta a mais; o combinado é esvaziar a variável depois do login |
 | ...o arquivo do VirtualGL na release do GitHub mudar? | O build falha em `sha256sum --check`, antes de instalar. A imagem publicada continua a anterior |
 | ...eu der `docker compose stop` no meio de uma transmissão? | O programa tem 45 s para parar a captura, fechar o jogo e encerrar a transmissão. No teste com RTMP levou 3,7 s |
@@ -975,4 +975,4 @@ Na máquina de transmissão, com um contêiner rodando, na pasta da instalação
    <details><summary>Resposta</summary>Os pacotes da versão nova têm outro SHA-256. O <code>sha256sum --check</code> falha e o build para antes de instalar. É preciso trocar os dois resumos junto com a versão.</details>
 
 11. Um contêiner parado e iniciado de novo reiniciava sem parar. O que sobrava da execução anterior, e por que um contêiner recriado não tinha o problema?
-   <details><summary>Resposta</summary>Um contêiner parado guarda o <code>/tmp</code> da última execução. Lá ficava a pasta do servidor de som, com o arquivo de processo dele: o PulseAudio novo o tomava por um servidor rodando e não subia, o script terminava (<code>set -e</code>), e o <code>restart: unless-stopped</code> iniciava o mesmo contêiner de novo. Um contêiner recriado começa com o <code>/tmp</code> vazio. Desde a noite de 2026-12-25 o script apaga essa pasta e o socket antigo da tela, além da trava da tela. Visto duas vezes com <code>stop</code> e <code>up -d</code>; não testado com um reinício da máquina.</details>
+   <details><summary>Resposta</summary>Um contêiner parado guarda o <code>/tmp</code> da última execução. Lá ficava a pasta do servidor de som, com o arquivo de processo dele: o PulseAudio novo o tomava por um servidor rodando e não subia, o script terminava (<code>set -e</code>), e o <code>restart: unless-stopped</code> iniciava o mesmo contêiner de novo. Um contêiner recriado começa com o <code>/tmp</code> vazio. Desde a noite de 2026-12-25 o script apaga essa pasta e o socket antigo da tela, além da trava da tela. Visto duas vezes com <code>stop</code> e <code>up -d</code> e, às 23:29 dessa noite, com um reinício da máquina.</details>

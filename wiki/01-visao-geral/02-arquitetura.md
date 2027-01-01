@@ -12,7 +12,7 @@ O trabalho ficou dividido em **quatro peças**, guardadas em **três repositóri
 
 | # | Peça | Repositório | O que é | Linguagem |
 |---|---|---|---|---|
-| 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, os plugins `l4d2_stream_camera` e `l4d2_stream_hud` e as pipelines (duas: uma constrói e publica a imagem, a outra confere o plugin; nenhuma toca numa máquina) | C# (.NET 11), shell, SourcePawn |
+| 1 | **L4D2 Match Stream** | `l4d2-match-stream` (este; público) | O programa (worker), a imagem Docker, o Compose, os plugins `l4d2_stream_camera` e `l4d2_stream_hud` e as pipelines (duas no GitHub: uma constrói e publica a imagem, a outra confere os plugins; e, desde 2026-12-26, uma no Azure, sem nada para construir, que o deploy dos servidores de jogo escuta; nenhuma toca numa máquina) | C# (.NET 11), shell, SourcePawn |
 | 2 | **O site** (L4D2 PlayStats Hub) | `l4d2-playstats-hub` | Guarda, para cada servidor de jogo, a "Conta de transmissão" e **como ele é transmitido** (ligado ou desligado, título, quem pode assistir, jogadores, tempos, atraso e, desde 2026-12-24, a qualidade do vídeo: tamanho, quadros por segundo e taxa de bits); guarda as **chaves do canal do YouTube**; e responde às APIs que o projeto usa: o plano de transmissão e o acesso ao YouTube (para o programa, com a chave de transmissão), o estado ao vivo do servidor, as partidas do servidor (de onde saem o placar e a descrição da live) e a lista de contas de transmissão | C# |
 | 3 | **Plugins do site** | `l4d2-playstats-hub`, pasta `plugins/` | `l4d2_broadcast_accounts` (novo), `l4d2_shared_queue` 1.2.0 e `l4d2_server_redirect` 1.3.0 | SourcePawn |
 | 4 | **Configuração dos servidores** (ZoneMod) | `l4d2-zone-server` | Carrega os plugins nas listas dos modos de partida; `l4d2_afk_to_spec` 1.2.0 e os ajustes em `confoglcompmod`, `l4d2_fix_team_shuffle` e `spechud` | SourcePawn, arquivos `.cfg` |
@@ -452,10 +452,11 @@ services:
 | Caminho (a partir de `left4dead2/`) | O que é |
 |---|---|
 | `addons/sourcemod/plugins/l4d2_stream_camera.smx` | O plugin da câmera, compilado |
+| `addons/sourcemod/plugins/l4d2_stream_hud.smx` | O plugin que escreve o estado da partida no console da conta, para a HUD da transmissão, compilado |
 | `addons/sourcemod/plugins/optional/l4d2_broadcast_accounts.smx` | O plugin que conhece a conta |
 | `cfg/stream_camera.cfg` | As ConVars (variáveis de console) da câmera, com os padrões comentados. São doze desde a versão 1.5.0 do plugin (eram dez na 1.4.0) ([as ConVars](../03-codigo/09-plugin-stream-camera.md#as-convars)) |
 | `addons/sourcemod/data/l4d2_broadcast_accounts_<porta>.txt` | Cópia da lista de contas, para quando o site não responde |
-| `cfg/cfgogl/<modo>/shared_plugins.cfg` | A lista de plugins de cada modo de partida. **Os dois plugins precisam estar nela**: um modo de partida descarrega todo plugin que não está na lista |
+| `cfg/cfgogl/<modo>/shared_plugins.cfg` | A lista de plugins de cada modo de partida. **Os três plugins precisam estar nela**: um modo de partida descarrega todo plugin que não está na lista |
 
 ## Fronteiras: o que cada peça sabe
 

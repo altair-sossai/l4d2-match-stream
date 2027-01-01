@@ -91,7 +91,7 @@ Os testes ficam em [`tests/L4D2MatchStream.Tests/`](../../tests/L4D2MatchStream.
 | 10 | [Plugin da conta de transmissão e imunidade](10-plugin-broadcast-accounts-e-imunidade.md) | O plugin `l4d2_broadcast_accounts` (1.2.0): a imunidade da conta, a conta sempre nos espectadores e a desconexão quando ela fica sozinha |
 | 11 | [Plugins que ignoram a conta](11-plugins-que-ignoram-a-conta.md) | Os plugins que tratam a conta de transmissão "como se não existisse" |
 | 12 | [Título e descrição da transmissão](12-titulo-e-descricao-da-transmissao.md) | Como o título segue a campanha e o placar, o que vai na descrição, o MVP, e por que tudo chega tão atrasado quanto o vídeo |
-| 13 | [Addons e fontes](13-addons-e-fontes.md) | Como o programa instala sozinho a HUD, as texturas, os céus e a fonte: a pergunta à Steam, o download, a remoção, o segundo arquivo de configurações (2026-12-25) |
+| 13 | [Addons e fontes](13-addons-e-fontes.md) | Como o programa instala sozinho as texturas, os céus e os outros addons (até 2026-12-30, também a HUD de casting e a fonte dela): a pergunta à Steam, o download, a remoção, o segundo arquivo de configurações (2026-12-25) |
 | 14 | [A HUD da transmissão](14-hud-da-transmissao.md) | O placar e os jogadores desenhados em C# sobre o vídeo: de onde vêm os dados, como o desenho chega ao `ffmpeg`, exemplos de cada situação e o que acontece quando algo falha (2026-12-30) |
 
 Ordem sugerida para a primeira leitura: 01 → 02 → 07 (para ter o mapa de estados na cabeça) → 03 → 04 → 05 → 06 → 12. A 13 não depende das outras: pode ficar para o fim. Se preferir seguir o caminho do vídeo, leia na ordem numérica.
@@ -193,7 +193,7 @@ A última linha é a que torna o projeto testável: as classes que **decidem** n
 | Por que a live continua um minuto depois que a partida acaba | [07 — `Draining`](07-diretor-da-sessao.md) e [05 — drenagem](05-atraso-e-publicacao.md) | os dois acima |
 | Qual variável de ambiente muda o quê, e o que deixou de ser variável | [01 — tabela completa](01-inicializacao-e-configuracao.md) | [`Settings/`](../../src/L4D2MatchStream/Settings/) |
 | Por que uma exceção não derruba o programa | [01 — `StreamWorker`](01-inicializacao-e-configuracao.md) | [`Sessions/StreamWorker.cs`](../../src/L4D2MatchStream/Sessions/StreamWorker.cs) |
-| Como a HUD, as texturas e a fonte chegam ao jogo sem ninguém copiar arquivo | [13](13-addons-e-fontes.md) | [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/WorkshopInstaller.cs) |
+| Como as texturas, os céus e os outros addons chegam ao jogo sem ninguém copiar arquivo | [13](13-addons-e-fontes.md) | [`Addons/WorkshopInstaller.cs`](../../src/L4D2MatchStream/Addons/WorkshopInstaller.cs) |
 | Como acrescentar ou tirar um addon da transmissão | [13 — o segundo arquivo](13-addons-e-fontes.md#o-segundo-arquivo-de-configurações) e o [Runbook](../04-operacao/04-runbook.md#acrescentar-ou-tirar-um-addon-da-transmissão) | [`deploy/server.settings.env.example`](../../deploy/server.settings.env.example) |
 | Por que um download de addon não acontece no meio de uma partida | [13 — `AddonWorker`](13-addons-e-fontes.md#addonworker-quando-conferir) | [`Addons/AddonWorker.cs`](../../src/L4D2MatchStream/Addons/AddonWorker.cs) |
 | De onde vêm os números da HUD, e como mudar o desenho | [14](14-hud-da-transmissao.md) | [`Hud/HudPainter.cs`](../../src/L4D2MatchStream/Hud/HudPainter.cs) |

@@ -6,7 +6,7 @@
 [![Plugins](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml/badge.svg)](https://github.com/altair-sossai/l4d2-match-stream/actions/workflows/plugins.yml)
 
 > [!WARNING]
-> **Experimental.** Este projeto ainda está sendo construído. Ele ainda não transmitiu uma partida real, partes dele nunca foram testadas (veja [O que foi verificado](#o-que-foi-verificado)), e as configurações, os nomes dos arquivos e a forma de instalar vão mudar nos próximos dias. Ainda não conte com ele.
+> **Experimental.** Este projeto ainda está sendo construído. Ele transmite as partidas de uma comunidade desde 2026-12-25, mas partes dele nunca foram testadas (veja [O que foi verificado](#o-que-foi-verificado)), e as configurações, os nomes dos arquivos e a forma de instalar ainda podem mudar. Ainda não conte com ele.
 
 Transmite as partidas de um servidor de Left 4 Dead 2 para o YouTube de dentro do jogo, sem nenhuma pessoa operando. Um programa acompanha o servidor, abre o jogo quando uma partida começa, entra como espectador, captura a tela e a envia para o YouTube **com pelo menos um minuto de atraso**, para que a transmissão não possa ser usada para ver onde o outro time está.
 
@@ -44,7 +44,7 @@ L4D2 PlayStats Hub ──(há uma partida?)──► L4D2 Match Stream ──(v�
 5. Cada pedaço espera o atraso definido no hub (um minuto no mínimo) e então é enviado ao YouTube. A transmissão no YouTube é criada quando a partida começa e encerrada quando o último pedaço é enviado. Enquanto o YouTube exibe a transmissão, o programa diz ao hub qual vídeo está no ar (`PUT /api/broadcast/on-air`, com a chave de transmissão, repetido enquanto a transmissão dura) e, no fim, que ela saiu do ar (`DELETE /api/broadcast/on-air`), para que o hub mostre o vídeo na página ao vivo do servidor. Quando o YouTube diz pela primeira vez que a transmissão está no ar, o programa também pede a ele que o vídeo possa tocar em outros sites (incorporação), de novo a cada aviso até o YouTube aceitar, cinco vezes no máximo: uma transmissão criada pela API nasceu com a incorporação desligada, e aí o hub mostra uma imagem da transmissão com o caminho para o YouTube, em vez do vídeo.
 6. Quando a partida termina, o jogo é fechado.
 
-Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois contêineres e duas contas Steam. Eles podem compartilhar um canal do YouTube: o YouTube permite várias transmissões ao mesmo tempo em um canal (10 no máximo, e 3 para cada chave de stream), então cada contêiner cria a própria transmissão e usa a própria chave de stream, que tem como nome o identificador público do servidor de jogo dele. Duas transmissões ao mesmo tempo em um canal ainda não foram testadas.
+Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois contêineres e duas contas Steam. Eles podem compartilhar um canal do YouTube: o YouTube permite várias transmissões ao mesmo tempo em um canal (10 no máximo, e 3 para cada chave de stream), então cada contêiner cria a própria transmissão e usa a própria chave de stream, que tem como nome o identificador público do servidor de jogo dele. Duas transmissões ao mesmo tempo em um canal foram testadas em 2026-12-26, com um jogador em cada servidor; duas partidas cheias ao mesmo tempo, por horas, ainda não foram vistas.
 
 ## O que há neste repositório
 
@@ -54,7 +54,7 @@ Um contêiner transmite um servidor de jogo. Dois servidores precisam de dois co
 | `tests/L4D2MatchStream.Tests` | Testes unitários. |
 | `tests/container` | Teste manual da imagem do contêiner com um substituto no lugar do jogo. |
 | `plugins` | Os plugins SourceMod `l4d2_stream_camera` e `l4d2_stream_hud`, e configurações de exemplo. |
-| `deploy` | Ponto de entrada do contêiner, configurações da imagem, o arquivo do Docker Compose e exemplos dos dois arquivos de configuração de um servidor. |
+| `deploy` | Ponto de entrada do contêiner, configurações da imagem, o arquivo do Docker Compose e exemplos dos dois arquivos de configuração de um servidor. Também o `azure-pipelines.yml`, que o deploy dos servidores de jogo desta comunidade escuta (veja [Pipelines](#pipelines)). |
 | `.github/workflows` | As pipelines: build e testes, a imagem do contêiner e a verificação do plugin compilado. |
 | `branding` | As imagens e os textos em uso no canal do YouTube e no perfil da Steam das contas de transmissão. |
 | `wiki` | Documentação aprofundada, em português: como cada parte funciona, as tecnologias por trás, como operar e o que foi testado. Comece por [`wiki/README.md`](wiki/README.md). |
@@ -102,8 +102,8 @@ A imagem tem o programa, o `ffmpeg`, uma tela virtual, o servidor de som e o ins
 1. Copie o conteúdo de `plugins/left4dead2` sobre a pasta `left4dead2` do servidor de jogo.
 2. Adicione `exec stream_camera.cfg` no fim de `cfg/server.cfg`.
 3. No L4D2 PlayStats Hub, abra o servidor de jogo na administração e, na aba **Transmissão**, preencha **Conta de transmissão** com o SteamID64 da conta que transmite. O servidor de jogo precisa do plugin `l4d2_broadcast_accounts` do hub, que lê essa conta.
-4. Os modos de partida descarregam todo plugin que não está na lista deles. Adicione `sm plugins load optional/l4d2_broadcast_accounts.smx` e `sm plugins load l4d2_stream_camera.smx` à lista de plugins de cada modo de partida transmitido (`cfg/cfgogl/<mode>/shared_plugins.cfg` ou `confogl_plugins.cfg`), ou a câmera para quando o modo de partida carrega.
-5. Depois de instalar ou atualizar o plugin, confira a versão que o servidor carregou: `sm plugins list` no console dele, com um modo de partida carregado. Uma partida em andamento continua com o plugin antigo até o modo de partida ser carregado de novo. O plugin não vem na imagem do contêiner: atualizar a imagem não atualiza o plugin, e levar uma versão nova dele a cada servidor de jogo é um passo à parte.
+4. Os modos de partida descarregam todo plugin que não está na lista deles. Adicione `sm plugins load optional/l4d2_broadcast_accounts.smx`, `sm plugins load l4d2_stream_camera.smx` e `sm plugins load l4d2_stream_hud.smx` à lista de plugins de cada modo de partida transmitido (`cfg/cfgogl/<mode>/shared_plugins.cfg` ou `confogl_plugins.cfg`), ou a câmera para e a HUD do vídeo mostra só o texto dela quando o modo de partida carrega.
+5. Depois de instalar ou atualizar um plugin, confira a versão que o servidor carregou: `sm plugins list` no console dele, com um modo de partida carregado. Uma partida em andamento continua com o plugin antigo até o modo de partida ser carregado de novo. Os plugins não vêm na imagem do contêiner: atualizar a imagem não os atualiza, e levar uma versão nova a cada servidor de jogo é um passo à parte. Nos servidores de jogo desta comunidade uma pipeline faz isso (veja [Pipelines](#pipelines)).
 
 ### 3. YouTube
 
@@ -271,19 +271,23 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | Configuração | Padrão | O que é |
 | --- | --- | --- |
 | `Stream:Hub:Url` | | Endereço do hub. |
-| `Stream:Hub:Key` | | Chave de transmissão do servidor de jogo, gerada no hub. Ela diz ao hub qual servidor é transmitido e só é enviada para ler as configurações da transmissão e para pedir o acesso ao YouTube. |
+| `Stream:Hub:Key` | | Chave de transmissão do servidor de jogo, gerada no hub. Ela diz ao hub qual servidor é transmitido e só é enviada para ler as configurações da transmissão, para pedir o acesso ao YouTube e para dizer ao hub qual vídeo está no ar. |
 | `Stream:Hub:AllowHttp` | `false` | O programa só inicia com um endereço `https` do hub, ou um desta própria máquina, porque a chave de transmissão vai para ele. `true` aceita outro endereço, para testes. |
 | `Stream:Hub:PollInterval` | `00:00:10` | Tempo entre duas perguntas ao hub sobre o estado ao vivo do servidor. |
 | `Stream:Hub:SettingsInterval` | `00:01:00` | Tempo entre duas leituras das configurações da transmissão no hub. |
 | `Stream:Hub:MatchesInterval` | `00:01:00` | Tempo entre duas leituras das partidas do servidor, de onde saem o título e a descrição da transmissão. |
-| `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}`, `{consolePort}`, `{width}` e `{height}` são substituídos. |
+| `Stream:Hub:Timeout` | `00:00:10` | Tempo que o programa espera por uma resposta do hub. |
+| `Stream:Game:Executable`, `Arguments` | | Como o jogo é iniciado. `{address}`, `{consolePort}`, `{clientPort}`, `{width}` e `{height}` são substituídos. |
+| `Stream:Game:WorkingDirectory` | | Pasta em que o jogo é iniciado. Vazia, é a pasta em que o programa roda. |
 | `Stream:Game:ProcessName` | | Nome do processo do jogo, para saber que ele está aberto e para fechá-lo. |
 | `Stream:Game:ConsolePort` | `27999` | Porta do console do jogo (`-netconport`). |
+| `Stream:Game:ClientPort` | `27005` | Porta de onde o jogo fala com o servidor de jogo (`{clientPort}`, em `+clientport`). O arquivo do Compose dá uma a cada contêiner, `27667` e `27668`: dois jogos atrás do mesmo roteador que falam com o mesmo endereço pela mesma porta podem não conseguir conectar. |
 | `Stream:Game:StartCommands` | | Comandos de console enviados uma vez depois de cada abertura do jogo, quando ele chega ao servidor pela primeira vez. Vão antes de `ConnectedCommands`, e `{width}` e `{height}` são substituídos. |
 | `Stream:Game:ConnectedCommands` | | Comandos de console enviados assim que o jogo está no servidor e de novo a cada verificação enquanto ele está lá, porque o servidor pode abrir a janela de boas-vindas depois. |
 | `Stream:Game:StartTimeout` | `00:03:00` | Tempo que o jogo tem para entrar no servidor na primeira vez. |
 | `Stream:Game:CheckInterval` | `00:00:15` | Tempo entre duas verificações do jogo e da captura. |
 | `Stream:Game:JoinTimeout` | `00:01:30` | Tempo entre duas tentativas de entrar de novo durante uma transmissão. |
+| `Stream:Capture:FfmpegPath` | `ffmpeg` | O programa `ffmpeg` que captura e envia o vídeo. |
 | `Stream:Capture:InputArguments` | | Argumentos do `ffmpeg` das entradas de tela e de som. |
 | `Stream:Capture:VideoArguments` | | Argumentos do `ffmpeg` dos filtros da imagem, usados quando a transmissão vai sem a HUD. |
 | `Stream:Capture:HudInputArguments`, `HudVideoArguments` | | Argumentos do `ffmpeg` de uma transmissão com a HUD: a imagem dela como mais uma entrada, e os filtros que a põem sobre o jogo no lugar de `VideoArguments`. `{hudImage}`, `{hudHeight}` e `{hudTopHeight}`, a altura da faixa do alto, são substituídos. |
@@ -303,7 +307,7 @@ Toda configuração abaixo pode ser passada como variável de ambiente, com `__`
 | `Stream:Addons:Fonts` | | Endereços `https` de arquivos de fonte (`.ttf`, `.otf`) ou de arquivos `.zip` com fontes, que o programa instala nessa pasta. |
 | `Stream:Addons:ChatFontPercent` | `100` | Tamanho da fonte do chat do jogo, em porcentagem do tamanho que o jogo dá a ela. `100` deixa o chat como é (veja [Um chat maior](#um-chat-maior)). |
 
-O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede. Os mesmos argumentos fazem o jogo desenhar em uma única thread (`+mat_queue_mode 0`): com a escolha dele o jogo desenhava cerca de 17 imagens por segundo dentro do contêiner, em vez de 60, e num teste ele não pegou esse valor do arquivo de vídeo. Eles também ligam a mira (`+crosshair 1`): o jogo de produção tinha `crosshair 0` salvo nas configurações dele, então a visão em primeira pessoa da transmissão saía sem mira, e um argumento vale mais que o valor salvo.
+O contêiner também lê `VNC_PASSWORD` (liga a tela remota), `STREAM_GPU` (`0` faz o jogo desenhar sem a placa de vídeo; a Steam em si nunca a usa), `STREAM_STEAM` (`0` não inicia a Steam), `SCREEN_WIDTH` e `SCREEN_HEIGHT` (a tela do contêiner, `1920` e `1080`: a janela do jogo é desenhada no canto superior esquerdo dela, então precisa ser pelo menos do tamanho da maior qualidade de vídeo) e `GAME_VIDEO_SETTINGS` (valores escritos no arquivo de vídeo do jogo antes de ele iniciar, como `nome=valor` separados por espaços; a imagem define `mat_antialias=4 mat_forceaniso=16`). O granulado de filme do jogo é desligado em `Stream:Game:Arguments` (`+mat_grain_scale_override 0`), porque mais que dobra a taxa de bits que uma imagem parada pede. Os mesmos argumentos fazem o jogo desenhar em uma única thread (`+mat_queue_mode 0`): com a escolha dele o jogo desenhava cerca de 17 imagens por segundo dentro do contêiner, em vez de 60, e num teste ele não pegou esse valor do arquivo de vídeo. Eles também ligam a mira (`+crosshair 1`): o jogo de produção tinha `crosshair 0` salvo nas configurações dele, então a visão em primeira pessoa da transmissão saía sem mira, e um argumento vale mais que o valor salvo. Eles também acertam o som: `+volume 0.7` deixa os sons do jogo abaixo da voz dos jogadores, e `+voice_scale 1` deixa essa voz como ela vem, porque acima de `1` ela é cortada. E `+clientport` dá ao jogo a porta de `Stream:Game:ClientPort`.
 
 ### Addons e fontes
 
@@ -392,7 +396,7 @@ O `l4d2_stream_hud` escreve o estado da partida no console da mesma conta, para 
 
 Os addons da transmissão ficam na pasta `left4dead2/addons` do jogo, dentro do volume do contêiner. O servidor só os deixa carregar para casters, e só enquanto um modo de partida está carregado.
 
-Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que este compile: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0.
+Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que os plugins compilem: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0. Tem também dois contratos nossos: `l4d2_broadcast_accounts.inc`, do plugin do hub, e `l4d2_match_natives.inc`, com o que os plugins pedem aos plugins dos modos de partida.
 
 ## Desenvolvimento
 
@@ -424,6 +428,7 @@ dotnet test --filter "FullyQualifiedName~Tests.Hud"
 | --- | --- | --- |
 | **Build and publish** (`build.yml`) | Pull requests, commits na `main` e tags `v*`, exceto mudanças só na documentação ou no plugin | Compila o programa e roda os testes unitários, depois constrói a imagem do contêiner. Na `main` e nas tags também publica a imagem. |
 | **Plugins** (`plugins.yml`) | Mudanças em `plugins` | Compila os plugins com o SourceMod 1.12.0.7260 e falha quando um `.smx` que está no repositório não é o resultado do fonte que está no repositório. |
+| `deploy/azure-pipelines.yml`, no Azure Pipelines | Mudanças em `plugins` na `main` | Não compila nada. O deploy dos servidores de jogo desta comunidade o escuta, então uma versão nova de um plugin chega a eles sem passo manual. |
 
 A imagem sempre vai para o GitHub Container Registry, com o token do workflow. Ela também vai para o Docker Hub, como `<user>/l4d2-match-stream`, quando o repositório tem a variável `DOCKERHUB_USERNAME` e o segredo `DOCKERHUB_TOKEN` (um token de acesso dessa conta com permissão de escrita).
 
@@ -442,11 +447,11 @@ A imagem sempre vai para o GitHub Container Registry, com o token do workflow. E
 | O vídeo tocando dentro do hub (incorporação) | Visto em produção na noite de 2026-12-25, na terceira tentativa de o programa pedi-la. Uma transmissão criada sem dizer nada sobre incorporação nasceu com ela desligada: o player respondeu erro 150, o hub mostrou a imagem da transmissão com o caminho para o YouTube, e marcar "Permitir incorporação" à mão no YouTube Studio, na transmissão já no ar, fez o vídeo tocar na hora. Pedida na criação da transmissão (`contentDetails.enableEmbed`), o YouTube recusou a transmissão inteira (`400 invalidEmbedSetting`). Pedida no vídeo logo depois de a transmissão ser criada (`videos.update`, `status.embeddable`), o YouTube respondeu 200 e ignorou. Pedida quando a transmissão entra no ar, funcionou: a transmissão seguinte tocou dentro do hub sozinha. Na mesma noite os recursos avançados do canal passaram de qualificados a ativados, e ninguém registrou quando; por isso o teste não diz qual das duas mudanças decidiu, nem se as duas são necessárias. Mais tarde nessa noite, com o pedido repetido até cinco vezes, o YouTube o aceitou em mais duas transmissões de produção; a repetição depois de uma recusa só tem testes unitários. O hub, conferido num navegador: o vídeo toca na página, esconder e mostrar é lembrado, e uma transmissão privada não aparece. **Não testado:** uma transmissão privada ou não listada de ponta a ponta, e o pedido na criação num canal com os recursos avançados já ativados. |
 | Mira na visão em primeira pessoa | Vista na noite de 2026-12-25 depois de `crosshair 1`; a imagem publicada já abre o jogo com ela. |
 | Transmissão preta numa partida nova | **Corrigido na noite de 2026-12-25.** Numa partida nova, com o jogo aberto do zero, o jogo mostrava o mundo todo preto (o console dele continuava desenhado, e a placa de vídeo e o codificador funcionavam) e a transmissão saía preta inteira; mandar `retry` ao console do jogo trazia a imagem de volta. A causa foi provada: numa partida nova o sistema de casters manda a conta entrar de novo no servidor; nessa reentrada o servidor já a lista como ativa cerca de 15 segundos antes de o jogo desenhar a partida, e os dois comandos de modo de vídeo enviados nesses segundos a um jogo recém-aberto deixavam a imagem preta. A correção tem duas metades: o plugin 1.5.2 só registra a conta como caster 10 segundos depois de o jogo dela estar ativo, e o programa só toma o jogo por pronto quando a posição da câmera muda (ou depois de um minuto). Visto em produção em duas partidas novas seguidas, com um jogador: a transmissão começou 1 min 51 s e 1 min 36 s depois de o jogo ser aberto, com imagem. **Não testado:** uma partida inteira de 8 jogadores, uma troca de mapa durante uma transmissão com a regra nova, e uma partida sem ninguém para assistir (o limite de um minuto só tem testes unitários). Se uma transmissão sair preta mesmo assim, mande `retry` ao console do jogo e confira a versão do plugin no servidor de jogo. |
-| Contêiner parado e iniciado de novo | Na noite de 2026-12-25, um contêiner parado e iniciado de novo (o mesmo contêiner, não um recriado) reiniciava sem parar: o servidor de som não subia com os arquivos da execução anterior. O script de início passou a apagá-los, e com ele o mesmo contêiner voltou duas vezes em produção. **Não testado:** desligar e ligar a máquina com o script corrigido. |
+| Contêiner parado e iniciado de novo | Na noite de 2026-12-25, um contêiner parado e iniciado de novo (o mesmo contêiner, não um recriado) reiniciava sem parar: o servidor de som não subia com os arquivos da execução anterior. O script de início passou a apagá-los, e com ele o mesmo contêiner voltou duas vezes em produção. Desligar e ligar a máquina com o script corrigido foi testado na mesma noite, às 23:29: o contêiner voltou sozinho, sem os reinícios. |
 | Jogo controlado pela porta do console | Testado no Windows. |
 | Captura, atraso de um minuto, fim da partida, jogo ou captura que para | Testado no Windows contra um servidor RTMP local. |
 | Imagem do contêiner: tela, som, captura, atraso | Testado com um substituto no lugar do jogo. |
-| Duas transmissões ao mesmo tempo em um canal do YouTube | **Não testado.** |
+| Duas transmissões ao mesmo tempo em um canal do YouTube | Vistas em produção em 2026-12-26, por cerca de 25 minutos, com um jogador em cada servidor de jogo: as duas abriram e encerraram sozinhas, e a placa de vídeo ficou em cerca de metade do uso, com duas sessões de NVENC. **Não visto:** duas partidas cheias ao mesmo tempo, por horas. |
 | Cliente da Steam dentro do contêiner | Testado no Ubuntu Server 24.04: instala, faz login, guarda o login no volume e baixa o jogo. A Steam em si desenha sem a placa de vídeo. |
 | O jogo dentro do contêiner | Testado na mesma máquina contra um servidor de jogo local no ZoneMod: o programa abriu o jogo, a conta entrou e ficou nos espectadores, a câmera acompanhou um jogador, e o vídeo chegou a um servidor RTMP local em 1280x720 com som, um minuto atrasado. Quando a partida acabou, a transmissão seguiu até a fila esvaziar e o jogo foi fechado. |
 | NVENC dentro do contêiner | Testado no Ubuntu Server 24.04 com uma GTX 1060 e o driver 580. |
@@ -476,4 +481,4 @@ Um arquivo de outro autor que está neste repositório está aqui apenas version
 
 ## Licença
 
-O programa está sob a [licença MIT](LICENSE). O plugin está sob a [GPL-3.0](plugins/LICENSE), como o SourceMod exige.
+O programa está sob a [licença MIT](LICENSE). Os plugins estão sob a [GPL-3.0](plugins/LICENSE), como o SourceMod exige.

@@ -596,7 +596,7 @@ plugins/build.sh --check
 |---|---|
 | **O `l4d2_broadcast_accounts` não está carregado** | Os consumidores veem `LibraryExists` falso e funcionam como antes: ninguém é conta de transmissão. A câmera não age, e a fila trata a conta como um jogador qualquer |
 | **Um consumidor chama a native sem conferir a biblioteca** | Erro em tempo de execução: a função em andamento é abortada e o erro vai para o log |
-| **O modo de partida não tem as duas linhas `sm plugins load`** | Ao iniciar a partida, os plugins fora da lista são descarregados: a câmera para e a proteção some, bem na hora da transmissão |
+| **O modo de partida não tem as linhas `sm plugins load`** (três, desde 2026-12-30, com a do `l4d2_stream_hud`) | Ao iniciar a partida, os plugins fora da lista são descarregados: a câmera para, a proteção some e a HUD do vídeo fica só com o texto dela, bem na hora da transmissão |
 | **A conta entrou, mas a Steam ainda não a confirmou** | A native responde `false`. Passa a responder `true` depois da confirmação |
 | **O servidor não tem o plugin `readyup`** (ou o modo de partida não o carrega) | `LibraryExists("readyup")` é falso e a câmera nunca chama `IsInReady` nem `ToggleReadyPanel`. Não há painel para esconder, e o resto funciona igual |
 | **O servidor tem um plugin de ready-up mais antigo**, com o nome `readyup` e sem a native `ToggleReadyPanel` | Desde a 1.5.1, `GetFeatureStatus` responde que a native não existe, e a linha não faz nada: o painel aparece, e o resto funciona igual. Até a 1.5.0, a chamada falhava a cada segundo durante o ready-up. Leitura do código: com um plugin antigo de verdade, não testado |
