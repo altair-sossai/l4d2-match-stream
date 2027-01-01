@@ -29,11 +29,19 @@ public class BroadcastPlan
 
     public int? VideoBitrateInKbps { get; init; }
 
+    public int? MaximumPerMatch { get; init; }
+
     public TimeSpan Delay()
     {
         var seconds = Math.Clamp(DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds);
 
         return TimeSpan.FromSeconds(seconds);
+    }
+
+    // A site older than this field does not send it.
+    public int BroadcastsPerMatch()
+    {
+        return Math.Clamp(MaximumPerMatch ?? AppConsts.DefaultBroadcastsPerMatch, AppConsts.MinimumBroadcastsPerMatch, AppConsts.MaximumBroadcastsPerMatch);
     }
 
     public VideoFormat VideoOr(VideoFormat fallback)

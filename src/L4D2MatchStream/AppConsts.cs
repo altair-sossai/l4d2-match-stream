@@ -44,6 +44,9 @@ public static partial class AppConsts
     public const int MaximumFramesPerSecond = 60;
     public const int MinimumVideoBitrateInKbps = 500;
     public const int MaximumVideoBitrateInKbps = 51000;
+    public const int MinimumBroadcastsPerMatch = 1;
+    public const int MaximumBroadcastsPerMatch = 10;
+    public const int DefaultBroadcastsPerMatch = 3;
 
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DrainGrace = TimeSpan.FromMinutes(2);
@@ -52,6 +55,5 @@ public static partial class AppConsts
     public static readonly TimeSpan OnAirReportInterval = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan OnAirStatusInterval = TimeSpan.FromMinutes(1);
     public const int EmbedTries = 5;
-    public const int MaximumBroadcastsPerMatch = 3;
     public static readonly char[] TitleEdges = [' ', '|', '-'];
 }

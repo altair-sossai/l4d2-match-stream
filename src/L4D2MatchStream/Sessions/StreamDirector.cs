@@ -111,7 +111,7 @@ public class StreamDirector(
             return;
 
         // A match that used all its broadcasts waits for the next match: the game is not opened for a broadcast that cannot start.
-        if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)
+        if (broadcastsOfTheMatch >= plan.BroadcastsPerMatch())
             return;
 
         server = serverLive.Server;
@@ -240,7 +240,7 @@ public class StreamDirector(
     private async Task StartOverAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         // A sending that falls and comes back without end would open one broadcast after the other: each one spends the daily quota of YouTube and leaves a short video on the channel.
-        if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)
+        if (plan is not null && broadcastsOfTheMatch >= plan.BroadcastsPerMatch())
         {
             logger.LogError("YouTube ended the broadcast in the middle of the match, which already had {Broadcasts} broadcasts. The rest of the match is not broadcast.", broadcastsOfTheMatch);
 

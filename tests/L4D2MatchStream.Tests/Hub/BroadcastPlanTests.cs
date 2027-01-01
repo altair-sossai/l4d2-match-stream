@@ -59,4 +59,18 @@ public class BroadcastPlanTests
         Assert.AreEqual(60, largest.FramesPerSecond);
         Assert.AreEqual(51000, largest.BitrateInKbps);
     }
+
+    [TestMethod]
+    [DataRow(null, 3)]
+    [DataRow(1, 1)]
+    [DataRow(5, 5)]
+    [DataRow(10, 10)]
+    [DataRow(0, 1)]
+    [DataRow(11, 10)]
+    public void TheBroadcastsPerMatchOfThePlanStayWithinTheLimitsAndAreThreeWhenTheSiteSendsNone(int? maximumPerMatch, int expected)
+    {
+        var plan = Plans.Limited(maximumPerMatch);
+
+        Assert.AreEqual(expected, plan.BroadcastsPerMatch());
+    }
 }

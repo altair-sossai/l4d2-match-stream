@@ -22,7 +22,7 @@ public class HubClientTests
     };
 
     private const string Plan = """
-        { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Unlisted", "minimumPlayers": 4, "startAfterSeconds": 45, "stopAfterSeconds": 240, "delayInSeconds": 120 }
+        { "server": "competitive-1", "enabled": true, "title": "{campaign} {score} | {server}", "privacy": "Unlisted", "minimumPlayers": 4, "startAfterSeconds": 45, "stopAfterSeconds": 240, "delayInSeconds": 120, "maximumPerMatch": 5 }
         """;
 
     private const string PlanWithPicture = """
@@ -118,6 +118,7 @@ public class HubClientTests
         Assert.AreEqual(45, plan.StartAfterSeconds);
         Assert.AreEqual(240, plan.StopAfterSeconds);
         Assert.AreEqual(120, plan.DelayInSeconds);
+        Assert.AreEqual(5, plan.MaximumPerMatch);
         Assert.AreEqual(HttpMethod.Get, request.Method);
         Assert.AreEqual("https://stats.example.com/api/broadcast/settings", request.Url);
         Assert.AreEqual(Key, request.Authorization);
