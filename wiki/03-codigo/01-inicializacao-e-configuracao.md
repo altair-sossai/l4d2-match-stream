@@ -489,6 +489,7 @@ Alguns números governam o programa mas não podem ser mudados sem recompilar. F
 |---|---|---|---|
 | `TickInterval` | 1 s | Pausa entre duas chamadas ao diretor | esta |
 | `DrainGrace` | 2 min | Folga, além do atraso, para a fila esvaziar no fim | [07](07-diretor-da-sessao.md) |
+| `MaximumBroadcastsPerMatch` | 3 | Quantas transmissões uma partida pode ter, no máximo. Depois de o YouTube encerrar a terceira no meio da partida, o resto dela não é transmitido (2027-01-01) | [07](07-diretor-da-sessao.md#no-máximo-três-transmissões-por-partida) |
 | `ConsoleStatusListen` | 2 s | Tempo ouvindo a resposta do `status` | [03](03-cliente-do-jogo.md) |
 | `ConsoleCommandListen` | 500 ms | Tempo ouvindo depois de enviar comandos | [03](03-cliente-do-jogo.md) |
 | `GameQuitTimeout` | 10 s | Espera pelo `quit` antes de matar o jogo | [03](03-cliente-do-jogo.md) |
@@ -702,7 +703,7 @@ Arquivo: [`tests/L4D2MatchStream.Tests/Sessions/StreamWorkerTests.cs`](../../tes
 | As classes de `Settings` | Indiretamente, em todos os testes: cada um monta os objetos à mão. [`DirectorScenario`](../../tests/L4D2MatchStream.Tests/Sessions/DirectorScenario.cs) cria `HubSettings` e `GameSettings`. O que antes vinha de `MatchSettings` e `BroadcastSettings` agora vem de um plano de mentira, montado em [`Plans.cs`](../../tests/L4D2MatchStream.Tests/Fakes/Plans.cs): `Plans.Of(...)` no cenário do diretor (6 jogadores, esperas zeradas, o título, a privacidade e o atraso que o teste pedir) e `Plans.Detecting(...)` nos `MatchDetectorTests` (6 jogadores, 30 s e 300 s; os tempos são os padrões do site, e o 6 era o padrão de jogadores até 2026-12-24, hoje 4) |
 | A leitura de `--SettingsFile` + JSON + conversão de tipos | No teste do contêiner ([`tests/container/`](../../tests/container/)), que monta um `appsettings.json` próprio com `Key`, `PollInterval`, `Kind`, listas de argumentos. Os tempos de partida do teste saíram desse arquivo: estão no plano que o site de mentira serve |
 | As variáveis `Stream__...` | No teste ponta a ponta na máquina real ([Teste ponta a ponta](../05-testes/02-teste-ponta-a-ponta.md)) |
-| O laço do `StreamWorker` | Nos dois testes unitários acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 58 métodos de teste, 68 casos ([página 07](07-diretor-da-sessao.md)) |
+| O laço do `StreamWorker` | Nos dois testes unitários acima, nos dois testes desta tabela e nos 🧪 desta página. A lógica que ele chama (`TickAsync`) tem 60 métodos de teste, 70 casos ([página 07](07-diretor-da-sessao.md)) |
 | `AddonSettings`, os instaladores e o `AddonWorker` | Os três instaladores têm 42 casos de teste, e o `AddonWorker` tem um; o registro no `Program.cs` (os limites dos clientes HTTP entre eles) não tem teste unitário ([página 13](13-addons-e-fontes.md#testes-do-módulo)) |
 | O atraso vindo do plano e os seus limites | `StreamDirectorTests.TheBroadcastIsAsLateAsThePlanSaysWithinTheLimits`, com quatro valores ([página 07](07-diretor-da-sessao.md)) |
 | A chave de transmissão no cabeçalho, e só onde deve | `HubClientTests`: `ThePlanOfTheBroadcastIsAskedWithTheKeyAndReadWhole`, `TheAccessToYouTubeIsAskedWithTheKey`, `WhatAnyoneCanReadIsAskedWithoutTheKey` ([página 02](02-hub-e-deteccao-de-partida.md)) |
