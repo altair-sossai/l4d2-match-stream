@@ -57,8 +57,9 @@ public class HudAssets
     private static SKData? Read(string asset)
     {
         var name = string.Format(CultureInfo.InvariantCulture, AppConsts.HudAssetFormat, asset);
+        var assembly = Assembly.GetExecutingAssembly();
 
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+        using var stream = assembly.GetManifestResourceStream(name);
 
         return stream is null ? null : SKData.Create(stream);
     }

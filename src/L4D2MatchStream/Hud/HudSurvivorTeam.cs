@@ -37,7 +37,7 @@ public class HudSurvivorTeam(HudCanvas canvas)
         var shadow = survivor.IsBlackAndWhite ? SKColors.Transparent : HudColors.Shadow;
         var area = row.Area;
 
-        using var filter = survivor.IsDead ? HudFilters.Gray(0.45f) : survivor.IsBlackAndWhite ? HudFilters.Gray(1.1f) : null;
+        using var filter = survivor.IsDead ? HudFilters.Dead() : survivor.IsBlackAndWhite ? HudFilters.LastLife() : null;
 
         if (survivor.IsBlackAndWhite)
             canvas.Gradient(area, new SKPoint(area.Left, 0), new SKPoint(area.Right, 0), HudColors.LastLifeLeft, HudColors.LastLifeRight);
@@ -58,7 +58,9 @@ public class HudSurvivorTeam(HudCanvas canvas)
             return;
         }
 
-        row.HealthBar(TextLeft, BarWidth).Draw(survivor);
+        var bar = row.HealthBar(TextLeft, BarWidth);
+
+        bar.Draw(survivor);
         canvas.IconFromTheRight(survivor.Primary, area.Left + ItemsRight, area.Top + PrimaryMiddle, PrimaryLimit, text);
 
         if (survivor.IsDown)

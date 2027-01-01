@@ -8,11 +8,11 @@ public class HudRow(HudCanvas canvas, SKRect area)
     public const float Top = 7;
     public const float Height = 50;
     public const float NameMiddle = 15.5f;
-    public const float BarTop = 28;
-    public const float BarHeight = 18;
     public const float BarMiddle = BarTop + BarHeight / 2;
     public const float StatusSize = 18;
 
+    private const float BarTop = 28;
+    private const float BarHeight = 18;
     private const float FaceLeft = 11;
     private const float FaceTop = 2;
     private const float FaceSize = 46;

@@ -1,4 +1,4 @@
-using System.Globalization;
+using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Hud.Models;
 using SkiaSharp;
 
@@ -38,12 +38,12 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
     {
         var area = row.Area;
 
-        using var filter = infected.IsDead ? HudFilters.Gray(0.45f) : infected.IsGhost ? HudFilters.Ghost() : null;
+        using var filter = infected.IsDead ? HudFilters.Dead() : infected.IsGhost ? HudFilters.Ghost() : null;
 
-        row.Face(AppConsts.HudInfectedAsset, infected.IsDead ? AppConsts.HudUnknownFace : infected.Asset, HudRow.Center, filter);
+        row.Face(AppConsts.HudInfectedAsset, infected.IsDead ? AppConsts.HudUnknownFace : infected.Class.ToAssetName(), HudRow.Center, filter);
 
         canvas.Text(area.Left + TextLeft, area.Top + DamageMiddle, new HudText("DMG", DamageSize, HudColors.Damage));
-        canvas.TextFromTheRight(area.Left + DamageRight, area.Top + DamageMiddle, new HudText(infected.Damage.ToString("N0", CultureInfo.InvariantCulture), DamageSize, HudColors.Damage));
+        canvas.TextFromTheRight(area.Left + DamageRight, area.Top + DamageMiddle, new HudText(infected.Damage.WithThousandsSeparator(), DamageSize, HudColors.Damage));
 
         var color = infected.IsDead ? HudColors.SoftText : infected.HasControl ? HudColors.Warning : HudColors.Text;
         var status = new HudText(infected.Status, infected.IsDead ? SpawnSize : HudRow.StatusSize, color);
@@ -58,11 +58,6 @@ public class HudInfectedTeam(HudCanvas canvas, float width)
         var bar = row.HealthBar(BarLeft, BarWidth);
 
         bar.Draw(infected);
-
-        if (infected.HasControl)
-            bar.DrawControl(infected, area.Top + ThinTop, ThinHeight);
-
-        if (infected.IsRecharging)
-            bar.DrawRecharge(infected, area.Top + ThinTop, ThinHeight);
+        bar.DrawThin(infected, area.Top + ThinTop, ThinHeight);
     }
 }

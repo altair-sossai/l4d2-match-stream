@@ -9,7 +9,9 @@ public class GameLog(HudSettings settings)
 
     public void SkipToEnd()
     {
-        position = File.Exists(settings.GameLog) ? new FileInfo(settings.GameLog).Length : 0;
+        var file = File.Exists(settings.GameLog) ? new FileInfo(settings.GameLog) : null;
+
+        position = file?.Length ?? 0;
     }
 
     public IReadOnlyList<string> ReadLines()

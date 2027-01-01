@@ -1,4 +1,5 @@
 using System.Globalization;
+using L4D2MatchStream.Extensions;
 using L4D2MatchStream.Hud.Models;
 using SkiaSharp;
 
@@ -63,7 +64,7 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
         var text = survivor.IsBlackAndWhite ? HudColors.LastLifeText : HudColors.Text;
         var shadow = survivor.IsBlackAndWhite ? SKColors.Transparent : HudColors.Shadow;
 
-        using var filter = survivor.IsBlackAndWhite ? HudFilters.Gray(1.1f) : null;
+        using var filter = survivor.IsBlackAndWhite ? HudFilters.LastLife() : null;
 
         if (survivor.IsBlackAndWhite)
         {
@@ -91,14 +92,16 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
         DrawName(survivor.Name, new HudText(survivor.Status, StatusSize, survivor.IsDown ? text : HudColors.Warning), right, text, shadow);
         DrawPing(survivor.Ping, text, shadow);
 
-        new HudHealthBar(canvas, Bar, NumberSize).Draw(survivor);
+        var bar = new HudHealthBar(canvas, Bar, NumberSize);
+
+        bar.Draw(survivor);
     }
 
     private void DrawInfected(HudInfected infected)
     {
         var bar = new HudHealthBar(canvas, Bar, NumberSize);
         var status = new HudText(infected.Status, FactSize, infected.HasControl ? HudColors.Warning : HudColors.Text);
-        var damage = new HudText("DMG " + infected.Damage.ToString("N0", CultureInfo.InvariantCulture), FactSize, HudColors.Damage);
+        var damage = new HudText("DMG " + infected.Damage.WithThousandsSeparator(), FactSize, HudColors.Damage);
         var statusWidth = canvas.Width(status);
         var damageRight = statusWidth > 0 ? Right - statusWidth - FactGap : Right;
 
@@ -108,17 +111,12 @@ public class HudWatchedPlayer(HudCanvas canvas, float width)
         canvas.TextFromTheRight(Right, LineMiddle, status);
         canvas.TextFromTheRight(damageRight, LineMiddle, damage);
 
-        DrawFace(AppConsts.HudInfectedAsset, infected.Asset, HudRow.Center, filter);
+        DrawFace(AppConsts.HudInfectedAsset, infected.Class.ToAssetName(), HudRow.Center, filter);
         DrawName(infected.ShownName, new HudText(string.Empty, StatusSize, HudColors.Text), damageRight - canvas.Width(damage) - FactGap, HudColors.Text, HudColors.Shadow);
         DrawPing(infected.Ping, HudColors.Text, HudColors.Shadow);
 
         bar.Draw(infected);
-
-        if (infected.HasControl)
-            bar.DrawControl(infected, ThinTop, ThinHeight);
-
-        if (infected.IsRecharging)
-            bar.DrawRecharge(infected, ThinTop, ThinHeight);
+        bar.DrawThin(infected, ThinTop, ThinHeight);
     }
 
     private void DrawFace(string format, string name, SKPoint focus, SKColorFilter? filter)
