@@ -236,7 +236,7 @@ docker compose pull
 docker compose up -d servidor-1
 ```
 
-`docker compose up -d` recrea el contenedor, lo que termina una transmisión que está en el aire. Sin transmisión en el aire, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` no imprime nada. Toma `deploy/docker-compose.yml` del commit con el que se construyó la imagen (su etiqueta `org.opencontainers.image.revision`): los dos cambian juntos.
+`docker compose up -d` recrea el contenedor, lo que termina una transmisión que está en el aire. Sin transmisión en el aire, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` no imprime nada. `deploy/docker-compose.yml` cambia junto con la imagen: cuando cambie aquí, copia el cambio a mano al archivo de la máquina. No dejes que una automatización tome el archivo del commit que la imagen indica (su etiqueta `org.opencontainers.image.revision`): el archivo decide lo que el contenedor alcanza de la máquina.
 
 Detener e iniciar no es recrear. `docker compose stop` seguido de `up -d`, `docker compose restart` y encender la máquina de nuevo inician el **mismo** contenedor, que conserva los archivos de la ejecución anterior. Con una imagen anterior a la noche del 2026-12-25, un contenedor detenido e iniciado de nuevo (`stop` y `up -d`, el caso que se vio) se reiniciaba sin parar, con `E: [pulseaudio] main.c: Daemon startup failed.` en el registro; la salida es `docker compose up -d --force-recreate servidor-1`. El script de inicio de hoy borra esos archivos.
 

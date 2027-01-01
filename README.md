@@ -236,7 +236,7 @@ docker compose pull
 docker compose up -d servidor-1
 ```
 
-`docker compose up -d` recreates the container, which ends a broadcast that is on air. With no broadcast on air, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` prints nothing. Take `deploy/docker-compose.yml` from the commit the image was built from (its label `org.opencontainers.image.revision`): the two change together.
+`docker compose up -d` recreates the container, which ends a broadcast that is on air. With no broadcast on air, `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux || pgrep -x ffmpeg"` prints nothing. `deploy/docker-compose.yml` changes together with the image: when it changes here, copy the change into the file of the machine by hand. Do not let an automation take the file from the commit an image names (its label `org.opencontainers.image.revision`): the file decides what the container reaches of the machine.
 
 Stopping and starting is not recreating. `docker compose stop` followed by `up -d`, `docker compose restart` and turning the machine on again start the **same** container, which keeps the files of the run before. With an image from before the night of 2026-12-25, a container stopped and started again (`stop` and `up -d`, the case that was seen) restarted in a loop, with `E: [pulseaudio] main.c: Daemon startup failed.` in the log; the way out is `docker compose up -d --force-recreate servidor-1`. The start script of today removes those files.
 

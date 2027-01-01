@@ -456,7 +456,7 @@ Não é preciso. O [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml
 
 Nada precisa **entrar** na máquina vindo da internet: o jogo conecta para fora no servidor de jogo, o vídeo sai para o YouTube e a imagem nova é a própria máquina que busca. Não crie redirecionamento de porta no roteador para ela.
 
-> 📌 **Desde 2026-12-25 a máquina não precisa de um runner deste repositório.** O workflow `Deploy to the homelab` e o runner que ele usava não existem mais; no lugar, a própria máquina busca a imagem, por um job agendado de um repositório privado do dono do projeto ([Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)).
+> 📌 **Desde 2026-12-25 a máquina não precisa de um runner deste repositório.** O workflow `Deploy to the homelab` e o runner que ele usava não existem mais; no lugar, a própria máquina busca a imagem, por uma automação de um repositório privado do dono do projeto (desde 2026-12-31, um temporizador da máquina) ([Deploy por pipeline](06-deploy-por-pipeline.md#como-é-hoje-a-máquina-busca-a-imagem)).
 
 O risco está no sentido contrário. O contêiner roda um jogo de 2009, com os perfis de seccomp e AppArmor do Docker desligados (a Steam exige), e conversa com um servidor de jogo. Sem nenhuma regra, um contêiner alcança **toda a rede em que a máquina está**: o roteador, os computadores, os celulares. Se o jogo for explorado, essa rede é o próximo passo.
 

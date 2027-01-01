@@ -4,13 +4,15 @@
 
 > Conferida contra o código em 2026-12-25.
 
-> **Em uma frase:** este repositório publica a imagem e para aí; quem a leva para a máquina de transmissão é **a própria máquina**, que a cada meia hora pergunta se há imagem nova e recria cada servidor que **não está no ar**; os arquivos `.env`, com os segredos, nunca saem da máquina.
+> **Em uma frase:** este repositório publica a imagem e para aí; quem a leva para a máquina de transmissão é **a própria máquina**, que a cada meia hora pergunta se há imagem nova e recria cada servidor que **não está no ar**; os arquivos `.env`, com os segredos, nunca saem da máquina, e desde 2026-12-31 o `docker-compose.yml` que ela usa também é dela, e não o deste repositório.
 
 Referências no repositório: [`deploy/docker-compose.yml`](../../deploy/docker-compose.yml), [`.github/workflows/build.yml`](../../.github/workflows/build.yml) e a seção *Atualização* do [`README.pt.md`](../../README.pt.md#atualização).
 
 > 📌 **O que mudou em 2026-12-25.** Até esse dia este repositório tinha um terceiro workflow, o `Deploy to the homelab`, que rodava num runner **deste repositório** instalado na máquina de transmissão. O workflow (`.github/workflows/deploy.yml`), o script `deploy/update.sh` e o serviço `deploy/github-runner.service` foram **apagados** (pull request #10, que entrou na `main` nesse dia; commit de merge `651a247`). No mesmo dia o runner que este repositório tinha na máquina foi removido (o serviço, a pasta e o registro dele no GitHub), e o ambiente `homelab` do repositório foi apagado. O repositório público não tem mais runner, nem ambiente `homelab`, nem workflow que toque numa máquina. O `Build and publish` continua publicando a imagem. O motivo está em [Por que o deploy saiu deste repositório](#por-que-o-deploy-saiu-deste-repositório); o arranjo antigo, e o que ele ensinou, em [Como era até 2026-12-25](#como-era-até-2026-12-25-o-runner-neste-repositório).
 >
 > A automação de hoje mora num **repositório privado** do dono do projeto. Esta página a descreve pelo que ela faz, sem os arquivos: eles não são deste repositório e não aparecem aqui.
+
+> 📌 **O que mudou em 2026-12-31.** Três coisas, todas no repositório privado. **O Compose:** a máquina deixou de baixar o `deploy/docker-compose.yml` daqui (do commit gravado no rótulo da imagem); a configuração dela escreve o arquivo que ela usa. O deste repositório passou a ser o exemplo para outra máquina, e uma mudança nele tem de ser **copiada à mão** para lá. **Quem começa:** um temporizador da própria máquina, nos minutos 07 e 37 de cada hora, e não mais um job agendado num runner; o workflow do repositório privado ficou só para começar uma execução à mão. **O servidor que reinicia sem parar:** passou a ser atualizado, sem a pergunta "está no ar?". O arranjo foi testado num contêiner descartável, pelos testes do repositório privado; na máquina, **não foi visto**.
 
 > ⚠️ **O que foi e o que não foi testado.** Em 2026-12-25 o arranjo novo rodou **de ponta a ponta**: trouxe a imagem da revisão `651a247`, recriou o `servidor-1`, que estava fora do ar, e mais tarde uma execução agendada, que ninguém começou, achou tudo em dia. Uma transmissão de verdade foi feita com a imagem trazida assim. Na noite de 2026-12-25, com uma transmissão no ar, a atualização não trocou o contêiner: avisou e deixou para uma execução seguinte. **Não visto:** a máquina desligada na hora da atualização. O detalhe está em [O que foi e o que não foi testado](#o-que-foi-e-o-que-não-foi-testado).
 
@@ -42,9 +44,9 @@ A dificuldade de fundo é de rede. A máquina de transmissão fica numa rede dom
 | **Runner do GitHub Actions deste repositório, na máquina** (*self-hosted runner*) — a primeira escolha, **abandonada em 2026-12-25** | Um programa do GitHub roda na máquina, liga **para fora** e fica perguntando "há trabalho?". Quando há, executa os passos ali mesmo | Nenhuma porta aberta para a internet. O deploy fica no mesmo lugar que o build (a aba Actions), com log e histórico | O repositório é **público**: um runner dele, numa máquina sua, pode ser levado a rodar o código de um pull request de outra pessoa ([seção própria](#por-que-o-deploy-saiu-deste-repositório)) |
 | **Agente do Azure DevOps** na máquina | A mesma ideia, com a ferramenta de outra plataforma | Também liga para fora | O código e o build estão no GitHub. Seria uma segunda plataforma só para o último passo |
 | **SSH a partir do GitHub**: um runner do próprio GitHub entra na máquina por SSH e roda os comandos | Um passo `ssh` no workflow | O runner é descartável, do GitHub | Exige a máquina **alcançável da internet** (porta aberta ou túnel) e uma **chave SSH da máquina guardada no GitHub**. É a opção que mais expõe a máquina |
-| **A máquina puxa** (*pull-based*): algo na máquina confere o registry de tempos em tempos e recria o contêiner quando a imagem muda — **a escolhida desde 2026-12-25**, com um job agendado de um repositório **privado** | Um agendamento roda um script na máquina | Nada do repositório público roda na máquina. Nenhuma porta aberta. Quem não tem acesso ao repositório privado não tem como propor o que o runner executa | A máquina não é avisada: pode levar até meia hora para notar uma imagem nova. O deploy deixa de aparecer na aba Actions deste repositório |
+| **A máquina puxa** (*pull-based*): algo na máquina confere o registry de tempos em tempos e recria o contêiner quando a imagem muda — **a escolhida desde 2026-12-25**: primeiro com um job agendado de um repositório **privado**, e desde 2026-12-31 com um temporizador da própria máquina | Um agendamento roda um script na máquina | Nada do repositório público roda na máquina. Nenhuma porta aberta. Quem não tem acesso ao repositório privado não tem como propor o que a máquina executa | A máquina não é avisada: pode levar até meia hora para notar uma imagem nova. O deploy deixa de aparecer na aba Actions deste repositório |
 
-Na primeira escolha, a "máquina que puxa" tinha sido descartada por três motivos: não tinha registro central do que foi feito, recriava o contêiner na hora em que notava a imagem (sem esperar a transmissão) e não levava o `docker-compose.yml`. O arranjo de hoje responde aos três: o job agendado tem log e histórico (no repositório privado), o script pula o servidor que está no ar, e o Compose é baixado junto, do commit de que a imagem foi construída.
+Na primeira escolha, a "máquina que puxa" tinha sido descartada por três motivos: não tinha registro central do que foi feito, recriava o contêiner na hora em que notava a imagem (sem esperar a transmissão) e não levava o `docker-compose.yml`. O arranjo de 2026-12-25 respondia aos três: o job agendado tinha log e histórico (no repositório privado), o script pulava o servidor que está no ar, e o Compose era baixado junto, do commit de que a imagem foi construída. Desde 2026-12-31 o primeiro e o terceiro mudaram: o registro de cada execução fica no log da própria máquina (na aba Actions do repositório privado só aparecem as execuções começadas à mão), e o Compose deixou de ser levado, porque a máquina tem o dela.
 
 > 💡 **Analogia.** Pense numa farmácia de bairro que recebe remédios de uma distribuidora. Na opção do SSH, a distribuidora teria a chave da porta dos fundos. Nas duas opções com runner, é o **funcionário da farmácia** que liga para fora de tempos em tempos ("tem entrega para mim?") e busca a caixa. A analogia deixa de valer num ponto: o funcionário executa **qualquer** instrução que venha escrita no pedido. Por isso importa tanto quem pode escrever pedidos. No runner do repositório público, qualquer pessoa da internet podia tentar escrever um. No do repositório privado, só quem tem acesso a ele.
 
@@ -52,10 +54,10 @@ Na primeira escolha, a "máquina que puxa" tinha sido descartada por três motiv
 
 | Termo | O que é | Aqui |
 |---|---|---|
-| **Runner auto-hospedado** (*self-hosted runner*) | O programa do GitHub Actions instalado numa máquina sua, em vez de numa máquina virtual do GitHub. Ele liga para fora e pergunta se há trabalho | O da máquina de transmissão pertence a um repositório **privado**. Este repositório não tem nenhum |
-| **Job agendado** | Um job que o GitHub Actions começa pelo relógio, e não por um push | A cada meia hora. Também pode ser começado à mão |
+| **Runner auto-hospedado** (*self-hosted runner*) | O programa do GitHub Actions instalado numa máquina sua, em vez de numa máquina virtual do GitHub. Ele liga para fora e pergunta se há trabalho | O da máquina de transmissão pertence a um repositório **privado**. Este repositório não tem nenhum. Desde 2026-12-31 ele não faz mais a atualização de rotina: só a começa quando alguém pede, e roda com um usuário próprio, que não usa o Docker |
+| **Temporizador** (*timer* do `systemd`) | Uma unidade do `systemd` que começa um serviço pelo relógio | Nos minutos 07 e 37 de cada hora. Um horário que passou com a máquina desligada é compensado quando ela liga. Até 2026-12-31 quem fazia esse papel era um job agendado do GitHub Actions |
 | **Rótulo da imagem** (*label*) | Um par nome e valor gravado na imagem quando ela é construída | `org.opencontainers.image.revision` guarda o commit de que a imagem foi construída. Quem o grava é o `Build and publish` ([Pipelines](05-pipelines.md)) |
-| **Revisão** | O commit, pelo seu identificador | É por ela que o script sabe qual `docker-compose.yml` vale para aquela imagem |
+| **Revisão** | O commit, pelo seu identificador | Diz que versão está na máquina. Desde 2026-12-31 o script só a escreve no log: nada é decidido pelo que a imagem diz de si mesma |
 
 ## Como é hoje: a máquina busca a imagem
 
@@ -65,7 +67,7 @@ sequenceDiagram
     participant R as Este repositório (main)
     participant A as GitHub Actions (público)
     participant G as GHCR
-    participant P as Job agendado (repositório privado)
+    participant P as Temporizador (na máquina)
     participant M as Script (na máquina)
     participant C as Contêineres
 
@@ -73,12 +75,10 @@ sequenceDiagram
     R->>A: Build and publish
     A->>G: imagem latest nova, com o rótulo da revisão
     Note over R,G: o trabalho deste repositório termina aqui
-    P->>M: a cada meia hora, ou à mão
+    P->>M: a cada meia hora (minutos 07 e 37)
     M->>G: baixa a imagem
-    M->>M: lê o rótulo org.opencontainers.image.revision
-    M->>R: baixa deploy/docker-compose.yml daquele commit
-    loop para cada servidor rodando
-        M->>C: já roda essa imagem, com esse Compose?
+    loop para cada servidor rodando ou reiniciando
+        M->>C: já roda essa imagem, com o Compose da máquina?
         Note over M,C: se sim, não faz nada
         M->>C: está no ar? (jogo ou codificador)
         Note over M,C: se está, pula: fica para a próxima execução
@@ -87,24 +87,27 @@ sequenceDiagram
     M->>M: apaga as imagens antigas
 ```
 
-Quem começa tudo é um **job agendado** de um repositório privado do dono do projeto. Ele roda num runner **desse repositório privado**, instalado na máquina, e executa um script que a configuração da própria máquina instalou. O script faz cinco coisas:
+Quem começa tudo é um **temporizador da própria máquina** (do `systemd`), nos minutos 07 e 37 de cada hora. Ele executa, com o usuário dono da pasta da instalação, um script que a configuração da máquina instalou; essa configuração mora num repositório privado do dono do projeto. Até 2026-12-31 quem começava era um job agendado desse repositório, num runner dele instalado na máquina; o workflow continua existindo, só para começar uma execução à mão. O script faz quatro coisas:
 
 | # | O que faz | Detalhe que importa |
 |---|---|---|
-| 1 | Baixa a imagem | A imagem é **pública**: não é preciso chave nenhuma para baixá-la. Baixar não mexe em nenhum contêiner que está rodando |
-| 2 | Lê, no rótulo `org.opencontainers.image.revision` da imagem, o commit de que ela foi construída | É a mesma informação que diz "que versão está na máquina" ([Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina)) |
-| 3 | Baixa o `deploy/docker-compose.yml` **daquele commit**, deste repositório | A imagem e o Compose mudam juntos. Pegar o Compose do mesmo commit evita rodar uma imagem nova com um Compose velho, ou o contrário |
-| 4 | Para cada servidor que **está rodando**: não faz nada, pula ou recria | As três saídas estão na tabela abaixo |
-| 5 | Apaga as imagens antigas | Para o disco não encher com uma imagem por versão |
+| 1 | Baixa a imagem | A imagem é **pública**: não é preciso chave nenhuma para baixá-la. Baixar não mexe em nenhum contêiner que está rodando. Se a rede ainda não voltou (a máquina acabou de acordar), ele tenta de novo por cerca de um minuto antes de desistir |
+| 2 | Lê, no rótulo `org.opencontainers.image.revision` da imagem, o commit de que ela foi construída | Só para escrever no log que versão chegou: é a mesma informação que diz "que versão está na máquina" ([Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina)). Nada é decidido por ela |
+| 3 | Para cada servidor que **está rodando ou reiniciando**: não faz nada, pula ou recria | As saídas estão na tabela abaixo |
+| 4 | Apaga as imagens antigas | Para o disco não encher com uma imagem por versão |
 
-O passo 4, servidor por servidor:
+O `docker-compose.yml` não é mais um dos passos. Até 2026-12-31 o script baixava o `deploy/docker-compose.yml` deste repositório, do commit gravado no rótulo da imagem. Hoje o arquivo já está na pasta da instalação, escrito pela configuração da máquina: um Compose decide o que o contêiner alcança da máquina, e por isso ele passou a morar onde mora a configuração dela, e não no repositório que publica a imagem. O deste repositório é o exemplo para outra máquina. Uma mudança nele só chega à máquina do projeto quando alguém a copia para lá.
+
+O passo 3, servidor por servidor:
 
 | O servidor... | O script... | Por quê |
 |---|---|---|
-| Já roda essa imagem, com essa configuração do Compose | Não faz nada | A maior parte das execuções é assim: de meia em meia hora, quase nunca há imagem nova |
+| Já roda essa imagem, com a configuração do Compose da máquina | Não faz nada | A maior parte das execuções é assim: de meia em meia hora, quase nunca há imagem nova |
 | Está **no ar** (o jogo ou o codificador rodando) | **Pula**: fica para uma execução seguinte | Recriar o contêiner corta a transmissão |
+| Não respondeu à pergunta "está no ar?" | **Pula**: fica para uma execução seguinte | Um servidor que não pôde ser perguntado pode estar no ar |
 | Está rodando, desatualizado e fora do ar | Recria | É o deploy |
-| Está **parado** | Não é visto | O script só olha os servidores que estão rodando. Um servidor que você parou de propósito **não é ligado** pelo deploy |
+| Está **reiniciando sem parar** e desatualizado (desde 2026-12-31) | Recria, sem perguntar se está no ar | Um servidor que sobe e cai em laço não tem nada no ar e não consegue responder. Sem isso, a imagem que o conserta nunca chegaria a ele |
+| Está **parado** | Não é visto | O script só olha os servidores que estão rodando ou reiniciando. Um servidor que você parou de propósito **não é ligado** pelo deploy |
 
 ### Como o script sabe que um servidor está no ar
 
@@ -133,12 +136,12 @@ A linha do `Draining` é a razão de olhar também o codificador: só pelo jogo,
 
 ### O que mudou em relação ao arranjo anterior
 
-| | Até 2026-12-25 (`update.sh`, no runner deste repositório) | Hoje (script da máquina, job agendado privado) |
+| | Até 2026-12-25 (`update.sh`, no runner deste repositório) | Hoje (script e temporizador da máquina) |
 |---|---|---|
 | Quando começa | Logo depois de o `Build and publish` terminar na `main` | Pelo relógio, a cada meia hora (ou à mão) |
 | Quanto demora para notar uma imagem nova | Nada: era avisado pelo build | **Até meia hora** |
 | Um servidor no ar | O job **esperava dentro dele**, perguntando a cada 60 s, por até 12 horas | O script **nunca espera**: pula o servidor e a execução seguinte tenta de novo |
-| De onde vem o `docker-compose.yml` | Do checkout do repositório, no commit do deploy | Baixado deste repositório, no commit gravado no rótulo da imagem |
+| De onde vem o `docker-compose.yml` | Do checkout do repositório, no commit do deploy | Da configuração da própria máquina, no repositório privado. De 2026-12-25 a 2026-12-31 era baixado deste repositório, no commit gravado no rótulo da imagem |
 | Chave para baixar a imagem | O `GITHUB_TOKEN` da execução, com um `docker login` | Nenhuma: a imagem é pública |
 | O que este repositório tem na máquina | Um runner, com a etiqueta e o ambiente `homelab` | **Nada** |
 | Quem pode propor o que o runner executa | Qualquer pessoa, por pull request (segurado por duas travas) | Só quem tem acesso ao repositório privado |
@@ -161,6 +164,8 @@ O que se perdeu: o deploy imediato e o registro dele na aba Actions deste reposi
 | A máquina desligada na hora da atualização | **Não visto** |
 
 O conjunto rodou **de ponta a ponta** em 2026-12-25, e um contêiner foi recriado por esse caminho. O que falta ver é o caso da última linha.
+
+A tabela conta o arranjo como era nesse dia, com o Compose baixado do commit da imagem. O de 2026-12-31 (o Compose escrito pela configuração da máquina, o temporizador e o servidor que reinicia sem parar) foi testado num contêiner descartável, pelos testes do repositório privado, e **não foi visto** na máquina.
 
 ## Por que o deploy saiu deste repositório
 
@@ -198,26 +203,27 @@ Tirar o runner não corta a ligação entre este repositório e a máquina. Ela 
 | O que a máquina busca aqui | De onde | O que isso quer dizer |
 |---|---|---|
 | A imagem `latest` | Do GHCR, publicada pelo `Build and publish` a cada mudança da `main` | O programa que roda na máquina é o que está na `main` |
-| O `deploy/docker-compose.yml` | Deste repositório, no commit de que a imagem foi construída | O Compose que a máquina executa é o que está na `main`. Um Compose decide o que o contêiner enxerga da máquina: pastas montadas, portas, dispositivos |
 
-Ou seja: **o que entra na `main` ainda decide o que roda na máquina**, em até meia hora e sem ninguém aprovar. O merge **é** o "pode ir".
+Até 2026-12-31 a tabela tinha uma segunda linha: o `deploy/docker-compose.yml`, que a máquina baixava daqui, no commit de que a imagem foi construída. Um Compose decide o que o contêiner enxerga da máquina (pastas montadas, portas, dispositivos), e por isso o que entrava na `main` decidia também isso. Desde então a máquina usa o Compose que a configuração dela escreve, e o arquivo daqui não chega mais a ela sozinho.
 
-O que mudou é quem consegue chegar lá. Antes, um pull request de fora podia tentar rodar código na máquina **sem** entrar na `main`. Hoje, só o que foi aceito na `main` chega à máquina. Por isso a proteção da branch `main` importa: quem pode escrever nela, e ler todo pull request que toca em `deploy/`, no `Dockerfile` ou em `.github/workflows/` antes de aceitar. O registro está no [ponto de atenção 35](../06-pontos-de-atencao.md#35-o-compose-que-a-máquina-roda-vem-da-main-deste-repositório).
+Ou seja: **o que entra na `main` ainda decide o programa que roda na máquina**, em até meia hora e sem ninguém aprovar. O merge **é** o "pode ir".
+
+O que mudou é quem consegue chegar lá. Antes, um pull request de fora podia tentar rodar código na máquina **sem** entrar na `main`. Hoje, só o que foi aceito na `main` chega à máquina, e só dentro da imagem. Por isso a proteção da branch `main` importa: quem pode escrever nela, e ler todo pull request que toca em `deploy/`, no `Dockerfile` ou em `.github/workflows/` antes de aceitar. O registro está no [ponto de atenção 35](../06-pontos-de-atencao.md#35-o-compose-que-a-máquina-roda-vem-da-main-deste-repositório).
 
 ## O que fica na máquina
 
 | O quê | Onde | A atualização mexe? |
 |---|---|---|
-| Os arquivos `.env` de cada servidor (o endereço do site e a chave de transmissão do servidor) | Na pasta da instalação | **Não.** Nenhum dos cinco passos os altera |
-| O `docker-compose.yml` em uso | Na pasta da instalação | Sim: passa a ser o do commit da imagem |
+| Os arquivos `.env` de cada servidor (o endereço do site e a chave de transmissão do servidor) | Na pasta da instalação | **Não.** Nenhum dos passos os altera |
+| O `docker-compose.yml` em uso | Na pasta da instalação | Não. Quem o escreve é a configuração da máquina, e não a atualização. Até 2026-12-31 a atualização o trocava pelo do commit da imagem |
 | Os volumes (login da Steam, o jogo) | No Docker da máquina | Não |
 | A imagem | No Docker da máquina | Sim: a nova é baixada e as antigas são apagadas |
 
-A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar só, o arquivo `.env` na máquina, com permissão de leitura só para o dono (o site guarda apenas o hash dela). As chaves do canal do YouTube nem estão na máquina: desde 2026-12-24 elas ficam no site, criptografadas, e o programa recebe dele só um token de acesso de cerca de uma hora ([Canal do YouTube](03-canal-do-youtube.md)). Para buscar a imagem e o Compose não é preciso chave nenhuma: os dois são públicos.
+A chave de transmissão **não é** um segredo do GitHub. Ela existe em um lugar só, o arquivo `.env` na máquina, com permissão de leitura só para o dono (o site guarda apenas o hash dela). As chaves do canal do YouTube nem estão na máquina: desde 2026-12-24 elas ficam no site, criptografadas, e o programa recebe dele só um token de acesso de cerca de uma hora ([Canal do YouTube](03-canal-do-youtube.md)). Para buscar a imagem não é preciso chave nenhuma: ela é pública.
 
 > ⚠️ **Atenção: não renomeie a pasta da instalação.** O Docker Compose dá nome aos volumes a partir do **nome da pasta** (`~/l4d2-match-stream`, a que a [Primeira configuração](02-primeira-configuracao.md) cria). Com a pasta renomeada, o Compose procuraria volumes com outro nome, criaria volumes vazios, e o contêiner subiria **sem o login da Steam e sem o jogo** (os volumes antigos continuariam existindo, sem uso).
 
-> ⚠️ **Atenção: o `.env` não acompanha a imagem.** A atualização troca a imagem e o Compose, mas o `.env` continua como estava. Quando uma versão muda o que o programa espera do `.env`, alguém precisa acertar o arquivo à mão. Foi o que aconteceu em 2026-12-24, com a ida das configurações da transmissão para o site: a imagem nova esperava `Stream__Hub__Key` no `.env`; ela chegou, o contêiner subiu, e o site respondeu `Unauthorized` até a chave ser colada ([Primeira configuração](02-primeira-configuracao.md)). Vale o mesmo para o segundo arquivo de cada servidor, o `servidor-N.settings.env`, que o Compose da branch de 2026-12-25 passa a ler se existir: a atualização traz o Compose novo, não o arquivo. Sem ele, e sem as listas no `.env`, o servidor sobe sem addons: com a imagem que tem o instalador, uma lista vazia faz o programa **remover** os arquivos `workshop_*` da pasta do jogo (na época, a HUD de casting entre eles; leitura do código) ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)). Essa passagem **não foi vista** na máquina: em 2026-12-25 a mudança ainda não estava publicada.
+> ⚠️ **Atenção: o `.env` não acompanha a imagem.** A atualização troca a imagem, mas o `.env` continua como estava. Quando uma versão muda o que o programa espera do `.env`, alguém precisa acertar o arquivo à mão. Foi o que aconteceu em 2026-12-24, com a ida das configurações da transmissão para o site: a imagem nova esperava `Stream__Hub__Key` no `.env`; ela chegou, o contêiner subiu, e o site respondeu `Unauthorized` até a chave ser colada ([Primeira configuração](02-primeira-configuracao.md)). Vale o mesmo para o segundo arquivo de cada servidor, o `servidor-N.settings.env`, que o Compose da branch de 2026-12-25 passa a ler se existir: na época, a atualização trazia o Compose novo, não o arquivo. Sem ele, e sem as listas no `.env`, o servidor sobe sem addons: com a imagem que tem o instalador, uma lista vazia faz o programa **remover** os arquivos `workshop_*` da pasta do jogo (na época, a HUD de casting entre eles; leitura do código) ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)). Essa passagem **não foi vista** na máquina: em 2026-12-25 a mudança ainda não estava publicada.
 
 ## Atualizar à mão
 
@@ -236,23 +242,23 @@ docker compose up -d servidor-1
 | `docker compose pull` | Baixa a imagem nova. Não mexe em contêiner nenhum |
 | `docker compose up -d servidor-1` | Recria o contêiner, **o que encerra uma transmissão que está no ar**. Se nada mudou, o Compose não faz nada com um contêiner que está rodando, e só **inicia** um que estava parado, sem recriá-lo. Iniciar o mesmo contêiner de novo é diferente de recriar: com uma imagem anterior à noite de 2026-12-25, ele podia ficar reiniciando sem parar ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)); para recriar mesmo sem mudança, `docker compose up -d --force-recreate servidor-1` |
 
-Se o `docker-compose.yml` mudou no repositório, pegue o do commit de que a imagem foi construída (o rótulo `org.opencontainers.image.revision` dela): os dois mudam juntos. A automação faz isso sozinha; à mão, é copiar o arquivo.
+Se o `deploy/docker-compose.yml` mudou no repositório, a mudança tem de ser copiada à mão para o arquivo da máquina: a imagem e o Compose mudam juntos, e desde 2026-12-31 a automação não traz mais o arquivo. Na máquina do projeto, a cópia é feita no repositório privado, que é quem escreve o arquivo dela.
 
-Estes comandos são os de sempre. O que **não** foi feito é um ensaio deles lado a lado com o job agendado.
+Estes comandos são os de sempre. O que **não** foi feito é um ensaio deles lado a lado com a atualização automática.
 
 ## Operar no dia a dia
 
 | Quero... | Como |
 |---|---|
-| Publicar uma mudança do programa | Merge na `main`. O `Build and publish` publica a imagem. A máquina a busca na execução seguinte do job agendado: em até meia hora, se o servidor não estiver no ar |
-| Aplicar só uma mudança de `docker-compose.yml` | Um commit que muda só arquivos de `deploy/` também dispara o build. Sai uma imagem nova, com uma revisão nova, e a máquina busca o Compose desse commit |
-| Não esperar a meia hora | Começar o job do repositório privado à mão, ou [atualizar à mão](#atualizar-à-mão) |
-| Trocar o contêiner que foi pulado por estar no ar | Nada, se puder esperar: a execução seguinte o troca, desde que não haja outra transmissão. Ele **não** é trocado no instante em que a transmissão acaba. Para não esperar, depois de `The broadcast ended.` no log: começar o job à mão, ou [atualizar à mão](#atualizar-à-mão) |
+| Publicar uma mudança do programa | Merge na `main`. O `Build and publish` publica a imagem. A máquina a busca na execução seguinte do temporizador: em até meia hora, se o servidor não estiver no ar |
+| Aplicar só uma mudança de `docker-compose.yml` | Desde 2026-12-31 não é por aqui: a máquina não busca mais o arquivo deste repositório. A mudança é copiada à mão para o Compose do repositório privado; depois que a configuração da máquina escreve o arquivo, a execução seguinte do temporizador recria cada servidor que não está no ar. Um commit que muda só o `deploy/docker-compose.yml` ainda dispara o build, e sai uma imagem nova com o mesmo programa |
+| Não esperar a meia hora | Começar à mão o workflow do repositório privado, ou [atualizar à mão](#atualizar-à-mão) |
+| Trocar o contêiner que foi pulado por estar no ar | Nada, se puder esperar: a execução seguinte o troca, desde que não haja outra transmissão. Ele **não** é trocado no instante em que a transmissão acaba. Para não esperar, depois de `The broadcast ended.` no log: começar à mão o workflow do repositório privado, ou [atualizar à mão](#atualizar-à-mão) |
 | Publicar uma mudança do plugin da câmera | Não é por aqui: um commit só de `plugins/` não constrói imagem. O plugin chega aos servidores de jogo pelo pipeline do repositório do servidor de jogo, que desde 2026-12-26 roda sozinho quando um `.smx` versionado muda na `main` daqui e a conferência dele contra o fonte passa (e também numa *release* do site ou à mão), e a versão se confere com `sm plugins list` no servidor ([Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
 | Saber que versão está na máquina | `docker image inspect <imagem>:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'`, como em [Pipelines](05-pipelines.md#como-uma-mudança-chega-à-máquina) |
 | Saber se a máquina já buscou a imagem nova | Comparar essa revisão com o commit da `main` que o `Build and publish` construiu |
-| Voltar atrás | Reverter o commit na `main`: sai uma imagem nova com o código antigo, e a máquina a busca. Fixar outra tag à mão no Compose **da máquina** não foi testado com o arranjo novo: pela descrição dele, a execução seguinte compara o que roda com a imagem e o Compose do commit, e traria a `latest` de volta |
-| Atualizar um servidor parado | `docker compose up -d servidor-N`, à mão: a automação só olha os que estão rodando |
+| Voltar atrás | Reverter o commit na `main`: sai uma imagem nova com o código antigo, e a máquina a busca. Fixar outra tag à mão no Compose **da máquina** não foi testado: desde 2026-12-31 o arquivo é escrito pela configuração da máquina, que o devolveria ao que era na aplicação seguinte |
+| Atualizar um servidor parado | `docker compose up -d servidor-N`, à mão: a automação só olha os que estão rodando ou reiniciando |
 
 ## Como era até 2026-12-25: o runner neste repositório
 
@@ -299,14 +305,14 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
 
 | Sintoma | Causa provável | Como confirmar | O que fazer |
 |---|---|---|---|
-| O build ficou verde e a máquina continua com a imagem antiga | Ainda não passou a meia hora; ou o servidor estava no ar e foi pulado | A revisão da imagem na máquina (o rótulo `org.opencontainers.image.revision`) e o commit que o build construiu | Esperar a execução seguinte; ou começar o job do repositório privado à mão; ou [atualizar à mão](#atualizar-à-mão) |
+| O build ficou verde e a máquina continua com a imagem antiga | Ainda não passou a meia hora; ou o servidor estava no ar e foi pulado | A revisão da imagem na máquina (o rótulo `org.opencontainers.image.revision`) e o commit que o build construiu | Esperar a execução seguinte; ou começar à mão o workflow do repositório privado; ou [atualizar à mão](#atualizar-à-mão) |
 | A imagem nova não chega, execução após execução | Há mesmo uma transmissão; ou sobrou um `ffmpeg` ou um jogo preso no contêiner | `docker compose exec servidor-1 pgrep -a ffmpeg` e os logs do contêiner | Esperar; ou investigar pelo [Runbook](04-runbook.md#a-imagem-nova-não-chegou) |
 | Um servidor continuou com a imagem antiga, e os outros não | O servidor estava **parado**: a automação só olha os que estão rodando | `docker compose ps -a` | `docker compose up -d servidor-N` à mão |
-| Depois de um `stop` e `up -d`, ou de ligar a máquina, o contêiner fica em `Restarting` | O mesmo contêiner foi iniciado de novo com uma imagem anterior à noite de 2026-12-25: o servidor de som não sobe com os arquivos da execução anterior. Visto nessa noite; com a imagem nova, o `stop` e `up -d` voltou duas vezes, e um reinício da máquina também, às 23:29 dessa noite | `docker compose logs --tail 20 servidor-N` mostra `E: [pulseaudio] main.c: Daemon startup failed.` | `docker compose up -d --force-recreate servidor-N` ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)) |
+| Depois de um `stop` e `up -d`, ou de ligar a máquina, o contêiner fica em `Restarting` | O mesmo contêiner foi iniciado de novo com uma imagem anterior à noite de 2026-12-25: o servidor de som não sobe com os arquivos da execução anterior. Visto nessa noite; com a imagem nova, o `stop` e `up -d` voltou duas vezes, e um reinício da máquina também, às 23:29 dessa noite | `docker compose logs --tail 20 servidor-N` mostra `E: [pulseaudio] main.c: Daemon startup failed.` | `docker compose up -d --force-recreate servidor-N` ([Runbook, Caso 21](04-runbook.md#caso-21-o-contêiner-parado-e-iniciado-de-novo-reiniciava-sem-parar)). Desde 2026-12-31 a atualização automática também troca a imagem de um servidor nesse estado, quando há uma nova |
 | O build nem rodou | O commit só mudou documentação (`.md`) ou `plugins/`: o `Build and publish` ignora esses caminhos | A aba Actions | Nada: não há imagem nova para buscar |
 | Depois de uma atualização a Steam pede login | A pasta da instalação mudou de nome (volumes novos) | `docker volume ls` mostra dois conjuntos de volumes | Voltar a usar a pasta antiga |
 | Depois de uma atualização o site responde `Unauthorized` | A imagem nova espera algo do `.env` que o arquivo da máquina não tem | Os logs do contêiner | Acertar o `.env` à mão ([Primeira configuração](02-primeira-configuracao.md)) |
-| Um pull request de um desconhecido mexe em `deploy/docker-compose.yml` | Pode ser uma melhoria; pode ser uma tentativa de montar uma pasta ou abrir uma porta na máquina | Ler o arquivo inteiro do PR | **Ler antes de aceitar.** O que entra na `main` chega à máquina em até meia hora |
+| Um pull request de um desconhecido mexe em `deploy/docker-compose.yml` | Pode ser uma melhoria; pode ser uma tentativa de montar uma pasta ou abrir uma porta na máquina | Ler o arquivo inteiro do PR | **Ler antes de aceitar**, e de novo antes de copiar a mudança para o Compose de uma máquina. Desde 2026-12-31 o arquivo daqui não chega sozinho à máquina do projeto; o que entra na imagem continua chegando, em até meia hora |
 
 ## ✅ Autoavaliação
 
@@ -317,7 +323,7 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
    <details><summary>Resposta</summary>Não. O jogo já fechou, mas o <code>ffmpeg</code> do envio ainda está rodando, e o servidor conta como "no ar" enquanto houver um <code>hl2_linux</code> <strong>ou</strong> um <code>ffmpeg</code> no contêiner. Ele é pulado, e uma execução seguinte tenta de novo. Recriar ali cortaria o fim da partida para o público.</details>
 
 3. Onde ficam os segredos da transmissão, e o que a atualização faz com eles?
-   <details><summary>Resposta</summary>A chave de transmissão de cada servidor fica nos arquivos <code>.env</code>, na pasta da instalação, na máquina. As chaves do canal do YouTube ficam no site, não na máquina. A atualização não altera os <code>.env</code>: troca a imagem e o <code>docker-compose.yml</code> e recria os contêineres. Para buscar a imagem e o Compose não é preciso chave: os dois são públicos.</details>
+   <details><summary>Resposta</summary>A chave de transmissão de cada servidor fica nos arquivos <code>.env</code>, na pasta da instalação, na máquina. As chaves do canal do YouTube ficam no site, não na máquina. A atualização não altera os <code>.env</code>: troca a imagem e recria os contêineres. Para buscar a imagem não é preciso chave: ela é pública.</details>
 
 4. Por que o runner deste repositório foi tirado da máquina, se havia duas travas?
    <details><summary>Resposta</summary>Porque o repositório é público: qualquer pessoa pode abrir um pull request com um workflow que peça o runner. A aprovação para colaboradores externos só garantia que a decisão chegasse ao dono (um clique sem ler bastava), e o ambiente <code>homelab</code> só protegia o job que o declarava, não o runner. As travas reduziam o risco, mas o runner continuava sendo de um repositório público.</details>
@@ -325,13 +331,13 @@ O que esse arranjo ensinou, e continua valendo para qualquer workflow:
 5. Cite duas diferenças entre o <code>update.sh</code> antigo e o arranjo de hoje diante de um servidor no ar e de uma imagem nova.
    <details><summary>Resposta</summary>Diante de um servidor no ar, o antigo esperava dentro do job, perguntando a cada 60 s por até 12 horas; o de hoje nunca espera: pula o servidor e a execução seguinte tenta de novo. Diante de uma imagem nova, o antigo começava logo depois do build; o de hoje pode levar até meia hora para notar.</details>
 
-6. De onde vem o <code>docker-compose.yml</code> que a máquina usa, e por que isso é um ponto de atenção?
-   <details><summary>Resposta</summary>Do commit de que a imagem foi construída (gravado no rótulo <code>org.opencontainers.image.revision</code>), baixado deste repositório. Como a imagem <code>latest</code> é construída da <code>main</code>, o que entra na <code>main</code> decide o que roda na máquina, e um Compose decide o que o contêiner enxerga dela. A proteção da branch <code>main</code> e a leitura de cada pull request que toca em <code>deploy/</code> são o que segura isso.</details>
+6. De onde vem o <code>docker-compose.yml</code> que a máquina usa, e por que isso foi um ponto de atenção?
+   <details><summary>Resposta</summary>Desde 2026-12-31, da configuração da própria máquina, que mora num repositório privado: o arquivo deste repositório é o exemplo para outra máquina, e uma mudança nele tem de ser copiada à mão. Até esse dia ele era baixado daqui, do commit de que a imagem foi construída (gravado no rótulo <code>org.opencontainers.image.revision</code>). Um Compose decide o que o contêiner enxerga da máquina, e assim o que entrava na <code>main</code> decidia também isso. O que a <code>main</code> ainda decide é o programa: a imagem <code>latest</code> é construída dela. A proteção da branch <code>main</code> e a leitura de cada pull request que toca em <code>deploy/</code> ou no <code>Dockerfile</code> são o que segura isso.</details>
 
 7. Por que renomear a pasta da instalação é perigoso?
    <details><summary>Resposta</summary>O Compose usa o nome da pasta para dar nome aos volumes. Com outro nome, ele cria volumes novos e vazios: o contêiner sobe sem o login da Steam e sem o jogo.</details>
 
 8. O que do arranjo de hoje foi visto funcionar, e o que não foi?
-   <details><summary>Resposta</summary>Em 2026-12-25 o conjunto rodou de ponta a ponta. Começado à mão antes do merge do pull request #10, achou a imagem igual e não mexeu no servidor. Depois do merge, baixou a imagem nova, trocou o Compose pelo do commit dela, recriou o <code>servidor-1</code>, que estava fora do ar, na revisão <code>651a247</code>, e apagou a imagem antiga. Mais tarde, uma execução agendada rodou sozinha e achou tudo em dia. Uma transmissão de verdade foi feita com essa imagem. Na noite desse dia, com uma transmissão no ar, a automação não trocou o contêiner e deixou para uma execução seguinte. Não visto: a máquina desligada na hora da atualização.</details>
+   <details><summary>Resposta</summary>Em 2026-12-25 o conjunto rodou de ponta a ponta. Começado à mão antes do merge do pull request #10, achou a imagem igual e não mexeu no servidor. Depois do merge, baixou a imagem nova, trocou o Compose pelo do commit dela, recriou o <code>servidor-1</code>, que estava fora do ar, na revisão <code>651a247</code>, e apagou a imagem antiga. Mais tarde, uma execução agendada rodou sozinha e achou tudo em dia. Uma transmissão de verdade foi feita com essa imagem. Na noite desse dia, com uma transmissão no ar, a automação não trocou o contêiner e deixou para uma execução seguinte. Não visto: a máquina desligada na hora da atualização. O arranjo de 2026-12-31 (o Compose escrito pela configuração da máquina, o temporizador e o servidor que reinicia sem parar) foi testado num contêiner descartável e não foi visto na máquina.</details>
 
 📚 [Runners auto-hospedados (GitHub)](https://docs.github.com/pt/actions/hosting-your-own-runners) · [Aprovação de workflows de forks (GitHub)](https://docs.github.com/pt/actions/managing-workflow-runs/approving-workflow-runs-from-public-forks) · [Rótulos de imagem OCI](https://github.com/opencontainers/image-spec/blob/main/annotations.md)
