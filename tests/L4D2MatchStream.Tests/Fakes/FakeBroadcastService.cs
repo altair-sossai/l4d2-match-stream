@@ -1,4 +1,5 @@
 using L4D2MatchStream.Broadcasts;
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Hub.Models;
 
@@ -70,9 +71,11 @@ public class FakeBroadcastService : IBroadcastService
         if (FailsToSayWhetherItIsLive)
             throw new HttpRequestException("YouTube answered 403.");
 
+        var stage = IsLive ? BroadcastStage.Live : BroadcastStage.Unknown;
+
         var status = new LiveStatus
         {
-            IsLive = IsLive,
+            Stage = stage,
             StartedAt = StartedAt
         };
 

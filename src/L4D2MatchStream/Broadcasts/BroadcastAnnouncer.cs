@@ -1,3 +1,4 @@
+using L4D2MatchStream.Broadcasts.Enums;
 using L4D2MatchStream.Broadcasts.Models;
 using L4D2MatchStream.Hub;
 using L4D2MatchStream.Hub.Models;
@@ -35,7 +36,7 @@ public class BroadcastAnnouncer(
             {
                 var status = await broadcasts.LiveStatusAsync(broadcast, cancellationToken);
 
-                onAir = onAir || status.IsLive;
+                onAir = onAir || status.Stage == BroadcastStage.Live;
                 startedAt = status.StartedAt;
             }
             catch (HttpRequestException exception)
