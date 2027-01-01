@@ -428,7 +428,7 @@ dotnet test --filter "FullyQualifiedName~Tests.Hud"
 | --- | --- | --- |
 | **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation, the files of `branding`, the examples of `deploy` or the plugins | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
 | **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugins with SourceMod 1.12.0.7260 and fails when a committed `.smx` is not the result of the committed source. |
-| `deploy/azure-pipelines.yml`, on Azure Pipelines | Changes to a committed `.smx` on `main` | Builds nothing. The deploy of the game servers of this community listens to it, so a new version of a plugin reaches them with no step by hand. |
+| `deploy/azure-pipelines.yml`, on Azure Pipelines | Changes to a committed `.smx` on `main` | Runs the same check as **Plugins**, with the same compiler (`plugins/sourcemod.sh`, then `build.sh --check`). The deploy of the game servers of this community listens to it: it starts only when a run passes and takes the plugins from the commit of that run, so a new version of a plugin reaches them with no step by hand, and a `.smx` that is not the result of its source does not reach them. The check was run by hand on a Linux disk (the repository as it is passes; a changed `.smx` and a `.smx` without source fail); on Azure it has not run yet. |
 
 The image always goes to the GitHub Container Registry, with the token of the workflow. It also goes to Docker Hub, as `<user>/l4d2-match-stream`, when the repository has the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (an access token of that account with permission to write).
 
