@@ -93,12 +93,19 @@ public class BroadcastPlan                    // Hub/Models/BroadcastPlan.cs
     public int? VideoHeight { get; init; }
     public int? FramesPerSecond { get; init; }
     public int? VideoBitrateInKbps { get; init; }
+    public int? MaximumPerMatch { get; init; }
 
     public TimeSpan Delay()
     {
         var seconds = Math.Clamp(DelayInSeconds, AppConsts.MinimumDelaySeconds, AppConsts.MaximumDelaySeconds);
 
         return TimeSpan.FromSeconds(seconds);
+    }
+
+    // A site older than this field does not send it.
+    public int BroadcastsPerMatch()
+    {
+        return Math.Clamp(MaximumPerMatch ?? AppConsts.DefaultBroadcastsPerMatch, AppConsts.MinimumBroadcastsPerMatch, AppConsts.MaximumBroadcastsPerMatch);
     }
 
     public VideoFormat VideoOr(VideoFormat fallback)
@@ -214,7 +221,8 @@ Authorization: <id público do servidor>:<segredo>
   "minimumPlayers": 4,
   "startAfterSeconds": 45,
   "stopAfterSeconds": 240,
-  "delayInSeconds": 120
+  "delayInSeconds": 120,
+  "maximumPerMatch": 5
 }
 ```
 
@@ -239,6 +247,7 @@ Cada campo, de onde vem no site e quem o usa no programa:
 | `startAfterSeconds` | Segundos antes de a transmissão começar (0 a 600) | `30` | `MatchDetector` |
 | `stopAfterSeconds` | Segundos antes de a transmissão terminar (30 a 3600) | `300` | `MatchDetector` |
 | `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync`, por `Delay()` ([página 07](07-diretor-da-sessao.md)) |
+| `maximumPerMatch` | Transmissões por partida, no máximo (1 a 10; campo de 2027-01-01) | `3` | `StreamDirector`, por `BroadcastsPerMatch()` ([página 07](07-diretor-da-sessao.md#no-máximo-três-transmissões-por-partida)). É opcional no programa: um site mais antigo não o manda, e vale 3 |
 | `videoWidth`, `videoHeight` | Qualidade do vídeo: 720p (1280x720) ou 1080p (1920x1080) | 1080p: `1920` e `1080` | `StreamDirector.IdleAsync`, por `VideoOr`; daí para o jogo e para a captura ([página 07](07-diretor-da-sessao.md#o-vídeo-da-transmissão)) |
 | `framesPerSecond` | Quadros por segundo: 30 ou 60 | `60` | O mesmo caminho; só a captura o usa |
 | `videoBitrateInKbps` | Taxa de bits do vídeo, em kbps (2000 a 20000) | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | O mesmo caminho; só a captura a usa |
@@ -310,6 +319,7 @@ sequenceDiagram
 |---|---|
 | `enabled`, `minimumPlayers`, `startAfterSeconds`, `stopAfterSeconds` | Na leitura seguinte do plano (até 1 min). O detector recebe o plano **atual** a cada observação |
 | `title`, `privacy`, `delayInSeconds` | Na **próxima** transmissão. A que está no ar fica com o que tinha ao começar: o diário guarda o plano do início, a privacidade é definida na criação, e o atraso é fixado em `GoLiveAsync` |
+| `maximumPerMatch` | Na leitura seguinte do plano (até 1 min), também para a partida que está no ar: o diretor compara a conta das transmissões com o plano **atual** |
 | `videoWidth`, `videoHeight`, `framesPerSecond`, `videoBitrateInKbps` | Na **próxima** transmissão. O vídeo é fixado ainda antes, em `IdleAsync`, quando o jogo é aberto, e vale até para os reinícios do jogo e da captura (teste `APictureChangedOnTheSiteWaitsForTheNextBroadcast`) |
 
 Desligar **Transmitir as partidas deste servidor** durante uma transmissão não a corta na hora: para o detector é uma observação "sem partida", e a transmissão termina depois de `stopAfterSeconds`, como quando os jogadores saem (testes `AMatchEndsAfterTheWaitWhenTheBroadcastIsTurnedOffOnTheSite` e `ABroadcastTurnedOffOnTheSiteEndsTheOneOnAir`).
