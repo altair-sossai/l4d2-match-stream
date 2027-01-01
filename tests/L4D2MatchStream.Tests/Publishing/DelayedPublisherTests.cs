@@ -17,13 +17,15 @@ public class DelayedPublisherTests
     private const string NextSegment = "0001-000001.ts";
     private const string SegmentOfTheNextRun = "0002-000000.ts";
     private const string ProgramIdFile = "program-id";
+    private const string Key = "the-key-of-the-test";
+    private const string IngestWithAKey = "rtmp://ingest.example/live/" + Key;
 
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan ProgramLimit = TimeSpan.FromSeconds(30);
 
     [TestMethod]
     public async Task ASegmentThatCannotBeSentIsLeftOutAndThePublisherGoesOn()
-    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
-    private static readonly TimeSpan ProgramLimit = TimeSpan.FromSeconds(30);
     {
         var folder = Directory.CreateTempSubdirectory();
 
@@ -138,6 +140,41 @@ public class DelayedPublisherTests
     }
 
     [TestMethod]
+    public async Task TheKeyOfTheStreamIsHiddenInWhatTheSenderSays()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var programs = Directory.CreateTempSubdirectory();
+
+        var capture = new CaptureSettings
+        {
+            FfmpegPath = await TalkingSenderAsync(programs.FullName),
+            Directory = folder.FullName
+        };
+
+        var time = new FakeTimeProvider(Clock.Start);
+        var directory = new SegmentDirectory(capture);
+        var logger = new FakeLogger<DelayedPublisher>();
+        var publisher = new DelayedPublisher(capture, directory, time, logger);
+
+        publisher.Start(IngestWithAKey, TimeSpan.Zero);
+
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, Segment), [0]);
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, NextSegment), [0]);
+        await Clock.AdvanceUntilAsync(time, () => logger.Lines.Count(line => line.Contains(AppConsts.HiddenIngest)) >= 2);
+        await publisher.StopAsync(CancellationToken.None);
+
+        folder.Delete(true);
+        programs.Delete(true);
+
+        var hidden = logger.Lines
+            .Where(line => line.Contains(AppConsts.HiddenIngest))
+            .ToList();
+
+        Assert.HasCount(2, hidden);
+        Assert.IsFalse(logger.Lines.Any(line => line.Contains(Key)));
+    }
+
+    [TestMethod]
     public async Task AStopThatIsGivenUpClosesTheStreamAndTheNextOneStillEnds()
     {
         var folder = Directory.CreateTempSubdirectory();
@@ -208,6 +245,27 @@ public class DelayedPublisherTests
         programs.Delete(true);
 
         Assert.IsFalse(isRunning);
+    }
+
+    // Stands for an ffmpeg that complains: it says the address it was given, and then the key alone, before it takes what it is given.
+    private static async Task<string> TalkingSenderAsync(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var command = Path.Combine(folder, "talker.cmd");
+
+            await File.WriteAllTextAsync(command, $"@>&2 echo %*\r\n@>&2 echo The key is {Key}\r\n@findstr x >nul\r\n");
+
+            return command;
+        }
+
+        var script = Path.Combine(folder, "talker.sh");
+
+        await File.WriteAllTextAsync(script, $"#!/bin/sh\necho \"$@\" >&2\necho \"The key is {Key}\" >&2\ncat >/dev/null\n");
+
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        return script;
     }
 
     // Stands for an ffmpeg that does not close when what it is given ends. It writes which program it is, so the test can tell whether it was closed.
