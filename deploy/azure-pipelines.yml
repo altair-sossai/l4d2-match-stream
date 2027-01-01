@@ -6,7 +6,7 @@ trigger:
       - main
   paths:
     include:
-      - plugins
+      - plugins/left4dead2/addons/sourcemod/plugins
 
 pr: none
 
