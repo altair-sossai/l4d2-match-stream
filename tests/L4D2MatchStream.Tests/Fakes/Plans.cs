@@ -43,6 +43,22 @@ public static class Plans
         };
     }
 
+    public static BroadcastPlan Limited(int? maximumPerMatch)
+    {
+        return new BroadcastPlan
+        {
+            Server = Server,
+            Enabled = true,
+            Title = Title,
+            Privacy = BroadcastPrivacy.Public,
+            MinimumPlayers = 6,
+            StartAfterSeconds = 0,
+            StopAfterSeconds = 0,
+            DelayInSeconds = 60,
+            MaximumPerMatch = maximumPerMatch
+        };
+    }
+
     public static BroadcastPlan Detecting(bool enabled, int minimumPlayers, int startAfterSeconds, int stopAfterSeconds)
     {
         return new BroadcastPlan

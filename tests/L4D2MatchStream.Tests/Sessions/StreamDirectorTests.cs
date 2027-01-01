@@ -791,7 +791,7 @@ public class StreamDirectorTests
         await scenario.GoLiveAsync();
         await scenario.RunAsync(DirectorScenario.CheckInterval);
 
-        for (var number = 1; number <= AppConsts.MaximumBroadcastsPerMatch; number++)
+        for (var number = 1; number <= AppConsts.DefaultBroadcastsPerMatch; number++)
         {
             scenario.Broadcasts.EndedByYouTube = $"broadcast-{number}";
 
@@ -801,13 +801,13 @@ public class StreamDirectorTests
         await scenario.RunAsync(DirectorScenario.StartTimeout);
 
         Assert.AreEqual(SessionState.Idle, scenario.Director.State);
-        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch, scenario.Broadcasts.Titles);
+        Assert.HasCount(AppConsts.DefaultBroadcastsPerMatch, scenario.Broadcasts.Titles);
         Assert.HasCount(1, scenario.Game.Starts);
         Assert.IsFalse(scenario.Game.IsRunning);
         Assert.IsFalse(scenario.Encoder.Capturing);
         Assert.IsTrue(scenario.Publisher.IsStopped);
-        Assert.AreEqual(AppConsts.MaximumBroadcastsPerMatch, scenario.Hub.OffAir);
-        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch, scenario.Log.Errors);
+        Assert.AreEqual(AppConsts.DefaultBroadcastsPerMatch, scenario.Hub.OffAir);
+        Assert.HasCount(AppConsts.DefaultBroadcastsPerMatch, scenario.Log.Errors);
         Assert.Contains("The rest of the match is not broadcast.", scenario.Log.Errors.Last());
     }
 
@@ -822,7 +822,7 @@ public class StreamDirectorTests
         await scenario.GoLiveAsync();
         await scenario.RunAsync(DirectorScenario.CheckInterval);
 
-        for (var number = 1; number <= AppConsts.MaximumBroadcastsPerMatch; number++)
+        for (var number = 1; number <= AppConsts.DefaultBroadcastsPerMatch; number++)
         {
             scenario.Broadcasts.EndedByYouTube = $"broadcast-{number}";
 
@@ -835,8 +835,33 @@ public class StreamDirectorTests
         await scenario.GoLiveAsync();
 
         Assert.AreEqual(SessionState.Live, scenario.Director.State);
-        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch + 1, scenario.Broadcasts.Titles);
+        Assert.HasCount(AppConsts.DefaultBroadcastsPerMatch + 1, scenario.Broadcasts.Titles);
         Assert.HasCount(2, scenario.Game.Starts);
+    }
+
+    [TestMethod]
+    public async Task TheSiteSaysHowManyBroadcastsAMatchCanHave()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Hub.Plan = Plans.Limited(1);
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        scenario.Broadcasts.EndedByYouTube = "broadcast-1";
+
+        await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval);
+        await scenario.RunAsync(DirectorScenario.StartTimeout);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.HasCount(1, scenario.Broadcasts.Titles);
+        Assert.HasCount(1, scenario.Game.Starts);
+        Assert.IsFalse(scenario.Game.IsRunning);
+        Assert.HasCount(1, scenario.Log.Errors);
+        Assert.Contains("The rest of the match is not broadcast.", scenario.Log.Errors.Last());
     }
 
     [TestMethod]
