@@ -46,7 +46,11 @@ builder.Services.AddHttpClient<IHubClient, HubClient>(client =>
 });
 
 if (settings.Broadcast.Kind == BroadcastKind.YouTube)
-    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client => client.Timeout = AppConsts.YouTubeTimeout);
+    builder.Services.AddHttpClient<IBroadcastService, YouTubeBroadcastService>(client =>
+    {
+        client.Timeout = AppConsts.YouTubeTimeout;
+        client.MaxResponseContentBufferSize = AppConsts.YouTubeResponseMaxBytes;
+    });
 else
     builder.Services.AddSingleton<IBroadcastService, RtmpBroadcastService>();
 
@@ -64,7 +68,12 @@ builder.Services.AddSingleton<StreamDirector>();
 builder.Services.AddHostedService<StreamWorker>();
 builder.Services.AddHostedService<HudWorker>();
 
-builder.Services.AddHttpClient<WorkshopInstaller>(client => client.Timeout = AppConsts.AddonRequestTimeout);
+// The limit holds the answer of Steam about the items. The download of an addon is not kept in memory: its limit is the size Steam gave for it.
+builder.Services.AddHttpClient<WorkshopInstaller>(client =>
+{
+    client.Timeout = AppConsts.AddonRequestTimeout;
+    client.MaxResponseContentBufferSize = AppConsts.WorkshopResponseMaxBytes;
+});
 builder.Services.AddHttpClient<FontInstaller>(client =>
 {
     client.Timeout = AppConsts.AddonRequestTimeout;

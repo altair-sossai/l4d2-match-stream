@@ -126,8 +126,19 @@ public class WorkshopInstaller(HttpClient http, AddonSettings settings, ILogger<
 
             var content = response.Content;
 
-            await using (var target = File.Create(partial))
-                await content.CopyToAsync(target, limit.Token);
+            await using var source = await content.ReadAsStreamAsync(limit.Token);
+            await using var target = File.Create(partial);
+
+            var buffer = new byte[AppConsts.AddonCopyBufferSize];
+            var copied = 0L;
+
+            // An answer that goes past the size Steam gave is not the addon: the copy stops there instead of filling the disk.
+            for (var read = await source.ReadAsync(buffer, limit.Token); read > 0 && copied <= file.Size; read = await source.ReadAsync(buffer, limit.Token))
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), limit.Token);
+
+                copied += read;
+            }
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {

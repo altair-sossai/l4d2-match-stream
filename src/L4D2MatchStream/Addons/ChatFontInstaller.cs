@@ -139,6 +139,10 @@ public class ChatFontInstaller(AddonSettings settings, ILogger<ChatFontInstaller
             if (!isTheChatScheme)
                 continue;
 
+            // The scheme is a short text: a size that says otherwise comes from a list that was read wrong, and no room is set aside for it.
+            if (length < 0 || length > AppConsts.ChatSchemeMaxBytes)
+                throw new InvalidDataException("The chat scheme of the package of the game does not have the size of a scheme.");
+
             var content = new byte[length];
 
             if (archive == AppConsts.PackageOwnArchive)

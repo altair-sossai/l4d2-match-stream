@@ -175,6 +175,20 @@ public class ChatFontInstallerTests
     }
 
     [TestMethod]
+    [DataRow(-1)]
+    [DataRow(AppConsts.ChatSchemeMaxBytes + 1)]
+    [DataRow(int.MaxValue)]
+    public void ASchemeWithASizeNoSchemeHasBuildsNothing(int length)
+    {
+        WritePackage(Scheme("14", "20", "22"), length);
+
+        var installed = Installer(Bigger).Install();
+
+        Assert.IsFalse(installed);
+        Assert.IsEmpty(Directory.GetFiles(Addons));
+    }
+
+    [TestMethod]
     public void AGameWithoutItsPackageIsTriedAgainLater()
     {
         var installed = Installer(Bigger).Install();
@@ -261,8 +275,15 @@ public class ChatFontInstallerTests
             """;
     }
 
-    // The package of the game as the game ships it: the list in one file, with the first bytes of the scheme, and the rest of the content in a numbered file beside it.
     private void WritePackage(string? scheme)
+    {
+        var length = scheme is null ? 0 : scheme.Length - PreloadLength;
+
+        WritePackage(scheme, length);
+    }
+
+    // The package of the game as the game ships it: the list in one file, with the first bytes of the scheme, and the rest of the content in a numbered file beside it. The length is what the list says the rest of the scheme takes.
+    private void WritePackage(string? scheme, int length)
     {
         using var list = new MemoryStream();
         using var writer = new BinaryWriter(list, Encoding.Latin1);
@@ -284,7 +305,7 @@ public class ChatFontInstallerTests
         {
             WriteName(writer, "RESOURCE");
             WriteEntry(writer, "other", [], 0, Other.Length);
-            WriteEntry(writer, "ChatScheme", content[..PreloadLength], Other.Length, content.Length - PreloadLength);
+            WriteEntry(writer, "ChatScheme", content[..PreloadLength], Other.Length, length);
             WriteName(writer, string.Empty);
         }
 

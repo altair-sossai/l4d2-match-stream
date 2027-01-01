@@ -15,6 +15,7 @@ public class WorkshopInstallerTests
     private const string SkyFile = "workshop_1985052342.vpk";
     private const string HudAddress = "https://cdn.example.com/ugc/1/hud/";
     private const long UpdatedAt = 1446340596;
+    private const long TooLong = 8 * 1024 * 1024;
 
     private static readonly byte[] Content = [1, 2, 3, 4, 5];
     private static readonly byte[] NewContent = [9, 8, 7, 6, 5];
@@ -130,6 +131,24 @@ public class WorkshopInstallerTests
         var installed = await Installer(Hud).InstallAsync(CancellationToken.None);
 
         Assert.IsFalse(installed);
+        CollectionAssert.AreEqual(Content, File.ReadAllBytes(Path.Combine(directory, HudFile)));
+        Assert.HasCount(1, Directory.GetFiles(directory));
+    }
+
+    [TestMethod]
+    public async Task ADownloadThatGoesPastTheSizeSteamGaveIsStoppedAndTheInstalledAddonStays()
+    {
+        File.WriteAllBytes(Path.Combine(directory, HudFile), Content);
+
+        var answer = new CountedStream(TooLong);
+
+        handler.Answer(HttpStatusCode.OK, Details(Hud, 550, HudAddress, 9, UpdatedAt));
+        handler.Answer(HttpStatusCode.OK, answer);
+
+        var installed = await Installer(Hud).InstallAsync(CancellationToken.None);
+
+        Assert.IsFalse(installed);
+        Assert.IsLessThan(TooLong, answer.BytesRead);
         CollectionAssert.AreEqual(Content, File.ReadAllBytes(Path.Combine(directory, HudFile)));
         Assert.HasCount(1, Directory.GetFiles(directory));
     }
