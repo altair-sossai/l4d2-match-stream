@@ -317,9 +317,9 @@ Três coisas sobre a chave:
 
 | Era, no `.env` | É, no plano (`BroadcastPlan`) | No site, aba **Transmissão** do servidor | Padrão do site |
 |---|---|---|---|
-| `Stream:Match:MinimumPlayers` | `MinimumPlayers` | Jogadores necessários para transmitir | `4` (de 1 a 30; era `6` até 2026-12-24) |
-| `Stream:Match:StartAfter` | `StartAfterSeconds` | Segundos antes de a transmissão começar | `30` (de 0 a 600) |
-| `Stream:Match:StopAfter` | `StopAfterSeconds` | Segundos antes de a transmissão terminar | `300` (de 30 a 3600) |
+| `Stream:Match:MinimumPlayers` | `MinimumPlayers` | Mínimo de jogadores | `4` (de 1 a 30; era `6` até 2026-12-24) |
+| `Stream:Match:StartAfter` | `StartAfterSeconds` | Começa após (s) | `30` (de 0 a 600) |
+| `Stream:Match:StopAfter` | `StopAfterSeconds` | Termina após (s) | `300` (de 30 a 3600) |
 
 Uma variável `Stream__Match__...` que tenha sobrado num `.env` antigo não dá erro: o `Bind` ignora chave que não conhece. Ela só não faz mais nada. Explicação completa em [Hub e detecção de partida](02-hub-e-deteccao-de-partida.md).
 
@@ -370,7 +370,7 @@ A classe ficou com **duas** propriedades. `Delay`, `Title` e o bloco `YouTube` s
 
 | Era, no `.env` | É, no plano (`BroadcastPlan`) | No site, aba **Transmissão** do servidor | Padrão do site |
 |---|---|---|---|
-| `Stream:Broadcast:Delay` | `DelayInSeconds` | Atraso da transmissão, em segundos | `60` (de 60 a 900) |
+| `Stream:Broadcast:Delay` | `DelayInSeconds` | Atraso (s) | `60` (de 60 a 900) |
 | `Stream:Broadcast:Title` | `Title` | Título da transmissão | `{campaign} {score} \| {server}` (até 100 caracteres) |
 | `Stream:Broadcast:YouTube:Privacy` | `Privacy` | Quem pode assistir à transmissão | Pública |
 

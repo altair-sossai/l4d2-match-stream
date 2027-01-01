@@ -103,7 +103,7 @@ Desde 2026-12-24 a taxa não está mais escrita na imagem. Ela é escolhida **no
 |---|---|---|
 | **Qualidade do vídeo** | 720p (1280x720) ou 1080p (1920x1080) | 1080p |
 | **Quadros por segundo** | 30 ou 60 | 60 |
-| **Taxa de bits do vídeo, em kbps** | De 2000 a 20000, ou vazio (automática) | Vazio |
+| **Taxa de bits (kbps)** | De 2000 a 20000, ou vazio (automática) | Vazio |
 
 Com o campo da taxa vazio, o site escolhe pelo tamanho e pelo ritmo:
 
