@@ -482,7 +482,7 @@ docker compose ps -a stream
 | O que o programa fez nesse tempo | Parou a captura e fechou o jogo |
 | Código de saída | 0 |
 
-O Compose de produção dá **45 s** para isso (`stop_grace_period`), mais que os 30 s que o programa se dá para parar. O padrão do Docker é 10 s. Os 3,7 s mostram que, **com um destino RTMP local**, sobra tempo; com o YouTube, encerrar a transmissão acrescenta requisições pela internet, e isso **não foi medido**.
+O Compose de produção dá **45 s** para isso (`stop_grace_period`), mais que os 30 s que o programa se dá para parar. O padrão do Docker é 10 s. Os 3,7 s mostram que, **com um destino RTMP local**, sobra tempo; com o YouTube, encerrar a transmissão acrescenta requisições pela internet. Medido uma vez, em 2027-01-01: com a transmissão criada e ainda fora do ar, a parada levou 6 s, com código de saída 0 (uma pergunta e um apagar; [o registro](01-o-que-foi-testado.md#a-live-de-teste-de-2027-01-01)). Com a transmissão no ar, **não foi medido**.
 
 O fim normal de uma partida repetiu o da primeira rodada:
 
