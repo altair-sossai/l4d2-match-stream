@@ -160,7 +160,8 @@ unset VNC_PASSWORD
 
 if [ "$STREAM_STEAM" = "1" ]; then
     (
-        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+        # The program reads these names in any letter case, so Steam must lose them in any case too.
+        for name in $(env | sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"); do
             unset "$name"
         done
 

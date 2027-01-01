@@ -396,7 +396,7 @@ A bot counts half of a person. The camera of a player is still the only one: the
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
-Building: `plugins/build.ps1` (Windows) or `plugins/build.sh` (Linux), with `SPCOMP` pointing to the SourceMod 1.12 compiler. The `include` folder has the contracts of two plugins of other authors, copied as they are so that the plugins compile: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0. It also has two contracts of our own: `l4d2_broadcast_accounts.inc`, of the plugin of the hub, and `l4d2_match_natives.inc`, with what the plugins ask to the plugins of the match modes.
+Building: `plugins/build.sh` (Linux, or WSL on Windows) or `plugins/build.ps1` (Windows), with `SPCOMP` pointing to the compiler of SourceMod 1.12.0.7260. The `.smx` in the repository has to be the one the Linux `spcomp64` of that version produces: the Plugins workflow compiles with it (`build.sh --check`) and fails on any different byte. Build with `build.sh` before a commit; `build.ps1` is for building while developing. The `include` folder has the contracts of two plugins of other authors, copied as they are so that the plugins compile: `caster_system.inc` (by CanadaRox and Forgetest) and `readyup.inc` (by CanadaRox and Target), both from [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) and distributed with [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), under the GPL-3.0. It also has two contracts of our own: `l4d2_broadcast_accounts.inc`, of the plugin of the hub, and `l4d2_match_natives.inc`, with what the plugins ask to the plugins of the match modes.
 
 ## Development
 
@@ -426,9 +426,9 @@ dotnet test --filter "FullyQualifiedName~Tests.Hud"
 
 | Workflow | When | What it does |
 | --- | --- | --- |
-| **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation or the plugin | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
+| **Build and publish** (`build.yml`) | Pull requests, commits on `main` and `v*` tags, except changes only to the documentation, the files of `branding`, the examples of `deploy` or the plugins | Builds the program and runs the unit tests, then builds the container image. On `main` and on tags it also publishes the image. |
 | **Plugins** (`plugins.yml`) | Changes in `plugins` | Compiles the plugins with SourceMod 1.12.0.7260 and fails when a committed `.smx` is not the result of the committed source. |
-| `deploy/azure-pipelines.yml`, on Azure Pipelines | Changes in `plugins` on `main` | Builds nothing. The deploy of the game servers of this community listens to it, so a new version of a plugin reaches them with no step by hand. |
+| `deploy/azure-pipelines.yml`, on Azure Pipelines | Changes to a committed `.smx` on `main` | Builds nothing. The deploy of the game servers of this community listens to it, so a new version of a plugin reaches them with no step by hand. |
 
 The image always goes to the GitHub Container Registry, with the token of the workflow. It also goes to Docker Hub, as `<user>/l4d2-match-stream`, when the repository has the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (an access token of that account with permission to write).
 

@@ -396,7 +396,7 @@ O `l4d2_stream_hud` escreve o estado da partida no console da mesma conta, para 
 
 Os addons da transmissão ficam na pasta `left4dead2/addons` do jogo, dentro do volume do contêiner. O servidor só os deixa carregar para casters, e só enquanto um modo de partida está carregado.
 
-Compilação: `plugins/build.ps1` (Windows) ou `plugins/build.sh` (Linux), com `SPCOMP` apontando para o compilador do SourceMod 1.12. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que os plugins compilem: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0. Tem também dois contratos nossos: `l4d2_broadcast_accounts.inc`, do plugin do hub, e `l4d2_match_natives.inc`, com o que os plugins pedem aos plugins dos modos de partida.
+Compilação: `plugins/build.sh` (Linux, ou WSL no Windows) ou `plugins/build.ps1` (Windows), com `SPCOMP` apontando para o compilador do SourceMod 1.12.0.7260. O `.smx` do repositório tem de ser o que o `spcomp64` do Linux dessa versão gera: o workflow Plugins compila com ele (`build.sh --check`) e falha com qualquer byte diferente. Compile com o `build.sh` antes de um commit; o `build.ps1` serve para compilar durante o desenvolvimento. A pasta `include` tem os contratos de dois plugins de outros autores, copiados como são para que os plugins compilem: `caster_system.inc` (de CanadaRox e Forgetest) e `readyup.inc` (de CanadaRox e Target), ambos do [MoYu_Server_Stupid_Plugins](https://github.com/Target5150/MoYu_Server_Stupid_Plugins) e distribuídos com o [L4D2-Competitive-Rework](https://github.com/SirPlease/L4D2-Competitive-Rework), sob a GPL-3.0. Tem também dois contratos nossos: `l4d2_broadcast_accounts.inc`, do plugin do hub, e `l4d2_match_natives.inc`, com o que os plugins pedem aos plugins dos modos de partida.
 
 ## Desenvolvimento
 
@@ -426,9 +426,9 @@ dotnet test --filter "FullyQualifiedName~Tests.Hud"
 
 | Workflow | Quando | O que faz |
 | --- | --- | --- |
-| **Build and publish** (`build.yml`) | Pull requests, commits na `main` e tags `v*`, exceto mudanças só na documentação ou no plugin | Compila o programa e roda os testes unitários, depois constrói a imagem do contêiner. Na `main` e nas tags também publica a imagem. |
+| **Build and publish** (`build.yml`) | Pull requests, commits na `main` e tags `v*`, exceto mudanças só na documentação, nos arquivos de `branding`, nos exemplos de `deploy` ou nos plugins | Compila o programa e roda os testes unitários, depois constrói a imagem do contêiner. Na `main` e nas tags também publica a imagem. |
 | **Plugins** (`plugins.yml`) | Mudanças em `plugins` | Compila os plugins com o SourceMod 1.12.0.7260 e falha quando um `.smx` que está no repositório não é o resultado do fonte que está no repositório. |
-| `deploy/azure-pipelines.yml`, no Azure Pipelines | Mudanças em `plugins` na `main` | Não compila nada. O deploy dos servidores de jogo desta comunidade o escuta, então uma versão nova de um plugin chega a eles sem passo manual. |
+| `deploy/azure-pipelines.yml`, no Azure Pipelines | Mudanças num `.smx` do repositório na `main` | Não compila nada. O deploy dos servidores de jogo desta comunidade o escuta, então uma versão nova de um plugin chega a eles sem passo manual. |
 
 A imagem sempre vai para o GitHub Container Registry, com o token do workflow. Ela também vai para o Docker Hub, como `<user>/l4d2-match-stream`, quando o repositório tem a variável `DOCKERHUB_USERNAME` e o segredo `DOCKERHUB_TOKEN` (um token de acesso dessa conta com permissão de escrita).
 

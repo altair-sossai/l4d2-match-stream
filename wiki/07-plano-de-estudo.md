@@ -344,7 +344,7 @@ flowchart LR
   SPCOMP=/caminho/para/spcomp64 bash plugins/build.sh --check
   ```
 
-  Esperado: `All 1 committed plugins match their sources.`
+  Esperado: `All 2 committed plugins match their sources.`
 
 **Teste de compreensão**
 

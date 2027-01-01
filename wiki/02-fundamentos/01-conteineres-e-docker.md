@@ -185,7 +185,7 @@ ENTRYPOINT ["tini", "--", "stream-entrypoint"]
 
 > ⚠️ **Atenção.** A imagem **não tem o jogo nem conta Steam**. Ela tem o *instalador* da Steam. O cliente, o login e o jogo aparecem no volume na primeira configuração ([Primeira configuração](../04-operacao/02-primeira-configuracao.md)).
 
-O arquivo [`.dockerignore`](../../.dockerignore) diz o que **não** enviar para o build: `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e os `.md`. Assim o pacote de arquivos enviado ao build (o *contexto*) fica pequeno, e nada disso entra na imagem por engano.
+O arquivo [`.dockerignore`](../../.dockerignore) diz o que **não** enviar para o build: `bin`, `obj`, `.git`, `.github`, `wiki`, `branding`, `plugins`, `tests` e os `.md`. Assim o pacote de arquivos enviado ao build (o *contexto*) fica pequeno, e nada disso entra na imagem por engano.
 
 ### O Compose: um serviço por servidor de jogo
 

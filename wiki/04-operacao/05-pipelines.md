@@ -71,9 +71,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['**.md', 'plugins/**']
+    paths-ignore: ['**.md', 'plugins/**', 'wiki/**', 'branding/**', 'deploy/*.example']
   pull_request:
-    paths-ignore: ['**.md', 'plugins/**']
+    paths-ignore: ['**.md', 'plugins/**', 'wiki/**', 'branding/**', 'deploy/*.example']
   workflow_dispatch:
 ```
 
@@ -82,7 +82,7 @@ on:
 | Pull request que mexe no programa, no `Dockerfile` ou em `deploy/` | Sim | Não. Constrói só para provar que a imagem ainda se constrói |
 | Commit na `main` | Sim | Sim |
 | Tag `v*` (por exemplo `v1.2.0`) | Sim | Sim |
-| Commit que só muda arquivos `.md` (esta wiki, o README) | Não | — |
+| Commit que só muda arquivos `.md` (esta wiki, o README), as imagens de `wiki/`, a pasta `branding/` ou os modelos `deploy/*.example` | Não | — |
 | Commit que só muda `plugins/` | Não (é assunto do outro workflow) | — |
 | Commit em outro branch, sem pull request | Não | — |
 | Execução manual (**Run workflow**, na aba Actions) | Sim | Sim |
@@ -97,11 +97,12 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Every commit of main keeps its sha image, the one to go back to: only a newer push to a pull request cancels a run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 ```
 
 - **`permissions`.** O `GITHUB_TOKEN` nasce só com leitura do código. O job `image` pede, só para si, `packages: write`, que é o que deixa publicar no GHCR. É o menor privilégio possível.
-- **`concurrency`.** Duas execuções do mesmo workflow no mesmo branch não rodam juntas: a mais nova cancela a mais velha. Dois pushes seguidos na `main` resultam em uma imagem, a do segundo.
+- **`concurrency`.** Duas execuções do mesmo workflow no mesmo branch não rodam juntas. Num pull request, a mais nova cancela a mais velha. Na `main`, numa tag e numa execução manual, não: a que está rodando vai até o fim e a seguinte espera, para que um commit da `main` não fique sem a imagem `sha-` dele, que é a imagem para onde se volta. Dois pushes seguidos na `main` resultam em duas imagens, uma depois da outra. O limite é uma regra do GitHub, não deste arquivo: só uma execução espera a vez em cada grupo, então um terceiro push, com a primeira ainda rodando, toma o lugar da segunda, que é cancelada sem ter começado.
 
 ### Job `test`
 
@@ -219,7 +220,7 @@ flowchart TD
     F -- "não" --> X3["OUTDATED"]
     F -- "sim" --> G{"Todo .smx versionado<br/>tem fonte e está na pasta certa?"}
     G -- "não" --> X4["ORPHAN ou MISPLACED"]
-    G -- "sim" --> OK["All 1 committed plugins<br/>match their sources."]
+    G -- "sim" --> OK["All 2 committed plugins<br/>match their sources."]
 ```
 
 As mensagens de reprovação:
@@ -259,7 +260,7 @@ SPCOMP=<pasta-do-sourcemod>/addons/sourcemod/scripting/spcomp64 bash plugins/bui
 SPCOMP=<pasta-do-sourcemod>/addons/sourcemod/scripting/spcomp64 bash plugins/build.sh --check
 ```
 
-O primeiro compila e grava o `.smx` em `plugins/left4dead2/addons/sourcemod/plugins`. O segundo é exatamente o que o workflow roda: a resposta esperada é `All 1 committed plugins match their sources.` Sem `SPCOMP`, o script procura o compilador no `PATH` e em `plugins/.sourcemod`, uma pasta ignorada pelo git onde você pode descompactar o SourceMod. No Windows existe o equivalente [`plugins/build.ps1`](../../plugins/build.ps1) (com `-Check`), útil para compilar durante o desenvolvimento; para o commit, vale a regra acima.
+O primeiro compila e grava o `.smx` em `plugins/left4dead2/addons/sourcemod/plugins`. O segundo é exatamente o que o workflow roda: a resposta esperada é `All 2 committed plugins match their sources.` Sem `SPCOMP`, o script procura o compilador no `PATH` e em `plugins/.sourcemod`, uma pasta ignorada pelo git onde você pode descompactar o SourceMod. No Windows existe o equivalente [`plugins/build.ps1`](../../plugins/build.ps1) (com `-Check`), útil para compilar durante o desenvolvimento; para o commit, vale a regra acima.
 
 Os fundamentos do SourceMod e do `spcomp` estão em [SourceMod e SourcePawn](../02-fundamentos/07-sourcemod-e-sourcepawn.md).
 
@@ -299,10 +300,10 @@ O caminho depende do que mudou:
 |---|---|---|
 | O programa (`src/`), o `Dockerfile` ou os arquivos de `deploy/docker/` (entrada do contêiner, `stream-game`, `appsettings.json` da imagem) | Build and publish | Imagem nova no GHCR; na máquina, `docker compose pull` e `docker compose up -d` |
 | `deploy/docker-compose.yml` | Build and publish roda, mas o arquivo **não está na imagem** | A automação da máquina baixa o arquivo do commit de que a imagem foi construída. À mão: copiar o arquivo e rodar `up -d` |
-| `deploy/server.env.example` | Idem | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma variável nova precisa ser acrescentada à mão em cada `.env`. Foi o caso em 2026-12-24: `Stream__Hub__Key` entrou e as variáveis da partida, do título, do atraso e do YouTube saíram, porque passaram para o site |
-| `deploy/server.settings.env.example` (2026-12-25) | Idem | Também é só um modelo: o do segundo arquivo de cada servidor, sem segredo, com os addons, as fontes e os comandos da HUD. Nenhum workflow daqui mexe no arquivo de verdade ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)) |
-| O plugin (`plugins/`) | Plugins (só confere o `.smx`; **não** constrói imagem nem faz deploy) | Desde 2026-12-24, o pipeline do repositório `l4d2-zone-server` tem um passo que instala o `l4d2_stream_camera` a partir da `main` deste repositório. Uma mudança no plugin só chega aos servidores de jogo quando **aquele** pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. À mão: copiar `plugins/left4dead2` (o artefato do workflow traz a mesma pasta). **Esse passo era manual até 2026-12-25** (o plugin `1.5.2` só chegou aos servidores porque o pipeline foi começado à mão logo depois do merge) **e deixou de ser em 2026-12-26**: o `deploy/azure-pipelines.yml` deste repositório roda quando algo muda em `plugins/` na `main`, e aquele pipeline o escuta. Uma partida em andamento fica com o plugin antigo até o modo de partida ser carregado de novo, e a versão que o servidor carregou se confere com `sm plugins list`, no console dele. O disparo foi visto com uma execução manual do pipeline novo; por um commit de verdade em `plugins/`, ainda não ([o passo a passo](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
-| Só documentação (`.md`) | Nenhum | — |
+| `deploy/server.env.example` | Nenhum: `deploy/*.example` está no `paths-ignore` do Build and publish | É só um modelo. Os arquivos `.env` de verdade ficam na máquina e **nenhum workflow mexe neles**: uma variável nova precisa ser acrescentada à mão em cada `.env`. Foi o caso em 2026-12-24: `Stream__Hub__Key` entrou e as variáveis da partida, do título, do atraso e do YouTube saíram, porque passaram para o site |
+| `deploy/server.settings.env.example` (2026-12-25) | Nenhum, pelo mesmo motivo | Também é só um modelo: o do segundo arquivo de cada servidor, sem segredo, com os addons, o texto da HUD do vídeo, o tamanho da fonte do chat e os comandos de início que ele pede. Nenhum workflow daqui mexe no arquivo de verdade ([Addons e fontes](../03-codigo/13-addons-e-fontes.md#o-segundo-arquivo-de-configurações)) |
+| Os plugins (`plugins/`) | Plugins (só confere os `.smx`; **não** constrói imagem nem faz deploy) | Desde 2026-12-24, o pipeline do repositório `l4d2-zone-server` tem um passo que instala os `.smx` deste repositório (o `l4d2_stream_camera` e, desde 2026-12-30, o `l4d2_stream_hud`) a partir da `main`. Uma mudança num plugin só chega aos servidores de jogo quando **aquele** pipeline roda de novo: num push na branch padrão dele, numa *release* do site ou numa execução manual. À mão: copiar `plugins/left4dead2` (o artefato do workflow traz a mesma pasta). **Esse passo era manual até 2026-12-25** (o plugin `1.5.2` só chegou aos servidores porque o pipeline foi começado à mão logo depois do merge) **e deixou de ser em 2026-12-26**: o `deploy/azure-pipelines.yml` deste repositório roda quando um `.smx` versionado muda na `main` (o gatilho é a pasta `plugins/left4dead2/addons/sourcemod/plugins`: uma mudança só no fonte, no `.cfg` ou nos scripts de compilação não o dispara), e aquele pipeline o escuta. Uma partida em andamento fica com o plugin antigo até o modo de partida ser carregado de novo, e a versão que o servidor carregou se confere com `sm plugins list`, no console dele. O disparo foi visto com uma execução manual do pipeline novo; por um commit de verdade em `plugins/`, ainda não ([o passo a passo](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
+| Só documentação (`.md`, `wiki/`) ou `branding/` | Nenhum | — |
 
 **Na máquina**, fora de partidas:
 
@@ -339,7 +340,7 @@ Na raiz do repositório:
 docker build -t l4d2-match-stream:dev .
 ```
 
-`-t` dá um nome local à imagem; o `.` é o contexto, a pasta enviada ao construtor. O [`.dockerignore`](../../.dockerignore) tira do contexto o que a imagem não usa (`bin`, `obj`, `.git`, `plugins`, `tests`, os `.md`), o que deixa a construção mais rápida e evita refazer camadas à toa.
+`-t` dá um nome local à imagem; o `.` é o contexto, a pasta enviada ao construtor. O [`.dockerignore`](../../.dockerignore) tira do contexto o que a imagem não usa (`bin`, `obj`, `.git`, `.github`, `wiki`, `branding`, `plugins`, `tests`, os `.md`), o que deixa a construção mais rápida e evita refazer camadas à toa.
 
 ### Testar a imagem sem o jogo
 
@@ -387,7 +388,7 @@ O roteiro completo de um teste assim, com o site de mentira e o servidor RTMP lo
 |---|---|---|---|
 | Fiz um commit e nenhum workflow rodou | O commit só tem `.md`, ou é num branch sem pull request | A aba Actions não mostra execução para o commit | Nada: é o esperado |
 | O job `image` aparece como pulado | O job `test` falhou | O `test` está vermelho na mesma execução | Corrigir o teste. A imagem antiga continua valendo |
-| A execução foi cancelada sozinha | Outro push no mesmo branch chegou antes de ela terminar | A execução seguinte está rodando | Nada: vale a mais nova |
+| A execução foi cancelada sozinha | Num pull request, outro push chegou antes de ela terminar. Na `main`, a que está rodando não é cancelada: só a que ainda esperava a vez, quando chega um terceiro push | A execução seguinte está rodando ou esperando | Num pull request, nada: vale a mais nova. Na `main`, o commit da execução cancelada fica sem a imagem `sha-` dele |
 | Plugins vermelho com `OUTDATED` | O `.smx` versionado não é o resultado do `.sp`, ou foi compilado no Windows | Rodar `plugins/build.sh --check` com o `spcomp64` do Linux | Recompilar no Linux (WSL) e versionar o `.smx` |
 | Plugins vermelho no passo de download | O pacote do SourceMod mudou ou não baixou (SHA-256 diferente) | A mensagem do `sha256sum --check` no log | Rodar de novo; se persistir, conferir o pacote na página de versões do SourceMod |
 | A `main` está verde e a máquina continua com o comportamento antigo | Ainda não passou a meia hora; ou o servidor estava no ar e foi pulado; ou a máquina não tem a automação e ninguém fez o `pull` | O commit do rótulo `org.opencontainers.image.revision` na máquina, comparado com o da `main` | Esperar a execução seguinte; ou `docker compose pull` e `docker compose up -d`, fora de partida ([Deploy por pipeline](06-deploy-por-pipeline.md#e-se)) |

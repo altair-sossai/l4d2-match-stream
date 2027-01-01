@@ -68,7 +68,7 @@ RUN dotnet publish src/L4D2MatchStream --configuration Release --no-restore --ru
 | `--no-self-contained` | O runtime do .NET **não** vai junto na pasta | Ele é copiado da imagem `runtime:11.0`, no estágio 2 |
 | `-p:UseAppHost=false` | Não gera o executável nativo `L4D2MatchStream` | O programa é iniciado com `dotnet L4D2MatchStream.dll`; o lançador nativo seria um arquivo a mais sem uso |
 
-O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `docs`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
+O [`.dockerignore`](../../.dockerignore) deixa de fora do build `bin`, `obj`, `.git`, `.github`, `wiki`, `branding`, `plugins`, `tests` e todo `*.md`: o que não é enviado ao Docker não invalida cache nem entra na imagem por engano.
 
 ### Estágio 2: a imagem que roda (linhas 8 a 58)
 
@@ -391,7 +391,8 @@ Uma linha só, acrescentada em 2026-12-24. A senha da tela remota já foi gravad
 ```sh
 if [ "$STREAM_STEAM" = "1" ]; then
     (
-        for name in $(env | sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"); do
+        # The program reads these names in any letter case, so Steam must lose them in any case too.
+        for name in $(env | sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"); do
             unset "$name"
         done
 
@@ -404,7 +405,7 @@ fi
 |---|---|
 | `( ... ) &` | Roda o bloco num **subshell**, em segundo plano. Um subshell é uma cópia do shell: o que ele muda no próprio ambiente não volta para o script principal |
 | `env` | Lista as variáveis de ambiente, uma por linha, como `NOME=valor` |
-| `sed -n "s/^\(Stream__[^=]*\)=.*/\1/p"` | De cada linha que começa com `Stream__`, deixa só o **nome**. O `-n` com o `p` do fim imprime só as linhas em que a troca aconteceu |
+| `sed -n "s/^\([Ss][Tt][Rr][Ee][Aa][Mm]__[^=]*\)=.*/\1/p"` | De cada linha que começa com `Stream__`, em qualquer caixa de letra (`STREAM__` e `stream__` também), deixa só o **nome**. O `-n` com o `p` do fim imprime só as linhas em que a troca aconteceu. Cada `[Ss]` aceita a letra maiúscula ou a minúscula: o programa lê esses nomes sem olhar a caixa, então uma variável `STREAM__HUB__KEY` também é configuração dele, e também precisa sumir |
 | `for name in $(...)` + `unset "$name"` | Apaga cada uma dessas variáveis, **só dentro do subshell** |
 | `exec steam -silent` | Troca o subshell pela Steam, que nasce sem nenhuma `Stream__*` |
 
