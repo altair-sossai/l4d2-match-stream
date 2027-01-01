@@ -781,6 +781,65 @@ public class StreamDirectorTests
     }
 
     [TestMethod]
+    public async Task AMatchIsNotBroadcastAnyLongerAfterYouTubeEndedItsLastBroadcast()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        for (var number = 1; number <= AppConsts.MaximumBroadcastsPerMatch; number++)
+        {
+            scenario.Broadcasts.EndedByYouTube = $"broadcast-{number}";
+
+            await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval);
+        }
+
+        await scenario.RunAsync(DirectorScenario.StartTimeout);
+
+        Assert.AreEqual(SessionState.Idle, scenario.Director.State);
+        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch, scenario.Broadcasts.Titles);
+        Assert.HasCount(1, scenario.Game.Starts);
+        Assert.IsFalse(scenario.Game.IsRunning);
+        Assert.IsFalse(scenario.Encoder.Capturing);
+        Assert.IsTrue(scenario.Publisher.IsStopped);
+        Assert.AreEqual(AppConsts.MaximumBroadcastsPerMatch, scenario.Hub.OffAir);
+        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch, scenario.Log.Errors);
+        Assert.Contains("The rest of the match is not broadcast.", scenario.Log.Errors.Last());
+    }
+
+    [TestMethod]
+    public async Task TheMatchAfterOneThatUsedAllItsBroadcastsIsBroadcastAgain()
+    {
+        var scenario = new DirectorScenario();
+
+        scenario.Broadcasts.IsLive = true;
+        scenario.Broadcasts.StartedAt = Clock.Start;
+
+        await scenario.GoLiveAsync();
+        await scenario.RunAsync(DirectorScenario.CheckInterval);
+
+        for (var number = 1; number <= AppConsts.MaximumBroadcastsPerMatch; number++)
+        {
+            scenario.Broadcasts.EndedByYouTube = $"broadcast-{number}";
+
+            await scenario.RunAsync(AppConsts.OnAirStatusInterval + DirectorScenario.CheckInterval + DirectorScenario.CheckInterval);
+        }
+
+        scenario.MatchEnds();
+
+        await scenario.RunAsync(Second + Second + Second);
+        await scenario.GoLiveAsync();
+
+        Assert.AreEqual(SessionState.Live, scenario.Director.State);
+        Assert.HasCount(AppConsts.MaximumBroadcastsPerMatch + 1, scenario.Broadcasts.Titles);
+        Assert.HasCount(2, scenario.Game.Starts);
+    }
+
+    [TestMethod]
     public async Task ABroadcastYouTubeKeepsOnTheAirIsNeverEndedOrFollowedByAnother()
     {
         var scenario = new DirectorScenario();

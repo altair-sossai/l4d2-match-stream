@@ -42,6 +42,7 @@ public class StreamDirector(
     private bool startCommandsPending;
     private TimeSpan delay;
     private GameState previousGameState;
+    private int broadcastsOfTheMatch;
 
     public SessionState State { get; private set; }
 
@@ -63,6 +64,9 @@ public class StreamDirector(
             detector.Observe(plan, serverLive, now);
             nextPoll = now + hubSettings.PollInterval;
         }
+
+        if (!detector.IsActive)
+            broadcastsOfTheMatch = 0;
 
         switch (State)
         {
@@ -104,6 +108,10 @@ public class StreamDirector(
     private async Task IdleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!detector.IsActive || serverLive is null || plan is null || !serverLive.Server.HasAddress())
+            return;
+
+        // A match that used all its broadcasts waits for the next match: the game is not opened for a broadcast that cannot start.
+        if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)
             return;
 
         server = serverLive.Server;
@@ -178,6 +186,8 @@ public class StreamDirector(
                 throw;
             }
 
+            broadcastsOfTheMatch++;
+
             logger.LogInformation("The broadcast \"{Title}\" started. It reaches the viewers {Delay} late.", description.Title, delay);
         }
 
@@ -229,6 +239,16 @@ public class StreamDirector(
     // YouTube ends by itself a broadcast that stops receiving video, and never plays it again: what is sent from then on has no viewers. The match goes on in another broadcast, opened the way the first one was, so what it sends waits the whole delay again and nothing captured for the old one is in it.
     private async Task StartOverAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A sending that falls and comes back without end would open one broadcast after the other: each one spends the daily quota of YouTube and leaves a short video on the channel.
+        if (broadcastsOfTheMatch >= AppConsts.MaximumBroadcastsPerMatch)
+        {
+            logger.LogError("YouTube ended the broadcast in the middle of the match, which already had {Broadcasts} broadcasts. The rest of the match is not broadcast.", broadcastsOfTheMatch);
+
+            await StopAsync(cancellationToken);
+
+            return;
+        }
+
         logger.LogError("YouTube ended the broadcast in the middle of the match. The match goes on in a new one.");
 
         await encoder.StopAsync(cancellationToken);
