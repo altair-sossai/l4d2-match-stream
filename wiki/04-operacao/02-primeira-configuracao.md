@@ -120,13 +120,16 @@ O resto da aba é para o programa. O site guarda os valores e o programa os lê 
 | **Transmitir as partidas deste servidor** | Desligado | — | Ligado, o programa entra no servidor e vai ao ar quando uma partida começa. Desligado, nenhuma partida deste servidor é transmitida |
 | **Título da transmissão (opcional)** | `{campaign} {score} \| {server}` | Até 100 caracteres | O molde do título no YouTube. `{campaign}` é a campanha em jogo, `{score}` o placar que o site já publicou (vazio enquanto não há), `{server}` o nome do servidor e `{date}` a data e a hora do começo. O título é reescrito durante a transmissão: veja [Título e descrição da transmissão](../03-codigo/12-titulo-e-descricao-da-transmissao.md) |
 | **Quem pode assistir à transmissão** | Pública | Pública, Não listada, Privada | Pública aparece no canal; Não listada fica para quem tem o link; Privada, para o dono do canal |
-| **Jogadores necessários para transmitir (opcional)** | 4 (eram 6 até 2026-12-24) | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar. Bots e espectadores não contam. Um servidor **sem modo de partida carregado** (o jogo puro) também não conta, por mais jogadores que tenha: regra de 2026-12-25, publicada na imagem desse dia ([Quem conta como jogador](#revisão-dos-parâmetros-2026-12-24)) |
-| **Segundos antes de a transmissão começar (opcional)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
-| **Segundos antes de a transmissão terminar (opcional)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
-| **Atraso da transmissão, em segundos (opcional)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
+| **Atraso (s)** | 60 | 60 a 900 | Com quanto atraso o público vê a partida. Um minuto é o mínimo combinado contra *ghosting*. O programa ainda confere a faixa do lado dele: nunca menos de 1 minuto nem mais de 15 |
+| **Mínimo de jogadores** | 4 (eram 6 até 2026-12-24) | 1 a 30 | Quantos jogadores humanos, sobreviventes mais infectados, fazem uma partida contar. Bots e espectadores não contam. Um servidor **sem modo de partida carregado** (o jogo puro) também não conta, por mais jogadores que tenha: regra de 2026-12-25, publicada na imagem desse dia ([Quem conta como jogador](#revisão-dos-parâmetros-2026-12-24)) |
+| **Começa após (s)** | 30 | 0 a 600 | Quanto tempo o servidor precisa ficar com esses jogadores antes de o programa entrar nele |
+| **Termina após (s)** | 300 | 30 a 3600 | Quanto tempo sem esses jogadores antes de a transmissão terminar. É o que impede uma pausa ou uma troca de mapa de encerrá-la |
 | **Qualidade do vídeo** | 1080p | 720p (1280x720) ou 1080p (1920x1080) | O tamanho do vídeo: o da janela do jogo e o do retângulo capturado. Campo de 2026-12-24 |
 | **Quadros por segundo** | 60 | 30 ou 60 | O ritmo da captura. Campo de 2026-12-24 |
-| **Taxa de bits do vídeo, em kbps** | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | 2000 a 20000 | Quantos kbit por segundo de vídeo saem para o YouTube. É também o que mais pesa no disco da fila e no upload da máquina. Campo de 2026-12-24 |
+| **Taxa de bits (kbps)** | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | 2000 a 20000 | Quantos kbit por segundo de vídeo saem para o YouTube. É também o que mais pesa no disco da fila e no upload da máquina. Campo de 2026-12-24 |
+| **Máx. por partida** | 3 | 1 a 10 | Quantas transmissões uma partida pode ter: a primeira e as que o programa abre depois de o YouTube encerrar uma no meio da partida. Depois da última, o resto da partida não é transmitido ([Diretor da sessão](../03-codigo/07-diretor-da-sessao.md#no-máximo-três-transmissões-por-partida)). Campo de 2027-01-01 |
+
+> **Os nomes ficaram mais curtos em 2027-01-01** (site v0.10.119). Numa anotação ou numa imagem mais antiga, **Jogadores necessários para transmitir** é o **Mínimo de jogadores**; **Segundos antes de a transmissão começar** e **Segundos antes de a transmissão terminar** são **Começa após (s)** e **Termina após (s)**; **Atraso da transmissão, em segundos** é **Atraso (s)**; **Taxa de bits do vídeo da transmissão, em kbps** é **Taxa de bits (kbps)**; e **Transmissões por partida, no máximo** é **Máx. por partida**. Os campos são os mesmos, e as faixas também; cada um desses seis tem a explicação na ajuda ao lado do nome.
 
 **Salvar** grava a conta e esses valores juntos. Um texto que não é uma conta Steam, ou um número fora da faixa, é recusado, e **nada** é salvo. Nenhum desses valores aparece na API pública do site.
 
@@ -151,16 +154,16 @@ Em 2026-12-24 o dono do projeto reviu os padrões, um por um. A pergunta de cada
 | Configuração | Padrão | Veredito | Por quê |
 |---|---|---|---|
 | Quem pode assistir à transmissão | Pública | Mantido | É o que o dono do projeto quer: a transmissão existe para ser achada no canal |
-| Jogadores necessários para transmitir | **4** (eram 6) | **Mudou** | Com 4 jogadores nos times a transmissão já começa. Quem está esperando vê no YouTube que tem gente entrando, e entra também |
-| Segundos antes de a transmissão começar | 30 | Mantido | Só filtra uma visita rápida: quatro pessoas que entram e saem em seguida não abrem o jogo nem criam um vídeo |
-| Segundos antes de a transmissão terminar | 300 | Mantido | Com o mínimo em 4, é o que segura **uma** transmissão só durante as pausas, as trocas de mapa e o intervalo entre duas partidas |
-| Atraso da transmissão | 60 s | Mantido | É o mínimo combinado contra *ghosting*. Nunca menos: o site recusa, e o programa confere de novo |
+| Mínimo de jogadores | **4** (eram 6) | **Mudou** | Com 4 jogadores nos times a transmissão já começa. Quem está esperando vê no YouTube que tem gente entrando, e entra também |
+| Começa após (s) | 30 | Mantido | Só filtra uma visita rápida: quatro pessoas que entram e saem em seguida não abrem o jogo nem criam um vídeo |
+| Termina após (s) | 300 | Mantido | Com o mínimo em 4, é o que segura **uma** transmissão só durante as pausas, as trocas de mapa e o intervalo entre duas partidas |
+| Atraso (s) | 60 | Mantido | É o mínimo combinado contra *ghosting*. Nunca menos: o site recusa, e o programa confere de novo |
 | Título da transmissão | `{campaign} {score} \| {server}` | Mantido | A campanha, o placar que o site já publicou e o servidor. O título acompanha o jogo ([página 12](../03-codigo/12-titulo-e-descricao-da-transmissao.md)) |
 | Qualidade do vídeo | **1080p** (era 1280x720, fixo na imagem) | **Novo**, na mesma data | Na medição, 1080p a 12000 kbit/s ficou claramente melhor que 720p a 6000, e a placa aguentou com folga |
 | Quadros por segundo | 60 | **Novo**; o valor é o que a imagem já usava | O jogo é rápido; 30 fica como opção para poupar a máquina (o processador caiu de cerca de 300% para 161% na medição) |
-| Taxa de bits do vídeo | Automática: **12000 kbit/s** para 1080p a 60 (era 6000, fixo) | **Novo** | Abaixo de cerca de 9000 kbit/s, 1080p não compensa: 720p fica igual ou melhor na mesma taxa |
+| Taxa de bits (kbps) | Automática: **12000 kbit/s** para 1080p a 60 (era 6000, fixo) | **Novo** | Abaixo de cerca de 9000 kbit/s, 1080p não compensa: 720p fica igual ou melhor na mesma taxa |
 
-**Desde 2026-12-27 os dois servidores de produção pedem 6 jogadores.** O dono do projeto pôs **6** em **Jogadores necessários para transmitir**, na aba **Transmissão** de cada servidor. O padrão do site continua 4, e vale para um servidor que deixe o campo vazio.
+**Desde 2026-12-27 os dois servidores de produção pedem 6 jogadores.** O dono do projeto pôs **6** em **Mínimo de jogadores**, na aba **Transmissão** de cada servidor. O padrão do site continua 4, e vale para um servidor que deixe o campo vazio.
 
 Os três últimos não existiam como campo: eram números fixos na imagem. As medições que levaram a eles estão em [Como a qualidade foi escolhida](../02-fundamentos/05-ffmpeg-captura-e-segmentos.md#como-a-qualidade-foi-escolhida-2026-12-24).
 
@@ -187,7 +190,7 @@ O codificador (`h264_nvenc`), o `preset` (`p6`), o brilho da imagem (`eq=gamma=1
 | Quem está na fila esperando vaga | Não: está entre os espectadores |
 | A conta de transmissão | Não: é espectadora. A exceção vista foi a de 2026-12-25, num servidor ainda sem modo de partida (parágrafo abaixo) |
 
-**E o servidor precisa ter um modo de partida carregado.** Desde o código de 2026-12-25, os jogadores só contam se o site informa o modo de partida do servidor (o campo `configuration` do estado ao vivo, como `ZoneMod v2.9.2b`). Um servidor que ainda é o jogo puro não é uma partida, por mais cheio que esteja; um que nunca carrega um modo de partida **nunca é transmitido**. O motivo: na transmissão de 2026-12-25 o programa entrou antes de o modo carregar, o plugin da câmera ainda não estava lá, e o jogo deu um sobrevivente à conta por cerca de um minuto e meio. A regra tem teste unitário e foi publicada na imagem de 2026-12-25 (a de 2026-12-24 entrava em qualquer servidor com jogadores suficientes) ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). Ela foi vista num teste em produção, das 13:19 às 13:31 desse dia, com um jogador de verdade: com o servidor ainda no jogo comum, o programa **não** abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s. Foi um jogador e alguns minutos, não uma partida inteira. Depois do teste, **Jogadores necessários** do servidor voltou a ficar vazio no site: vale o padrão, 4 ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
+**E o servidor precisa ter um modo de partida carregado.** Desde o código de 2026-12-25, os jogadores só contam se o site informa o modo de partida do servidor (o campo `configuration` do estado ao vivo, como `ZoneMod v2.9.2b`). Um servidor que ainda é o jogo puro não é uma partida, por mais cheio que esteja; um que nunca carrega um modo de partida **nunca é transmitido**. O motivo: na transmissão de 2026-12-25 o programa entrou antes de o modo carregar, o plugin da câmera ainda não estava lá, e o jogo deu um sobrevivente à conta por cerca de um minuto e meio. A regra tem teste unitário e foi publicada na imagem de 2026-12-25 (a de 2026-12-24 entrava em qualquer servidor com jogadores suficientes) ([Hub e detecção de partida](../03-codigo/02-hub-e-deteccao-de-partida.md)). Ela foi vista num teste em produção, das 13:19 às 13:31 desse dia, com um jogador de verdade: com o servidor ainda no jogo comum, o programa **não** abriu o jogo; com o ZoneMod carregado, a transmissão abriu em cerca de 50 s. Foi um jogador e alguns minutos, não uma partida inteira. Depois do teste, **Mínimo de jogadores** do servidor voltou a ficar vazio no site: vale o padrão, 4 ([o registro](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
 
 **De 4 jogadores nos times até o vídeo no YouTube.** A soma abaixo nasceu como uma **estimativa**, feita antes de o YouTube de verdade ser usado:
 
@@ -199,7 +202,7 @@ O codificador (`h264_nvenc`), o `preset` (`p6`), o brilho da imagem (`eq=gamma=1
 | O processamento do próprio YouTube | alguns segundos a algumas dezenas |
 | **Total** | **cerca de 2,5 a 3 minutos** |
 
-**O que se viu na primeira transmissão de verdade**, em 2026-12-25 (com um jogador, e "Jogadores necessários" em 1 só para ela):
+**O que se viu na primeira transmissão de verdade**, em 2026-12-25 (com um jogador, e "Mínimo de jogadores" em 1 só para ela):
 
 | Etapa | Tempo visto |
 |---|---|
@@ -222,7 +225,7 @@ Os tempos são aproximados. Bate com a estimativa. Quanto o YouTube levou, depoi
 | `selfDeclaredMadeForKids` | `false` | Não é conteúdo feito para crianças |
 | `isReusable` da chave de stream, com o nome do servidor | `true` | Uma chave de stream por servidor de jogo, reaproveitada a cada transmissão |
 
-> ⚠️ **O preço do mínimo mais baixo.** Com 4 em vez de 6, o canal ganha **mais vídeos, e mais curtos**. Um servidor que enche até 4 e esvazia cinco minutos depois deixa um vídeo público no canal. O que limita isso é a espera de 300 s: enquanto os jogadores voltam dentro de cinco minutos, a transmissão é a mesma. Se o canal ficar poluído, o ajuste é subir **Jogadores necessários** na aba Transmissão, sem tocar na máquina.
+> ⚠️ **O preço do mínimo mais baixo.** Com 4 em vez de 6, o canal ganha **mais vídeos, e mais curtos**. Um servidor que enche até 4 e esvazia cinco minutos depois deixa um vídeo público no canal. O que limita isso é a espera de 300 s: enquanto os jogadores voltam dentro de cinco minutos, a transmissão é a mesma. Se o canal ficar poluído, o ajuste é subir **Mínimo de jogadores** na aba Transmissão, sem tocar na máquina.
 
 ### A chave de transmissão
 

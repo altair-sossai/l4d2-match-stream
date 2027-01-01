@@ -564,7 +564,7 @@ Compare com a viagem de um valor que **saiu** da configuração. Até 2026-12-24
 
 | Etapa | Onde | Valor |
 |---|---|---|
-| 1. Tela do site | Aba **Transmissão** do servidor de jogo, campo **Jogadores necessários para transmitir** | `8` |
+| 1. Tela do site | Aba **Transmissão** do servidor de jogo, campo **Mínimo de jogadores** | `8` |
 | 2. Banco do site | Uma coluna do servidor de jogo | `8` |
 | 3. Resposta HTTP | `GET api/broadcast/settings`, com a chave de transmissão | `"minimumPlayers": 8` |
 | 4. Leitura | `JsonSerializer.Deserialize<BroadcastPlan>` no `HubClient` | `plan.MinimumPlayers` = `8` (`int`) |

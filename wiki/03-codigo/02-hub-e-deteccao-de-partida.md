@@ -243,14 +243,14 @@ Cada campo, de onde vem no site e quem o usa no programa:
 | `enabled` | Transmitir as partidas deste servidor | Desligado | `MatchDetector` |
 | `title` | Título da transmissão | `{campaign} {score} \| {server}` | `BroadcastWriter` ([página 12](12-titulo-e-descricao-da-transmissao.md)) |
 | `privacy` | Quem pode assistir à transmissão (Pública, Não listada, Privada) | Sempre tem um valor; começa em `Public` | `YouTubeBroadcastService` ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
-| `minimumPlayers` | Jogadores necessários para transmitir (1 a 30) | `4` (era `6` até 2026-12-24) | `MatchDetector` |
-| `startAfterSeconds` | Segundos antes de a transmissão começar (0 a 600) | `30` | `MatchDetector` |
-| `stopAfterSeconds` | Segundos antes de a transmissão terminar (30 a 3600) | `300` | `MatchDetector` |
-| `delayInSeconds` | Atraso da transmissão, em segundos (60 a 900) | `60` | `StreamDirector.GoLiveAsync`, por `Delay()` ([página 07](07-diretor-da-sessao.md)) |
-| `maximumPerMatch` | Transmissões por partida, no máximo (1 a 10; campo de 2027-01-01) | `3` | `StreamDirector`, por `BroadcastsPerMatch()` ([página 07](07-diretor-da-sessao.md#no-máximo-três-transmissões-por-partida)). É opcional no programa: um site mais antigo não o manda, e vale 3 |
+| `minimumPlayers` | Mínimo de jogadores: 1 a 30 | `4` (era `6` até 2026-12-24) | `MatchDetector` |
+| `startAfterSeconds` | Começa após (s): 0 a 600 | `30` | `MatchDetector` |
+| `stopAfterSeconds` | Termina após (s): 30 a 3600 | `300` | `MatchDetector` |
+| `delayInSeconds` | Atraso (s): 60 a 900 | `60` | `StreamDirector.GoLiveAsync`, por `Delay()` ([página 07](07-diretor-da-sessao.md)) |
+| `maximumPerMatch` | Máx. por partida: 1 a 10 (campo de 2027-01-01) | `3` | `StreamDirector`, por `BroadcastsPerMatch()` ([página 07](07-diretor-da-sessao.md#no-máximo-três-transmissões-por-partida)). É opcional no programa: um site mais antigo não o manda, e vale 3 |
 | `videoWidth`, `videoHeight` | Qualidade do vídeo: 720p (1280x720) ou 1080p (1920x1080) | 1080p: `1920` e `1080` | `StreamDirector.IdleAsync`, por `VideoOr`; daí para o jogo e para a captura ([página 07](07-diretor-da-sessao.md#o-vídeo-da-transmissão)) |
 | `framesPerSecond` | Quadros por segundo: 30 ou 60 | `60` | O mesmo caminho; só a captura o usa |
-| `videoBitrateInKbps` | Taxa de bits do vídeo, em kbps (2000 a 20000) | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | O mesmo caminho; só a captura a usa |
+| `videoBitrateInKbps` | Taxa de bits (kbps): 2000 a 20000 | Automática: 4000 (720p a 30), 6000 (720p a 60), 8000 (1080p a 30), 12000 (1080p a 60) | O mesmo caminho; só a captura a usa |
 
 Os padrões e as faixas são do **site** (estão no código dele e no manual de administração). Por que cada padrão tem o valor que tem está em [Revisão dos parâmetros](../04-operacao/02-primeira-configuracao.md#revisão-dos-parâmetros-2026-12-24). O programa não tem padrão nenhum para os oito primeiros: sem plano, ele não transmite.
 
@@ -727,7 +727,7 @@ Com os padrões do site no plano (`minimumPlayers = 4`, `startAfterSeconds = 30`
 
 ### Por que `StartAfter` e `StopAfter` existem
 
-São os dois tempos do plano: `StartAfterSeconds` ("Segundos antes de a transmissão começar", no site) e `StopAfterSeconds` ("Segundos antes de a transmissão terminar"). Os nomes curtos ficaram de quando eram configuração do programa (`Stream:Match:StartAfter` e `StopAfter`); a ideia é a mesma.
+São os dois tempos do plano: `StartAfterSeconds` ("Começa após (s)", no site) e `StopAfterSeconds` ("Termina após (s)"). Os nomes curtos ficaram de quando eram configuração do programa (`Stream:Match:StartAfter` e `StopAfter`); a ideia é a mesma.
 
 Sem eles, o diretor reagiria a cada resposta do site. Veja o que cada tempo evita:
 
@@ -831,7 +831,7 @@ A ficha de fatos não registra outras alternativas avaliadas e descartadas para 
 | O site cair por 2 minutos durante uma partida? | Nada visível. O cronômetro de parada liga, o site volta, a primeira resposta com jogadores zera o cronômetro. No log ficam os avisos `The site could not be reached` |
 | O site cair por 6 minutos durante uma partida? | Aos 5 minutos `IsActive` vira `false`: o diretor para a captura, fecha o jogo e encerra a transmissão. Quando o site voltar, depois de `StartAfter`, começa **outra** transmissão |
 | O site cair **antes** de a partida começar? | Cada resposta `null` zera a contagem de `StartAfter`. A partida só é detectada 30 s depois de o site voltar a responder com jogadores |
-| A partida tiver 3 humanos e 5 bots? | Não é partida com o mínimo 4 do site: os bots não contam. O teste `BotsDoNotCountAsPlayers` prova a regra com um plano de mínimo 6 (5 humanos e 3 bots). Para transmitir jogos menores, baixe **Jogadores necessários para transmitir**, no site; vale em até um minuto |
+| A partida tiver 3 humanos e 5 bots? | Não é partida com o mínimo 4 do site: os bots não contam. O teste `BotsDoNotCountAsPlayers` prova a regra com um plano de mínimo 6 (5 humanos e 3 bots). Para transmitir jogos menores, baixe **Mínimo de jogadores**, no site; vale em até um minuto |
 | A chave de transmissão estiver errada, ou for trocada no site? | O plano responde `401` e vira `null`. Se o programa **nunca** leu um plano, nada começa, e a pergunta se repete a cada 10 s. Se já tinha lido, ele segue com o plano antigo e tenta de novo a cada minuto; o que para de funcionar é o pedido de acesso ao YouTube ([página 06](06-transmissoes-youtube-e-rtmp.md)) |
 | Alguém desligar a transmissão no site no meio de uma partida? | O detector passa a ver "sem partida" e a transmissão termina depois de `stopAfterSeconds`, como quando os jogadores saem. Não é um corte imediato |
 | Alguém mudar o mínimo de 4 para 8 com 6 jogadores no servidor e a transmissão no ar? | Na leitura seguinte do plano a observação vira "sem partida"; se ninguém mais entrar, a transmissão termina depois de `stopAfterSeconds` |

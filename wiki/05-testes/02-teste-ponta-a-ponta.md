@@ -564,12 +564,12 @@ O roteiro acima troca o site e o YouTube por substitutos. Os testes de 2026-12-2
 |---|---|---|---|
 | 1 | Conferir que não há transmissão no ar e que o contêiner está com a imagem que você quer testar | Na máquina | `docker compose exec -T servidor-1 sh -c "pgrep -x hl2_linux \|\| pgrep -x ffmpeg"` não imprime nada; o commit da imagem está no rótulo `org.opencontainers.image.revision` ([Runbook](../04-operacao/04-runbook.md#atualizar-a-imagem)) |
 | 2 | Se o teste é do plugin da câmera, conferir a versão dele no servidor de jogo | No console do servidor de jogo | `sm plugins list`, com um modo de partida carregado ([Plugin stream camera](../03-codigo/09-plugin-stream-camera.md#compilar-e-instalar)) |
-| 3 | Pôr **Jogadores necessários para transmitir** em `1` | No site, na aba **Transmissão** do servidor de jogo | O padrão é 4. O programa relê o plano uma vez por minuto: não precisa mexer no contêiner |
+| 3 | Pôr **Mínimo de jogadores** em `1` | No site, na aba **Transmissão** do servidor de jogo | O padrão é 4. O programa relê o plano uma vez por minuto: não precisa mexer no contêiner |
 | 4 | Entrar no servidor de jogo, num time | No jogo, com uma conta de jogador | Bots e espectadores não contam |
 | 5 | Carregar o modo de partida | No servidor de jogo, pelo comando de sempre (`!forcematch`, no chat) | Sem modo de partida o programa não abre o jogo. Carregar o modo começa uma **partida nova**, com a lista de casters vazia |
 | 6 | Acompanhar | Na máquina, no site e no YouTube | A tabela abaixo |
-| 7 | Encerrar: sair do servidor de jogo | No jogo | O programa espera os **Segundos antes de a transmissão terminar** do plano, fecha o jogo, envia o minuto do atraso e encerra a transmissão sozinho (`The broadcast ended.`) |
-| 8 | **Devolver Jogadores necessários para transmitir ao vazio** | No site | Vazio vale o padrão. Com o campo esquecido em `1`, toda partida de um jogador vai ao ar |
+| 7 | Encerrar: sair do servidor de jogo | No jogo | O programa espera o tempo de **Termina após (s)** do plano, fecha o jogo, envia o minuto do atraso e encerra a transmissão sozinho (`The broadcast ended.`) |
+| 8 | **Devolver Mínimo de jogadores ao vazio** | No site | Vazio vale o padrão. Com o campo esquecido em `1`, toda partida de um jogador vai ao ar |
 | 9 | **Apagar a transmissão de teste do canal** | No YouTube Studio | Uma transmissão pública de teste fica no canal como um vídeo público ([Canal do YouTube](../04-operacao/03-canal-do-youtube.md#16-apagar-as-transmissões-de-teste)) |
 
 **O que acompanhar, no passo 6:**
@@ -710,4 +710,4 @@ Com o teste montado e a partida rodando:
    <details><summary>Resposta</summary>Apontando o destino para um endereço inalcançável com uma chave de mentira, o que faz o <code>ffmpeg</code> escrever o endereço nas mensagens de erro, e contando no log: a chave apareceu 0 vezes e <code>&lt;hidden&gt;</code>, 42 vezes.</details>
 
 11. Você quer conferir, em produção, que a transmissão de uma partida nova não sai preta. Por que não serve testar numa partida que já está em andamento, e o que você desfaz no fim?
-   <details><summary>Resposta</summary>Porque numa partida em andamento a conta já está na lista de casters e não é mandada entrar de novo: o teste não passa pelo caminho em que o defeito aparecia. O caso a testar é a partida nova (o modo de partida carregado de novo, com a lista de casters vazia) e o jogo aberto do zero pelo programa. No fim: devolver <strong>Jogadores necessários para transmitir</strong> ao vazio, no site, e apagar a transmissão de teste do canal, no YouTube Studio.</details>
+   <details><summary>Resposta</summary>Porque numa partida em andamento a conta já está na lista de casters e não é mandada entrar de novo: o teste não passa pelo caminho em que o defeito aparecia. O caso a testar é a partida nova (o modo de partida carregado de novo, com a lista de casters vazia) e o jogo aberto do zero pelo programa. No fim: devolver <strong>Mínimo de jogadores</strong> ao vazio, no site, e apagar a transmissão de teste do canal, no YouTube Studio.</details>

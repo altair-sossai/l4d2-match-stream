@@ -415,7 +415,7 @@ public TimeSpan Delay()
 
 | Passo | Regra |
 |---|---|
-| 1. De onde vem o número | Do campo `delayInSeconds` do **plano de transmissão**. Quem define é um administrador, no campo **Atraso da transmissão, em segundos**, na aba **Transmissão** do servidor de jogo, no site (de 60 a 900 segundos, ou vazio) |
+| 1. De onde vem o número | Do campo `delayInSeconds` do **plano de transmissão**. Quem define é um administrador, no campo **Atraso (s)**, na aba **Transmissão** do servidor de jogo, no site (de 60 a 900 segundos, ou vazio) |
 | 2. Se o administrador deixou vazio | O **site** põe o padrão dele, 60 s, no plano. O programa não tem mais reserva própria: `Stream:Broadcast:Delay` foi apagado |
 | 3. Em qualquer dos casos | O valor é **preso entre 60 e 900 segundos** (`MinimumDelaySeconds` e `MaximumDelaySeconds`, em `AppConsts`). O site já valida a mesma faixa; o programa confere de novo, porque o requisito é dele |
 | 4. Quando | **Uma vez**, no momento em que a transmissão é criada. Mudar o valor no site durante a live não muda a live em andamento; vale para a próxima |
@@ -794,7 +794,7 @@ Os dois testes do caminho principal são `ABroadcastYouTubeEndedInTheMiddleOfThe
 
 ### No máximo três transmissões por partida
 
-Desde 2027-01-01 a volta de `Live` para `Starting` tem um limite: uma partida tem **no máximo três transmissões**, a primeira e mais duas que seguem uma que o YouTube encerrou. O número vem do site: é o campo **Transmissões por partida, no máximo** da transmissão do servidor, de 1 a 10, que chega no plano como `maximumPerMatch` ([página 02](02-hub-e-deteccao-de-partida.md)). O diretor lê `plan.BroadcastsPerMatch()`, que prende o número entre `MinimumBroadcastsPerMatch` (1) e `MaximumBroadcastsPerMatch` (10) e usa `DefaultBroadcastsPerMatch` (3) quando o plano não traz o campo, como o de um site mais antigo; com o campo vazio, o site atual manda 3. Esta página conta com o padrão, três. Como o plano é lido de novo a cada minuto, um número trocado no site vale também para a partida que está no ar. Na manhã de 2027-01-01 o número era uma constante do código; virou campo do site à tarde. O motivo está no comentário do bloco (L) do `StartOverAsync`: um envio que cai e volta sem parar abriria uma transmissão atrás da outra, e cada uma gasta a cota diária do YouTube e deixa um vídeo curto no canal.
+Desde 2027-01-01 a volta de `Live` para `Starting` tem um limite: uma partida tem **no máximo três transmissões**, a primeira e mais duas que seguem uma que o YouTube encerrou. O número vem do site: é o campo **Máx. por partida** da transmissão do servidor, de 1 a 10, que chega no plano como `maximumPerMatch` ([página 02](02-hub-e-deteccao-de-partida.md)). O diretor lê `plan.BroadcastsPerMatch()`, que prende o número entre `MinimumBroadcastsPerMatch` (1) e `MaximumBroadcastsPerMatch` (10) e usa `DefaultBroadcastsPerMatch` (3) quando o plano não traz o campo, como o de um site mais antigo; com o campo vazio, o site atual manda 3. Esta página conta com o padrão, três. Como o plano é lido de novo a cada minuto, um número trocado no site vale também para a partida que está no ar. Na manhã de 2027-01-01 o número era uma constante do código; virou campo do site à tarde. O motivo está no comentário do bloco (L) do `StartOverAsync`: um envio que cai e volta sem parar abriria uma transmissão atrás da outra, e cada uma gasta a cota diária do YouTube e deixa um vídeo curto no canal.
 
 A conta mora no campo `broadcastsOfTheMatch` e aparece em quatro lugares:
 
@@ -1033,7 +1033,7 @@ No primeiro teste ponta a ponta (2026-12-23, com o código **anterior** à detec
 
 Com o código de hoje, a captura só liga na primeira verificação em que o mapa já carregou. Na segunda rodada (2026-12-24) o console respondeu `hostname:` aos 14 s e o jogo só ficou jogando aos 33 s: a verificação dos 15 s e a dos 30 s veem `Loading`, e a entrada no ar fica para a seguinte (conta feita sobre o código; o horário exato da captura não foi anotado nessa rodada).
 
-A primeira live de verdade (2026-12-25, em produção, com a imagem de 2026-12-24) seguiu a tabela. Havia um jogador real só, e por isso **Jogadores necessários para transmitir** foi baixado para 1 no site durante o teste e depois voltou a ficar vazio (4):
+A primeira live de verdade (2026-12-25, em produção, com a imagem de 2026-12-24) seguiu a tabela. Havia um jogador real só, e por isso **Mínimo de jogadores** foi baixado para 1 no site durante o teste e depois voltou a ficar vazio (4):
 
 | Marca | O que o log e o YouTube mostraram |
 |---|---|
@@ -1047,7 +1047,7 @@ A primeira live de verdade (2026-12-25, em produção, com a imagem de 2026-12-2
 
 O resto do que essa live mostrou, e os defeitos vistos nela, estão em [O que foi testado](../05-testes/01-o-que-foi-testado.md) e em [Pontos de atenção](../06-pontos-de-atencao.md).
 
-As correções desses defeitos foram publicadas no mesmo dia (imagem da revisão `61830e7`), e houve um teste em produção com elas, das 13:19 às 13:31, de novo com um jogador de verdade. Com o servidor ainda no jogo comum (sem modo de partida), o programa **não** abriu o jogo: pelo código, a sessão fica em `Idle`. Com o ZoneMod carregado, a transmissão abriu em cerca de 50 s, e no fim encerrou sozinha. Depois do teste, **Jogadores necessários para transmitir** voltou a ficar vazio no site. Foi um jogador e alguns minutos, não uma partida inteira ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
+As correções desses defeitos foram publicadas no mesmo dia (imagem da revisão `61830e7`), e houve um teste em produção com elas, das 13:19 às 13:31, de novo com um jogador de verdade. Com o servidor ainda no jogo comum (sem modo de partida), o programa **não** abriu o jogo: pelo código, a sessão fica em `Idle`. Com o ZoneMod carregado, a transmissão abriu em cerca de 50 s, e no fim encerrou sozinha. Depois do teste, **Mínimo de jogadores** voltou a ficar vazio no site. Foi um jogador e alguns minutos, não uma partida inteira ([O que foi testado](../05-testes/01-o-que-foi-testado.md#o-teste-de-produção-com-as-correções-1319-a-1331)).
 
 ### O que aparece no log
 
