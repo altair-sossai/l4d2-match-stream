@@ -336,7 +336,7 @@ El programa dibuja una HUD propia sobre el video, en una franja arriba: el marca
 | --- | --- |
 | ![Tank](wiki/imagens/hud/04-tank.png) | ![Última vida](wiki/imagens/hud/05-last-life.png) |
 
-El plugin `l4d2_stream_hud`, en el servidor de juego, escribe el estado de la partida dos veces por segundo en la consola de la cuenta de transmisión, y de nadie más. El juego escribe su consola en un archivo, el programa lo lee de ahí y dibuja, y `ffmpeg` pone el dibujo sobre la imagen. Las imágenes son siempre las de los personajes y de las clases, nunca la foto de un jugador.
+El plugin `l4d2_stream_hud`, en el servidor de juego, escribe el estado de la partida dos veces por segundo en la consola de la cuenta de transmisión, y de nadie más. Cada 5 segundos escribe todo, y entre una vez y otra solo las líneas que cambiaron. El juego escribe su consola en un archivo, el programa lo lee de ahí y dibuja, y `ffmpeg` pone el dibujo sobre la imagen. Las imágenes son siempre las de los personajes y de las clases, nunca la foto de un jugador.
 
 La imagen del contenedor ya la trae encendida. Solo el texto al lado de "L4D2", abajo a la izquierda, es una elección de cada servidor, en `servidor-1.settings.env`:
 
@@ -392,7 +392,7 @@ Mientras no pasa nada, la cámara se turna entre los jugadores. Cuando pasa algo
 
 Un bot cuenta la mitad de una persona. La cámara sigue siendo siempre la de un jugador: no hay cámara libre.
 
-`l4d2_stream_hud` escribe el estado de la partida en la consola de la misma cuenta, para la [HUD del video](#una-hud-para-quien-mira). `stream_hud_enabled` (`1`) en `0` lo detiene. Les pregunta a los plugins del modo de partida el bono y el lugar del Tank y de la Witch, y deja afuera lo que el modo no tiene.
+`l4d2_stream_hud` escribe el estado de la partida en la consola de la misma cuenta, para la [HUD del video](#una-hud-para-quien-mira). `stream_hud_enabled` (`1`) en `0` lo detiene. Les pregunta a los plugins del modo de partida el bono y el lugar del Tank y de la Witch, y deja afuera lo que el modo no tiene. La lista de espectadores sigue el orden de la cola con `l4d2_shared_queue` 1.4.0 o más nuevo, y sale sin números sin él. Actualiza el programa antes que este plugin: la 1.4.0 necesita el programa del 2027-01-02 o más nuevo.
 
 Los addons de la transmisión van en la carpeta `left4dead2/addons` del juego, dentro del volumen del contenedor. El servidor solo deja que se carguen para los casters, y solo mientras hay un modo de partida cargado.
 

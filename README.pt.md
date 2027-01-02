@@ -336,7 +336,7 @@ O programa desenha uma HUD própria sobre o vídeo, numa faixa no alto: o placar
 | --- | --- |
 | ![Tank](wiki/imagens/hud/04-tank.png) | ![Última vida](wiki/imagens/hud/05-last-life.png) |
 
-O plugin `l4d2_stream_hud`, no servidor de jogo, escreve o estado da partida duas vezes por segundo no console da conta de transmissão, e de mais ninguém. O jogo grava o console num arquivo, o programa o lê dali e desenha, e o `ffmpeg` põe o desenho sobre a imagem. As imagens são sempre as dos personagens e das classes, nunca a foto de um jogador.
+O plugin `l4d2_stream_hud`, no servidor de jogo, escreve o estado da partida duas vezes por segundo no console da conta de transmissão, e de mais ninguém. A cada 5 segundos ele escreve tudo, e entre uma vez e outra só as linhas que mudaram. O jogo grava o console num arquivo, o programa o lê dali e desenha, e o `ffmpeg` põe o desenho sobre a imagem. As imagens são sempre as dos personagens e das classes, nunca a foto de um jogador.
 
 A imagem do contêiner já a traz ligada. Só o texto ao lado de "L4D2", embaixo à esquerda, é uma escolha de cada servidor, no `servidor-1.settings.env`:
 
@@ -392,7 +392,7 @@ Enquanto nada acontece, a câmera reveza entre os jogadores. Quando algo acontec
 
 Um bot conta a metade de uma pessoa. A câmera continua sendo sempre a de um jogador: não há câmera livre.
 
-O `l4d2_stream_hud` escreve o estado da partida no console da mesma conta, para a [HUD do vídeo](#uma-hud-para-quem-assiste). `stream_hud_enabled` (`1`) em `0` o para. Ele pergunta aos plugins do modo de partida o bônus e o lugar do Tank e da Witch, e deixa de fora o que o modo não tem.
+O `l4d2_stream_hud` escreve o estado da partida no console da mesma conta, para a [HUD do vídeo](#uma-hud-para-quem-assiste). `stream_hud_enabled` (`1`) em `0` o para. Ele pergunta aos plugins do modo de partida o bônus e o lugar do Tank e da Witch, e deixa de fora o que o modo não tem. A lista de espectadores segue a ordem da fila com o `l4d2_shared_queue` 1.4.0 ou mais novo, e sai sem números sem ele. Atualize o programa antes deste plugin: a 1.4.0 precisa do programa de 2027-01-02 ou mais novo.
 
 Os addons da transmissão ficam na pasta `left4dead2/addons` do jogo, dentro do volume do contêiner. O servidor só os deixa carregar para casters, e só enquanto um modo de partida está carregado.
 

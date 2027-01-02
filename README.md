@@ -336,7 +336,7 @@ The program draws a HUD of its own over the video, in one band at the top: the s
 | --- | --- |
 | ![Tank](wiki/imagens/hud/04-tank.png) | ![Last life](wiki/imagens/hud/05-last-life.png) |
 
-The plugin `l4d2_stream_hud`, on the game server, writes the state of the match twice a second on the console of the broadcast account, and of nobody else. The game writes its console to a file, the program reads it from there and draws, and `ffmpeg` puts the drawing over the picture. The pictures are always the ones of the characters and of the classes, never the photo of a player.
+The plugin `l4d2_stream_hud`, on the game server, writes the state of the match twice a second on the console of the broadcast account, and of nobody else. Every 5 seconds it writes everything, and in between only the lines that changed. The game writes its console to a file, the program reads it from there and draws, and `ffmpeg` puts the drawing over the picture. The pictures are always the ones of the characters and of the classes, never the photo of a player.
 
 The image has it turned on. Only the text beside "L4D2", at the bottom left, is a choice of each server, in `servidor-1.settings.env`:
 
@@ -392,7 +392,7 @@ With nothing happening, the camera takes turns between the players. When somethi
 
 A bot counts half of a person. The camera of a player is still the only one: there is no free camera.
 
-`l4d2_stream_hud` writes the state of the match on the console of the same account, for the [HUD of the video](#a-hud-for-the-viewers). `stream_hud_enabled` (`1`) set to `0` stops it. It asks the plugins of the match mode for the bonus and for the place of the Tank and of the Witch, and leaves out what the mode does not have.
+`l4d2_stream_hud` writes the state of the match on the console of the same account, for the [HUD of the video](#a-hud-for-the-viewers). `stream_hud_enabled` (`1`) set to `0` stops it. It asks the plugins of the match mode for the bonus and for the place of the Tank and of the Witch, and leaves out what the mode does not have. The list of spectators follows the order of the queue with `l4d2_shared_queue` 1.4.0 or newer, and has no numbers without it. Update the program before this plugin: 1.4.0 needs the program of 2027-01-02 or newer.
 
 The addons of the broadcast go in the `left4dead2/addons` folder of the game, inside the volume of the container. The server only lets them load for casters, and only while a match mode is loaded.
 
