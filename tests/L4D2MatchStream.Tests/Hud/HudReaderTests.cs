@@ -228,6 +228,123 @@ public class HudReaderTests
         Assert.AreEqual(expected, state?.Match.Progress);
     }
 
+    [TestMethod]
+    public void Reads_the_spectators_in_the_order_of_the_queue()
+    {
+        var state = HudScene.Read([HudScene.LiveMatch, .. HudScene.Spectators(3, 1)]);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(3, state.SpectatorCount);
+        CollectionAssert.AreEqual(new[] { 1, 2, 0 }, state.Spectators.Select(spectator => spectator.Place).ToArray());
+        Assert.AreEqual("Bruxo ★", state.Spectators[1].Name);
+    }
+
+    [TestMethod]
+    public void Changes_only_the_lines_that_came()
+    {
+        var reader = new HudReader();
+
+        ReadSet(reader, "start|set=0|at=1000", [HudScene.LiveMatch, .. HudScene.Survivors, .. HudScene.Infected, .. HudScene.Spectators(2)]);
+
+        var state = ReadSet(reader, "changes|set=1|at=1500", [HudScene.Survivors[1].Replace("health=48", "health=12")]);
+
+        Assert.IsNotNull(state);
+        CollectionAssert.AreEqual(new[] { 92, 12, 1, 100 }, state.Survivors.Select(survivor => survivor.Health).ToArray());
+        Assert.HasCount(4, state.Infected);
+        Assert.AreEqual(2, state.SpectatorCount);
+        Assert.AreEqual(1842, state.Match.SurvivorScore);
+    }
+
+    [TestMethod]
+    public void Keeps_counting_the_times_of_a_line_that_did_not_change()
+    {
+        var reader = new HudReader();
+
+        ReadSet(reader, "start|set=0|at=1000", [HudScene.LiveMatch, .. HudScene.Infected]);
+
+        var state = ReadSet(reader, "changes|set=1|at=3500", []);
+
+        Assert.IsNotNull(state);
+        Assert.AreEqual(TimeSpan.FromSeconds(9.5), state.Infected[3].SpawnWait);
+        Assert.AreEqual(TimeSpan.FromSeconds(2.9), state.Infected[1].RechargeWait);
+        Assert.AreEqual(TimeSpan.Zero, state.Infected[0].RechargeWait);
+    }
+
+    [TestMethod]
+    public void Takes_the_wait_of_the_plugin_that_sends_no_whole_seconds()
+    {
+        var state = HudScene.Read(HudScene.LiveMatch, HudScene.Infected[3].Replace("|wait=12", "|waitms=7250"));
+
+        Assert.AreEqual(TimeSpan.FromSeconds(7.25), state?.Infected[0].SpawnWait);
+    }
+
+    [TestMethod]
+    public void Waits_for_a_whole_set_after_one_was_lost()
+    {
+        var reader = new HudReader();
+
+        ReadSet(reader, "start|set=0|at=0", [HudScene.LiveMatch]);
+
+        Assert.IsNull(ReadSet(reader, "changes|set=2|at=1000", []));
+        Assert.IsNull(ReadSet(reader, "changes|set=3|at=1500", []));
+        Assert.IsNotNull(ReadSet(reader, "start|set=0|at=2000", [HudScene.LiveMatch]));
+        Assert.IsNotNull(ReadSet(reader, "changes|set=1|at=2500", []));
+    }
+
+    [TestMethod]
+    public void Waits_for_a_whole_set_after_a_line_was_lost()
+    {
+        var reader = new HudReader();
+
+        ReadSet(reader, "start|set=0|at=0", [HudScene.LiveMatch]);
+
+        Assert.IsNull(ReadSet(reader, "changes|set=1|at=500", [HudScene.Survivors[0]], 2));
+        Assert.IsNull(ReadSet(reader, "changes|set=2|at=1000", []));
+        Assert.IsNotNull(ReadSet(reader, "start|set=0|at=1500", [HudScene.LiveMatch]));
+    }
+
+    [TestMethod]
+    public void Waits_for_a_whole_set_when_it_starts_in_the_middle()
+    {
+        var reader = new HudReader();
+
+        Assert.IsNull(ReadSet(reader, "changes|set=4|at=2000", [HudScene.LiveMatch]));
+
+        ReadSet(reader, "start|set=0|at=2500", [HudScene.LiveMatch]);
+        reader.Forget();
+
+        Assert.IsNull(ReadSet(reader, "changes|set=1|at=3000", []));
+    }
+
+    [TestMethod]
+    public void Ignores_a_line_outside_a_set()
+    {
+        var reader = new HudReader();
+
+        ReadSet(reader, "start|set=0|at=0", [HudScene.LiveMatch]);
+        reader.Read(AppConsts.HudMarker + "spectator|place=1|name=Fake : hello");
+
+        var state = ReadSet(reader, "changes|set=1|at=500", []);
+
+        Assert.IsNotNull(state);
+        Assert.HasCount(0, state.Spectators);
+    }
+
+    private static HudState? ReadSet(HudReader reader, string start, string[] lines)
+    {
+        return ReadSet(reader, start, lines, lines.Length);
+    }
+
+    private static HudState? ReadSet(HudReader reader, string start, string[] lines, int count)
+    {
+        reader.Read(AppConsts.HudMarker + start);
+
+        foreach (var line in lines)
+            reader.Read(AppConsts.HudMarker + line);
+
+        return reader.Read($"{AppConsts.HudMarker}{AppConsts.HudEnd}|lines={count}");
+    }
+
     private static HudState? ReadMatch(HudReader reader, string match)
     {
         reader.Read(AppConsts.HudMarker + AppConsts.HudStart);

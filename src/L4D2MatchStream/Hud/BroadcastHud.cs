@@ -32,6 +32,7 @@ public class BroadcastHud(HudSettings settings, HudPainter painter, TimeProvider
                 isFailing = false;
 
                 log.SkipToEnd();
+                reader.Forget();
                 Draw(frame);
 
                 return true;

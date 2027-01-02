@@ -43,6 +43,14 @@ public class HudScene
         "infected|id=9|class=2|state=dead|health=0|fullhealth=0|wait=4|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=57|ping=52|bot=0|name=Toco"
     ];
 
+    public static string[] Spectators(int count, int outsideTheQueue = 0)
+    {
+        string[] names = ["Jota", "Bruxo ★", "O Exterminador de Zumbis", "Lua", "xX_Caçador_Xx", "Pingo", "玩家一号", "Tiago"];
+        var shown = names.Take(count).Select((name, index) => $"spectator|place={(index < count - outsideTheQueue ? index + 1 : 0)}|name={name}");
+
+        return [$"spectators|count={count}", .. shown];
+    }
+
     public static HudState? Read(params string[] lines)
     {
         var reader = new HudReader();
