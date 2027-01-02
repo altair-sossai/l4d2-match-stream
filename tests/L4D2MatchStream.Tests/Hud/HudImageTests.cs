@@ -86,6 +86,15 @@ public class HudImageTests
     }
 
     [TestMethod]
+    [DataRow("29-one-spectator", 1, 0)]
+    [DataRow("30-spectators", 7, 2)]
+    [DataRow("31-many-spectators", 14, 0)]
+    public void Draws_the_spectators(string name, int count, int outsideTheQueue)
+    {
+        Draw(name, [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors, .. HudScene.Infected, .. HudScene.Spectators(count, outsideTheQueue)]);
+    }
+
+    [TestMethod]
     public void Draws_two_against_two()
     {
         Draw("10-two-against-two", [HudScene.LiveMatch, HudScene.NextTank, .. HudScene.Survivors.Skip(1).Take(2), .. HudScene.Infected.Take(2)]);

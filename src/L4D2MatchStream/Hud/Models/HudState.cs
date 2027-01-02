@@ -16,5 +16,10 @@ public record HudState
     // A Tank left to a bot is one more besides the players of the team, and has no place among them.
     public HudInfected? Tank { get; init; }
 
+    // Everyone who watches: the list has only the first ones.
+    public int SpectatorCount { get; init; }
+
+    public IReadOnlyList<HudSpectator> Spectators { get; init; } = [];
+
     public IReadOnlyList<HudInfected> InfectedRows => Tank is null || Infected.Contains(Tank) ? Infected : [.. Infected, Tank];
 }

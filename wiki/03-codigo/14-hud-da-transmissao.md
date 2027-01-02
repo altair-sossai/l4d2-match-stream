@@ -4,7 +4,7 @@
 
 Arquivos: [`Hud/`](../../src/L4D2MatchStream/Hud/) · [`Settings/HudSettings.cs`](../../src/L4D2MatchStream/Settings/HudSettings.cs) · [`AppConsts.Hud.cs`](../../src/L4D2MatchStream/AppConsts.Hud.cs) · [`Capture/CaptureEncoder.cs`](../../src/L4D2MatchStream/Capture/CaptureEncoder.cs) · [`l4d2_stream_hud.sp`](../../plugins/left4dead2/addons/sourcemod/scripting/l4d2_stream_hud.sp) · [`Hud/HudImageTests.cs`](../../tests/L4D2MatchStream.Tests/Hud/HudImageTests.cs)
 
-> Conferida contra o código em 2026-12-30.
+> Conferida contra o código em 2027-01-02.
 
 > **Em uma frase:** um plugin do servidor de jogo escreve o estado da partida no console da conta de transmissão, o programa lê esse texto no arquivo do console e desenha, em C#, duas faixas que o `ffmpeg` põe sobre o vídeo. Não há addon, e quem joga não vê nem baixa nada.
 
@@ -23,6 +23,7 @@ O desenho segue a [The Neutral Casting HUD](https://steamcommunity.com/sharedfil
 | Alto, à direita | Os quatro infectados: a classe pela imagem, nome, dano na rodada, vida, fantasma, a recarga da habilidade ou o tempo para renascer |
 | Embaixo, no meio | O jogador que a câmera mostra: a foto à esquerda e, ao lado, numa linha, o nome e todos os itens do sobrevivente, ou o dano e o estado do infectado; na outra, a vida e a conexão em milissegundos |
 | Embaixo, à esquerda | A marca (`Stream:Hud:Brand`) |
+| Embaixo, à direita | Quem assiste, com a quantidade entre parênteses e os nomes na ordem da fila, com o mesmo número do `!fila`. Cabem 8 nomes; com mais gente, o último lugar diz quantos faltam. Quem não está na fila, como um titular que foi para os espectadores, vem no fim, sem número. Sem ninguém assistindo, o painel some. A conta de transmissão não conta |
 
 O Tank é uma linha como as outras, com o controle escrito e uma segunda barra, mais fina. O Tank de um bot não tem controle, e com o time cheio vira a quinta linha. A recarga da habilidade de um infectado é a mesma barra fina, em azul: começa cheia, vai diminuindo e some quando ele pode usar a habilidade de novo. As listas continuam no *ready-up* e na pausa. O painel de baixo segue as mesmas cores das linhas (vermelho para quem caiu, preto e branco na última vida) e some quando a câmera não está em ninguém vivo. As imagens são sempre as dos **personagens e das classes**, nunca a foto de um jogador.
 
@@ -45,6 +46,8 @@ As imagens abaixo saem dos testes unitários, com nomes inventados.
 | A câmera num sobrevivente caído | ![Câmera num caído](../imagens/hud/16-watched-down.png) |
 | A câmera no Tank | ![Câmera no Tank](../imagens/hud/17-watched-tank.png) |
 | A câmera num infectado | ![Câmera num infectado](../imagens/hud/20-watched-infected.png) |
+| Sete espectadores, dois deles fora da fila | ![Espectadores](../imagens/hud/30-spectators.png) |
+| Mais espectadores do que cabem | ![Muitos espectadores](../imagens/hud/31-many-spectators.png) |
 
 ## O caminho dos dados
 
@@ -59,27 +62,47 @@ flowchart LR
     F --> V["segmentos do vídeo"]
 ```
 
-1. **O plugin** escreve, a cada 0,5 s e só para a conta de transmissão, um conjunto de linhas que começam com `L4D2HUD:`. Nenhum outro jogador recebe.
+1. **O plugin** escreve, a cada 0,5 s e só para a conta de transmissão, um conjunto de linhas que começam com `L4D2HUD:`. Nenhum outro jogador recebe. Um conjunto em cada dez, a cada 5 s, tem todas as linhas (`start`); os outros, só as que mudaram (`changes`). Quando alguém entra ou sai de um time, o conjunto seguinte também é inteiro. Os espectadores só vão nos inteiros.
 2. **O jogo**, aberto com `-condebug`, grava o console em `left4dead2/console.log`. O `stream-game` apaga o arquivo antes de abrir o jogo.
-3. **O programa** lê só o que chegou de novo, dez vezes por segundo, o mesmo ritmo do `ffmpeg`, e só aceita um conjunto inteiro, do `start` ao `end`.
+3. **O programa** lê só o que chegou de novo, dez vezes por segundo, o mesmo ritmo do `ffmpeg`, e só aceita um conjunto que chegou completo, da primeira linha ao `end`. As linhas que não vieram continuam como estavam ([como nada se perde](#como-nada-se-perde)).
 4. **Os tempos** (renascer e recarga) são contados pelo programa (`HudClock`): a primeira leitura diz quando cada um acaba, e as seguintes só corrigem uma diferença de mais de 1 s. Numa pausa, ele não conta.
 5. **O desenho** só é refeito quando algo mudou. A imagem tem as duas faixas, uma embaixo da outra, e a troca do arquivo é atômica: o `ffmpeg` nunca encontra meia imagem.
 6. **O `ffmpeg`** relê a imagem 10 vezes por segundo e a põe sobre o vídeo, depois do ajuste de brilho do jogo.
 
 ```text
-L4D2HUD:start
+L4D2HUD:start|set=0|at=812500
 L4D2HUD:match|phase=live|half=2|chapter=3|chapters=5|survivors=1842|infected=2105|distance=152|fulldistance=400|bonus=742|fullbonus=905|progress=38|tank=flow|tankat=57|witchat=24|tankcontrol=0|watching=3
 L4D2HUD:next|name=Kaiju
 L4D2HUD:survivor|id=2|character=coach|state=up|health=92|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
-L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|wait=0|waitms=0|ability=0|rechargems=0|fullrechargems=0|control=-1|fire=0|damage=118|ping=31|bot=0|name=Kaiju
-L4D2HUD:end
+L4D2HUD:infected|id=6|class=3|state=up|health=250|fullhealth=250|waitms=0|rechargems=0|fullrechargems=0|control=-1|damage=118|ping=31|bot=0|name=Kaiju
+L4D2HUD:spectators|count=2
+L4D2HUD:spectator|place=1|name=Jota
+L4D2HUD:spectator|place=0|name=Lua
+L4D2HUD:end|lines=7
+L4D2HUD:changes|set=1|at=813000
+L4D2HUD:survivor|id=2|character=coach|state=up|health=85|buffer=0|falls=0|lastlife=0|primary=shotgun_chrome|secondary=pistol|dual=1|throwable=|kit=|pills=pain_pills|ping=18|name=Falcão
+L4D2HUD:end|lines=1
 ```
+
+### Como nada se perde
+
+| Campo | Para que serve |
+|---|---|
+| `set` | O número do conjunto, de 0 (o inteiro) a 9. Se um faltar, o programa ignora as mudanças até o próximo inteiro, no máximo 5 s depois, e mantém na tela o que já sabia |
+| `lines` | Quantas linhas o conjunto tem. Se o programa leu outro número, o conjunto é descartado do mesmo jeito |
+| `at` | O relógio do jogo, em milissegundos. Um tempo de renascer ou de recarga não é mandado de novo só porque diminuiu: o programa desconta o que passou desde a linha |
+
+O `ping` muda a cada conjunto, e sozinho não faz a linha ser mandada: ele vai junto com a próxima mudança, ou no conjunto inteiro.
 
 O nome vem sempre por último: assim um `|` dentro de um nome não estraga os outros campos.
 
 Quem escrevesse o marcador no chat, ou no próprio nome, poderia se passar pelo plugin na tela da transmissão: o jogo escreve no console o nome de quem fala, no começo da linha, antes da mensagem. Por isso o plugin recusa as mensagens de chat com o marcador e, desde a `1.3.1`, toda mensagem de quem tem o marcador **no nome**; a mensagem some em silêncio, sem aviso no chat. O programa tem mais duas defesas. Uma linha com um espaço antes do `|name=` é descartada: o plugin não escreve nenhum ali, e o jogo sempre põe um depois do nome de quem fala. E o próximo Tank só é mostrado quando é o nome de um dos infectados do mesmo conjunto: a linha `next|name=` é a única curta o bastante para caber inteira num nome. O que continua possível é uma linha `next` forjada com o nome de um infectado de verdade. As duas defesas do programa têm teste unitário, em `HudReaderTests`; a do plugin não tem, e a `1.3.1` ainda não foi vista numa transmissão.
 
-Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. Os dois podem ser atualizados em qualquer ordem. A `1.3.0` manda os tempos em milissegundos: `waitms`, `rechargems` e `fullrechargems`, a recarga inteira. Ela ainda manda o `wait`, em segundos, e `ability=0`, porque o programa antigo descarta a linha do infectado sem ele. Enquanto só um dos dois foi atualizado, a recarga não aparece. A `1.3.1` não muda as linhas: além de recusar o chat de quem tem o marcador no nome, ela esquece na troca de rodada que o Tank da rodada já saiu (antes, só quando a rodada seguinte começava de verdade), para o próximo Tank voltar a aparecer no *ready-up* do segundo tempo depois de o Tank do primeiro ter sido morto.
+Um campo novo que falta vale zero: o programa lê também o plugin `1.0.0`, sem dano nem pontos de distância, e o programa antigo ignora os campos que não conhece. A `1.3.0` manda os tempos em milissegundos: `waitms`, `rechargems` e `fullrechargems`, a recarga inteira. Até a `1.3.1`, o plugin também mandava o `wait`, em segundos, e `ability=0`, para os programas antigos. A `1.3.1` não muda as linhas: além de recusar o chat de quem tem o marcador no nome, ela esquece na troca de rodada que o Tank da rodada já saiu (antes, só quando a rodada seguinte começava de verdade), para o próximo Tank voltar a aparecer no *ready-up* do segundo tempo depois de o Tank do primeiro ter sido morto.
+
+> ⚠️ **Atenção: a `1.4.0` do plugin precisa do programa de 2027-01-02 ou mais novo.** Um programa anterior não entende os conjuntos dela, e o vídeo fica só com a marca. Atualize primeiro o programa: ele lê também os plugins antigos, que mandam tudo sempre.
+
+A ordem da fila vem do `l4d2_shared_queue` `1.4.0`, pela native `L4D2Queue_GetPlayers`. Sem ele, com um mais antigo ou num jogo de campeonato, em que a fila fica desligada, a lista aparece sem números.
 
 > ⚠️ **Atenção: esses dados não podem ir para uma página pública.** Fantasmas, vida e próximo Tank em tempo real são vantagem para quem joga. Eles só saem do servidor para a conta de transmissão e só aparecem no vídeo, que tem o atraso de um minuto ou mais.
 
@@ -145,6 +168,7 @@ Medido em 2026-12-30, na máquina de transmissão, em 1920x1080 a 60 quadros por
 | A barra do caminho não recua (`HudReader`) | Pedido de 2026-12-30. O plugin manda onde está o sobrevivente da frente, e ele volta para lutar; o programa guarda o ponto mais longe até a rodada ou o mapa mudar. O número e a barra podem não bater: os pontos somam os quatro sobreviventes, e a barra segue quem foi mais longe. Se a transmissão começa no meio da rodada, a barra parte de onde eles estão |
 | Duas faixas, e não a tela toda | O `ffmpeg` mistura só o que tem desenho |
 | A faixa do alto a 85% (`HudTopZoom`) | No tamanho do desenho original ela cobria demais o jogo |
+| Só as linhas que mudaram, com um conjunto inteiro a cada 5 s | Pedido de 2027-01-02, para reduzir os dados. Nomes e personagens eram só uns 10% do volume: o que pesava era repetir linhas iguais. Nas linhas de partidas de verdade (13 mil conjuntos), o cálculo caiu de 3,2 para 0,8 KB por segundo. Mandar só os campos que mudaram economizaria menos de 0,1 KB a mais e deixaria as linhas mais difíceis de ler |
 | O jogador da câmera embaixo, e não destacado na lista | Pedido de 2026-12-30, como no Counter-Strike: a lista fica mais estreita sem a conexão. O primeiro painel tinha a foto grande no meio e as armas em duas linhas, e ocupava 150 px de altura; o de hoje, escolhido no mesmo dia entre três, tem 84. Ele começa em 980 de 1080, abaixo do chat do jogo, que termina em 889 (`hudlayout.res`: `ypos` 275 mais `tall` 120, de 480) |
 | A fila de infectados do jogo desligada (`hud_zombieteam 0`, nos `ConnectedCommands`) | O jogo mostra a quem assiste uma fila com o nome e a vida dos infectados, no mesmo lugar do painel de baixo e da marca. Ela repete a lista do alto. É uma opção do cliente do jogo: só vale para a conta de transmissão. Com `Stream__Hud__Enabled=false`, tire o comando da lista para a fila voltar |
 | A recarga da habilidade numa barra, sem número | Pedido de 2026-12-30, no lugar de "ABILITY 13": quanto falta se vê sem ler. É a barra do controle do Tank, com outra cor, e as duas nunca aparecem juntas |

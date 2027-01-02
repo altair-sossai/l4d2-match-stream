@@ -18,6 +18,7 @@ public class HudLine
 
         var parts = head.Split(AppConsts.HudFieldSeparator);
 
+        Content = content;
         Kind = parts[0];
         Name = nameStart < 0 ? string.Empty : content[(nameStart + AppConsts.HudNameField.Length)..];
 
@@ -30,9 +31,14 @@ public class HudLine
         }
     }
 
+    public string Content { get; }
+
     public string Kind { get; }
 
     public string Name { get; }
+
+    // The time of the game when the line was written, in milliseconds.
+    public int At { get; init; }
 
     public string Text(string field)
     {
@@ -50,6 +56,11 @@ public class HudLine
     public int NumberOr(string field, int missing)
     {
         return fields.ContainsKey(field) ? Number(field) : missing;
+    }
+
+    public bool IsAboutTheSameAs(HudLine other)
+    {
+        return Kind == other.Kind && NumberOr(AppConsts.HudIdField, 0) == other.NumberOr(AppConsts.HudIdField, 0);
     }
 
     public T Choice<T>(string field) where T : struct, Enum
